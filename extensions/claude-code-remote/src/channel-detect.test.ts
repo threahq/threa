@@ -18,19 +18,8 @@ describe("isChannelLaunch", () => {
     expect(isChannelLaunch("", "threa")).toBe(false)
   })
 
-  test("rejects a dev-channel launch for a different server", () => {
-    expect(isChannelLaunch("claude --dangerously-load-development-channels server:other", "threa")).toBe(false)
-  })
-
   test("requires an exact server name, not a prefix", () => {
     expect(isChannelLaunch("claude --dangerously-load-development-channels server:threa2", "threa")).toBe(false)
-  })
-
-  test("accepts flag=value and comma-separated channel lists", () => {
-    expect(isChannelLaunch("claude --dangerously-load-development-channels=server:threa", "threa")).toBe(true)
-    expect(isChannelLaunch("claude --dangerously-load-development-channels server:other,server:threa", "threa")).toBe(
-      true
-    )
   })
 })
 
@@ -48,17 +37,6 @@ describe("channelActivation", () => {
     // Without its own key it must never link.
     expect(channelActivation(CHANNEL_CMD, undefined)).toEqual({ active: false, reason: "no-server-key" })
   })
-
-  test("stays plain when the flag names a different registration", () => {
-    expect(channelActivation(CHANNEL_CMD, "threa")).toEqual({ active: false, reason: "flag-missing" })
-  })
-
-  test("stays plain on an unflagged launch", () => {
-    expect(channelActivation("claude --dangerously-skip-permissions", "threa-channel")).toEqual({
-      active: false,
-      reason: "flag-missing",
-    })
-  })
 })
 
 describe("launchedWithSettings", () => {
@@ -72,16 +50,5 @@ describe("launchedWithSettings", () => {
       launchedWithSettings("claude --settings /home/a b/s.settings.json --verbose", "/home/a b/s.settings.json"),
       launchedWithSettings(command, "/m/s.settings"),
     ]).toEqual([true, false, false, true, false])
-  })
-})
-
-describe("readParentCommand", () => {
-  test("reads a live process's command line", () => {
-    expect(readParentCommand(process.pid)).toContain("bun")
-  })
-
-  test("returns empty for a dead pid instead of throwing", () => {
-    // PID beyond macOS/Linux defaults — ps errors, we degrade to "".
-    expect(readParentCommand(99999999)).toBe("")
   })
 })

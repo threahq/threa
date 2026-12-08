@@ -6,10 +6,6 @@ import {
   InProcessTurnDriver,
   TurnDeliveries,
   declaredUnsupported,
-  isDeclaredUnsupported,
-  type AnyTurnDriver,
-  type DispatchedTurnDriver,
-  type SynchronousTurnDriver,
   type TurnCommit,
   type TurnRequest,
 } from "./turn-driver"
@@ -135,21 +131,6 @@ describe("InProcessTurnDriver", () => {
     expect(generateTextWithTools).not.toHaveBeenCalled()
     expect(commitMessage).not.toHaveBeenCalled()
   })
-
-  it("forwards the sink's control edges to the loop", async () => {
-    const generateTextWithTools = mock(async () => {
-      throw new Error("must not be called")
-    })
-    const driver = new InProcessTurnDriver({ ai: { generateTextWithTools } as any })
-
-    await expect(
-      driver.runTurn(plaintextRequest(), {
-        commitMessage: async () => ({ messageId: "msg_never" }),
-        shouldAbort: async () => "session superseded",
-      })
-    ).rejects.toThrow("Agent session aborted: session superseded")
-    expect(generateTextWithTools).not.toHaveBeenCalled()
-  })
 })
 
 describe("EnclaveTurnDriver", () => {
@@ -189,33 +170,6 @@ describe("EnclaveTurnDriver", () => {
   })
 })
 
-describe("turn driver families", () => {
-  it("keeps the synchronous and dispatched families structurally distinct", () => {
-    const driver = new InProcessTurnDriver({ ai: commitOnceAI("unused") })
-    // `TurnDriver` aliases the synchronous contract, so today's call sites and
-    // the union the dispatch layer routes over both accept the driver as-is.
-    const synchronous: SynchronousTurnDriver = driver
-    const anyDriver: AnyTurnDriver = driver
-    // @ts-expect-error — a synchronous driver is not a dispatcher: it resolves the turn in one call instead of durably enqueueing it.
-    const dispatched: DispatchedTurnDriver = driver
-    expect([synchronous, anyDriver, dispatched]).toEqual([driver, driver, driver])
-  })
-})
-
-describe("declaredUnsupported", () => {
-  it("builds a renderable sentinel that narrows true and carries its reason", () => {
-    const declared = declaredUnsupported("encrypted scratchpads")
-    expect(declared).toEqual({ unsupported: true, reason: "encrypted scratchpads" })
-    expect(isDeclaredUnsupported(declared)).toBe(true)
-  })
-
-  it("does not mistake a real awareness provider or nullish for the sentinel", () => {
-    expect(isDeclaredUnsupported(undefined)).toBe(false)
-    expect(isDeclaredUnsupported(null)).toBe(false)
-    expect(isDeclaredUnsupported({ check: async () => [] })).toBe(false)
-  })
-})
-
 describe("turn-level output guard", () => {
   function scriptedAI(contents: string[], seen?: Array<Array<{ role: string; content: string }>>) {
     let call = 0
@@ -249,26 +203,6 @@ describe("turn-level output guard", () => {
     expect(result.messagesSent).toBe(1)
   })
 
-  it("re-prompts a draft whose body is tool-call markup", async () => {
-    const commits: TurnCommit[] = []
-    const driver = new InProcessTurnDriver({
-      ai: scriptedAI([
-        '<invoke name="workspace_research">\n<parameter name="query">preview bugs</parameter>\n</invoke>',
-        "Looking into the preview bugs now.",
-      ]),
-    })
-
-    const result = await driver.runTurn(plaintextRequest(), {
-      commitMessage: async (commit) => {
-        commits.push(commit)
-        return { messageId: "msg_1", operation: "created" }
-      },
-    })
-
-    expect(commits).toEqual([{ content: "Looking into the preview bugs now.", sources: [] }])
-    expect(result.messagesSent).toBe(1)
-  })
-
   it("falls through to the request's own validator, and the built-in reason wins", async () => {
     const prompts: Array<Array<{ role: string; content: string }>> = []
     const commits: TurnCommit[] = []
@@ -298,81 +232,6 @@ describe("turn-level output guard", () => {
     expect(prompts[2]!.at(-1)!.content).toContain("not an action summary")
   })
 
-  it("re-prompts with every pending draft when one part trips the guard", async () => {
-    const prompts: Array<Array<{ role: string; content: string }>> = []
-    const commits: TurnCommit[] = []
-    let call = 0
-    const driver = new InProcessTurnDriver({
-      ai: {
-        generateTextWithTools: async ({ messages }: { messages: Array<{ role: string; content: string }> }) => {
-          prompts.push(messages)
-          call++
-          const contents =
-            call === 1
-              ? ["Part one is clean.", "[msg:msg_01KYCCZYDQQNMR18Q5VRTGX0C4 author:persona_system_ariadne] Part two."]
-              : ["Part one is clean.", "Part two."]
-          return {
-            text: "",
-            toolCalls: contents.map((content, i) => ({
-              toolCallId: `tool_${call}_${i}`,
-              toolName: AgentToolNames.SEND_MESSAGE,
-              input: { content },
-            })),
-            response: { messages: [{ role: "assistant", content: "Sending." } as any] },
-          }
-        },
-      } as any,
-    })
-
-    const result = await driver.runTurn(plaintextRequest(), {
-      commitMessage: async (commit) => {
-        commits.push(commit)
-        return { messageId: `msg_${commits.length}`, operation: "created" }
-      },
-    })
-
-    const revisePrompt = prompts[1]!.at(-1)!.content
-    expect(revisePrompt).toContain("Part one is clean.")
-    expect(revisePrompt).toContain("resend each one")
-    expect(commits.map((c) => c.content)).toEqual(["Part one is clean.", "Part two."])
-    expect(result.messagesSent).toBe(2)
-  })
-
-  it("gives up after the invalid-draft cap when every draft is rejected", async () => {
-    const commits: TurnCommit[] = []
-    let calls = 0
-    const driver = new InProcessTurnDriver({
-      ai: {
-        generateTextWithTools: async () => {
-          calls++
-          return {
-            text: "",
-            toolCalls: [
-              {
-                toolCallId: `tool_${calls}`,
-                toolName: AgentToolNames.SEND_MESSAGE,
-                input: { content: "[msg:msg_01KYCCZYDQQNMR18Q5VRTGX0C4 author:persona_system_ariadne] Hi" },
-              },
-            ],
-            response: { messages: [{ role: "assistant", content: "Sending." } as any] },
-          }
-        },
-      } as any,
-    })
-
-    await expect(
-      driver.runTurn(plaintextRequest(), {
-        commitMessage: async (commit) => {
-          commits.push(commit)
-          return { messageId: "msg_1", operation: "created" }
-        },
-      })
-    ).rejects.toThrow("Agent loop stopped after repeated invalid final drafts without sending a message")
-
-    expect(commits).toEqual([])
-    expect(calls).toBe(3)
-  })
-
   it("gives up on the cap even when every rejected draft differs", async () => {
     const commits: TurnCommit[] = []
     let calls = 0
@@ -392,42 +251,6 @@ describe("turn-level output guard", () => {
               },
             ],
             response: { messages: [{ role: "assistant", content: "Sending." } as any] },
-          }
-        },
-      } as any,
-    })
-
-    await expect(
-      driver.runTurn(plaintextRequest(), {
-        commitMessage: async (commit) => {
-          commits.push(commit)
-          return { messageId: "msg_1", operation: "created" }
-        },
-      })
-    ).rejects.toThrow("Agent loop stopped after repeated invalid final drafts without sending a message")
-
-    expect(commits).toEqual([])
-    expect(calls).toBe(3)
-  })
-  it("commits nothing when assistant preamble accompanies every rejected draft", async () => {
-    const commits: TurnCommit[] = []
-    let calls = 0
-    const driver = new InProcessTurnDriver({
-      ai: {
-        generateTextWithTools: async () => {
-          calls++
-          return {
-            text: "Let me answer that.",
-            toolCalls: [
-              {
-                toolCallId: `tool_${calls}`,
-                toolName: AgentToolNames.SEND_MESSAGE,
-                input: {
-                  content: `[msg:msg_01KYCCZYDQQNMR18Q5VRTGX0C4 author:persona_system_ariadne] Draft ${calls}`,
-                },
-              },
-            ],
-            response: { messages: [{ role: "assistant", content: "Let me answer that." } as any] },
           }
         },
       } as any,

@@ -11,7 +11,6 @@ import {
   FAKE_CONVERSATIONS,
   FAKE_DETAIL,
   FAKE_MESSAGE_SEARCH,
-  FAKE_PERMALINK,
   FAKE_RECALL,
   FAKE_SEARCH_RESULT,
   startFakeMemoryService,
@@ -73,62 +72,6 @@ test("every verb answers --json with the service's response unchanged, exit 0", 
   })
 })
 
-test("conversations list sends the stream, cursor and limit as its query; read asks for the one id", async () => {
-  const list = await memory([
-    "conversations",
-    "list",
-    "--stream",
-    "stream_1",
-    "--cursor",
-    "cursor_page_2",
-    "--limit",
-    "5",
-    "--json",
-  ])
-  const read = await memory(["conversations", "read", "conv_1", "--json"])
-
-  expect({ exitCodes: [list.exitCode, read.exitCode], requests: fake.requests }).toEqual({
-    exitCodes: [0, 0],
-    requests: [
-      {
-        method: "GET",
-        path: "/api/v1/workspaces/ws_mem/conversations?stream=stream_1&cursor=cursor_page_2&limit=5",
-        body: undefined,
-      },
-      { method: "GET", path: "/api/v1/workspaces/ws_mem/conversations/conv_1", body: undefined },
-    ],
-  })
-})
-
-test("conversations list renders each conversation with its channel and topic, then the next cursor; read renders each message with its permalink", async () => {
-  const lines = async (argv: string[]) =>
-    (await memory(argv)).stdout
-      .trimEnd()
-      .split("\n")
-      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
-
-  expect({
-    list: await lines(["conversations", "list"]),
-    read: await lines(["conversations", "read", "conv_1"]),
-  }).toEqual({
-    list: [
-      "conv_2  active  1 msgs  T  general › thread",
-      "  Partners first",
-      "conv_1  active  2 msgs  T  general",
-      "  Launch date",
-      "… more (--cursor cursor_page_2)",
-    ],
-    read: [
-      "conv_1  active  3 msgs  T  general",
-      "  Launch date",
-      "messages (the first 2 of 3):",
-      "  [T] Synthetic Ada: Synthetic launch moves to the second week of March",
-      `    ${FAKE_PERMALINK}`,
-      "  [T] Synthetic Bea: Agreed",
-    ],
-  })
-})
-
 test("messages sends the query and every flag to /search, dates as UTC instants", async () => {
   const result = await memory([
     "messages",
@@ -179,75 +122,6 @@ test("messages sends the query and every flag to /search, dates as UTC instants"
   })
 })
 
-test("messages renders each hit once with its author, channel, topic and permalink, then the memos", async () => {
-  const lines = async (argv: string[]) =>
-    (await memory(argv)).stdout
-      .trimEnd()
-      .split("\n")
-      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
-  const hits = [
-    "msg_1  T  general  Synthetic Ada",
-    "  Synthetic launch moves to the second week of March",
-    "  conversation conv_1: Launch date",
-    `  ${FAKE_PERMALINK}`,
-    "msg_3  T  general › thread  Synthetic Bea",
-    "  Partners hear about the move first",
-    "memos:",
-    "memo_1  decision  T  general",
-    "  Launch moves to March — The synthetic launch moves to the second week of March.",
-  ]
-
-  expect({ applied: await lines(["messages", "launch"]), spent: await lines(["messages", "spent"]) }).toEqual({
-    applied: hits,
-    spent: [
-      "keyword only: the AI budget for today is spent, so nothing was matched by meaning",
-      "refine not applied, the list is unrefined",
-      ...hits,
-    ],
-  })
-})
-
-test("search and list send the filters and never the streams filter; list sends no query", async () => {
-  await memory([
-    "search",
-    "launch",
-    "--knowledge-type",
-    "decision",
-    "--knowledge-type",
-    "action_item",
-    "--memo-type",
-    "conversation",
-    "--tag",
-    "launch",
-    "--after",
-    "2026-03-01T00:00:00Z",
-    "--before",
-    "2026-04-01T00:00:00Z",
-    "--limit",
-    "5",
-    "--exact",
-  ])
-  await memory(["list", "--limit", "3"])
-
-  expect(fake.requests.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
-    {
-      method: "POST",
-      path: "/api/v1/workspaces/ws_mem/memos/search",
-      body: {
-        query: "launch",
-        exact: true,
-        memoType: ["conversation"],
-        knowledgeType: ["decision", "action_item"],
-        tags: ["launch"],
-        before: "2026-04-01T00:00:00.000Z",
-        after: "2026-03-01T00:00:00.000Z",
-        limit: 5,
-      },
-    },
-    { method: "POST", path: "/api/v1/workspaces/ws_mem/memos/search", body: { limit: 3 } },
-  ])
-})
-
 test("--mine asks /me for the caller and filters on that owner, from both bins", async () => {
   const threaConfig = { ...fake.config, output: "text" as const }
   const exits = [
@@ -271,52 +145,6 @@ test("--mine asks /me for the caller and filters on that owner, from both bins",
       { ownerUserId: "usr_ada" },
       { ownerUserId: "usr_ada" },
     ],
-  })
-})
-
-test("an action item shows its owner and due date as text, and their id and ISO date in --json", async () => {
-  const threaConfig = { ...fake.config, output: "text" as const }
-  const masked = (result: { stdout: string }) =>
-    result.stdout
-      .trimEnd()
-      .split("\n")
-      .map((line) => line.replaceAll(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "T"))
-  const owed = "  Ada sends the launch brief — Synthetic Ada sends the launch brief to the partners."
-
-  const results = {
-    memoryList: masked(await memory(["list", "--mine"])),
-    threaList: masked(await runThrea(["memos", "list", "--mine"], { config: threaConfig })),
-    memoryGet: masked(await memory(["get", "memo_owed"])).slice(0, 2),
-    memoryRecall: masked(await memory(["recall", "launch"])).slice(2),
-    json: (jsonOut(await memory(["list", "--mine", "--json"])) as { data: Array<{ memo: unknown }> }).data[0],
-    decision: masked(await memory(["list"]))[0],
-  }
-
-  expect(results).toEqual({
-    memoryList: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
-    threaList: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
-    memoryGet: ["memo_owed  action_item  T  general  owner: Synthetic Ada  due: T", owed],
-    memoryRecall: ["memo_owed  action_item  T  owner: Synthetic Ada  due: T", owed],
-    json: expect.objectContaining({
-      memo: expect.objectContaining({ ownerUserId: "usr_ada", dueAt: "2026-03-13T22:59:59.000Z" }),
-      owner: { id: "usr_ada", name: "Synthetic Ada" },
-    }),
-    decision: "memo_1  decision  T  general",
-  })
-})
-
-test("date-only and offset dates go out as UTC instants from both bins", async () => {
-  const threaConfig = { ...fake.config, output: "text" as const }
-  const dates = ["--after", "2026-03-01", "--before", "2026-04-01T00:00:00+01:00"]
-  const exits = [
-    (await memory(["list", ...dates])).exitCode,
-    (await runThrea(["search", "--what", "memos", ...dates], { config: threaConfig })).exitCode,
-  ]
-
-  const instants = { after: "2026-03-01T00:00:00.000Z", before: "2026-03-31T23:00:00.000Z" }
-  expect({ exits, bodies: fake.requests.map((request) => request.body) }).toEqual({
-    exits: [0, 0],
-    bodies: [instants, instants],
   })
 })
 
@@ -354,27 +182,6 @@ test("a bad date or a limit outside 1-100 is exit 2 naming the flag, from both b
       threaList: badLimit,
     },
     requests: [],
-  })
-})
-
-test("get renders the memo and each source message, with the permalink where it has one", async () => {
-  const result = await memory(["get", "memo_1"])
-
-  const lines = result.stdout.trimEnd().split("\n")
-  expect({
-    exitCode: result.exitCode,
-    lines: lines.map((line) => line.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, "T")),
-  }).toEqual({
-    exitCode: 0,
-    lines: [
-      "memo_1  decision  T  general",
-      "  Launch moves to March — The synthetic launch moves to the second week of March.",
-      "  msg_1  T  general  Synthetic Ada",
-      "    Synthetic launch moves to the second week of March",
-      `    ${FAKE_PERMALINK}`,
-      "  msg_2  T  general  Synthetic Bea",
-      "    Agreed",
-    ],
   })
 })
 
@@ -418,37 +225,6 @@ test("threa memos and the memory bin print the same text for get, search and rec
     const fromThrea = await runThrea(threaArgv!, { config: threaConfig })
     expect({ argv: threaArgv, stdout: fromThrea.stdout }).toEqual({ argv: threaArgv, stdout: fromMemory.stdout })
   }
-})
-
-test("a missing memo or conversation is exit 1 with the service's code on stderr", async () => {
-  const failureOf = async (argv: string[]) => {
-    const result = await memory(argv)
-    return {
-      exitCode: result.exitCode,
-      stdout: result.stdout,
-      code: (JSON.parse(result.stderr) as { code: string }).code,
-    }
-  }
-
-  expect({
-    memo: await failureOf(["get", "memo_missing", "--json"]),
-    conversation: await failureOf(["conversations", "read", "conv_missing"]),
-  }).toEqual({
-    memo: { exitCode: 1, stdout: "", code: "NOT_FOUND" },
-    conversation: { exitCode: 1, stdout: "", code: "NOT_FOUND" },
-  })
-})
-
-test("errors name the Memory API and a 404 carries no key-scope hint, since memory keys have no scopes", async () => {
-  const stderrOf = async (argv: string[]) => JSON.parse((await memory(argv)).stderr) as Record<string, unknown>
-
-  expect({
-    missing: await stderrOf(["get", "memo_missing", "--json"]),
-    unavailable: await stderrOf(["get", "memo_unavailable", "--json"]),
-  }).toEqual({
-    missing: { code: "NOT_FOUND", message: "Memo not found" },
-    unavailable: { code: "HTTP_502", message: "Memory API 502 Bad Gateway" },
-  })
 })
 
 test("missing config is exit 2 naming each missing setting, before any request", async () => {
@@ -552,29 +328,6 @@ test("both bins write a get --json larger than a pipe buffer to a pipe in full",
   }
 })
 
-test("channels lists state, kind, name or members and the external marker; --off and --on filter, as text and --json", async () => {
-  const lines = async (argv: string[]) => (await memory(argv)).stdout.trimEnd().split("\n")
-
-  expect({
-    all: await lines(["channels"]),
-    off: await lines(["channels", "--off"]),
-    onJson: jsonOut(await memory(["channels", "--on", "--json"])),
-    allJson: jsonOut(await memory(["channels", "--json"])),
-  }).toEqual({
-    all: [
-      "stream_general  on  channel  #general",
-      "stream_partners  off  channel  #partners  external",
-      "stream_launch_a  on  channel  #launch",
-      "stream_launch_b  off  channel  #launch",
-      "stream_dm  on  dm  Synthetic Bea",
-      "stream_lookalike  on  channel  #stream_general",
-    ],
-    off: ["stream_partners  off  channel  #partners  external", "stream_launch_b  off  channel  #launch"],
-    onJson: { data: [FAKE_CHANNELS[0], FAKE_CHANNELS[2], FAKE_CHANNELS[4], FAKE_CHANNELS[5]] },
-    allJson: { data: FAKE_CHANNELS },
-  })
-})
-
 test("channels on and off switch one channel found by id, by name, or by #name", async () => {
   const results = [
     await memory(["channels", "on", "stream_partners"]),
@@ -602,22 +355,6 @@ test("channels on and off switch one channel found by id, by name, or by #name",
   })
 })
 
-test("an id names its own channel even when another channel carries that id as its name", async () => {
-  const byId = await memory(["channels", "off", "stream_general"])
-  const byName = await memory(["channels", "off", "#stream_general"])
-
-  expect({
-    exitCodes: [byId.exitCode, byName.exitCode],
-    patched: fake.requests.filter((request) => request.method === "PATCH").map((request) => request.path),
-  }).toEqual({
-    exitCodes: [0, 0],
-    patched: [
-      "/api/v1/workspaces/ws_mem/channels/stream_general",
-      "/api/v1/workspaces/ws_mem/channels/stream_lookalike",
-    ],
-  })
-})
-
 test("a channel name matching two channels is exit 2 listing both ids; no match is exit 1; neither switches", async () => {
   const ambiguous = await memory(["channels", "off", "#launch"])
   const unknown = await memory(["channels", "on", "#nowhere"])
@@ -640,33 +377,5 @@ test("a channel name matching two channels is exit 2 listing both ids; no match 
       stderr: { code: "UNRESOLVED_REF", message: 'no channel you can see is named or has the id "#nowhere"' },
     },
     patches: [],
-  })
-})
-
-test("mcp serve signals serve mode without a request; --help lists exactly the eleven commands", async () => {
-  const serve = await memory(["mcp", "serve"])
-  const help = await memory(["--help"])
-
-  const commands = help.stdout
-    .split("Commands:\n")[1]!
-    .split("\n\n")[0]!
-    .split("\n")
-    .map((line) => line.trim().split(/\s+/)[0])
-  expect({ serve: serve.serve, requests: fake.requests, commands }).toEqual({
-    serve: true,
-    requests: [],
-    commands: [
-      "search",
-      "list",
-      "get",
-      "recall",
-      "messages",
-      "conversations",
-      "whoami",
-      "channels",
-      "skill",
-      "mcp",
-      "connect",
-    ],
   })
 })

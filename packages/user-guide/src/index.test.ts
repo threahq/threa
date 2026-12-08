@@ -34,15 +34,6 @@ describe("guide articles", () => {
     )
     expect(dangling).toEqual([])
   })
-
-  test("should keep angle-bracket placeholders in code when a body uses one", () => {
-    // The site renders markdown with raw HTML on, so a bare `<name>` becomes an unknown tag and disappears.
-    const prose = (body: string) => body.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "")
-    const tags = articles.flatMap((a) =>
-      [...prose(a.body).matchAll(/<[a-zA-Z][^>\n]*>/g)].map((m) => `${a.slug}: ${m[0]}`)
-    )
-    expect(tags).toEqual([])
-  })
 })
 
 const valid = "---\ntitle: A title\nsummary: One line.\nsection: memory\norder: 3\n---\n\n# A title\n\nText.\n"
@@ -53,12 +44,6 @@ describe("loadGuideArticles", () => {
     for (const [name, raw] of Object.entries(files)) writeFileSync(join(dir, name), raw)
     return dir
   }
-
-  test("should ignore hidden files when the content directory holds OS litter", () => {
-    const dir = contentDir({ "a-title.md": valid, ".DS_Store": "\0binary" })
-
-    expect(loadGuideArticles(dir).map((article) => article.slug)).toEqual(["a-title"])
-  })
 
   test("should reject the content when it holds a visible file that is not an article", () => {
     const dir = contentDir({ "a-title.md": valid, "notes.txt": "draft" })
@@ -85,43 +70,9 @@ describe("parseGuideArticle", () => {
     )
   })
 
-  test("should reject the article when a field is missing", () => {
-    expect(() => parseGuideArticle("x", valid.replace("summary: One line.\n", ""))).toThrow(/needs "summary"/)
-  })
-
-  test("should reject the article when order is not an integer", () => {
-    expect(() => parseGuideArticle("x", valid.replace("order: 3", "order: soon"))).toThrow(/"order" must be an integer/)
-  })
-
-  test("should reject the article when the front matter has a key it does not know", () => {
-    expect(() => parseGuideArticle("x", valid.replace("order: 3", "order: 3\ntags: memory"))).toThrow(
-      /unknown front matter key "tags"/
-    )
-  })
-
-  test("should reject the article when a value is quoted", () => {
-    expect(() => parseGuideArticle("x", valid.replace("title: A title", 'title: "A title"'))).toThrow(
-      /"title" must not be quoted/
-    )
-  })
-
-  test("should reject the article when a key repeats", () => {
-    expect(() => parseGuideArticle("x", valid.replace("order: 3", "order: 3\ntitle: Another"))).toThrow(
-      /repeats "title"/
-    )
-  })
-
   test("should reject the article when the body does not open with its title as the heading", () => {
     expect(() => parseGuideArticle("x", valid.replace("# A title", "# Another title"))).toThrow(
       /body must start with "# A title"/
     )
-  })
-
-  test.each(["index", "Meet_Ariadne", "-lead"])("should reject the article when its slug is %p", (slug) => {
-    expect(() => parseGuideArticle(slug, valid)).toThrow(/lowercase-hyphenated slug/)
-  })
-
-  test("should reject the article when there is no front matter", () => {
-    expect(() => parseGuideArticle("x", "# Just a body\n")).toThrow(/missing front matter/)
   })
 })

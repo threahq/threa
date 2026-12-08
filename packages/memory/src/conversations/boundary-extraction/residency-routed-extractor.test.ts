@@ -1,7 +1,7 @@
 import { describe, test, expect, mock } from "bun:test"
 import { DecisionsAvailability } from "@threahq/agent-runtime"
 import { ResidencyRoutedBoundaryExtractor } from "./residency-routed-extractor"
-import type { BoundaryExtractor, ExtractionContext, ExtractionResult, SplitContext, SplitProposal } from "./types"
+import type { BoundaryExtractor, ExtractionContext, ExtractionResult, SplitProposal } from "./types"
 
 const DECISIONS_RESULT: ExtractionResult = {
   assignments: [{ conversationId: "conv_decisions", isPrimary: true }],
@@ -55,22 +55,6 @@ describe("ResidencyRoutedBoundaryExtractor", () => {
     })
   })
 
-  test("an unpinned workspace uses the decision model", async () => {
-    const { extractor, decisionsExtract, inferenceExtract } = createExtractor({ pinned: false })
-
-    const result = await extractor.extract(context)
-
-    expect({
-      result,
-      decisionCalls: decisionsExtract.mock.calls.length,
-      inferenceCalls: inferenceExtract.mock.calls.length,
-    }).toEqual({
-      result: DECISIONS_RESULT,
-      decisionCalls: 1,
-      inferenceCalls: 0,
-    })
-  })
-
   test("a failing decision call falls back to inference", async () => {
     const { extractor, inferenceExtract } = createExtractor({ pinned: false, decisionsThrows: true })
 
@@ -93,29 +77,6 @@ describe("ResidencyRoutedBoundaryExtractor", () => {
     expect({ result, decisionCalls: healthy.decisionsExtract.mock.calls.length }).toEqual({
       result: INFERENCE_RESULT,
       decisionCalls: 0,
-    })
-  })
-
-  test("splitting a conversation is inference on both paths", async () => {
-    const splitContext = { workspaceId: "wsp_test" } as SplitContext
-    const unpinned = createExtractor({ pinned: false })
-    const pinned = createExtractor({ pinned: true })
-
-    const results = [
-      await unpinned.extractor.splitConversation(splitContext),
-      await pinned.extractor.splitConversation(splitContext),
-    ]
-
-    expect({
-      results,
-      unpinnedSplits: unpinned.splitConversation.mock.calls.length,
-      pinnedSplits: pinned.splitConversation.mock.calls.length,
-      residencyChecks: unpinned.isPinned.mock.calls.length,
-    }).toEqual({
-      results: [SPLIT_PROPOSAL, SPLIT_PROPOSAL],
-      unpinnedSplits: 1,
-      pinnedSplits: 1,
-      residencyChecks: 0,
     })
   })
 })

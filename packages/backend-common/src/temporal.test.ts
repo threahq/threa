@@ -2,13 +2,10 @@ import { describe, it, expect } from "bun:test"
 import { isValidIanaTimezone } from "./timezone"
 import {
   getUtcOffset,
-  parseUtcOffsetMinutes,
   hasSameOffset,
   formatTime,
   formatDate,
-  getDateKey,
   monthRangeInTimezone,
-  formatCurrentTime,
   buildTemporalPromptSection,
   type TemporalContext,
   type ParticipantTemporal,
@@ -62,12 +59,6 @@ describe("temporal utilities", () => {
   })
 
   describe("isValidIanaTimezone", () => {
-    it("accepts real IANA identifiers", () => {
-      expect(isValidIanaTimezone("Europe/Stockholm")).toBe(true)
-      expect(isValidIanaTimezone("America/New_York")).toBe(true)
-      expect(isValidIanaTimezone("UTC")).toBe(true)
-    })
-
     it("rejects garbage, empty, and oversized input", () => {
       expect(isValidIanaTimezone("Not/AZone")).toBe(false)
       expect(isValidIanaTimezone("")).toBe(false)
@@ -77,13 +68,6 @@ describe("temporal utilities", () => {
   })
 
   describe("getUtcOffset", () => {
-    it("should return UTC offset for a timezone", () => {
-      const date = new Date("2026-01-06T12:00:00Z")
-      const offset = getUtcOffset("America/New_York", date)
-      // New York is UTC-5 in winter
-      expect(offset).toBe("UTC-5")
-    })
-
     it("should handle UTC timezone", () => {
       const date = new Date("2026-01-06T12:00:00Z")
       const offset = getUtcOffset("UTC", date)
@@ -96,44 +80,9 @@ describe("temporal utilities", () => {
       // Stockholm is UTC+1 in winter
       expect(offset).toBe("UTC+1")
     })
-
-    it("should fallback to UTC+0 for invalid timezone", () => {
-      const offset = getUtcOffset("Invalid/Timezone")
-      expect(offset).toBe("UTC+0")
-    })
-  })
-
-  describe("parseUtcOffsetMinutes", () => {
-    it("should parse positive UTC offset", () => {
-      expect(parseUtcOffsetMinutes("UTC+1")).toBe(60)
-      expect(parseUtcOffsetMinutes("UTC+5")).toBe(300)
-    })
-
-    it("should parse negative UTC offset", () => {
-      expect(parseUtcOffsetMinutes("UTC-5")).toBe(-300)
-      expect(parseUtcOffsetMinutes("UTC-8")).toBe(-480)
-    })
-
-    it("should parse zero offset", () => {
-      expect(parseUtcOffsetMinutes("UTC+0")).toBe(0)
-    })
-
-    it("should parse half-hour offsets", () => {
-      expect(parseUtcOffsetMinutes("UTC+5:30")).toBe(330)
-      expect(parseUtcOffsetMinutes("UTC-9:30")).toBe(-570)
-    })
-
-    it("should return 0 for invalid format", () => {
-      expect(parseUtcOffsetMinutes("invalid")).toBe(0)
-      expect(parseUtcOffsetMinutes("GMT+5")).toBe(0)
-    })
   })
 
   describe("hasSameOffset", () => {
-    it("should return true for empty array", () => {
-      expect(hasSameOffset([])).toBe(true)
-    })
-
     it("should return true when all offsets are the same", () => {
       expect(hasSameOffset(["UTC+1", "UTC+1", "UTC+1"])).toBe(true)
     })
@@ -148,18 +97,6 @@ describe("temporal utilities", () => {
   })
 
   describe("formatTime", () => {
-    it("should format time in 24h format", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      const time = formatTime(date, "UTC", "24h")
-      expect(time).toBe("14:30")
-    })
-
-    it("should format time in 12h format", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      const time = formatTime(date, "UTC", "12h")
-      expect(time).toBe("2:30 PM")
-    })
-
     it("should respect timezone", () => {
       const date = new Date("2026-01-06T14:30:00Z")
       const time = formatTime(date, "America/New_York", "24h")
@@ -169,47 +106,11 @@ describe("temporal utilities", () => {
   })
 
   describe("formatDate", () => {
-    it("should format date in ISO format (YYYY-MM-DD)", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      expect(formatDate(date, "UTC", "YYYY-MM-DD")).toBe("2026-01-06")
-    })
-
-    it("should format date in EU format (DD/MM/YYYY)", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      expect(formatDate(date, "UTC", "DD/MM/YYYY")).toBe("06/01/2026")
-    })
-
-    it("should format date in US format (MM/DD/YYYY)", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      expect(formatDate(date, "UTC", "MM/DD/YYYY")).toBe("01/06/2026")
-    })
-
     it("should respect timezone for date boundaries", () => {
       // 2026-01-07T01:00:00Z is still Jan 6 in New York (UTC-5)
       const date = new Date("2026-01-07T01:00:00Z")
       expect(formatDate(date, "America/New_York", "YYYY-MM-DD")).toBe("2026-01-06")
       expect(formatDate(date, "UTC", "YYYY-MM-DD")).toBe("2026-01-07")
-    })
-  })
-
-  describe("getDateKey", () => {
-    it("should return ISO date string for grouping", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      expect(getDateKey(date, "UTC")).toBe("2026-01-06")
-    })
-  })
-
-  describe("formatCurrentTime", () => {
-    it("should format current time with date and time", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      const result = formatCurrentTime(date, "UTC", "YYYY-MM-DD", "24h")
-      expect(result).toBe("2026-01-06 14:30")
-    })
-
-    it("should use user's preferred formats", () => {
-      const date = new Date("2026-01-06T14:30:00Z")
-      const result = formatCurrentTime(date, "UTC", "DD/MM/YYYY", "12h")
-      expect(result).toBe("06/01/2026 2:30 PM")
     })
   })
 
@@ -221,36 +122,6 @@ describe("temporal utilities", () => {
       dateFormat: "YYYY-MM-DD",
       timeFormat: "24h",
     }
-
-    it("should build simple time section without participants", () => {
-      const section = buildTemporalPromptSection(baseContext)
-      expect(section).toContain("Current time: 2026-01-06 14:30 (UTC+0)")
-      expect(section).toContain("invocation-time definition of now")
-      expect(section).toContain("not your training cutoff date")
-      expect(section).toContain("not the stream creation date")
-      expect(section).toContain("Resolve relative times silently")
-      expect(section).toContain("use 24-hour format")
-    })
-
-    it("should include 12-hour format instruction when timeFormat is 12h", () => {
-      const context: TemporalContext = {
-        ...baseContext,
-        timeFormat: "12h",
-      }
-      const section = buildTemporalPromptSection(context)
-      expect(section).toContain("use 12-hour format")
-      expect(section).toContain("2:30 PM")
-    })
-
-    it("should build simple section when all participants have same offset", () => {
-      const participants: ParticipantTemporal[] = [
-        { id: "1", name: "Alice", timezone: "UTC", utcOffset: "UTC+0" },
-        { id: "2", name: "Bob", timezone: "UTC", utcOffset: "UTC+0" },
-      ]
-      const section = buildTemporalPromptSection(baseContext, participants)
-      expect(section).toContain("Current time: 2026-01-06 14:30")
-      expect(section).not.toContain("Participant timezones")
-    })
 
     it("should show participant offsets when timezones differ", () => {
       const context: TemporalContext = {

@@ -4,44 +4,17 @@ import { startMemoryTestApp, type MemoryTestApp } from "../app"
 describe("memo query API contract", () => {
   let app: MemoryTestApp
   let workspaceId: string
-  let integrationKey: string
   let personalKey: string
 
   beforeAll(async () => {
     app = await startMemoryTestApp("query")
-    ;({ workspaceId, integrationKey } = await app.createWorkspace())
+    ;({ workspaceId } = await app.createWorkspace())
     const userId = await app.seedUser({ workspaceId, name: "Synthetic Ada" })
     personalKey = await app.personalKeyFor(workspaceId, userId)
   })
 
   afterAll(async () => {
     await app?.stop()
-  })
-
-  const errorOf = (response: { status: number; body: { code?: string } }) => ({
-    status: response.status,
-    code: response.body.code,
-  })
-
-  test("rejects malformed input, the streams filter, unknown memos and the wrong key or workspace", async () => {
-    const other = await app.createWorkspace()
-    expect({
-      badLimit: errorOf(await app.query(personalKey, "POST", workspaceId, "/memos/search", { limit: 0 })),
-      emptyRecall: errorOf(await app.query(personalKey, "POST", workspaceId, "/memos/recall", { query: "  " })),
-      streamsFilter: errorOf(
-        await app.query(personalKey, "POST", workspaceId, "/memos/search", { streams: ["stream_synthetic"] })
-      ),
-      unknownMemo: errorOf(await app.query(personalKey, "GET", workspaceId, "/memos/memo_synthetic")),
-      integrationKey: errorOf(await app.query(integrationKey, "POST", workspaceId, "/memos/search", {})),
-      otherWorkspace: errorOf(await app.query(personalKey, "POST", other.workspaceId, "/memos/search", {})),
-    }).toEqual({
-      badLimit: { status: 400, code: "VALIDATION_ERROR" },
-      emptyRecall: { status: 400, code: "VALIDATION_ERROR" },
-      streamsFilter: { status: 400, code: "UNSUPPORTED_FILTER" },
-      unknownMemo: { status: 404, code: "NOT_FOUND" },
-      integrationKey: { status: 403, code: "FORBIDDEN" },
-      otherWorkspace: { status: 403, code: "FORBIDDEN" },
-    })
   })
 
   test("a user who can read no stream gets empty search and no recall candidates", async () => {

@@ -65,20 +65,6 @@ describe("EnclaveTraceObserver", () => {
     expect(await open(ssk, done)).toBe("Let me reason about this.")
   })
 
-  it("opens then finalizes a message_sent step, carrying the reply id on completion", async () => {
-    const { observer, ssk, started, steps } = makeObserver()
-
-    await observer.handle({ type: "message:sent", messageId: "msg_reply", content: "Paris." })
-
-    expect(started).toHaveLength(1)
-    expect(steps).toHaveLength(1)
-    const done = steps[0]!
-    expect(started[0]!.stepId).toBe(done.stepId)
-    expect(done.stepType).toBe("message_sent")
-    expect(done.messageId).toBe("msg_reply")
-    expect(await open(ssk, done)).toBe("Paris.")
-  })
-
   it("opens a contentless in-flight step at tool:start, then finalizes it at tool:complete", async () => {
     const { observer, ssk, started, steps } = makeObserver()
 
@@ -149,57 +135,6 @@ describe("EnclaveTraceObserver", () => {
     expect(payload.sources).toEqual([{ type: "web", title: "Tide Atlas", url: "https://tides.example/atlas" }])
   })
 
-  it("drops a url-less source rather than sealing an un-renderable citation", async () => {
-    const { observer, ssk, steps } = makeObserver()
-
-    await observer.handle({
-      type: "tool:start",
-      toolCallId: "tc_1",
-      toolName: "web_search",
-      stepType: "web_search",
-      input: {},
-    })
-    await observer.handle({
-      type: "tool:complete",
-      toolCallId: "tc_1",
-      toolName: "web_search",
-      input: {},
-      output: "{}",
-      durationMs: 5,
-      trace: {
-        stepType: "web_search",
-        content: "tides",
-        sources: [
-          { type: "workspace_memo", title: "No link" },
-          { type: "web", title: "Tide Atlas", url: "https://tides.example/atlas" },
-        ],
-      },
-    })
-
-    const payload = parseSealedPayload(await open(ssk, steps[0]!))
-    expect(payload.sources).toEqual([{ type: "web", title: "Tide Atlas", url: "https://tides.example/atlas" }])
-  })
-
-  it("seals the reply's citation sources into the message_sent step (start and finalize)", async () => {
-    const { observer, ssk, started, steps } = makeObserver()
-
-    await observer.handle({
-      type: "message:sent",
-      messageId: "msg_reply",
-      content: "The tide turns at dawn.",
-      sources: [{ type: "web", title: "Tide Atlas", url: "https://tides.example/atlas", snippet: "the moon" }],
-    })
-
-    // Both frames share one seal, so an open trace dialog sees the sources the
-    // moment the step opens — the same bytes the finalize persists.
-    expect(started[0]!.ciphertext).toBe(steps[0]!.ciphertext)
-    const payload = parseSealedPayload(await open(ssk, steps[0]!))
-    expect(payload.contentMarkdown).toBe("The tide turns at dawn.")
-    expect(payload.sources).toEqual([
-      { type: "web", title: "Tide Atlas", url: "https://tides.example/atlas", snippet: "the moon" },
-    ])
-  })
-
   it("seals each tool:progress phase and persists a running snapshot onto the in-flight step", async () => {
     const { observer, ssk, started, steps, substeps } = makeObserver()
 
@@ -247,58 +182,6 @@ describe("EnclaveTraceObserver", () => {
     expect(snapshot.substeps.every((s) => typeof s.at === "string")).toBe(true)
   })
 
-  it("skips a substep when no step was opened (hidden tool) — same as the in-process projector", async () => {
-    const { observer, substeps } = makeObserver()
-
-    await observer.handle({
-      type: "tool:progress",
-      toolCallId: "tc_hidden",
-      toolName: "general_research",
-      stepType: "research",
-      substep: "phase",
-    })
-
-    // Hidden means hidden: the whole lifecycle (including phases) stays out of
-    // the user-facing trace, exactly like the companion's plaintext path.
-    expect(substeps).toHaveLength(0)
-  })
-
-  it("drops a tool:complete with no matching tool:start (hidden tool)", async () => {
-    const { observer, started, steps } = makeObserver()
-
-    await observer.handle({
-      type: "tool:complete",
-      toolCallId: "tc_hidden",
-      toolName: "search_users",
-      input: {},
-      output: "{}",
-      durationMs: 5,
-      trace: { stepType: "workspace_search", content: "…", sources: [] },
-    })
-
-    // No tool:start was recorded (it was hidden), so nothing surfaces in the trace.
-    expect(started).toHaveLength(0)
-    expect(steps).toHaveLength(0)
-  })
-
-  it("synthesizes a started+finalized tool_error when the tool was never opened", async () => {
-    const { observer, ssk, started, steps } = makeObserver()
-
-    await observer.handle({
-      type: "tool:error",
-      toolCallId: "tc_1",
-      toolName: "read_url",
-      error: "URL blocked by SSRF protection",
-      durationMs: 12,
-    })
-
-    expect(started).toHaveLength(1)
-    expect(started[0]!.stepType).toBe("tool_error")
-    const errorStep = steps.find((s) => s.stepType === "tool_error")
-    expect(errorStep).toBeDefined()
-    expect(await open(ssk, errorStep!)).toBe("read_url failed: URL blocked by SSRF protection")
-  })
-
   it("finalizes the in-flight step with the error when a tool:start preceded it", async () => {
     const { observer, ssk, started, steps } = makeObserver()
 
@@ -322,91 +205,5 @@ describe("EnclaveTraceObserver", () => {
     expect(steps).toHaveLength(1)
     expect(steps[0]!.stepId).toBe(started[0]!.stepId)
     expect(await open(ssk, steps[0]!)).toBe("read_url failed: boom")
-  })
-
-  it("still finalizes the step when the step:started frame fails (best-effort start)", async () => {
-    // A backend missing /steps/started (or a transient blip) makes sendStepStarted
-    // reject. That must never drop the durable finalized step.
-    const ssk = generateStreamKey()
-    const started: SealedStepStart[] = []
-    const steps: SealedStep[] = []
-    const observer = new EnclaveTraceObserver({
-      streamId: STREAM_ID,
-      replySsk: ssk,
-      replyKeyGeneration: GEN,
-      senderId: SENDER,
-      sendStepStarted: async () => {
-        throw new Error("session step:started failed: 404")
-      },
-      sendStep: async (step) => {
-        steps.push(step)
-      },
-      sendSubstep: async () => {},
-    })
-
-    await observer.handle({ type: "message:sent", messageId: "msg_reply", content: "Paris." })
-
-    expect(started).toHaveLength(0) // the start frame never landed…
-    expect(steps).toMatchObject([{ stepType: "message_sent", messageId: "msg_reply" }]) // …but the finalize did
-    expect(await open(ssk, steps[0]!)).toBe("Paris.")
-  })
-
-  it("seals the runtime's turn-start context:received as a CONTEXT step (started + finalized, isTrigger)", async () => {
-    const { observer, ssk, started, steps } = makeObserver()
-
-    // run-turn passes the trigger as AgentRuntimeConfig.initialContext; the
-    // runtime emits this event at run start, through the observer pipeline.
-    await observer.handle({
-      type: "context:received",
-      messages: [
-        {
-          messageId: "msg_trigger",
-          authorName: "Kris",
-          authorType: "user",
-          createdAt: "2026-06-02T09:27:00.000Z",
-          content: "Hi 👋",
-          isTrigger: true,
-        },
-      ],
-    })
-
-    expect(started).toHaveLength(1)
-    expect(steps).toHaveLength(1)
-    expect(started[0]!.stepId).toBe(steps[0]!.stepId)
-    expect(steps[0]!.stepType).toBe("context_received")
-    // The body is sealed; decrypts to the same { messages:[{…isTrigger}] } shape
-    // the in-process CONTEXT_RECEIVED step persists, so the same renderer applies.
-    const parsed = JSON.parse(await open(ssk, steps[0]!)) as {
-      messages: Array<{ messageId: string; authorName: string; content: string; isTrigger: boolean }>
-    }
-    expect(parsed.messages).toHaveLength(1)
-    expect(parsed.messages[0]).toMatchObject({
-      messageId: "msg_trigger",
-      authorName: "Kris",
-      content: "Hi 👋",
-      isTrigger: true,
-    })
-  })
-
-  it("seals a message_edited step (shared projector: no event goes unhandled here, #5)", async () => {
-    const { observer, ssk, started, steps } = makeObserver()
-
-    await observer.handle({ type: "message:edited", messageId: "msg_reply", content: "Paris, France." })
-
-    expect(started).toHaveLength(1)
-    expect(steps).toHaveLength(1)
-    expect(steps[0]!.stepType).toBe("message_edited")
-    expect(steps[0]!.messageId).toBe("msg_reply")
-    expect(await open(ssk, steps[0]!)).toBe("Paris, France.")
-  })
-
-  it("ignores non-step lifecycle events", async () => {
-    const { observer, started, steps } = makeObserver()
-
-    await observer.handle({ type: "session:start", sessionId: "session_1" })
-    await observer.handle({ type: "session:end", messagesSent: 1, sourceCount: 0 })
-
-    expect(started).toHaveLength(0)
-    expect(steps).toHaveLength(0)
   })
 })

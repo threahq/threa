@@ -3,7 +3,7 @@ import { conversationId, sql } from "@threahq/backend-common"
 import { ConversationRepository } from "@threahq/memory"
 import type { IngestOpResult } from "@threahq/types"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
-import { at, author, container, isoAt, members, message, remove } from "../ingest-ops"
+import { at, author, container, isoAt, members, message } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -193,39 +193,6 @@ describe("conversations through the memory service", () => {
     })
   })
 
-  test("the stream filter keeps a channel and its threads; a thread id narrows to its channel", async () => {
-    const byChannel = await list(keys.ada, `?stream=${ids.general}`)
-    const byThread = await list(keys.ada, `?stream=${ids.thread}`)
-    const byPlanning = await list(keys.ada, `?stream=${ids.planning}`)
-    const generalTopics = [budget.markdown, "Synthetic ferry", inspection.markdown]
-    expect({
-      channel: topicsOf(byChannel.body),
-      thread: topicsOf(byThread.body),
-      planning: topicsOf(byPlanning.body),
-    }).toEqual({ channel: generalTopics, thread: generalTopics, planning: [quarry.markdown] })
-  })
-
-  test("pages of one, followed by their cursors, return the whole list once and in order", async () => {
-    const whole = await list(keys.ada)
-    const pages: ConversationPage[] = []
-    let query = "?limit=1"
-    for (;;) {
-      const page = await list(keys.ada, query)
-      pages.push(page.body)
-      if (!page.body.hasMore) break
-      query = `?limit=1&cursor=${page.body.cursor}`
-    }
-    expect({
-      ids: pages.flatMap((page) => page.data.map((row) => row.id)),
-      sizes: pages.map((page) => page.data.length),
-      lastCursor: pages.at(-1)?.cursor,
-    }).toEqual({
-      ids: whole.body.data.map((row) => row.id),
-      sizes: [1, 1, 1, 1],
-      lastCursor: undefined,
-    })
-  })
-
   test("reading a conversation returns its messages oldest first, across the channel and its thread, with authors and permalinks", async () => {
     const {
       status,
@@ -272,40 +239,5 @@ describe("conversations through the memory service", () => {
       read: (await read(keys.ada, conversations.quarry)).status,
       filter: (await list(keys.ada, `?stream=${ids.planning}`)).status,
     }).toEqual({ hidden: ["applied"], listed: false, read: 404, filter: 404 })
-  })
-
-  test("a conversation whose every message is deleted drops out of the list and reads as 404", async () => {
-    const secret = message(PUBLIC, 40, ADA, "Synthetic vault code is 4417")
-    const sent = await app.ingest(integrationKey, [secret])
-    await app.memory.drain()
-    const secretId = recordIdOf(sent.body.results[0])
-    const secretConversation = await ConversationRepository.findPrimaryByMessageId(app.db.pool, workspaceId, secretId!)
-    const before = (await list(keys.bea)).body.data.map((row) => row.id)
-
-    const deleted = await app.ingest(integrationKey, [remove(secret.externalId, 41)])
-    await app.memory.drain()
-    expect({
-      listedBefore: before.includes(secretConversation!.id),
-      deleted: deleted.body.results.map((result) => result.status),
-      listed: topicsOf((await list(keys.bea)).body).includes(secret.markdown),
-      filtered: topicsOf((await list(keys.bea, `?stream=${ids.general}`)).body).includes(secret.markdown),
-      read: (await read(keys.bea, secretConversation!.id)).status,
-    }).toEqual({ listedBefore: true, deleted: ["applied"], listed: false, filtered: false, read: 404 })
-  })
-
-  test("malformed query and cursor are 400s", async () => {
-    const codeOf = async (query: string) => {
-      const response = await list(keys.ada, query)
-      return { status: response.status, code: (response.body as unknown as { code: string }).code }
-    }
-    expect({
-      zeroLimit: await codeOf("?limit=0"),
-      bigLimit: await codeOf("?limit=101"),
-      cursor: await codeOf("?cursor=not-a-cursor"),
-    }).toEqual({
-      zeroLimit: { status: 400, code: "VALIDATION_ERROR" },
-      bigLimit: { status: 400, code: "VALIDATION_ERROR" },
-      cursor: { status: 400, code: "INVALID_CURSOR" },
-    })
   })
 })

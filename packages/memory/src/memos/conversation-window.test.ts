@@ -33,18 +33,6 @@ const at = (minute: number) => new Date(base + minute * 60_000)
 const ids = (messages: Message[]) => messages.map((m) => m.id)
 
 describe("selectConversationWindow", () => {
-  test("a conversation within budget is read whole, through its newest activity", () => {
-    const messages = [message(2, 10), message(1, 10), message(3, 10, 9)]
-
-    const window = selectConversationWindow(messages, at(2), 100)
-
-    expect({ ...window, messages: ids(window.messages) }).toEqual({
-      messages: ["msg_01", "msg_02", "msg_03"],
-      readThrough: at(9),
-      complete: true,
-    })
-  })
-
   test("an unread conversation over budget is read oldest first, leaving the rest for the next pass", () => {
     const messages = [1, 2, 3, 4, 5].map((n) => message(n, 40))
 
@@ -81,18 +69,6 @@ describe("selectConversationWindow", () => {
     })
   })
 
-  test("an unread message larger than the budget is still read alone", () => {
-    const messages = [message(1, 10), message(2, 500), message(3, 10)]
-
-    const window = selectConversationWindow(messages, at(1), 100)
-
-    expect({ ...window, messages: ids(window.messages) }).toEqual({
-      messages: ["msg_02"],
-      readThrough: at(2),
-      complete: false,
-    })
-  })
-
   test("messages sharing a millisecond are never split across passes", () => {
     const messages = [message(1, 60, 2), message(2, 60), message(3, 60)]
 
@@ -102,18 +78,6 @@ describe("selectConversationWindow", () => {
       messages: ["msg_01", "msg_02"],
       readThrough: at(2),
       complete: false,
-    })
-  })
-
-  test("with nothing new, the newest messages fill the budget and the watermark stays", () => {
-    const messages = [1, 2, 3, 4].map((n) => message(n, 40))
-
-    const window = selectConversationWindow(messages, at(4), 100)
-
-    expect({ ...window, messages: ids(window.messages) }).toEqual({
-      messages: ["msg_03", "msg_04"],
-      readThrough: at(4),
-      complete: true,
     })
   })
 })

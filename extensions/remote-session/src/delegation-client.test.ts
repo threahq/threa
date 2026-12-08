@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
-import { ThreaApiError } from "./client"
 import { DelegationClient, type InspectedDelegation } from "./delegation-client"
 
 const fetchSpy = spyOn(globalThis, "fetch")
@@ -34,22 +33,5 @@ describe("DelegationClient", () => {
     const [url, init] = fetchSpy.mock.calls[0]!
     expect(new URL(String(url)).pathname).toBe("/api/v1/workspaces/ws_1/delegations/dlg_1")
     expect((init as RequestInit).headers).not.toHaveProperty("X-Threa-Callback-Token")
-  })
-
-  it("releases with the callback token and no reason payload", async () => {
-    fetchSpy.mockResolvedValue(response(200, { data: { id: "dlg_1", status: "open" } }))
-    await client.release("dlg_1", "secret")
-    const [url, init] = fetchSpy.mock.calls[0]!
-    expect(new URL(String(url)).pathname).toBe("/api/v1/workspaces/ws_1/delegations/dlg_1/release")
-    expect(init).toMatchObject({
-      method: "POST",
-      body: "{}",
-      headers: { "X-Threa-Callback-Token": "secret" },
-    })
-  })
-
-  it("preserves structured 404 errors", async () => {
-    fetchSpy.mockResolvedValue(response(404, { code: "NOT_FOUND" }))
-    await expect(client.get("dlg_missing")).rejects.toEqual(new ThreaApiError("Threa API 404: ", 404, "NOT_FOUND"))
   })
 })

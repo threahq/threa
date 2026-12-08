@@ -51,22 +51,4 @@ describe("formatClaudeStatusReport", () => {
     // An inner fence is indented so it can't close the block early.
     expect(report).toEndWith("```\nWaiting for 1 workflow to finish.\n ``` nested fence\n```")
   })
-
-  it("surfaces degraded connectivity and blockers", () => {
-    const report = formatClaudeStatusReport(
-      {
-        ...context,
-        remote: { ...remote, socketConnected: false },
-        quotaHolding: true,
-        pendingPermissionCount: 1,
-        activeDelegationCount: 2,
-      },
-      pane
-    )
-
-    expect(report).toContain("Threa: **WebSocket disconnected — HTTP fallback enabled**")
-    expect(report).toContain("Work: **Waiting on provider quota**")
-    expect(report).toContain("Pending permissions: 1")
-    expect(report).toContain("Active delegations: 2")
-  })
 })

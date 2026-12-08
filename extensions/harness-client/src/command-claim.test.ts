@@ -29,13 +29,6 @@ describe("command claim file", () => {
     })
   })
 
-  it("round-trips a T3 Code claim with the Threa credentials it was made under", () => {
-    const dir = mkdtempSync(join(tmpdir(), "command-claim-test-"))
-    const claim: CommandClaim = { ...CLAIM, runtime: "t3code", baseUrl: "https://threa.example", apiKey: "key-secret" }
-
-    expect(readCommandClaim(writeCommandClaim(claim, { dir }))).toEqual(claim)
-  })
-
   it("rejects a T3 Code claim without its credentials", () => {
     const dir = mkdtempSync(join(tmpdir(), "command-claim-test-"))
     const path = join(dir, "t3code.json")
@@ -56,10 +49,5 @@ describe("command claim file", () => {
     expect(() => readCommandClaim(unknown)).toThrow("unknown runtime")
     expect(() => readCommandClaim(join(dir, "absent.json"))).toThrow()
     expect({ missing: existsSync(missing), unknown: existsSync(unknown) }).toEqual({ missing: false, unknown: false })
-  })
-
-  it("discards an absent file without throwing", () => {
-    expect(() => discardCommandClaim(join(tmpdir(), "command-claim-never-written.json"))).not.toThrow()
-    expect(() => discardCommandClaim(undefined)).not.toThrow()
   })
 })

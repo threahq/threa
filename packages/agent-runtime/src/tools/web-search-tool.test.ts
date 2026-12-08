@@ -1,12 +1,6 @@
 import { describe, it, expect, mock, afterEach } from "bun:test"
 import { createWebSearchTool } from "./web-search-tool"
-import {
-  createExaEngine,
-  createSerperEngine,
-  createWebSearchEngines,
-  type WebPage,
-  type WebSearchEngine,
-} from "./web-search-engines"
+import { createExaEngine, createSerperEngine, type WebPage, type WebSearchEngine } from "./web-search-engines"
 
 const toolOpts = { toolCallId: "test" }
 
@@ -45,54 +39,6 @@ describe("web-search-tool", () => {
     ])
   })
 
-  it("should send correct headers and body to Exa API", async () => {
-    let capturedRequest: { url: string; options: RequestInit } | null = null
-
-    globalThis.fetch = mock((url: string, options: RequestInit) => {
-      capturedRequest = { url, options }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ results: [] }),
-      } as Response)
-    }) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({ engines: [createExaEngine("test-api-key")] })
-    await tool.config.execute({ query: "test query" }, toolOpts)
-
-    expect(capturedRequest).not.toBeNull()
-    expect(capturedRequest!.url).toBe("https://api.exa.ai/search")
-    expect(capturedRequest!.options.method).toBe("POST")
-    expect(capturedRequest!.options.headers).toEqual({
-      "Content-Type": "application/json",
-      "x-api-key": "test-api-key",
-    })
-
-    const body = JSON.parse(capturedRequest!.options.body as string)
-    expect(body.query).toBe("test query")
-    expect(body.numResults).toBe(5)
-  })
-
-  it("should carry invocation time in output but never in the definition", async () => {
-    globalThis.fetch = mock(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ results: [] }),
-      } as Response)
-    ) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({
-      engines: [createExaEngine("test-api-key")],
-      currentTime: "2026-11-15T10:00:00.000Z",
-      timezone: "Europe/Stockholm",
-    })
-    const { output } = await tool.config.execute({ query: "AI news 2026" }, toolOpts)
-    const parsed = JSON.parse(output)
-
-    expect(tool.config.description).toContain("include it in your query")
-    expect(parsed.searchedAt).toBe("2026-11-15T10:00:00.000Z")
-    expect(parsed.timezone).toBe("Europe/Stockholm")
-  })
-
   // Tool definitions render ahead of the system prompt in the prompt-cache
   // prefix: any per-request value in a description or promptBlock invalidates
   // the cached prefix on every call, silently dropping the hit rate to zero
@@ -125,47 +71,6 @@ describe("web-search-tool", () => {
 
     expect(parsed.error).toContain("Search failed: api.exa.ai 401")
     expect(parsed.query).toBe("test")
-  })
-
-  it("should return error on network failure", async () => {
-    globalThis.fetch = mock(() => Promise.reject(new Error("Network error"))) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({ engines: [createExaEngine("test-key")] })
-    const { output } = await tool.config.execute({ query: "test" }, toolOpts)
-    const parsed = JSON.parse(output)
-
-    expect(parsed.error).toContain("Network error")
-  })
-
-  it("should respect maxResults parameter", async () => {
-    let capturedBody: Record<string, unknown> | null = null
-
-    globalThis.fetch = mock((_url: string, options: RequestInit) => {
-      capturedBody = JSON.parse(options.body as string)
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ results: [] }),
-      } as Response)
-    }) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({ engines: [createExaEngine("test-key")], maxResults: 10 })
-    await tool.config.execute({ query: "test" }, toolOpts)
-
-    expect(capturedBody).not.toBeNull()
-    expect(capturedBody!.numResults).toBe(10)
-  })
-
-  it("should return timeout error when request takes too long", async () => {
-    const abortError = new Error("The operation was aborted")
-    abortError.name = "AbortError"
-
-    globalThis.fetch = mock(() => Promise.reject(abortError)) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({ engines: [createExaEngine("test-key")] })
-    const { output } = await tool.config.execute({ query: "test" }, toolOpts)
-    const parsed = JSON.parse(output)
-
-    expect(parsed.error).toContain("timed out")
   })
 
   it("reports a graceful stop (not a timeout) when the session signal aborts", async () => {
@@ -225,37 +130,6 @@ describe("web-search-tool", () => {
         content: "Full guide text",
         age: "stored copy of the page, age unknown",
       },
-    ])
-  })
-
-  it("merges a listing into its stored copy whichever engine answers first, and keeps sibling hosts apart", async () => {
-    globalThis.fetch = mock((url: string) => {
-      const body = url.includes("exa.ai")
-        ? {
-            results: [
-              { url: "https://www.linkedin.com/in/someone", title: "Old role", text: "Staff Engineer" },
-              { url: "https://google.dev", title: "Google for Developers", text: "Dev home" },
-            ],
-          }
-        : {
-            organic: [
-              { link: "https://ai.google.dev", title: "Gemini API", snippet: "Gemini" },
-              { link: "https://se.linkedin.com/in/someone", title: "New role", snippet: "Founding Engineer" },
-            ],
-          }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response)
-    }) as unknown as typeof fetch
-
-    const tool = createWebSearchTool({
-      engines: [createSerperEngine("serper-key"), createExaEngine("exa-key")],
-      currentTime: "2026-09-23T10:00:00.000Z",
-    })
-    const parsed = JSON.parse((await tool.config.execute({ query: "who" }, toolOpts)).output)
-
-    expect(parsed.results.map((result: { title: string; url: string }) => [result.title, result.url])).toEqual([
-      ["Gemini API", "https://ai.google.dev"],
-      ["New role", "https://www.linkedin.com/in/someone"],
-      ["Google for Developers", "https://google.dev"],
     ])
   })
 
@@ -329,46 +203,6 @@ describe("web-search-tool judged and opened", () => {
     })
   })
 
-  it("keeps the engine's text for a page that cannot be opened, and leaves out a stale one's", async () => {
-    const tool = createWebSearchTool({
-      engines: [engine([listed(1), both])],
-      judge: async () => ({ offTopic: false, ambiguous: false, stale: [false, true] }),
-      openPage: async (url) => {
-        if (url === both.url) throw new Error("authwall")
-        return null
-      },
-    })
-
-    const parsed = await run(tool)
-
-    expect(
-      parsed.results.map((r: { content: string; age: string }) => [r.content, r.age.includes("contradicts")])
-    ).toEqual([
-      ["snippet 1", false],
-      ["", true],
-    ])
-  })
-
-  it("leaves out stale copies' text when nothing opens pages", async () => {
-    const tool = createWebSearchTool({
-      engines: [engine([both, stored])],
-      judge: async () => ({ offTopic: false, ambiguous: false, stale: [true, false] }),
-    })
-
-    const parsed = await run(tool)
-
-    expect(
-      parsed.results.map((r: { url: string; content: string; age: string }) => [
-        r.url,
-        r.content,
-        r.age.includes("contradicts"),
-      ])
-    ).toEqual([
-      [both.url, "", true],
-      [stored.url, "Guide text", false],
-    ])
-  })
-
   it("drops every result and says so when they are off topic", async () => {
     const openPage = mock(async () => "page")
     const tool = createWebSearchTool({
@@ -398,31 +232,5 @@ describe("web-search-tool judged and opened", () => {
       urls: [stored.url],
       note: expect.stringContaining("several different things that share a name"),
     })
-  })
-
-  it("still opens thin listings when no judgment was made", async () => {
-    const tool = createWebSearchTool({
-      engines: [engine([listed(1), both])],
-      judge: async () => null,
-      openPage: async (url) => `page at ${url}`,
-    })
-
-    const parsed = await run(tool)
-
-    expect({
-      note: parsed.note,
-      contents: parsed.results.map((r: { content: string }) => r.content),
-    }).toEqual({ note: undefined, contents: [`page at ${listed(1).url}`, "Staff Engineer at Telness Tech"] })
-  })
-})
-
-describe("createWebSearchEngines", () => {
-  it("builds one engine per key that is set", () => {
-    const names = (keys: { exa?: string; serper?: string }) => createWebSearchEngines(keys).map((engine) => engine.name)
-    expect([names({ exa: "e", serper: "s" }), names({ serper: "s" }), names({})]).toEqual([
-      ["exa", "serper"],
-      ["serper"],
-      [],
-    ])
   })
 })

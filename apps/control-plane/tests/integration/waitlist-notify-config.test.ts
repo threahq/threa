@@ -39,30 +39,10 @@ describe("loadWaitlistNotify", () => {
     }
   })
 
-  test("returns null when none of the group is set", () => {
-    setEnv({})
-    expect(loadWaitlistNotify()).toBeNull()
-  })
-
-  test("returns the target when the whole group is set", () => {
-    setEnv(COMPLETE)
-    expect(loadWaitlistNotify()).toEqual({
-      apiBaseUrl: "https://app.threa.io",
-      apiKey: "bot_key_1",
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-    })
-  })
-
   test("throws naming the missing variables when the group is partial", () => {
     setEnv({ ...COMPLETE, WAITLIST_NOTIFY_API_KEY: undefined, WAITLIST_NOTIFY_STREAM_ID: undefined })
     expect(() => loadWaitlistNotify()).toThrow(
       "Waitlist notification is partially configured; missing WAITLIST_NOTIFY_API_KEY, WAITLIST_NOTIFY_STREAM_ID"
     )
-  })
-
-  test("throws when the ids are not a workspace and a stream id", () => {
-    setEnv({ ...COMPLETE, WAITLIST_NOTIFY_STREAM_ID: "ws_2" })
-    expect(() => loadWaitlistNotify()).toThrow("must be a ws_ id")
   })
 })

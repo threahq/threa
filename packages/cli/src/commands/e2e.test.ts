@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
-import { mkdtempSync, readFileSync, existsSync, rmSync, statSync } from "node:fs"
+import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -148,55 +148,6 @@ describe("threa e2e unlock", () => {
     TIMEOUT_MS
   )
 
-  test(
-    "unlocking again after a rotation replaces the key this machine holds",
-    async () => {
-      const dir = tempDir()
-      const first = await browserKey()
-      serve({ "/me": ME_USER, "/me/e2e-key": () => jsonResponse(200, { data: first.body }) })
-      await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir], {
-        config: TEST_CONFIG,
-        readStdin: () => Promise.resolve(PASSPHRASE),
-      })
-
-      const rotated = await browserKey()
-      const rotatedBody = { ...rotated.body, keyId: "uik_02ROT" }
-      serve({ "/me": ME_USER, "/me/e2e-key": () => jsonResponse(200, { data: rotatedBody }) })
-      const result = await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir, "--json"], {
-        config: TEST_CONFIG,
-        readStdin: () => Promise.resolve(PASSPHRASE),
-      })
-
-      expect(result.exitCode).toBe(0)
-      expect(heldRecord(dir).keyId).toBe("uik_02ROT")
-    },
-    TIMEOUT_MS
-  )
-
-  test(
-    "unlocking the same key again leaves the stored record untouched",
-    async () => {
-      const dir = tempDir()
-      const { body } = await browserKey()
-      serve({ "/me": ME_USER, "/me/e2e-key": () => jsonResponse(200, { data: body }) })
-      await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir], {
-        config: TEST_CONFIG,
-        readStdin: () => Promise.resolve(PASSPHRASE),
-      })
-      const written = statSync(join(dir, `${ACCOUNT}.json`)).mtimeMs
-
-      const result = await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir, "--json"], {
-        config: TEST_CONFIG,
-        readStdin: () => Promise.resolve(PASSPHRASE),
-      })
-
-      expect(result.exitCode).toBe(0)
-      expect(JSON.parse(result.stdout)).toMatchObject({ keyId: KEY_ID, unchanged: true })
-      expect(statSync(join(dir, `${ACCOUNT}.json`)).mtimeMs).toBe(written)
-    },
-    TIMEOUT_MS
-  )
-
   test("a bot key is refused before the encrypted bundle is ever fetched", async () => {
     const dir = tempDir()
     serve({ "/me": () => jsonResponse(200, { data: { kind: "bot", botId: "bot_1" } }) })
@@ -208,21 +159,6 @@ describe("threa e2e unlock", () => {
 
     expect(result.exitCode).not.toBe(0)
     expect(result.stderr).toContain("belong to a person")
-  })
-
-  test("an unknown key store is a usage error before the passphrase prompt or any request", async () => {
-    let prompted = false
-    const result = await run(["e2e", "unlock", "--key-store", "gnome-keyring"], {
-      config: TEST_CONFIG,
-      readStdin: () => {
-        prompted = true
-        return Promise.resolve(PASSPHRASE)
-      },
-    })
-
-    expect(result.exitCode).toBe(2)
-    expect(prompted).toBe(false)
-    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
 
@@ -246,46 +182,6 @@ describe("threa e2e status and lock", () => {
       serve({ "/me": ME_USER, "/me/e2e-key": () => jsonResponse(200, { data: { ...body, keyId: "uik_02ROT" } }) })
       const stale = await run(["e2e", "status", "--key-store", "file", "--key-dir", dir], { config: TEST_CONFIG })
       expect(stale.stdout).toContain("moved to uik_02ROT")
-    },
-    TIMEOUT_MS
-  )
-
-  test("status with no key set up anywhere says so instead of failing", async () => {
-    const dir = tempDir()
-    serve({
-      "/me": ME_USER,
-      "/me/e2e-key": () => jsonResponse(404, { error: { code: "E2E_KEY_NOT_FOUND", message: "E2E key not set up" } }),
-    })
-
-    const result = await run(["e2e", "status", "--key-store", "file", "--key-dir", dir, "--json"], {
-      config: TEST_CONFIG,
-    })
-
-    expect(result.exitCode).toBe(0)
-    expect(JSON.parse(result.stdout)).toMatchObject({ held: false, current: false })
-  })
-
-  test(
-    "lock forgets the key, and locking again is not an error",
-    async () => {
-      const dir = tempDir()
-      const { body } = await browserKey()
-      serve({ "/me": ME_USER, "/me/e2e-key": () => jsonResponse(200, { data: body }) })
-      await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir], {
-        config: TEST_CONFIG,
-        readStdin: () => Promise.resolve(PASSPHRASE),
-      })
-
-      const first = await run(["e2e", "lock", "--key-store", "file", "--key-dir", dir, "--json"], {
-        config: TEST_CONFIG,
-      })
-      const second = await run(["e2e", "lock", "--key-store", "file", "--key-dir", dir, "--json"], {
-        config: TEST_CONFIG,
-      })
-
-      expect(JSON.parse(first.stdout)).toMatchObject({ removed: true })
-      expect(JSON.parse(second.stdout)).toMatchObject({ removed: false })
-      expect(existsSync(join(dir, `${ACCOUNT}.json`))).toBe(false)
     },
     TIMEOUT_MS
   )

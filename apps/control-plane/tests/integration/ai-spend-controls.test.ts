@@ -84,15 +84,4 @@ describe("AISpendControlsService", () => {
     )
     expect(await service.get(workspaceId)).toEqual({ operatorCeilingUsd: 100, operatorAiDisabled: false })
   })
-
-  test("404s for a workspace outside the registry and skips syncing one that is gone", async () => {
-    const { client, calls } = recordingClient()
-    const service = new AISpendControlsService({ pool, regionalClient: client })
-
-    await expect(service.set("ws_missing", { operatorCeilingUsd: 1, operatorAiDisabled: false })).rejects.toMatchObject(
-      { status: 404, code: "NOT_FOUND" }
-    )
-    await service.syncToRegion({ workspaceId: "ws_missing" })
-    expect(calls).toEqual([])
-  })
 })

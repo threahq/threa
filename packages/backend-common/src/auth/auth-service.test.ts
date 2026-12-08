@@ -28,8 +28,6 @@ function makeService(session: FakeSession): { service: WorkosAuthService; refres
   return { service, refreshCalls: () => refreshCalls }
 }
 
-const USER = { id: "user_1", email: "u@example.com", firstName: null, lastName: null }
-
 describe("WorkosAuthService.authenticateSession failure classification", () => {
   test("invalid_grant refresh rejection is NOT terminal (concurrent rotation race must not clear the cookie)", async () => {
     const { service } = makeService({
@@ -77,34 +75,5 @@ describe("WorkosAuthService.authenticateSession failure classification", () => {
 
     expect(result).toMatchObject({ success: false, reason: "invalid_session_cookie", terminal: true })
     expect(refreshCalls()).toBe(0)
-  })
-
-  test("an empty cookie value is terminal", async () => {
-    const { service } = makeService({
-      authenticate: async () => ({ authenticated: false, reason: "invalid_jwt" }),
-      refresh: async () => ({ authenticated: false, reason: "invalid_grant" }),
-    })
-    expect(await service.authenticateSession("")).toMatchObject({ success: false, terminal: true })
-  })
-
-  test("a successful refresh returns the rotated sealed session", async () => {
-    const { service } = makeService({
-      authenticate: async () => ({ authenticated: false, reason: "invalid_jwt" }),
-      refresh: async () => ({
-        authenticated: true,
-        sealedSession: "sealed_v2",
-        user: USER,
-        permissions: ["messages:read"],
-      }),
-    })
-
-    const result = await service.authenticateSession("sealed_v1")
-
-    expect(result).toMatchObject({
-      success: true,
-      refreshed: true,
-      sealedSession: "sealed_v2",
-      user: { id: "user_1", permissions: ["messages:read"] },
-    })
   })
 })

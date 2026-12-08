@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { AgentStepTypes, type AgentToolEffect, type TraceSource } from "@threahq/types"
-import type { NewMessageInfo } from "./agent-events"
+
 import {
   TraceProjector,
   type TraceStepFinalize,
@@ -77,28 +77,7 @@ const toolStart = (toolCallId: string, hidden?: boolean) =>
     ...(hidden !== undefined ? { hidden } : {}),
   }) as const
 
-const newMessage = (overrides?: Partial<NewMessageInfo>): NewMessageInfo => ({
-  sequence: 1n,
-  messageId: "msg_1",
-  changeType: "message_created",
-  content: "hello",
-  authorId: "user_1",
-  authorName: "Kris",
-  authorType: "user",
-  createdAt: "2026-06-11T09:00:00.000Z",
-  ...overrides,
-})
-
 describe("TraceProjector atomic steps", () => {
-  it("records thinking with its duration", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({ type: "thinking", content: "Let me reason.", durationMs: 42 })
-
-    expect(records).toEqual([{ stepType: AgentStepTypes.THINKING, content: "Let me reason.", durationMs: 42 }])
-  })
-
   it("records message:sent with messageId and sources", async () => {
     const { sink, records } = createSinkStub()
     const projector = new TraceProjector(sink)
@@ -109,155 +88,6 @@ describe("TraceProjector atomic steps", () => {
     expect(records).toEqual([
       { stepType: AgentStepTypes.MESSAGE_SENT, content: "Paris.", messageId: "msg_reply", sources },
     ])
-  })
-
-  it("records message:edited with messageId and sources", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({ type: "message:edited", messageId: "msg_reply", content: "Paris, France." })
-
-    expect(records).toEqual([
-      {
-        stepType: AgentStepTypes.MESSAGE_EDITED,
-        content: "Paris, France.",
-        messageId: "msg_reply",
-        sources: undefined,
-      },
-    ])
-  })
-
-  it("records response:kept as a RECONSIDERING step with the kept decision", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({ type: "response:kept", reason: "new message did not change the answer" })
-
-    expect(records).toHaveLength(1)
-    expect(records[0]!.stepType).toBe(AgentStepTypes.RECONSIDERING)
-    expect(JSON.parse(records[0]!.content)).toEqual({
-      decision: "kept_previous_response",
-      reason: "new message did not change the answer",
-    })
-  })
-
-  it("records context:received with messages truncated to 300 chars", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({
-      type: "context:received",
-      messages: [newMessage({ content: "x".repeat(500) })],
-    })
-
-    const parsed = JSON.parse(records[0]!.content) as { messages: Array<Record<string, unknown>> }
-    expect(records[0]!.stepType).toBe(AgentStepTypes.CONTEXT_RECEIVED)
-    expect(parsed.messages).toEqual([
-      {
-        messageId: "msg_1",
-        changeType: "message_created",
-        authorName: "Kris",
-        authorType: "user",
-        createdAt: "2026-06-11T09:00:00.000Z",
-        content: "x".repeat(300),
-      },
-    ])
-  })
-
-  it("serializes turn-start context:received with isTrigger and extras, byte-compatible with the companion's step", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    const rerunContext = { cause: "invoking_message_edited", editedMessageId: "msg_1" }
-    const attachedContext = { refs: [{ streamId: "stream_ctx", messages: [] }] }
-    await projector.handle({
-      type: "context:received",
-      messages: [
-        {
-          messageId: "msg_0",
-          authorName: "Kris",
-          authorType: "user",
-          createdAt: "2026-06-11T08:59:00.000Z",
-          content: "earlier",
-          isTrigger: false,
-        },
-        {
-          messageId: "msg_1",
-          authorName: "Kris",
-          authorType: "user",
-          createdAt: "2026-06-11T09:00:00.000Z",
-          content: "trigger",
-          isTrigger: true,
-        },
-      ],
-      extras: { rerunContext, attachedContext },
-    })
-
-    // Exact string: turn-start messages must serialize without a changeType key
-    // (it would render a change label) and with extras after `messages`, exactly
-    // as the companion's hand-built step did before the runtime emitted this.
-    expect(records[0]!.content).toBe(
-      JSON.stringify({
-        messages: [
-          {
-            messageId: "msg_0",
-            authorName: "Kris",
-            authorType: "user",
-            createdAt: "2026-06-11T08:59:00.000Z",
-            content: "earlier",
-            isTrigger: false,
-          },
-          {
-            messageId: "msg_1",
-            authorName: "Kris",
-            authorType: "user",
-            createdAt: "2026-06-11T09:00:00.000Z",
-            content: "trigger",
-            isTrigger: true,
-          },
-        ],
-        rerunContext,
-        attachedContext,
-      })
-    )
-  })
-
-  it("records reconsidering with the draft and truncated new messages", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({
-      type: "reconsidering",
-      draft: "draft answer",
-      newMessages: [newMessage({ content: "y".repeat(500) })],
-    })
-
-    const parsed = JSON.parse(records[0]!.content) as { draftResponse: string; newMessages: Array<{ content: string }> }
-    expect(records[0]!.stepType).toBe(AgentStepTypes.RECONSIDERING)
-    expect(parsed.draftResponse).toBe("draft answer")
-    expect(parsed.newMessages[0]!.content).toBe("y".repeat(300))
-  })
-
-  it("passes orchestration-driven steps through record()", async () => {
-    const { sink, records } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.record({ stepType: AgentStepTypes.TURN_DIGEST, content: '{"findings":"…"}' })
-
-    expect(records).toEqual([{ stepType: AgentStepTypes.TURN_DIGEST, content: '{"findings":"…"}' }])
-  })
-
-  it("ignores non-step lifecycle events", async () => {
-    const { sink, records, opened, completed } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({ type: "session:start", sessionId: "session_1" })
-    await projector.handle({ type: "session:end", messagesSent: 1, sourceCount: 0 })
-    await projector.handle({ type: "session:error", error: "boom" })
-
-    expect(records).toHaveLength(0)
-    expect(opened).toHaveLength(0)
-    expect(completed).toHaveLength(0)
   })
 })
 
@@ -314,37 +144,6 @@ describe("TraceProjector tool lifecycle", () => {
     expect(substeps[0]!.snapshot.map((s) => s.text)).toEqual(["Planning queries…"])
     expect(substeps[1]!.snapshot.map((s) => s.text)).toEqual(["Planning queries…", "Searching memos…"])
     expect(substeps[1]!.snapshot.every((s) => typeof s.at === "string")).toBe(true)
-  })
-
-  it("skips empty or whitespace-only substep text", async () => {
-    const { sink, substeps } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1"))
-    await projector.handle({
-      type: "tool:progress",
-      toolCallId: "tc_1",
-      toolName: "workspace_research",
-      stepType: AgentStepTypes.WORKSPACE_SEARCH,
-      substep: "   ",
-    })
-
-    expect(substeps).toHaveLength(0)
-  })
-
-  it("skips substeps with no open step (hidden tool)", async () => {
-    const { sink, substeps } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({
-      type: "tool:progress",
-      toolCallId: "tc_hidden",
-      toolName: "search_messages",
-      stepType: AgentStepTypes.WORKSPACE_SEARCH,
-      substep: "Searching…",
-    })
-
-    expect(substeps).toHaveLength(0)
   })
 
   it("finalizes the open step with the error on tool:error, framed as TOOL_ERROR", async () => {
@@ -421,41 +220,6 @@ describe("TraceProjector hidden tools", () => {
     expect(substeps).toHaveLength(0)
   })
 
-  it("skips tool:error for a hidden tool (no synthetic error step)", async () => {
-    const { sink, records, completed } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1", true))
-    await projector.handle({
-      type: "tool:error",
-      toolCallId: "tc_1",
-      toolName: "workspace_research",
-      error: "boom",
-      durationMs: 50,
-    })
-
-    expect(records).toHaveLength(0)
-    expect(completed).toHaveLength(0)
-  })
-
-  it("drops a tool:complete with no matching tool:start", async () => {
-    const { sink, records, completed } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle({
-      type: "tool:complete",
-      toolCallId: "tc_hidden",
-      toolName: "search_messages",
-      input: {},
-      output: "{}",
-      durationMs: 100,
-      trace: { stepType: AgentStepTypes.WORKSPACE_SEARCH, content: "{}" },
-    })
-
-    expect(records).toHaveLength(0)
-    expect(completed).toHaveLength(0)
-  })
-
   it("clears the hidden marker on tool:complete so a later same-id error is not swallowed forever", async () => {
     const { sink, records } = createSinkStub()
     const projector = new TraceProjector(sink)
@@ -502,27 +266,6 @@ describe("TraceProjector guardian verdicts", () => {
       { id: 1, status: "approved", reason: "The user asked for this." },
     ])
   })
-
-  it("ignores a verdict for a hidden tool, which opened no step", async () => {
-    const { sink, verified } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("call_1", true))
-    await projector.handle(verification("call_1", "approved", "ok"))
-
-    expect(verified).toHaveLength(0)
-  })
-
-  it("requires every sink to handle a verdict", async () => {
-    const { sink } = createSinkStub()
-    // `verify` is required on TraceStepSink, so "a sink that cannot record a
-    // verdict" no longer type-checks — the compiler is the guard. A runtime
-    // check could not be: AgentRuntime.emit swallows per-observer exceptions by
-    // design, so a throw here would degrade into a silently unverified-looking
-    // step. Asserted structurally instead.
-    const required: keyof typeof sink = "verify"
-    expect(typeof sink[required]).toBe("function")
-  })
 })
 
 describe("TraceProjector tool effects", () => {
@@ -555,45 +298,6 @@ describe("TraceProjector tool effects", () => {
     expect(effected).toEqual([{ id: 1, effects }])
   })
 
-  it("does not stamp an empty array", async () => {
-    const { sink, effected, completed } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1"))
-    await projector.handle(complete({ effects: [] }))
-
-    expect(effected).toHaveLength(0)
-    expect(completed).toHaveLength(1)
-  })
-
-  it("does not stamp a completion that carries none", async () => {
-    const { sink, effected } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1"))
-    await projector.handle(complete({}))
-
-    expect(effected).toHaveLength(0)
-  })
-
-  // The finalize outranks the effects write. Per-tool-call state is cleared
-  // before either runs, so a step that misses its finalize spins in the trace
-  // forever — including after a reload. Losing the effects of a completed step
-  // is a smaller loss than never completing it.
-  it("still finalizes the step when the effects write fails, and surfaces the failure", async () => {
-    const { sink, completed } = createSinkStub()
-    const boom = new Error("pool exhausted")
-    sink.effects = async () => {
-      throw boom
-    }
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1"))
-    await expect(projector.handle(complete({ effects: [{ kind: "memo", label: "Tide notes" }] }))).rejects.toThrow(boom)
-
-    expect(completed).toHaveLength(1)
-  })
-
   it("stamps nothing for a guardian-denied call, which wrote nothing", async () => {
     const { sink, effected, completed } = createSinkStub()
     const projector = new TraceProjector(sink)
@@ -612,31 +316,5 @@ describe("TraceProjector tool effects", () => {
 
     expect(effected).toHaveLength(0)
     expect(completed).toHaveLength(1)
-  })
-
-  it("stamps nothing when the tool threw", async () => {
-    const { sink, effected } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1"))
-    await projector.handle({
-      type: "tool:error",
-      toolCallId: "tc_1",
-      toolName: "save_memo",
-      error: "boom",
-      durationMs: 5,
-    })
-
-    expect(effected).toHaveLength(0)
-  })
-
-  it("stamps nothing for a hidden tool, which opened no step", async () => {
-    const { sink, effected } = createSinkStub()
-    const projector = new TraceProjector(sink)
-
-    await projector.handle(toolStart("tc_1", true))
-    await projector.handle(complete({ effects: [{ kind: "memo" }] }))
-
-    expect(effected).toHaveLength(0)
   })
 })

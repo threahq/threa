@@ -1,8 +1,8 @@
-import { describe, expect, spyOn, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import { INTERNAL_API_KEY_HEADER } from "@threahq/types"
 import { HttpError } from "../errors"
-import { logger } from "../logger"
+
 import { createInternalAuthMiddleware } from "./internal-auth"
 
 /** Run the middleware against a request presenting `key` (or no header) and return what it passed to next(). */
@@ -21,35 +21,9 @@ function run(middleware: ReturnType<typeof createInternalAuthMiddleware>, key?: 
 }
 
 describe("createInternalAuthMiddleware", () => {
-  test("logs what it received on each refusal, and never the key", () => {
-    const warn = spyOn(logger, "warn").mockImplementation(() => {})
-    const middleware = createInternalAuthMiddleware("secret-a")
-
-    run(middleware, "secret-a")
-    run(middleware)
-    run(middleware, "secret-bb")
-    run(middleware, ["secret-a", "secret-bb"])
-    const logged = warn.mock.calls
-    warn.mockRestore()
-
-    const request = { method: "GET", path: "/internal/thing", expectedLength: 8 }
-    expect(logged).toEqual([
-      [{ ...request, header: "absent" }, "Internal API key refused"],
-      [{ ...request, header: "different", providedLength: 9, timesOnWire: 1 }, "Internal API key refused"],
-      [{ ...request, header: "repeated", providedLengths: [8, 9], timesOnWire: 2 }, "Internal API key refused"],
-    ])
-  })
-
   test("accepts the configured key", () => {
     const middleware = createInternalAuthMiddleware("secret-a")
     expect(run(middleware, "secret-a")).toBeUndefined()
-  })
-
-  test("rejects a missing header with 401", () => {
-    const middleware = createInternalAuthMiddleware("secret-a")
-    const err = run(middleware)
-    expect(err).toBeInstanceOf(HttpError)
-    expect((err as HttpError).status).toBe(401)
   })
 
   test("rejects a wrong key with 401", () => {

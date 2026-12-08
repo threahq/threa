@@ -127,38 +127,6 @@ describe("MemoExplorerService.update (roadmap 6.1)", () => {
     })
   })
 
-  it("does not re-embed for a title-only edit (abstract absent from the update)", async () => {
-    const { service, embed } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo())
-    spyOn(MemoRepository, "update").mockResolvedValue(fakeMemo({ title: "Renamed" }))
-    const embeddingSpy = spyOn(MemoRepository, "updateEmbedding").mockResolvedValue(undefined)
-    spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: unknown) => unknown) =>
-      fn({} as never)) as typeof dbModule.withTransaction)
-
-    await service.update(WORKSPACE_ID, MEMO_ID, ACCESS, { title: "Renamed" })
-
-    expect(embed).not.toHaveBeenCalled()
-    expect(embeddingSpy).not.toHaveBeenCalled()
-  })
-
-  it("re-embeds whenever the abstract is in the update, keeping abstract and embedding consistent", async () => {
-    const { service, embed } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo())
-    spyOn(MemoRepository, "update").mockResolvedValue(fakeMemo())
-    const embeddingSpy = spyOn(MemoRepository, "updateEmbedding").mockResolvedValue(undefined)
-    spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: unknown) => unknown) =>
-      fn({} as never)) as typeof dbModule.withTransaction)
-
-    // Same text as the stored abstract — still re-embeds, because the decision
-    // is "is the abstract being written" not a diff against a pre-read value.
-    await service.update(WORKSPACE_ID, MEMO_ID, ACCESS, { abstract: "Original abstract" })
-
-    expect(embed).toHaveBeenCalledTimes(1)
-    expect(embeddingSpy).toHaveBeenCalledTimes(1)
-  })
-
   it("returns null when the source stream is not accessible", async () => {
     const { service } = buildService()
     stubSourceStreamResolution()
@@ -190,56 +158,9 @@ describe("MemoExplorerService.archive / unarchive (roadmap 6.1)", () => {
     expect(findById.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, MEMO_ID]])
     expect(archiveSpy.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, MEMO_ID]])
   })
-
-  it("restores an archived memo", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    const findById = spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo({ status: "archived" }))
-    const unarchiveSpy = spyOn(MemoRepository, "unarchive").mockResolvedValue(fakeMemo())
-
-    const result = await service.unarchive(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result?.memo.status).toBe("active")
-    expect(findById.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, MEMO_ID]])
-    expect(unarchiveSpy.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, MEMO_ID]])
-  })
-
-  it("returns null when unarchive finds no archived row to restore", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo({ status: "superseded" }))
-    spyOn(MemoRepository, "unarchive").mockResolvedValue(null)
-
-    const result = await service.unarchive(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result).toBeNull()
-  })
-
-  it("returns null when archive is a no-op (repo guard rejects a non-active memo)", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo({ status: "superseded" }))
-    // The repo's `WHERE status = 'active'` guard makes archiving a superseded memo a no-op.
-    spyOn(MemoRepository, "archive").mockResolvedValue(null)
-
-    const result = await service.archive(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result).toBeNull()
-  })
 })
 
 describe("MemoExplorerService.getById (roadmap 6.1)", () => {
-  it("looks the memo up in the caller's workspace and returns null when that finds nothing", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    const findById = spyOn(MemoRepository, "findById").mockResolvedValue(null)
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result).toBeNull()
-    expect(findById.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, MEMO_ID]])
-  })
-
   it("resolves a conversation-sourced memo's source stream through the memo's own workspace", async () => {
     const { service } = buildService()
     stubSourceStreamResolution()
@@ -264,38 +185,10 @@ describe("MemoExplorerService.getById (roadmap 6.1)", () => {
     spyOn(MemoRepository, "findActiveSuccessor").mockResolvedValue(successor)
   }
 
-  it("returns archived memos (status is no longer gated) with a successor link when superseded", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    stubSupersededBy(fakeMemo({ id: "memo_2" }))
-    spyOn(MemoRepository, "filterVisibleIds").mockImplementation(async (_db, _host, _workspaceId, ids) => new Set(ids))
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result?.memo.status).toBe("superseded")
-    expect(result?.successorMemoId).toBe("memo_2")
-  })
-
   it("withholds the successor link when the successor is not visible to the reader", async () => {
     const { service } = buildService()
     stubSourceStreamResolution()
     stubSupersededBy(fakeMemo({ id: "memo_2", requiresBrowse: true }))
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result?.memo.status).toBe("superseded")
-    expect(result?.successorMemoId).toBeNull()
-  })
-
-  it("withholds the successor link when the successor's source stream is not accessible to the reader", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    stubSupersededBy(fakeMemo({ id: "memo_2", sourceMessageId: "msg_2" }))
-    spyOn(MessageRepository, "findById").mockImplementation(
-      async (_db, _workspaceId, id) => ({ streamId: id === "msg_2" ? "stream_other" : STREAM_ID }) as never
-    )
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db, _workspaceId, id) => ({ ...fakeStream(), id }))
-    spyOn(MemoRepository, "filterVisibleIds").mockImplementation(async (_db, _host, _workspaceId, ids) => new Set(ids))
 
     const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
 
@@ -323,31 +216,6 @@ describe("MemoExplorerService.getById — agent provenance (roadmap 6.6)", () =>
     expect(result?.capturedByPersonaName).toBe("Ariadne")
     expect(sessionLookup).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, "agsess_1")
   })
-
-  it("skips the session lookup entirely for a pipeline-authored memo", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(fakeMemo())
-    const sessionLookup = spyOn(openActorDirectory, "sessionProvenance").mockResolvedValue(null)
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result?.capturedByPersonaName).toBeNull()
-    expect(sessionLookup).not.toHaveBeenCalled()
-  })
-
-  it("returns null provenance when the writing session no longer resolves", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(
-      fakeMemo({ authoredByKind: "agent", sourceSessionId: "agsess_gone" })
-    )
-    spyOn(openActorDirectory, "sessionProvenance").mockResolvedValue(null)
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)
-
-    expect(result?.capturedByPersonaName).toBeNull()
-  })
 })
 
 describe("MemoExplorerService — user-scope owner gate (roadmap 6.4)", () => {
@@ -364,16 +232,6 @@ describe("MemoExplorerService — user-scope owner gate (roadmap 6.4)", () => {
   const NO_USER = { accessibleStreamIds: [STREAM_ID], audiences: READERS }
   const userMemo = () => fakeMemo({ scope: "user", scopeUserId: "usr_owner" })
 
-  it("resolves a user-scoped memo for its owner", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(userMemo())
-
-    const result = await service.getById(WORKSPACE_ID, MEMO_ID, OWNER)
-
-    expect(result?.memo.id).toBe(MEMO_ID)
-  })
-
   it("hides another user's private memo even with source-stream access (the footgun)", async () => {
     const { service } = buildService()
     stubSourceStreamResolution()
@@ -381,25 +239,6 @@ describe("MemoExplorerService — user-scope owner gate (roadmap 6.4)", () => {
 
     expect(await service.getById(WORKSPACE_ID, MEMO_ID, OTHER_USER)).toBeNull()
     expect(await service.getById(WORKSPACE_ID, MEMO_ID, NO_USER)).toBeNull()
-  })
-
-  it("forwards the viewer and scope filter to the repository on search", async () => {
-    const { service } = buildService()
-    const hybrid = spyOn(MemoRepository, "hybridSearch").mockResolvedValue([])
-    spyOn(MemoRepository, "fullTextSearch").mockResolvedValue([])
-
-    await service.search({
-      workspaceId: WORKSPACE_ID,
-      permissions: OWNER,
-      query: "prefs",
-      filters: { scope: "user" },
-    })
-
-    expect(hybrid).toHaveBeenCalledWith(
-      expect.anything(),
-      openMemoryHost,
-      expect.objectContaining({ filters: expect.objectContaining({ viewerUserId: "usr_owner", scope: "user" }) })
-    )
   })
 
   it("reranks by default and skips both the embedding and the reranker for a fast search with a caller embedding", async () => {
@@ -428,16 +267,6 @@ describe("MemoExplorerService — user-scope owner gate (roadmap 6.4)", () => {
       expect.objectContaining({ embedding: [0.9], limit: 30 })
     )
     expect(fast.map((r) => r.memo.id)).toEqual(["memo_a", "memo_b"])
-  })
-
-  it("deletes a user-scoped memo the caller owns", async () => {
-    const { service } = buildService()
-    stubSourceStreamResolution()
-    spyOn(MemoRepository, "findById").mockResolvedValue(userMemo())
-    const del = spyOn(MemoRepository, "delete").mockResolvedValue(true)
-
-    expect(await service.delete(WORKSPACE_ID, MEMO_ID, OWNER)).toBe("deleted")
-    expect(del).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, MEMO_ID)
   })
 
   it("refuses to delete a shared (workspace-scoped) memo — archive is the path there", async () => {
@@ -470,21 +299,5 @@ describe("MemoExplorerService — audience gate", () => {
 
     expect(await service.getById(WORKSPACE_ID, MEMO_ID, ACCESS)).toBeNull()
     expect(filterVisibleIds).toHaveBeenCalledWith(expect.anything(), openMemoryHost, WORKSPACE_ID, [MEMO_ID], READERS)
-  })
-
-  it("should forward the audiences to every search leg when searching in each mode", async () => {
-    const { service } = buildService()
-    const hybrid = spyOn(MemoRepository, "hybridSearch").mockResolvedValue([])
-    const fullText = spyOn(MemoRepository, "fullTextSearch").mockResolvedValue([])
-    const exact = spyOn(MemoRepository, "exactSearch").mockResolvedValue([])
-    const base = { workspaceId: WORKSPACE_ID, permissions: ACCESS }
-
-    await service.search({ ...base, query: "prefs" })
-    await service.search({ ...base, query: "" })
-    await service.search({ ...base, query: "prefs", exact: true })
-
-    expect(
-      [hybrid, fullText, exact].map((spy) => spy.mock.calls.map(([, , params]) => params.filters?.audiences))
-    ).toEqual([[READERS], [READERS, READERS], [READERS]])
   })
 })

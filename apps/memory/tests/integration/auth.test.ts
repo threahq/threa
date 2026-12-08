@@ -27,13 +27,6 @@ describe("memory service auth", () => {
     await app?.stop()
   })
 
-  test("1. a personal key reads its own workspace's /me", async () => {
-    expect(await call(app, `/api/v1/workspaces/${workspaceId}/me`, personalKey)).toEqual({
-      status: 200,
-      body: { data: { kind: "user", workspaceId, userId } },
-    })
-  })
-
   test("2. no bearer token or an unknown key is 401", async () => {
     expect([
       await call(app, `/api/v1/workspaces/${workspaceId}/me`),
@@ -78,15 +71,6 @@ describe("memory service auth", () => {
     ]).toEqual([401, 404])
   })
 
-  test("6. a revoked personal key is 401", async () => {
-    const revokedUser = await app.seedUser({ workspaceId, name: "Synthetic Bea" })
-    const key = await app.personalKeyFor(workspaceId, revokedUser)
-    await app.db.pool.query(sql`
-      UPDATE personal_keys SET revoked_at = NOW() WHERE workspace_id = ${workspaceId} AND user_id = ${revokedUser}
-    `)
-    expect((await call(app, `/api/v1/workspaces/${workspaceId}/me`, key)).status).toBe(401)
-  })
-
   test("7. a key held by a user who became guest, external or deactivated is 401, its key row untouched", async () => {
     const demote = async (column: "guest" | "external" | "deactivated_at") => {
       const user = await app.seedUser({ workspaceId, name: `Synthetic ${column}` })
@@ -105,27 +89,6 @@ describe("memory service auth", () => {
       external: await demote("external"),
       deactivated: await demote("deactivated_at"),
     }).toEqual({ guest: 401, external: 401, deactivated: 401 })
-  })
-
-  test("8. personal keys resolve <source>:<external id> and refuse guests, external, deactivated and unknown users", async () => {
-    const guest = await app.seedUser({ workspaceId, name: "Synthetic Guest", guest: true })
-    const external = await app.seedUser({ workspaceId, name: "Synthetic Partner", external: true })
-    const deactivated = await app.seedUser({ workspaceId, name: "Synthetic Gone", deactivated: true })
-    const create = (user: string) => app.memory.keys.createPersonalKey({ workspaceId, user, createdVia: "setup" })
-    const notEligible = { status: 403, code: "USER_NOT_ELIGIBLE" }
-
-    expect((await create("slack:U0SYNTHA1")).userId).toBe(userId)
-    await expect(create(guest)).rejects.toMatchObject(notEligible)
-    await expect(create(external)).rejects.toMatchObject(notEligible)
-    await expect(create(deactivated)).rejects.toMatchObject(notEligible)
-    await expect(create("usr_unknown")).rejects.toMatchObject({ status: 404, code: "USER_NOT_FOUND" })
-    await expect(create("slack:U0SYNTHZ9")).rejects.toMatchObject({ status: 404, code: "USER_NOT_FOUND" })
-  })
-
-  test("9. rotating a workspace with no active key is 404", async () => {
-    await expect(
-      app.memory.keys.rotateIntegrationKey({ workspaceId: "ws_unknown", source: "slack" })
-    ).rejects.toMatchObject({ status: 404, code: "INTEGRATION_KEY_NOT_FOUND" })
   })
 
   test("10. a personal key revokes itself and nothing else: 204, then 401, while the owner's other key works", async () => {

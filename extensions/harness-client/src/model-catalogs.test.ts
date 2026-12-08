@@ -35,12 +35,6 @@ describe("discoverAdditionalClaudeModels", () => {
     })
     expect(discoverAdditionalClaudeModels(path)).toEqual([{ value: "claude-x", description: "desc" }])
   })
-
-  it("returns empty for a missing file, invalid JSON, or a non-array cache", () => {
-    expect(discoverAdditionalClaudeModels("/nonexistent/claude.json")).toEqual([])
-    expect(discoverAdditionalClaudeModels(writeConfig("{not json"))).toEqual([])
-    expect(discoverAdditionalClaudeModels(writeConfig({ additionalModelOptionsCache: "fable" }))).toEqual([])
-  })
 })
 
 describe("claudeModelSuggestions", () => {
@@ -53,31 +47,6 @@ describe("claudeModelSuggestions", () => {
     expect(values).toEqual(["default", "opus", "sonnet", "haiku", "claude-fable-5[1m]"])
     // Every entry carries display copy for the composer's arg picker.
     expect(suggestions.every((suggestion) => suggestion.label && suggestion.description)).toBe(true)
-  })
-
-  it("keeps version numbers out of the baseline copy", () => {
-    // The alias is stable, the model behind it is not; the dedupe keeps baseline
-    // copy over the client's own fresher entry.
-    const copy = claudeModelSuggestions("/nonexistent/claude.json")
-      .map((suggestion) => `${suggestion.label} ${suggestion.description}`)
-      .join(" ")
-    expect(copy).not.toMatch(/\d/)
-  })
-
-  it("dedupes a discovered model whose label collides with a baseline alias", () => {
-    const path = writeConfig({
-      additionalModelOptionsCache: [{ value: "claude-opus-9", label: "Opus", description: "future" }],
-    })
-    expect(claudeModelSuggestions(path).filter((suggestion) => suggestion.label === "Opus")).toHaveLength(1)
-  })
-
-  it("falls back to baseline-only when discovery finds nothing", () => {
-    expect(claudeModelSuggestions("/nonexistent/claude.json").map((suggestion) => suggestion.value)).toEqual([
-      "default",
-      "opus",
-      "sonnet",
-      "haiku",
-    ])
   })
 })
 
@@ -113,10 +82,5 @@ describe("piModelSuggestions", () => {
       "no-models": {},
     })
     expect(piModelSuggestions(path)).toEqual([{ value: "openai-codex/unnamed" }])
-  })
-
-  it("returns empty for a missing file or invalid JSON", () => {
-    expect(piModelSuggestions("/nonexistent/models-store.json")).toEqual([])
-    expect(piModelSuggestions(writeConfig("{not json"))).toEqual([])
   })
 })

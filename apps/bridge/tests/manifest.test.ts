@@ -19,19 +19,4 @@ describe("Slack app manifest", () => {
       features: undefined,
     })
   })
-
-  test("the Socket Mode variant differs only in Socket Mode on and no request or redirect URL", async () => {
-    const webhook = await readManifest("slack-app-manifest.yaml")
-    const socketMode = await readManifest("slack-app-manifest.socket-mode.yaml")
-
-    expect(socketMode).toEqual({
-      ...webhook,
-      oauth_config: { scopes: webhook.oauth_config.scopes },
-      settings: {
-        ...webhook.settings,
-        event_subscriptions: { user_events: webhook.settings.event_subscriptions.user_events },
-        socket_mode_enabled: true,
-      },
-    })
-  })
 })

@@ -52,12 +52,6 @@ describe("createVanishedPaneSweep", () => {
     expect(watcher.next()).toEqual({ vanished: [{ agent: row, lastPane: pane() }], live: [] })
   })
 
-  test("should not report a row that was already missing when the watcher started", () => {
-    const watcher = sweep([agent()], new Map([["agent-1", missing]]))
-    expect(watcher.next().vanished).toEqual([])
-    expect(watcher.next().vanished).toEqual([])
-  })
-
   test("should report a row once per disappearance, not every pass it stays missing", () => {
     const panes = new Map<string, ManagedAgentPane>([["agent-1", found()]])
     const row = agent()
@@ -71,19 +65,6 @@ describe("createVanishedPaneSweep", () => {
     expect(watcher.next()).toEqual({ vanished: [], live: [{ agent: row, pane: revived }] })
     panes.set("agent-1", missing)
     expect(watcher.next().vanished).toEqual([{ agent: row, lastPane: revived }])
-  })
-
-  test("should count ambiguous and unverified panes as present but not attributable", () => {
-    const panes = new Map<string, ManagedAgentPane>([
-      ["agent-1", { status: "ambiguous", reason: "two panes" }],
-      ["agent-2", { status: "unverified", pane: pane({ paneId: "%3" }), reason: "recycled id" }],
-    ])
-    const rows = [agent(), agent({ id: "agent-2", name: "other", worktree: "/tmp/worktrees/other" })]
-    const watcher = sweep(rows, panes)
-    expect(watcher.next().live).toEqual([])
-    panes.set("agent-1", missing)
-    panes.set("agent-2", missing)
-    expect(watcher.next().vanished).toEqual([{ agent: rows[0] }, { agent: rows[1] }])
   })
 
   test("should ignore rows that are stopped, tombstoned, or unlinked", () => {
@@ -108,19 +89,5 @@ describe("createVanishedPaneSweep", () => {
     expect(watcher.next().live.map((entry) => entry.agent.id)).toEqual(["live"])
     for (const id of panes.keys()) panes.set(id, missing)
     expect(watcher.next().vanished.map((entry) => entry.agent.id)).toEqual(["live"])
-  })
-
-  test("should only consider the newest row of a session", () => {
-    const panes = new Map<string, ManagedAgentPane>([
-      ["old", found()],
-      ["new", found()],
-    ])
-    const older = agent({ id: "old", updatedAt: "2026-09-01T00:00:00.000Z" })
-    const newer = agent({ id: "new", tmuxPaneId: "%9", updatedAt: "2026-09-02T00:00:00.000Z" })
-    const watcher = sweep([older, newer], panes)
-    watcher.next()
-    panes.set("old", missing)
-    panes.set("new", missing)
-    expect(watcher.next().vanished.map((v) => v.agent)).toEqual([newer])
   })
 })

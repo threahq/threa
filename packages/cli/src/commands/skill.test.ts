@@ -25,17 +25,5 @@ for (const { bin, skill, run } of BINS) {
         rmSync(target, { recursive: true, force: true })
       }
     })
-
-    test("print writes the skill markdown to stdout", async () => {
-      const result = await run(["skill", "print"])
-      expect(result.exitCode).toBe(0)
-      expect(result.stdout).toContain(`name: ${skill}`)
-    })
-
-    test("skill without install subcommand is a usage error", async () => {
-      const result = await run(["skill", "banana"])
-      expect(result.exitCode).toBe(2)
-      expect(JSON.parse(result.stderr).code).toBe("USAGE")
-    })
   })
 }

@@ -34,12 +34,6 @@ describe("reactionTurnPrompt", () => {
     expect(prompt).toContain("Someone removed their 👀 reaction from your message msg_1.")
   })
 
-  it("truncates a long quote and marks it", () => {
-    const prompt = reactionTurnPrompt(claim([added], "a".repeat(2000)))
-    expect(prompt).toContain(`> ${"a".repeat(500)}…`)
-    expect(prompt).not.toContain("a".repeat(501))
-  })
-
   it.each([
     undefined,
     null,

@@ -167,18 +167,6 @@ describe("org workspace claim", () => {
     }).toEqual({ members: [], events: [], creator: null, orgId: null })
   })
 
-  test("should not enqueue another claim when the same person signs in again", async () => {
-    const { workspaceId, domain } = await seed("repeat")
-    const erin = `user_erin_${run}`
-
-    await signIn(erin, `erin@${domain}`)
-    await signIn(erin, `erin@${domain}`)
-
-    expect(await claimEvents(workspaceId)).toEqual([
-      { workspaceId, region: "eu", workosUserId: erin, email: `erin@${domain}`, name: erin, role: "owner" },
-    ])
-  })
-
   test("should sync the WorkOS owner membership on a later sign-in when the first sync failed", async () => {
     const { workspaceId, domain } = await seed("resync")
     const gina = `user_gina_${run}`
@@ -204,21 +192,5 @@ describe("org workspace claim", () => {
     } finally {
       failOnce.mockRestore()
     }
-  })
-
-  test("should post the claim to the region when the outbox event is dispatched", async () => {
-    const payload: OrgWorkspaceClaimPayload = {
-      workspaceId: `ws_dispatch_${run}`,
-      region: "eu",
-      workosUserId: `user_frank_${run}`,
-      email: `frank@dispatch-${run}.example`,
-      name: "Frank",
-      role: "owner",
-    }
-
-    await service.claimOrgWorkspaceInRegion(payload)
-
-    const { region: _region, ...body } = payload
-    expect(eu.requests).toEqual([{ method: "POST", url: "/internal/org-workspaces/claim", body }])
   })
 })

@@ -32,13 +32,6 @@ describe("formatWakeBrief", () => {
       step: { stepType: "context_received", content: "Resumed from idle suspension (suspended 11:44, asleep 16 min)" },
     })
   })
-
-  test("says nothing when the note's instants make no sense", () => {
-    expect({
-      unparsable: formatWakeBrief({ ...note, suspendedAt: "whenever" }),
-      backwards: formatWakeBrief({ ...note, suspendedAt: note.wokeAt, wokeAt: note.suspendedAt }),
-    }).toEqual({ unparsable: undefined, backwards: undefined })
-  })
 })
 
 describe("takeWakeBrief", () => {

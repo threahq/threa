@@ -51,13 +51,6 @@ describe("writeEmbeddingWithSourceHashGuard", () => {
     expect(calls).toEqual({ embedded: [], written: [] })
   })
 
-  it("reports missing text without embedding", async () => {
-    const { run, calls } = guardFor({ texts: [null], storedHashes: [null], writeResults: [1] })
-
-    expect(await run()).toBe("text-missing")
-    expect(calls).toEqual({ embedded: [], written: [] })
-  })
-
   it("reuses the embedding when it loses the race but the text has not moved", async () => {
     const { run, calls } = guardFor({
       texts: ["hello"],

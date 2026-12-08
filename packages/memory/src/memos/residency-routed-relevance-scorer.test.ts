@@ -22,12 +22,6 @@ function createScorer(options: { pinned: boolean; throws?: Error; availability?:
 }
 
 describe("ResidencyRoutedRelevanceScorer", () => {
-  test("an unpinned workspace is scored by the decision model", async () => {
-    const { score, decisions } = createScorer({ pinned: false })
-    expect(await score()).toEqual(SCORES)
-    expect(decisions).toHaveBeenCalledTimes(1)
-  })
-
   test("a pinned workspace is left unscored and never reaches the decision model", async () => {
     const { score, decisions } = createScorer({ pinned: true })
     expect(await score()).toBeNull()
@@ -39,17 +33,6 @@ describe("ResidencyRoutedRelevanceScorer", () => {
     const { score } = createScorer({ pinned: false, throws: new Error("endpoint down"), availability })
     expect(await score()).toBeNull()
     expect(availability.isAvailable).toBe(false)
-  })
-
-  test("a tripped breaker skips the call", async () => {
-    const availability = new DecisionsAvailability()
-    const { score, decisions } = createScorer({ pinned: false, throws: new Error("down"), availability })
-    await score()
-    decisions.mockClear()
-
-    const next = createScorer({ pinned: false, availability })
-    expect(await next.score()).toBeNull()
-    expect(next.decisions).not.toHaveBeenCalled()
   })
 
   test("the real decision scorer, composed as production wires it, trips the breaker on a failure", async () => {

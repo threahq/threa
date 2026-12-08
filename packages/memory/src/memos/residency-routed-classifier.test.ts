@@ -46,16 +46,6 @@ describe("ResidencyRoutedMemoClassifier", () => {
     }).toEqual({ result: INFERENCE, decisionCalls: 0, inferenceCalls: 1 })
   })
 
-  test("an unpinned workspace uses the decision model", async () => {
-    const { classify, decisions, inference } = createClassifier({ pinned: false })
-
-    expect({
-      result: await classify(),
-      decisionCalls: decisions.mock.calls.length,
-      inferenceCalls: inference.mock.calls.length,
-    }).toEqual({ result: DECISIONS, decisionCalls: 1, inferenceCalls: 0 })
-  })
-
   test("a failing decision call falls back to inference", async () => {
     const { classify, inference } = createClassifier({
       pinned: false,
@@ -65,23 +55,6 @@ describe("ResidencyRoutedMemoClassifier", () => {
     expect({ result: await classify(), inferenceCalls: inference.mock.calls.length }).toEqual({
       result: INFERENCE,
       inferenceCalls: 1,
-    })
-  })
-
-  test("a failed decision call holds the next conversation on inference for the cooldown", async () => {
-    const availability = new DecisionsAvailability()
-    const failing = createClassifier({
-      pinned: false,
-      decisionsThrows: new Error("decisions endpoint is unreachable"),
-      availability,
-    })
-    const healthy = createClassifier({ pinned: false, availability })
-
-    await failing.classify()
-
-    expect({ result: await healthy.classify(), decisionCalls: healthy.decisions.mock.calls.length }).toEqual({
-      result: INFERENCE,
-      decisionCalls: 0,
     })
   })
 

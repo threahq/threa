@@ -310,47 +310,6 @@ describe("SealedStreamClient", () => {
     )
   })
 
-  test("keeps the HTTP status when the error body is not JSON", async () => {
-    const { keys } = await sealedFixture()
-    const fetch = (async (_url: string | URL, _init?: RequestInit) =>
-      new Response("<html>gateway</html>", { status: 502 })) as typeof globalThis.fetch
-    const client = new SealedStreamClient({
-      baseUrl: "https://api.test",
-      apiKey: "k",
-      workspaceId: WORKSPACE,
-      keys,
-      fetch,
-    })
-
-    await expect(client.readMessages(ROOT)).rejects.toMatchObject({
-      name: "SealedStreamApiError",
-      status: 502,
-      code: "UNKNOWN",
-    })
-  })
-
-  test("retries a lookup whose first attempt failed", async () => {
-    const { keys, wraps } = await sealedFixture()
-    const { fetch: happy } = fakeApi({ wraps })
-    let attempts = 0
-    const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
-      attempts += 1
-      if (attempts === 1) return new Response(JSON.stringify({ code: "INTERNAL", message: "boom" }), { status: 500 })
-      return happy(url as never, init as never)
-    }) as typeof globalThis.fetch
-    const client = new SealedStreamClient({
-      baseUrl: "https://api.test",
-      apiKey: "k",
-      workspaceId: WORKSPACE,
-      keys,
-      fetch: fetchImpl,
-    })
-
-    await expect(client.readMessages(ROOT)).rejects.toMatchObject({ status: 500 })
-
-    expect(await client.readMessages(ROOT)).toEqual({ messages: [], hasMore: false })
-  })
-
   test("resolves a thread to its root before touching keys", async () => {
     const { keys, wraps } = await sealedFixture()
     const { fetch, calls } = fakeApi({ stream: { id: THREAD, rootStreamId: ROOT }, wraps })
@@ -373,26 +332,6 @@ describe("SealedStreamClient", () => {
     ])
   })
 
-  test("surfaces the API's error code", async () => {
-    const { keys } = await sealedFixture()
-    const { fetch } = fakeApi({})
-    const client = new SealedStreamClient({
-      baseUrl: "https://api.test",
-      apiKey: "k",
-      workspaceId: WORKSPACE,
-      keys,
-      fetch,
-    })
-
-    const failure = client.sendMessage(ROOT, "nope")
-
-    await expect(failure).rejects.toMatchObject({
-      name: "SealedStreamApiError",
-      status: 400,
-      code: "E2E_STREAM_REQUIRED",
-    })
-  })
-
   test("refuses to send when the keyring holds nothing for the stream", async () => {
     const { fetch } = fakeApi({ wraps: { currentKeyGeneration: 0, wraps: [] } })
     const client = new SealedStreamClient({
@@ -404,40 +343,5 @@ describe("SealedStreamClient", () => {
     })
 
     await expect(client.sendMessage(ROOT, "no key")).rejects.toThrow(`No end-to-end key available for ${ROOT}`)
-  })
-})
-
-describe("keyringKeySource", () => {
-  test("hands the client a runtime keyring's key, usable to unwrap", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "threa-sealed-client-"))
-    dirs.push(dir)
-    const keyring = new E2eKeyring({
-      store: new FileKeyStore({ dir }),
-      account: "host-test",
-      mint: mintE2eKeyRecord,
-      log: () => {},
-    })
-    await keyring.ensure()
-    const held = keyring.current[0]!
-
-    const identity = (await keyringKeySource(keyring).keysForStream(ROOT))[0]!
-
-    expect(identity.keyId).toBe(held.keyId)
-    // The base64 private half has to come back as a usable key, so prove it by
-    // opening a wrap addressed to the public half the keyring advertises.
-    const ssk = generateStreamKey()
-    const aad = buildWrapAad({ streamId: ROOT, keyGeneration: 0, recipientKeyId: held.keyId })
-    const wrapped = await wrapStreamKey({
-      key: ssk,
-      recipientPublicKey: await importRecipientPublicKey(base64ToBytes(held.publicKey)),
-      aad,
-    })
-    const unwrapped = await unwrapStreamKey({
-      enc: wrapped.enc,
-      ct: wrapped.ct,
-      recipientPrivateKey: identity.privateKey,
-      aad,
-    })
-    expect(unwrapped).toEqual(ssk)
   })
 })

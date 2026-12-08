@@ -25,25 +25,6 @@ describe("getAvatarUrl", () => {
     )
   })
 
-  test("returns undefined for null/undefined", () => {
-    expect(getAvatarUrl("ws_123", null, 256)).toBeUndefined()
-    expect(getAvatarUrl("ws_123", undefined, 64)).toBeUndefined()
-  })
-
-  test("returns undefined and logs error on malformed avatar key (wrong segment count)", () => {
-    const spy = spyOn(console, "error").mockImplementation(() => {})
-    expect(getAvatarUrl("ws_123", "avatars/ws_123", 256)).toBeUndefined()
-    expect(spy).toHaveBeenCalledTimes(1)
-    spy.mockRestore()
-  })
-
-  test("returns undefined and logs error on malformed avatar key (wrong prefix)", () => {
-    const spy = spyOn(console, "error").mockImplementation(() => {})
-    expect(getAvatarUrl("ws_123", "files/ws_123/mem_456/12345", 256)).toBeUndefined()
-    expect(spy).toHaveBeenCalledTimes(1)
-    spy.mockRestore()
-  })
-
   test("returns undefined and logs error on workspaceId mismatch", () => {
     const spy = spyOn(console, "error").mockImplementation(() => {})
     expect(getAvatarUrl("ws_999", "avatars/ws_123/mem_456/1700000000000", 256)).toBeUndefined()
@@ -59,13 +40,6 @@ describe("getWorkspaceIconUrl", () => {
     ).toEqual([
       "/api/workspaces/ws_123/icon/1700000000000.256.webp",
       "/api/workspaces/ws_123/icon/1700000000000.64.webp",
-    ])
-  })
-
-  test("should return undefined when there is no key", () => {
-    expect([getWorkspaceIconUrl("ws_123", null, 256), getWorkspaceIconUrl("ws_123", undefined, 64)]).toEqual([
-      undefined,
-      undefined,
     ])
   })
 

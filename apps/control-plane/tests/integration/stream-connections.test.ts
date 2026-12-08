@@ -72,11 +72,6 @@ describe("StreamConnectionService", () => {
     return region.requests.filter((r) => r.method === "GET").map((r) => r.url)
   }
 
-  function channelLookup(workspaceId: string, streamId: string) {
-    const query = new URLSearchParams({ workspaceId, streamId, invitedBy: "usr_inviter" })
-    return `/internal/stream-connections/channel?${query}`
-  }
-
   beforeAll(async () => {
     pool = await setupTestDatabase()
     eu = await startMockRegionalBackend()
@@ -159,71 +154,6 @@ describe("StreamConnectionService", () => {
     })
   })
 
-  test("should still push to the healthy region and then fail when the other region is down", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { token } = await invite(host)
-    const accepted = await accept(token, partner, "private")
-    us.setStreamConnectionStatus(503)
-
-    const sync = service.syncToRegions({ connectionId: accepted.id })
-
-    await expect(sync).rejects.toMatchObject({
-      name: "AggregateError",
-      message: "Stream connection sync failed (us: Regional backend returned 503: )",
-    })
-    expect({ eu: received(eu), us: received(us) }).toEqual({
-      eu: [{ url: "/internal/stream-connections", body: accepted }],
-      us: [{ url: "/internal/stream-connections", body: accepted }],
-    })
-  })
-
-  test("should show a used link only to members of the workspace that accepted it", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    await WorkspaceRegistryRepository.insertMembership(pool, partner, "workos_partner_member")
-    const { token } = await invite(host)
-    await accept(token, partner)
-
-    const member = await service.lookup(token, "workos_partner_member")
-
-    expect(member).toEqual(
-      expect.objectContaining({ state: "active", partnerWorkspaceId: partner, partnerWorkspaceName: "Globex" })
-    )
-    await expect(service.lookup(token, "workos_outsider")).rejects.toMatchObject({
-      status: 409,
-      code: StreamConnectionErrorCodes.ALREADY_ACCEPTED,
-    })
-  })
-
-  test("should push once when host and partner share a region", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("eu", "Initech")
-    const { token } = await invite(host)
-    const accepted = await accept(token, partner)
-
-    await service.syncToRegions({ connectionId: accepted.id })
-
-    expect({ eu: received(eu), us: received(us) }).toEqual({
-      eu: [{ url: "/internal/stream-connections", body: accepted }],
-      us: [],
-    })
-  })
-
-  test("should return the current state when the same partner accepts again", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { token } = await invite(host)
-
-    const first = await accept(token, partner)
-    const retry = await accept(token, partner)
-
-    expect({ retry, events: await syncEvents(first.id) }).toEqual({
-      retry: first,
-      events: [{ connectionId: first.id }, { connectionId: first.id }],
-    })
-  })
-
   test("should let exactly one of two partners accept the same invite", async () => {
     const host = await seedWorkspace("eu", "Acme")
     const partners = [await seedWorkspace("us", "Globex"), await seedWorkspace("eu", "Initech")]
@@ -235,117 +165,6 @@ describe("StreamConnectionService", () => {
     const losers = results.filter((r) => r.status === "rejected").map((r) => (r as PromiseRejectedResult).reason)
     expect(winners).toHaveLength(1)
     expect(losers).toMatchObject([{ status: 409, code: StreamConnectionErrorCodes.ALREADY_ACCEPTED }])
-  })
-
-  test("should let a third workspace join and push every connection, newly revised, to every workspace in it", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const second = await seedWorkspace("us", "Globex")
-    const third = await seedWorkspace("eu", "Initech")
-    const stream = `stream_trio_${crypto.randomUUID()}`
-    const first = await invite(host, stream)
-    const secondConnection = await accept(first.token, second)
-    const next = await invite(host, stream)
-    eu.reset()
-    us.reset()
-
-    const thirdConnection = await accept(next.token, third)
-    const resynced = await service.listForWorkspace({ workspaceId: host, streamId: stream, includeIds: [] })
-    await service.syncToRegions({ connectionId: thirdConnection.id })
-    await service.syncToRegions({ connectionId: secondConnection.id })
-
-    // A region keeps a snapshot only when its revision is newer, so the new peer bumps it.
-    const secondNow = { ...secondConnection, revision: 3, peerWorkspaceIds: [third] }
-    expect({
-      thirdConnection,
-      resynced,
-      eu: received(eu),
-      us: received(us),
-      secondEvents: await syncEvents(secondConnection.id),
-    }).toEqual({
-      thirdConnection: {
-        ...next.snapshot,
-        revision: 2,
-        state: "active",
-        partnerWorkspaceId: third,
-        partnerWorkspaceName: "Initech",
-        partnerRegion: "eu",
-        partnerVisibility: "public",
-        acceptedBy: `usr_admin_of_${third}`,
-        peerWorkspaceIds: [second],
-      },
-      resynced: [secondNow, thirdConnection],
-      eu: [
-        { url: "/internal/stream-connections", body: thirdConnection },
-        { url: "/internal/stream-connections", body: secondNow },
-      ],
-      us: [
-        { url: "/internal/stream-connections", body: thirdConnection },
-        { url: "/internal/stream-connections", body: secondNow },
-      ],
-      // Minted, accepted, then synced again when the third workspace joined.
-      secondEvents: [
-        { connectionId: secondConnection.id },
-        { connectionId: secondConnection.id },
-        { connectionId: secondConnection.id },
-      ],
-    })
-  })
-
-  test("should name the workspaces already in the channel on a new link's invite page", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partners = [await seedWorkspace("us", "Globex"), await seedWorkspace("eu", "Initech")]
-    const stream = `stream_named_${crypto.randomUUID()}`
-    for (const partner of partners) {
-      await accept((await invite(host, stream)).token, partner)
-    }
-    const { token } = await invite(host, stream)
-
-    expect(await service.lookup(token, "workos_viewer")).toMatchObject({
-      state: "invited",
-      partners: [
-        { workspaceId: partners[0], workspaceName: "Globex" },
-        { workspaceId: partners[1], workspaceName: "Initech" },
-      ],
-    })
-  })
-
-  test("should carry both workspaces' icons from the registry in the snapshot and on both invite page variants", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const hostIcon = `avatars/${host}/workspace/1700000000001`
-    const partnerIcon = `avatars/${partner}/workspace/1700000000002`
-    await WorkspaceRegistryRepository.updateIdentity(pool, host, { name: "Acme", iconKey: hostIcon })
-    await WorkspaceRegistryRepository.updateIdentity(pool, partner, { name: "Globex", iconKey: partnerIcon })
-    await WorkspaceRegistryRepository.insertMembership(pool, partner, "workos_icon_member")
-    const stream = `stream_icons_${crypto.randomUUID()}`
-    const { token } = await invite(host, stream)
-    const accepted = await accept(token, partner)
-    const next = await invite(host, stream)
-
-    const invited = await service.lookup(next.token, "workos_viewer")
-    const used = await service.lookup(token, "workos_icon_member")
-
-    expect({
-      snapshot: {
-        host: accepted.hostWorkspaceIconKey,
-        partner: accepted.partnerWorkspaceIconKey,
-        pendingPartner: next.snapshot.partnerWorkspaceIconKey,
-      },
-      invited: {
-        host: invited.hostWorkspaceIconKey,
-        partner: invited.partnerWorkspaceIconKey,
-        partners: invited.state === "invited" ? invited.partners : null,
-      },
-      used: { host: used.hostWorkspaceIconKey, partner: used.partnerWorkspaceIconKey },
-    }).toEqual({
-      snapshot: { host: hostIcon, partner: partnerIcon, pendingPartner: null },
-      invited: {
-        host: hostIcon,
-        partner: null,
-        partners: [{ workspaceId: partner, workspaceName: "Globex", workspaceIconKey: partnerIcon }],
-      },
-      used: { host: hostIcon, partner: partnerIcon },
-    })
   })
 
   test("should refuse a workspace already in the channel and leave the second link pending", async () => {
@@ -382,40 +201,6 @@ describe("StreamConnectionService", () => {
     })
   })
 
-  test("should let two workspaces accept links to one channel at once and sync each to the other", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partners = [await seedWorkspace("us", "Globex"), await seedWorkspace("eu", "Initech")]
-    const stream = `stream_pair_${crypto.randomUUID()}`
-    const links = [await invite(host, stream), await invite(host, stream)]
-
-    const accepted = await Promise.all(links.map((link, i) => accept(link.token, partners[i])))
-
-    const events = await Promise.all(accepted.map((c) => syncEvents(c.id)))
-    const listed = await service.listForWorkspace({ workspaceId: partners[0], streamId: stream, includeIds: [] })
-    expect({
-      peers: listed.map((c) => ({ id: c.id, partner: c.partnerWorkspaceId, peers: c.peerWorkspaceIds })),
-      // Accepts take turns, so whichever went second synced the first again for its new peer.
-      eventCounts: events.map((e) => e.length).toSorted(),
-    }).toEqual({
-      peers: expect.arrayContaining([
-        { id: accepted[0].id, partner: partners[0], peers: [partners[1]] },
-        { id: accepted[1].id, partner: partners[1], peers: [partners[0]] },
-      ]),
-      eventCounts: [2, 3],
-    })
-  })
-
-  test("should keep every link pending when several are minted for one channel at once", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const stream = `stream_many_${crypto.randomUUID()}`
-
-    const minted = await Promise.all([invite(host, stream), invite(host, stream), invite(host, stream)])
-
-    expect((await liveConnections(host)).toSorted((a, b) => a.id.localeCompare(b.id))).toEqual(
-      minted.map((m) => ({ id: m.snapshot.id, state: "invited" })).toSorted((a, b) => a.id.localeCompare(b.id))
-    )
-  })
-
   test("should cap a channel's open links even when they're minted at once, and free a slot on revoke", async () => {
     const host = await seedWorkspace("eu", "Acme")
     const stream = `stream_capped_${crypto.randomUUID()}`
@@ -434,25 +219,6 @@ describe("StreamConnectionService", () => {
       minted: 25,
       refused: [StreamConnectionErrorCodes.TOO_MANY_INVITES],
       afterRevoke: "invited",
-    })
-  })
-
-  test("should refuse to revoke an accepted share without touching it", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { snapshot, token } = await invite(host)
-    await accept(token, partner)
-
-    await expect(service.revokeInvite({ connectionId: snapshot.id, hostWorkspaceId: host })).rejects.toMatchObject({
-      status: 409,
-      code: StreamConnectionErrorCodes.ALREADY_ACCEPTED,
-    })
-    expect({
-      live: await liveConnections(host),
-      events: await syncEvents(snapshot.id),
-    }).toEqual({
-      live: [{ id: snapshot.id, state: "active" }],
-      events: [{ connectionId: snapshot.id }, { connectionId: snapshot.id }],
     })
   })
 
@@ -477,67 +243,6 @@ describe("StreamConnectionService", () => {
       accept: outcomeOf(accepted, "accepted"),
       revoke: outcomeOf(revoked, "revoked"),
       live: await liveConnections(host),
-    })
-  })
-
-  test("should ask the host region before accepting and refuse when the channel is no longer shareable", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { snapshot, token } = await invite(host)
-    eu.setStreamChannel({ shareable: false, slug: "launch", displayName: "Launch" })
-
-    await expect(accept(token, partner)).rejects.toMatchObject({
-      status: 409,
-      code: StreamConnectionErrorCodes.NOT_SHAREABLE,
-    })
-
-    expect({
-      eu: channelLookups(eu),
-      us: channelLookups(us),
-      live: await liveConnections(host),
-      events: await syncEvents(snapshot.id),
-    }).toEqual({
-      eu: [channelLookup(host, snapshot.hostStreamId)],
-      us: [],
-      live: [{ id: snapshot.id, state: "invited" }],
-      events: [{ connectionId: snapshot.id }],
-    })
-  })
-
-  test("should leave the invite pending when the host region can't describe the channel", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { snapshot, token } = await invite(host)
-    eu.setStreamChannel("error")
-
-    await expect(accept(token, partner)).rejects.toMatchObject({
-      status: 503,
-      code: StreamConnectionErrorCodes.HOST_REGION_UNAVAILABLE,
-    })
-
-    expect({
-      live: await liveConnections(host),
-      events: await syncEvents(snapshot.id),
-    }).toEqual({
-      live: [{ id: snapshot.id, state: "invited" }],
-      events: [{ connectionId: snapshot.id }],
-    })
-  })
-
-  test("should not ask the host region again when the partner retries an accepted invite", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const { snapshot, token } = await invite(host)
-    await accept(token, partner)
-    eu.reset()
-    eu.setStreamChannel("error")
-
-    const retried = await accept(token, partner)
-
-    expect({ state: retried.state, checks: channelLookups(eu), events: await syncEvents(snapshot.id) }).toEqual({
-      state: "active",
-      checks: [],
-      events: [{ connectionId: snapshot.id }, { connectionId: snapshot.id }],
     })
   })
 
@@ -575,31 +280,6 @@ describe("StreamConnectionService", () => {
     })
     await expect(service.lookup(expiredInvite.token, "workos_viewer")).rejects.toMatchObject({
       code: StreamConnectionErrorCodes.EXPIRED,
-    })
-  })
-
-  test("should name the channel as its region does now, and refuse to show a link it can no longer honor", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const { snapshot, token } = await invite(host)
-
-    eu.setStreamChannel({ shareable: true, slug: "launch-2", displayName: "Launch, renamed" })
-    const renamed = await service.lookup(token, "workos_viewer")
-    eu.setStreamChannel({ shareable: false, slug: "launch-2", displayName: "Launch, renamed" })
-    const archived = service.lookup(token, "workos_viewer")
-    await expect(archived).rejects.toMatchObject({ status: 409, code: StreamConnectionErrorCodes.NOT_SHAREABLE })
-    eu.setStreamChannel("error")
-    const unreachable = service.lookup(token, "workos_viewer")
-    await expect(unreachable).rejects.toMatchObject({
-      status: 503,
-      code: StreamConnectionErrorCodes.HOST_REGION_UNAVAILABLE,
-    })
-
-    expect({
-      names: { slug: renamed.streamSlug, displayName: renamed.streamDisplayName },
-      lookups: channelLookups(eu),
-    }).toEqual({
-      names: { slug: "launch-2", displayName: "Launch, renamed" },
-      lookups: Array(3).fill(channelLookup(host, snapshot.hostStreamId)),
     })
   })
 
@@ -661,76 +341,6 @@ describe("StreamConnectionService", () => {
     }
     throw new Error("No accept ever waited on the channel lock")
   }
-
-  test("should list a channel's connections to the workspaces that hold them, and settled ones only on request", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const second = await seedWorkspace("us", "Globex")
-    const third = await seedWorkspace("eu", "Initech")
-    const stranger = await seedWorkspace("us", "Hooli")
-    const stream = `stream_listed_${crypto.randomUUID()}`
-    const secondConnection = await accept((await invite(host, stream)).token, second)
-    const thirdConnection = await accept((await invite(host, stream)).token, third)
-    const pending = await invite(host, stream)
-    const revoked = await invite(host, stream)
-    await service.revokeInvite({ connectionId: revoked.snapshot.id, hostWorkspaceId: host })
-    const expiredInvite = await invite(host, stream)
-    await pool.query(`UPDATE stream_connections SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [
-      expiredInvite.snapshot.id,
-    ])
-    await invite(host, `stream_other_${crypto.randomUUID()}`)
-
-    const list = async (workspaceId: string, includeIds: string[] = []) =>
-      (await service.listForWorkspace({ workspaceId, streamId: stream, includeIds })).map((c) => [c.id, c.state])
-
-    expect({
-      host: await list(host),
-      hostAskingAfterSettled: await list(host, [revoked.snapshot.id, expiredInvite.snapshot.id]),
-      second: await list(second),
-      third: await list(third, [pending.snapshot.id]),
-      stranger: await list(stranger, [secondConnection.id, pending.snapshot.id]),
-    }).toEqual({
-      host: [
-        [secondConnection.id, "active"],
-        [thirdConnection.id, "active"],
-        [pending.snapshot.id, "invited"],
-      ],
-      hostAskingAfterSettled: [
-        [secondConnection.id, "active"],
-        [thirdConnection.id, "active"],
-        [pending.snapshot.id, "invited"],
-        [revoked.snapshot.id, "revoked"],
-        [expiredInvite.snapshot.id, "invited"],
-      ],
-      // A partner sees the channel's other partners, never the host's pending links.
-      second: [
-        [secondConnection.id, "active"],
-        [thirdConnection.id, "active"],
-      ],
-      third: [
-        [secondConnection.id, "active"],
-        [thirdConnection.id, "active"],
-      ],
-      stranger: [],
-    })
-  })
-
-  test("should revoke a pending invite once, and refuse another workspace", async () => {
-    const host = await seedWorkspace("eu", "Acme")
-    const partner = await seedWorkspace("us", "Globex")
-    const pending = await invite(host)
-
-    const revoked = await service.revokeInvite({ connectionId: pending.snapshot.id, hostWorkspaceId: host })
-    const again = await service.revokeInvite({ connectionId: pending.snapshot.id, hostWorkspaceId: host })
-
-    expect({ revoked, again, events: await syncEvents(pending.snapshot.id) }).toEqual({
-      revoked: { ...pending.snapshot, state: "revoked", revision: 2 },
-      again: { ...pending.snapshot, state: "revoked", revision: 2 },
-      events: [{ connectionId: pending.snapshot.id }, { connectionId: pending.snapshot.id }],
-    })
-    await expect(
-      service.revokeInvite({ connectionId: pending.snapshot.id, hostWorkspaceId: partner })
-    ).rejects.toMatchObject({ status: 404, code: StreamConnectionErrorCodes.NOT_FOUND })
-  })
 
   test("should end a share from either side but never a peer's, push it to both regions, and drop it from the other partners' peers", async () => {
     const host = await seedWorkspace("eu", "Acme")

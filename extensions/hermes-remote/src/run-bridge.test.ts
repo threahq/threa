@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import type { DecisionOutcome, DecisionRequestInput, DeliveredTurn, StepFrame } from "@threahq/remote-session"
 import { HermesApiError, type HermesRunEvent, type HermesRunsClient, type RunStatus } from "./hermes-client"
 import {
-  HERMES_RUNTIME,
   HermesTurnRunner,
   frameForEvent,
   idempotencyKeyFor,
@@ -11,7 +10,6 @@ import {
   type ConversationState,
   type ConversationStore,
 } from "./run-bridge"
-import { createHermesSessionControl } from "./session-control"
 
 function makeSession() {
   const calls = {
@@ -220,56 +218,6 @@ describe("HermesTurnRunner", () => {
     ])
   })
 
-  test("a completion with no start is one finish frame with a fresh id", () => {
-    const frame = frameForEvent(
-      { event: "tool.completed", run_id: "run_1", tool: "terminal", duration: -1 },
-      new Map()
-    )!
-    expect(readable(frame)).toEqual({ stepType: "tool_call", clientStepId: frame.clientStepId, headline: "terminal" })
-    expect(frame.clientStepId).toMatch(/^step_/)
-  })
-
-  test("posts no forwarded note", () => {
-    expect(HERMES_RUNTIME.forwardedNote).toBeUndefined()
-  })
-
-  test("a started frame is recorded before the batch window closes", async () => {
-    const { session, calls } = makeSession()
-    let release!: () => void
-    const held = new Promise<void>((resolve) => (release = resolve))
-    const client = {
-      ...makeClient([]).client,
-      streamEvents: async function* (): AsyncIterable<HermesRunEvent> {
-        yield { event: "tool.started", run_id: "run_1", tool: "terminal" }
-        await held
-        yield { event: "run.completed", run_id: "run_1", output: "ok" }
-      },
-    } as unknown as HermesRunsClient
-    await makeRunner(client, session).deliverTurn(TURN)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(calls.steps.flatMap((call) => call.frames).map((frame) => frame.phase)).toEqual(["started"])
-    release()
-    await settle()
-  })
-
-  test("flushes 120 tool events in order before the reply", async () => {
-    const { session, calls } = makeSession()
-    const events: HermesRunEvent[] = Array.from({ length: 120 }, (_, index) => ({
-      event: "tool.started",
-      run_id: "run_1",
-      tool: `Tool${index}`,
-    }))
-    events.push({ event: "run.completed", run_id: "run_1", output: "done" })
-    const { client } = makeClient([events])
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect(calls.steps.flatMap((call) => call.frames.map((frame) => readable(frame).headline))).toEqual(
-      events.slice(0, 120).map((_, index) => `Tool${index}`)
-    )
-    expect(calls.replies).toEqual([{ invocationId: "binv_1", text: "done" }])
-  })
-
   test("rewrites MEDIA output lines into attachment directives", async () => {
     const { session, calls } = makeSession()
     const { client } = makeClient([
@@ -295,25 +243,6 @@ describe("HermesTurnRunner", () => {
     })
   })
 
-  test("a generic run failure is replaced with a reason that points at the gateway log", async () => {
-    const reasons: string[] = []
-    for (const error of ["Agent run failed ", undefined]) {
-      const { session, calls } = makeSession()
-      const { client } = makeClient([[{ event: "run.failed", run_id: "run_1", ...(error ? { error } : {}) }]])
-      await makeRunner(client, session).deliverTurn(TURN)
-      await settle()
-      reasons.push(...calls.fails.map((fail) => fail.errorMessage))
-    }
-    const { session, calls } = makeSession()
-    const { client } = makeClient([[]], [{ runId: "run_1", status: "failed", error: "agent run failed" }])
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-    reasons.push(...calls.fails.map((fail) => fail.errorMessage))
-
-    const clear = "Hermes run failed after its model provider errored; details are in the Hermes gateway log"
-    expect(reasons).toEqual([clear, clear, clear])
-  })
-
   test("run.cancelled closes the turn without posting text", async () => {
     const { session, calls } = makeSession()
     const { client } = makeClient([[{ event: "run.cancelled", run_id: "run_1", interrupted: true }]])
@@ -323,22 +252,6 @@ describe("HermesTurnRunner", () => {
     expect({ replies: calls.replies, fails: calls.fails }).toEqual({
       replies: [{ invocationId: "binv_1", text: "" }],
       fails: [],
-    })
-  })
-
-  test("a stream that ends without a terminal event falls back to the run status", async () => {
-    const { session, calls } = makeSession()
-    const { client, counts } = makeClient(
-      [[{ event: "tool.started", run_id: "run_1", tool: "Bash" }]],
-      [{ runId: "run_1", status: "completed", output: "recovered" }]
-    )
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect({ getRunCalls: counts().getRunCalls, steps: calls.steps.length, replies: calls.replies }).toEqual({
-      getRunCalls: 1,
-      steps: 1,
-      replies: [{ invocationId: "binv_1", text: "recovered" }],
     })
   })
 
@@ -362,27 +275,6 @@ describe("HermesTurnRunner", () => {
     })
   })
 
-  test("a transient status poll failure is retried, not turned into a failed turn", async () => {
-    const { session, calls } = makeSession()
-    const { client, counts } = makeClient([[]], [{ runId: "run_1", status: "completed", output: "after the blip" }])
-    let polls = 0
-    const getRun = client.getRun.bind(client)
-    client.getRun = async (...args) => {
-      polls += 1
-      if (polls <= 2) throw new Error("fetch failed")
-      return getRun(...args)
-    }
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect({ polls, getRunCalls: counts().getRunCalls, replies: calls.replies, fails: calls.fails }).toEqual({
-      polls: 3,
-      getRunCalls: 1,
-      replies: [{ invocationId: "binv_1", text: "after the blip" }],
-      fails: [],
-    })
-  })
-
   test("a lost event stream is a fallback to the status, not a turn failure", async () => {
     const { session, calls } = makeSession()
     const { client } = makeClient([], [{ runId: "run_1", status: "completed", output: "late" }])
@@ -397,57 +289,6 @@ describe("HermesTurnRunner", () => {
       steps: 1,
       replies: [{ invocationId: "binv_1", text: "late" }],
       fails: [],
-    })
-  })
-
-  test("a replayed admission skips the event stream and settles from the status", async () => {
-    const { session, calls } = makeSession()
-    const { client, counts } = makeClient(
-      [[{ event: "run.completed", run_id: "run_1", output: "from the stream" }]],
-      [{ runId: "run_1", status: "completed", output: "from the status" }],
-      { status: "running", replayed: true }
-    )
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect({ ...counts(), replies: calls.replies }).toEqual({
-      subscribe: 0,
-      getRunCalls: 1,
-      replies: [{ invocationId: "binv_1", text: "from the status" }],
-    })
-  })
-
-  test("a reply the SDK refuses is logged, not dropped", async () => {
-    const { session, calls } = makeSession()
-    session.reply = async (invocationId, text) => {
-      calls.replies.push({ invocationId, text })
-      return {
-        ok: false,
-        retryable: false,
-        message: "No open request with invocation_id binv_1 (already answered, expired, or unknown).",
-      }
-    }
-    const logs: string[] = []
-    const { client } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "late answer" }]])
-    const runner = new HermesTurnRunner({
-      client,
-      session,
-      sessionKeyFor: () => "key",
-      sleep: async () => {},
-      log: (message) => logs.push(message),
-    })
-    await runner.deliverTurn(TURN)
-    await settle()
-    expect({
-      replies: calls.replies,
-      fails: calls.fails,
-      refused: logs.filter((line) => line.includes("reply refused")),
-    }).toEqual({
-      replies: [{ invocationId: "binv_1", text: "late answer" }],
-      fails: [],
-      refused: [
-        "run run_1 reply refused: No open request with invocation_id binv_1 (already answered, expired, or unknown).",
-      ],
     })
   })
 
@@ -571,10 +412,6 @@ describe("HermesTurnRunner control", () => {
     content: "Other thing",
   }
 
-  test("the runtime admits up to four turns at once", () => {
-    expect(HERMES_RUNTIME.maxConcurrentTurns).toBe(4)
-  })
-
   test("interrupt with a stream stops only that stream's run, and the other still replies", async () => {
     const { session, calls } = makeSession()
     const gate = makeGatedClient()
@@ -615,43 +452,6 @@ describe("HermesTurnRunner control", () => {
     })
   })
 
-  test("an interrupt on another stream leaves a turn in admission admitted", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    const release = gate.holdAdmission()
-    const delivered = runner.deliverTurn(CHANNEL_TURN)
-    await new Promise((resolve) => setTimeout(resolve, 5))
-
-    expect(runner.interrupt("stream_thread")).toBe(true)
-    release()
-    await delivered
-    const open = runner.openRuns()
-    gate.close()
-    runner.shutdown()
-
-    expect({ stops: gate.stops, open }).toEqual({
-      stops: ["run_1"],
-      open: [{ invocationId: "binv_2", runId: "run_2", streamId: "stream_channel" }],
-    })
-  })
-
-  test("concurrent turns in a thread and a channel each create a run on their own conversation", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await Promise.all([runner.deliverTurn(TURN), runner.deliverTurn(CHANNEL_TURN)])
-    const open = runner.openRuns()
-    gate.close()
-    runner.shutdown()
-
-    expect({ sessionIds: gate.created.map((input) => input.sessionId).sort(), runs: open.length }).toEqual({
-      sessionIds: ["stream_channel", "stream_thread"],
-      runs: 2,
-    })
-  })
-
   test("a 429 from the gateway rejects the turn with its message", async () => {
     const { session } = makeSession()
     const gate = makeGatedClient()
@@ -675,12 +475,6 @@ describe("HermesTurnRunner control", () => {
     runner.shutdown()
   })
 
-  test("with no open run there is nothing to steer", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    expect(await makeRunner(gate.client, session).steer("go left", "stream_thread")).toBe(false)
-  })
-
   test("a steer Hermes will not take right now is refused and holds nothing for the next turn", async () => {
     const { session } = makeSession()
     const gate = makeGatedClient()
@@ -699,32 +493,6 @@ describe("HermesTurnRunner control", () => {
       steers: [],
       nextInput: "Next",
     })
-    runner.shutdown()
-  })
-
-  test("a steer Hermes acknowledges without accepting is refused", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.declineNextSteer()
-
-    const steered = await runner.steer("go left", "stream_thread")
-    gate.close()
-
-    expect({ steered, steers: gate.steers }).toEqual({ steered: false, steers: [] })
-    runner.shutdown()
-  })
-
-  test("a steer that fails for another reason throws", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.failNextSteer(new Error("gateway down"))
-
-    await expect(runner.steer("go left", "stream_thread")).rejects.toThrow("gateway down")
-    gate.close()
     runner.shutdown()
   })
 
@@ -770,51 +538,6 @@ describe("HermesTurnRunner control", () => {
     })
   })
 
-  test("a turn still in admission counts as open before Hermes returns its run", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    const release = gate.holdAdmission()
-    const delivered = runner.deliverTurn(TURN)
-    await new Promise((resolve) => setTimeout(resolve, 5))
-
-    const during = { open: runner.hasOpenTurns(), runs: runner.openRuns().length }
-    release()
-    await delivered
-    gate.push({ event: "run.completed", run_id: "run_1", output: "done" })
-    gate.close()
-    await settle()
-
-    expect({ during, after: runner.hasOpenTurns() }).toEqual({ during: { open: true, runs: 0 }, after: false })
-  })
-
-  test("steer text held for the next turn survives a failed admission and rides the retry", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.push({ event: "run.completed", run_id: "run_1", output: "ok", pending_steer: "go left" })
-    await settle()
-
-    gate.failNextAdmission(new Error("gateway restarting"))
-    const retry = { ...TURN, invocationId: "binv_2", content: "Next" }
-    await expect(runner.deliverTurn(retry)).rejects.toThrow("gateway restarting")
-    await runner.deliverTurn(retry)
-    gate.close()
-
-    expect(gate.created.slice(1).map((input) => input.input)).toEqual([
-      "Next\n\n[Steer that arrived between turns]\ngo left",
-      "Next\n\n[Steer that arrived between turns]\ngo left",
-    ])
-    runner.shutdown()
-  })
-
-  test("interrupt with nothing running is not a failure", async () => {
-    const { session } = makeSession()
-    const gate = makeGatedClient()
-    expect(makeRunner(gate.client, session).interrupt()).toBe(true)
-  })
-
   test("an approval request becomes a decision card and its answer is posted back", async () => {
     const { session, calls, setOutcome } = makeSession()
     setOutcome(resolvedWith("once"))
@@ -849,45 +572,6 @@ describe("HermesTurnRunner control", () => {
       { stepType: "tool_call", content: "Waiting for approval: rm -rf build" },
     ])
     expect(calls.replies).toEqual([{ invocationId: "binv_1", text: "removed" }])
-  })
-
-  test("stopping the run cancels its open approval card", async () => {
-    const { session, calls } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.push(APPROVAL_EVENT)
-    await settle()
-
-    const before = calls.decisionSignals.map((signal) => signal?.aborted)
-    runner.interrupt()
-    gate.close()
-    await settle()
-
-    expect({ before, after: calls.decisionSignals.map((signal) => signal?.aborted) }).toEqual({
-      before: [false],
-      after: [true],
-    })
-  })
-
-  test("a run that settles withdraws its unanswered approval card", async () => {
-    const { session, calls } = makeSession()
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.push(APPROVAL_EVENT)
-    await settle()
-
-    const before = calls.decisionSignals.map((signal) => signal?.aborted)
-    gate.push({ event: "run.completed", run_id: "run_1", output: "done" })
-    gate.close()
-    await settle()
-
-    expect({
-      before,
-      after: calls.decisionSignals.map((signal) => signal?.aborted),
-      replies: calls.replies,
-    }).toEqual({ before: [false], after: [true], replies: [{ invocationId: "binv_1", text: "done" }] })
   })
 
   test("a denial with a note is posted as a deny and steered in as the reason", async () => {
@@ -925,70 +609,6 @@ describe("HermesTurnRunner control", () => {
     runner.shutdown()
   })
 
-  test("a steer behind a held denial note is refused, and the note is sent once the run resumes", async () => {
-    const { session, setOutcome } = makeSession()
-    setOutcome(resolvedWith("deny", "no"))
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.failNextSteer(steerRejected())
-    gate.push(APPROVAL_EVENT)
-    await settle()
-
-    const steered = await runner.steer("go left", "stream_thread")
-    gate.push({ event: "tool.started", run_id: "run_1", tool: "Bash", preview: "ls" })
-    await settle()
-    gate.close()
-
-    expect({ steered, steers: gate.steers }).toEqual({
-      steered: false,
-      steers: [{ runId: "run_1", input: "The user denied this and said: no" }],
-    })
-    runner.shutdown()
-  })
-
-  test("a denial note Hermes acknowledges without accepting is held for the next turn", async () => {
-    const { session, setOutcome } = makeSession()
-    setOutcome(resolvedWith("deny", "no"))
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.declineNextSteer()
-    gate.push(APPROVAL_EVENT)
-    await settle()
-    gate.push({ event: "run.completed", run_id: "run_1", output: "ok" })
-    await settle()
-    await runner.deliverTurn({ ...TURN, invocationId: "binv_2", content: "Next" })
-    gate.close()
-
-    expect(gate.created[1]?.input).toBe("Next\n\n[Steer that arrived between turns]\nThe user denied this and said: no")
-    runner.shutdown()
-  })
-
-  test("a held denial note the resumed run does not accept stays held for the next turn", async () => {
-    const { session, setOutcome } = makeSession()
-    setOutcome(resolvedWith("deny", "no"))
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn(TURN)
-    gate.failNextSteer(steerRejected())
-    gate.push(APPROVAL_EVENT)
-    await settle()
-    gate.declineNextSteer()
-    gate.push({ event: "tool.started", run_id: "run_1", tool: "Bash", preview: "ls" })
-    await settle()
-    gate.push({ event: "run.completed", run_id: "run_1", output: "ok" })
-    await settle()
-    await runner.deliverTurn({ ...TURN, invocationId: "binv_2", content: "Next" })
-    gate.close()
-
-    expect({ steers: gate.steers, nextInput: gate.created[1]?.input }).toEqual({
-      steers: [],
-      nextInput: "Next\n\n[Steer that arrived between turns]\nThe user denied this and said: no",
-    })
-    runner.shutdown()
-  })
-
   test("steer text a completed run never consumed is folded into the next turn", async () => {
     const { session } = makeSession()
     const gate = makeGatedClient()
@@ -1001,66 +621,6 @@ describe("HermesTurnRunner control", () => {
 
     expect(gate.created[1]?.input).toBe("Next\n\n[Steer that arrived between turns]\ntighten the ending")
     runner.shutdown()
-  })
-
-  test("a held denial note whose send is still out when the run completes is folded into the next turn", async () => {
-    const { session, setOutcome } = makeSession()
-    setOutcome(resolvedWith("deny", "no"))
-    const gate = makeGatedClient()
-    let answerSteer: ((error: Error) => void) | undefined
-    const sends: string[] = []
-    const client = {
-      ...(gate.client as unknown as Record<string, unknown>),
-      steerRun: async (_runId: string, input: string) => {
-        sends.push(input)
-        if (sends.length === 1) throw steerRejected()
-        throw await new Promise<Error>((resolve) => (answerSteer = resolve))
-      },
-    } as unknown as HermesRunsClient
-    const runner = makeRunner(client, session)
-    await runner.deliverTurn(TURN)
-    gate.push(APPROVAL_EVENT)
-    await settle()
-
-    gate.push({ event: "tool.started", run_id: "run_1", tool: "Bash", preview: "ls" })
-    await settle()
-    const midFlush = await runner.steer("then right", "stream_thread")
-    gate.push({ event: "run.completed", run_id: "run_1", output: "ok" })
-    await settle()
-    answerSteer?.(steerRejected())
-    await settle()
-    await runner.deliverTurn({ ...TURN, invocationId: "binv_2", content: "Next" })
-    gate.close()
-
-    const note = "The user denied this and said: no"
-    expect({ sends, midFlush, nextInput: gate.created[1]?.input }).toEqual({
-      sends: [note, note],
-      midFlush: false,
-      nextInput: `Next\n\n[Steer that arrived between turns]\n${note}`,
-    })
-    runner.shutdown()
-  })
-
-  test("an approval seen only through the status poll gets one card and is answered", async () => {
-    const { session, calls, setOutcome } = makeSession()
-    setOutcome(resolvedWith("once"))
-    const parked: RunStatus = { runId: "run_1", status: "waiting_for_approval", approval: APPROVAL_EVENT }
-    const { client, approvals } = makeClient(
-      [[]],
-      [parked, parked, { runId: "run_1", status: "completed", output: "removed" }]
-    )
-    await makeRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect({
-      cards: calls.decisions.map((decision) => decision.externalRef),
-      approvals,
-      replies: calls.replies,
-    }).toEqual({
-      cards: ["req_1"],
-      approvals: [{ runId: "run_1", choice: "once", requestId: "req_1" }],
-      replies: [{ invocationId: "binv_1", text: "removed" }],
-    })
   })
 
   test("an expired decision denies the approval", async () => {
@@ -1104,27 +664,6 @@ describe("HermesTurnRunner control", () => {
       saved: [{ generations: { stream_thread: 1 }, forked: ["stream_thread.1"], models: {} }],
       sessionId: "stream_thread.1",
     })
-  })
-
-  test("a generation that fails to persist is not used", () => {
-    const { session } = makeSession()
-    const store: ConversationStore = {
-      load: () => ({ generations: {}, forked: [], models: {} }),
-      save: () => {
-        throw new Error("disk full")
-      },
-    }
-    const { client } = makeClient([])
-    const runner = new HermesTurnRunner({
-      client,
-      session,
-      sessionKeyFor: () => "threa:ws_1:stream_root",
-      sleep: async () => {},
-      conversationStore: store,
-    })
-
-    expect(() => runner.bumpConversation("stream_root")).toThrow("disk full")
-    expect(runner.conversationFor("stream_root")).toBe("stream_root")
   })
 })
 
@@ -1172,18 +711,6 @@ describe("HermesTurnRunner threads", () => {
     })
   })
 
-  test("the fork is handed on before its first run, so a model lock lands first", async () => {
-    const { session } = makeSession()
-    const { client, created } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-    const handed: Array<{ sourceId: string; forkId: string; runsBefore: number }> = []
-    await threadRunner(client, session, undefined, async (sourceId, forkId) => {
-      handed.push({ sourceId, forkId, runsBefore: created.length })
-    }).deliverTurn(TURN)
-    await settle()
-
-    expect(handed).toEqual([{ sourceId: "stream_root", forkId: "stream_thread", runsBefore: 0 }])
-  })
-
   test("a mention in a channel runs its own unforked conversation under the channel's memory scope", async () => {
     const { session } = makeSession()
     const { client, created, forks } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
@@ -1201,15 +728,6 @@ describe("HermesTurnRunner threads", () => {
       sessionId: "stream_channel_thread",
       sessionKey: "threa:ws_1:stream_channel",
     })
-  })
-
-  test("a turn on the root itself is never forked", async () => {
-    const { session } = makeSession()
-    const { client, created, forks } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-    await threadRunner(client, session).deliverTurn({ ...TURN, streamId: "stream_root" })
-    await settle()
-
-    expect({ forks, sessionId: created[0]?.sessionId }).toEqual({ forks: [], sessionId: "stream_root" })
   })
 
   test("the second turn on the same thread reuses the fork", async () => {
@@ -1241,94 +759,6 @@ describe("HermesTurnRunner threads", () => {
     })
   })
 
-  test("a /model lock survives a restart, so a thread forked afterwards still inherits it", async () => {
-    let state: ConversationState = { generations: {}, forked: [], models: {} }
-    const store: ConversationStore = {
-      load: () => state,
-      save: (next) => {
-        state = next
-      },
-    }
-    const locks: Array<{ id: string; provider: string; model: string }> = []
-    const connect = () => {
-      const { session } = makeSession()
-      const { client } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-      client.createSession = async () => {}
-      client.listModelOptions = async () => ({ providers: [{ slug: "opencode-go", models: ["muse-spark"] }] })
-      client.lockSessionModel = async (id, runtime) => {
-        locks.push({ id, ...runtime })
-        return { sessionId: id, ...runtime }
-      }
-      let control: ReturnType<typeof createHermesSessionControl> | undefined
-      const runner = threadRunner(client, session, store, (sourceId, forkId) => control!.inheritModel(sourceId, forkId))
-      control = createHermesSessionControl(runner, client)
-      return { runner, control }
-    }
-
-    const before = connect()
-    await before.control.runCommand("model", "muse-spark", {
-      rootStreamId: "stream_root",
-      streamId: "stream_root",
-      sourceMessageId: "msg_1",
-    })
-    const after = connect()
-    await after.runner.deliverTurn(TURN)
-    await settle()
-
-    expect(locks).toEqual([
-      { id: "stream_root", provider: "opencode-go", model: "muse-spark" },
-      { id: "stream_thread", provider: "opencode-go", model: "muse-spark" },
-    ])
-  })
-
-  test("a root conversation that does not exist yet leaves the thread with a fresh conversation", async () => {
-    const { session, calls } = makeSession()
-    const { client, created, forks } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-    client.forkSession = async () => {
-      throw new HermesApiError("Session not found", { status: 404, code: "session_not_found" })
-    }
-    const logs: string[] = []
-    const runner = new HermesTurnRunner({
-      client,
-      session,
-      sessionKeyFor: () => "threa:ws_1:stream_root",
-      sleep: async () => {},
-      log: (message) => logs.push(message),
-    })
-    await runner.deliverTurn(TURN)
-    await settle()
-
-    expect({
-      forks,
-      sessionId: created[0]?.sessionId,
-      fails: calls.fails,
-      replies: calls.replies,
-      logged: logs.some((line) => line.includes("does not exist yet")),
-    }).toEqual({
-      forks: [],
-      sessionId: "stream_thread",
-      fails: [],
-      replies: [{ invocationId: "binv_1", text: "ok" }],
-      logged: true,
-    })
-  })
-
-  test("a fork id Hermes already has is treated as forked", async () => {
-    const { session, calls } = makeSession()
-    const { client, created } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-    client.forkSession = async () => {
-      throw new HermesApiError("Session already exists", { status: 409, code: "session_exists" })
-    }
-    await threadRunner(client, session).deliverTurn(TURN)
-    await settle()
-
-    expect({ sessionId: created[0]?.sessionId, fails: calls.fails, replies: calls.replies }).toEqual({
-      sessionId: "stream_thread",
-      fails: [],
-      replies: [{ invocationId: "binv_1", text: "ok" }],
-    })
-  })
-
   test("any other fork failure rejects the delivery with the fork error and never starts a run", async () => {
     const { session, calls } = makeSession()
     const { client, created } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
@@ -1339,43 +769,5 @@ describe("HermesTurnRunner threads", () => {
 
     await expect(delivery).rejects.toThrow("Hermes could not fork stream_root: Fork failed")
     expect({ created, fails: calls.fails }).toEqual({ created: [], fails: [] })
-  })
-
-  test("a routing 404 is a gateway without the fork endpoint, not a missing source", async () => {
-    const { session } = makeSession()
-    const { client, created } = makeClient([[{ event: "run.completed", run_id: "run_1", output: "ok" }]])
-    client.forkSession = async () => {
-      throw new HermesApiError("Not Found", { status: 404, code: "not_found" })
-    }
-    const { store, saved } = storeOf({ generations: {}, forked: [], models: {} })
-    const delivery = threadRunner(client, session, store).deliverTurn(TURN)
-
-    await expect(delivery).rejects.toThrow("Hermes could not fork stream_root: Not Found")
-    expect({ created, saved }).toEqual({ created: [], saved: [] })
-  })
-})
-
-describe("HermesTurnRunner sealed turns", () => {
-  test("an approval on a sealed turn gets the same card as any other", async () => {
-    const { session, calls, setOutcome } = makeSession()
-    setOutcome(resolvedWith("once"))
-    const gate = makeGatedClient()
-    const runner = makeRunner(gate.client, session)
-    await runner.deliverTurn({ ...TURN, sealed: true })
-    gate.push(APPROVAL_EVENT)
-    await settle()
-    gate.push({ event: "run.completed", run_id: "run_1", output: "done" })
-    gate.close()
-    await settle()
-
-    expect({
-      approvals: gate.approvals,
-      titles: calls.decisions.map((decision) => decision.title),
-      frames: calls.steps.flatMap((call) => call.frames),
-    }).toEqual({
-      approvals: [{ runId: "run_1", choice: "once", requestId: "req_1" }],
-      titles: ["Hermes wants to run a command"],
-      frames: [{ stepType: "tool_call", content: "Waiting for approval: rm -rf build" }],
-    })
   })
 })

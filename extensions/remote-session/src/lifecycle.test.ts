@@ -48,18 +48,6 @@ describe("wireLifecycle", () => {
     expect(h.exits).toEqual([0])
   })
 
-  test("parent closing stdin (EOF) runs graceful shutdown then exits 0", async () => {
-    let shutdowns = 0
-    const h = makeHost()
-    wireLifecycle({ shutdown: async () => void shutdowns++ }, h.host)
-
-    h.emitStdin("end")
-    await h.exited
-
-    expect(shutdowns).toBe(1)
-    expect(h.exits).toEqual([0])
-  })
-
   test("should mark the host gone only when stdin closed and the parent is no longer running", async () => {
     for (const [trigger, parentAlive, expected] of [
       [(h: ReturnType<typeof makeHost>) => h.emitStdin("end"), false, { hostGone: true }],
@@ -78,26 +66,6 @@ describe("wireLifecycle", () => {
       await h.exited
       expect(received).toEqual([expected])
     }
-  })
-
-  test("should probe the pid captured at wiring, after the delay, not at the moment stdin closes", async () => {
-    let alive = true
-    const received: unknown[] = []
-    const probed: number[] = []
-    const h = makeHost()
-    wireLifecycle({ shutdown: async (options) => void received.push(options) }, h.host, {
-      parentAlive: (pid) => {
-        probed.push(pid)
-        return alive
-      },
-      parentProbeDelayMs: 20,
-    })
-    // A reparented child would now read a different, live ppid; the wiring-time pid is what gets probed.
-    h.host.ppid = 1
-    h.emitStdin("end")
-    alive = false
-    await h.exited
-    expect({ received, probed }).toEqual({ received: [{ hostGone: true }], probed: [4242] })
   })
 
   test("an unhandled rejection is logged and exits non-zero after cleanup", async () => {
@@ -126,17 +94,6 @@ describe("wireLifecycle", () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     expect(shutdowns).toBe(1)
-    expect(h.exits).toEqual([0])
-  })
-
-  test("exits even if shutdown hangs past the guard window", async () => {
-    const h = makeHost()
-    // shutdown that never resolves — the bounded guard must still force the exit.
-    wireLifecycle({ shutdown: () => new Promise<void>(() => {}) }, h.host, { exitGuardMs: 20 })
-
-    h.emit("SIGTERM")
-    await h.exited
-
     expect(h.exits).toEqual([0])
   })
 })

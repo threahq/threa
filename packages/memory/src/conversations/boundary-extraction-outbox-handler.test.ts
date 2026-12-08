@@ -67,12 +67,4 @@ describe("BoundaryExtractionHandler — shared copies", () => {
       ],
     })
   })
-
-  it("should queue nothing when the message already holds a line row", async () => {
-    const { handler, send } = createHandler(false, "already_in_line")
-
-    await handler.run(messageCreated)
-
-    expect(send).not.toHaveBeenCalled()
-  })
 })

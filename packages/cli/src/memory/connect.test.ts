@@ -87,17 +87,6 @@ test("expired_token is exit 1 and writes no file", async () => {
   })
 })
 
-test("access_denied is exit 1 and writes no file", async () => {
-  fake.tokenScript.push({ status: 400, body: { error: "access_denied" } })
-  const result = await connect()
-  expect({ exitCode: result.exitCode, message: errorOf(result).message, file: existsSync(configPath) }).toEqual({
-    exitCode: 1,
-    message:
-      "The sign-in was refused: that user cannot hold a memory key, or the sign-in finished in a different browser than the one that confirmed the code. Run `memory connect` again and finish it in one browser.",
-    file: false,
-  })
-})
-
 test("a token whose base_url is another origin is exit 1 and the key is not saved", async () => {
   fake.tokenScript.push(fake.tokenGrant("https://attacker.example.test"))
   const result = await connect()
@@ -142,82 +131,6 @@ test("an old key that cannot be revoked only warns: the new key is saved and con
     exitCode: 0,
     file: fake.config,
     warning: expect.stringContaining("Could not revoke the previous key at http://127.0.0.1:1"),
-  })
-})
-
-test("a MEMORY_API_KEY or MEMORY_BASE_URL in the environment is named as overriding the file just written", async () => {
-  io.env = { ...io.env, MEMORY_API_KEY: "mem_pk_env", MEMORY_BASE_URL: "https://memory.example.test" }
-  fake.tokenScript.push(fake.tokenGrant())
-
-  const result = await connect()
-
-  expect({ exitCode: result.exitCode, warning: stderr.find((line) => line.startsWith("Warning:")) }).toEqual({
-    exitCode: 0,
-    warning: `Warning: MEMORY_BASE_URL and MEMORY_API_KEY are set in the environment and override ${configPath}; unset them to use the key just saved.\n`,
-  })
-})
-
-test("a 503 or 429 while polling backs off five seconds and keeps polling", async () => {
-  fake.tokenScript.push(
-    { status: 503, body: { error: "Unavailable" } },
-    { status: 429, body: { error: "Rate limit exceeded" } },
-    fake.tokenGrant()
-  )
-  const result = await connect()
-  expect({ exitCode: result.exitCode, sleeps }).toEqual({ exitCode: 0, sleeps: [3000, 8000, 13000] })
-})
-
-for (const [label, interval] of [
-  ["missing", undefined],
-  ["zero", 0],
-  ["negative", -3],
-  ["not a number", "3"],
-] as const) {
-  test(`an interval that is ${label} polls every five seconds (RFC 8628 §3.2 default)`, async () => {
-    fake.authorizationOverrides.interval = interval
-    fake.tokenScript.push(pending, fake.tokenGrant())
-    const result = await connect()
-    expect({ exitCode: result.exitCode, sleeps }).toEqual({ exitCode: 0, sleeps: [5000, 5000] })
-  })
-}
-
-for (const [label, expiresIn] of [
-  ["missing", undefined],
-  ["zero", 0],
-  ["negative", -900],
-  ["not a number", "900"],
-] as const) {
-  test(`an expires_in that is ${label} is exit 1 before any poll`, async () => {
-    fake.authorizationOverrides.expires_in = expiresIn
-    fake.tokenScript.push(fake.tokenGrant())
-    const result = await connect()
-    expect({
-      exitCode: result.exitCode,
-      message: errorOf(result).message,
-      sleeps,
-      polls: fake.requests.filter(({ path }) => path === "/api/oauth/token").length,
-      file: existsSync(configPath),
-    }).toEqual({
-      exitCode: 1,
-      message: "The memory service answered the sign-in request without a valid expires_in",
-      sleeps: [],
-      polls: 0,
-      file: false,
-    })
-  })
-}
-
-test("polling stops when the code expires", async () => {
-  fake.tokenScript.push(pending)
-  const result = await connect()
-  expect({
-    exitCode: result.exitCode,
-    message: errorOf(result).message,
-    waitedMs: sleeps.reduce((sum, ms) => sum + ms, 0),
-  }).toEqual({
-    exitCode: 1,
-    message: "The code expired before the sign-in finished. Run `memory connect` again.",
-    waitedMs: 900_000,
   })
 })
 

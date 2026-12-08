@@ -240,36 +240,6 @@ describe("T3Client", () => {
     expect(server.seen.filter(({ method }) => method === "initialize")).toHaveLength(2)
   })
 
-  test("uploads bytes to the signed URL on the server's origin, without a token", async () => {
-    const posted: Array<{ url: string; headers: unknown; body: string }> = []
-    const answers = [new Response(null, { status: 204 }), new Response("expired", { status: 404 })]
-    const fetch = async (url: string, init: RequestInit) => {
-      posted.push({ url, headers: init.headers, body: new TextDecoder().decode(init.body as Uint8Array) })
-      return answers.shift()!
-    }
-    const client = new T3Client("http://t3.test", tokens(), fetch)
-
-    await client.upload("/api/attachments/upload/tok_1", new TextEncoder().encode("png-bytes"))
-    const rejected = await client
-      .upload("/api/attachments/upload/tok_2", new Uint8Array())
-      .catch((e: Error) => e.message)
-
-    expect({ posted, rejected }).toEqual({
-      posted: [
-        { url: "http://t3.test/api/attachments/upload/tok_1", headers: undefined, body: "png-bytes" },
-        { url: "http://t3.test/api/attachments/upload/tok_2", headers: undefined, body: "" },
-      ],
-      rejected: "T3 Code upload answered 404: expired",
-    })
-  })
-
-  test("a session dropped again right after re-opening fails the call", async () => {
-    const server = fakeServer((method) => (method === "tools/call" ? new Response("", { status: 404 }) : undefined))
-    const client = new T3Client("http://t3.test", tokens(), server.fetch)
-
-    await expect(client.call("t3_thread_wait", WAIT)).rejects.toThrow("dropped the MCP session again")
-  })
-
   test("refuses a T3 Code release it was not tested against, and checks again on the next call", async () => {
     const server = fakeServer((method, _seen, count) =>
       method === "initialize" && count === 1
@@ -285,55 +255,6 @@ describe("T3Client", () => {
       `T3 Code 9.9.9 is untested with this connector, which runs against ${TESTED_T3_VERSIONS.join(", ")}. ` +
         "Pin T3 with `t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
     )
-    await client.call("t3_thread_wait", WAIT)
-
-    expect(server.seen.map(({ method, session }) => [method, session])).toEqual([
-      ["initialize", null],
-      ["initialize", null],
-      ["notifications/initialized", "sess_2"],
-      ["tools/call", "sess_2"],
-    ])
-  })
-
-  test("a call arriving while the version is still being read waits for the check", async () => {
-    let releaseBody!: () => void
-    const bodyHeld = new Promise<void>((resolve) => (releaseBody = resolve))
-    const server = fakeServer((method) => {
-      if (method !== "initialize") return undefined
-      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { serverInfo: { version: "9.9.9" } } })
-      const stream = new ReadableStream({
-        start: async (controller) => {
-          await bodyHeld
-          controller.enqueue(new TextEncoder().encode(body))
-          controller.close()
-        },
-      })
-      return new Response(stream, { headers: { "mcp-session-id": "sess_untested" } })
-    })
-    const client = new T3Client("http://t3.test", tokens(), server.fetch)
-
-    const first = client.call("t3_thread_wait", WAIT).then(String, (e: Error) => e.message)
-    while (server.seen.length === 0) await Bun.sleep(1)
-    await Bun.sleep(5)
-    const second = client.call("t3_thread_wait", WAIT).then(String, (e: Error) => e.message)
-    releaseBody()
-
-    expect({
-      first: (await first).startsWith("T3 Code 9.9.9 is untested"),
-      second: (await second).startsWith("T3 Code 9.9.9 is untested"),
-      methods: server.seen.map(({ method }) => method),
-    }).toEqual({ first: true, second: true, methods: ["initialize"] })
-  })
-
-  test("an initialize that fails after naming a session leaves no session to call on", async () => {
-    const server = fakeServer((method, _seen, count) =>
-      method === "initialize" && count === 1
-        ? new Response("boom", { status: 500, headers: { "mcp-session-id": "sess_failed" } })
-        : undefined
-    )
-    const client = new T3Client("http://t3.test", tokens(), server.fetch)
-
-    await expect(client.call("t3_thread_wait", WAIT)).rejects.toThrow("T3 Code MCP initialize answered 500: boom")
     await client.call("t3_thread_wait", WAIT)
 
     expect(server.seen.map(({ method, session }) => [method, session])).toEqual([

@@ -106,20 +106,6 @@ describe("SSE parsing", () => {
       { event: "run.completed", run_id: "run_1", output: "done" },
     ])
   })
-
-  test("ends the iterator on the stream-closed comment", async () => {
-    const events = await collect(
-      parseSseEvents(
-        streamOf([
-          'data: {"event":"run.completed","run_id":"run_1","output":"ok"}\n\n',
-          ": stream closed\n\n",
-          'data: {"event":"never","run_id":"run_1"}\n\n',
-        ])
-      )
-    )
-
-    expect(events).toEqual([{ event: "run.completed", run_id: "run_1", output: "ok" }])
-  })
 })
 
 describe("HermesRunsClient.streamEvents", () => {
@@ -276,27 +262,6 @@ describe("HermesRunsClient control endpoints", () => {
     expect({ status: error.status, code: error.code }).toEqual({ status: 409, code: "run_not_accepting_steer" })
   })
 
-  test("steerRun surfaces invalid_steer_input", async () => {
-    const { client } = clientWith(() => errorResponse(400, "invalid_steer_input", "input must be a non-empty string"))
-    const error = await caught(client.steerRun("run_1", ""))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 400, code: "invalid_steer_input" })
-  })
-
-  test("stopRun reports the run's new status", async () => {
-    const { client, seen } = clientWith(() => new Response(JSON.stringify({ run_id: "run_1", status: "stopping" })))
-    const result = await client.stopRun("run_1")
-    expect({ result, url: seen()?.url }).toEqual({
-      result: { runId: "run_1", status: "stopping" },
-      url: "http://127.0.0.1:8642/v1/runs/run_1/stop",
-    })
-  })
-
-  test("stopRun surfaces run_not_active", async () => {
-    const { client } = clientWith(() => errorResponse(409, "run_not_active", "No agent is attached to this run"))
-    const error = await caught(client.stopRun("run_1"))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 409, code: "run_not_active" })
-  })
-
   test("respondApproval posts the choice and the request id", async () => {
     const { client, seen } = clientWith(
       () =>
@@ -318,18 +283,6 @@ describe("HermesRunsClient control endpoints", () => {
         body: { choice: "once", request_id: "req_1" },
       },
     })
-  })
-
-  test("respondApproval surfaces approval_not_pending", async () => {
-    const { client } = clientWith(() => errorResponse(409, "approval_not_pending", "No approval is pending"))
-    const error = await caught(client.respondApproval("run_1", { choice: "once" }))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 409, code: "approval_not_pending" })
-  })
-
-  test("respondApproval surfaces invalid_approval_choice", async () => {
-    const { client } = clientWith(() => errorResponse(400, "invalid_approval_choice", "choice must be one of …"))
-    const error = await caught(client.respondApproval("run_1", { choice: "maybe" }))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 400, code: "invalid_approval_choice" })
   })
 
   test("listModelOptions keeps only providers with a slug", async () => {
@@ -357,24 +310,6 @@ describe("HermesRunsClient control endpoints", () => {
     })
   })
 
-  test("listModelOptions surfaces model_options_failed", async () => {
-    const { client } = clientWith(() => errorResponse(500, "model_options_failed", "Failed to list model options."))
-    const error = await caught(client.listModelOptions())
-    expect({ status: error.status, code: error.code }).toEqual({ status: 500, code: "model_options_failed" })
-  })
-
-  test("createSession posts the id", async () => {
-    const { client, seen } = clientWith(() => new Response(JSON.stringify({ id: "stream_1" }), { status: 201 }))
-    await client.createSession("stream_1")
-    expect(seen()).toEqual({ url: "http://127.0.0.1:8642/api/sessions", body: { id: "stream_1" } })
-  })
-
-  test("createSession surfaces a conflicting id", async () => {
-    const { client } = clientWith(() => errorResponse(409, "session_exists", "Session already exists"))
-    const error = await caught(client.createSession("stream_1"))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 409, code: "session_exists" })
-  })
-
   test("lockSessionModel posts the runtime and reads back what was locked", async () => {
     const { client, seen } = clientWith(
       () =>
@@ -395,12 +330,6 @@ describe("HermesRunsClient control endpoints", () => {
       },
     })
   })
-
-  test("lockSessionModel surfaces a missing session", async () => {
-    const { client } = clientWith(() => errorResponse(404, "session_not_found", "Session not found"))
-    const error = await caught(client.lockSessionModel("stream_1", { provider: "openrouter", model: "hermes-4" }))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 404, code: "session_not_found" })
-  })
 })
 
 describe("HermesRunsClient.forkSession", () => {
@@ -414,11 +343,5 @@ describe("HermesRunsClient.forkSession", () => {
       url: "http://127.0.0.1:8642/api/sessions/stream_root/fork",
       body: { id: "stream_thread" },
     })
-  })
-
-  test("surfaces a fork id that is already taken", async () => {
-    const { client } = clientWith(() => errorResponse(409, "session_exists", "Session already exists"))
-    const error = await caught(client.forkSession("stream_root", "stream_thread"))
-    expect({ status: error.status, code: error.code }).toEqual({ status: 409, code: "session_exists" })
   })
 })

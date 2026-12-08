@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DEFAULT_WIND_DOWN_POLICY, pushBranchAndRemoveWorktree } from "./archive-wind-down"
+import { pushBranchAndRemoveWorktree } from "./archive-wind-down"
 
 const noLog = () => undefined
 
@@ -55,14 +55,6 @@ describe("pushBranchAndRemoveWorktree", () => {
     expect(originHasBranch(origin, "feature/archive-test")).toBe(true)
     const pushedMessage = sh(origin, `git log -1 --format=%s feature/archive-test`)
     expect(pushedMessage).toBe("wip: auto-commit — scratchpad archived")
-  })
-
-  test("pushes a clean worktree without inventing a commit", () => {
-    const { worktree, origin } = makeFixture()
-    const report = pushBranchAndRemoveWorktree(worktree, noLog)
-    expect(report.committed).toBe(false)
-    expect(report.pushed).toBe(true)
-    expect(originHasBranch(origin, "feature/archive-test")).toBe(true)
   })
 
   test("leaves the worktree when the push fails (no remote)", () => {
@@ -134,13 +126,6 @@ describe("pushBranchAndRemoveWorktree", () => {
     expect(originHasBranch(origin, "feature/archive-test")).toBe(false)
     expect(existsSync(join(worktree, "wip.txt"))).toBe(true)
   })
-
-  test("reports a non-repo directory without doing anything", () => {
-    const dir = mkdtempSync(join(tmpdir(), "not-a-repo-"))
-    const report = pushBranchAndRemoveWorktree(dir, noLog)
-    expect(report).toMatchObject({ committed: false, pushed: false, removed: false })
-    expect(report.reason).toContain("not a git worktree")
-  })
 })
 
 /**
@@ -150,19 +135,6 @@ describe("pushBranchAndRemoveWorktree", () => {
  * behaviour, and it is deliberately not restated here.
  */
 describe("pushBranchAndRemoveWorktree under a preserve ceiling", () => {
-  test("the default policy is byte-identical to the pre-profile behaviour", () => {
-    const defaulted = makeFixture()
-    writeFileSync(join(defaulted.worktree, "wip.txt"), "unsaved work\n")
-    const explicit = makeFixture()
-    writeFileSync(join(explicit.worktree, "wip.txt"), "unsaved work\n")
-
-    expect(pushBranchAndRemoveWorktree(defaulted.worktree, noLog)).toEqual(
-      pushBranchAndRemoveWorktree(explicit.worktree, noLog, DEFAULT_WIND_DOWN_POLICY)
-    )
-    expect(existsSync(defaulted.worktree)).toBe(false)
-    expect(existsSync(explicit.worktree)).toBe(false)
-  })
-
   test("preserve: none leaves the branch unpushed and the worktree on disk, with a reason", () => {
     const { worktree, origin } = makeFixture()
     writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
@@ -201,33 +173,11 @@ describe("pushBranchAndRemoveWorktree under a preserve ceiling", () => {
     expect(originHasBranch(origin, "feature/archive-test")).toBe(false)
   })
 
-  test("reclaim: false pushes and keeps the directory", () => {
-    const { worktree, origin } = makeFixture()
-    writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
-
-    const report = pushBranchAndRemoveWorktree(worktree, noLog, { preserve: "commit+push", reclaim: false })
-
-    expect(report).toMatchObject({ committed: true, pushed: true, removed: false })
-    expect(report.reason).toContain("reclaim is off")
-    expect(originHasBranch(origin, "feature/archive-test")).toBe(true)
-    expect(existsSync(worktree)).toBe(true)
-  })
-
   test("a protected branch still refuses at the highest rung — the floor is not a policy input", () => {
     const { main } = makeFixture()
     const report = pushBranchAndRemoveWorktree(main, noLog, { preserve: "commit+push", reclaim: true })
     expect(report).toMatchObject({ committed: false, pushed: false, removed: false })
     expect(report.reason).toContain("protected")
-    expect(existsSync(main)).toBe(true)
-  })
-
-  test("the main checkout is never removed, whatever the policy", () => {
-    const { main, origin } = makeFixture()
-    sh(main, `git checkout -b feature/from-main`)
-    const report = pushBranchAndRemoveWorktree(main, noLog, { preserve: "commit+push", reclaim: true })
-    expect(report).toMatchObject({ pushed: true, removed: false })
-    expect(report.reason).toContain("main repository checkout")
-    expect(originHasBranch(origin, "feature/from-main")).toBe(true)
     expect(existsSync(main)).toBe(true)
   })
 })

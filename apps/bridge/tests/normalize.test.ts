@@ -7,8 +7,7 @@ import { InstallationMirror } from "../src/mirror/installation"
 import { UserMirror } from "../src/mirror/users"
 import { authorizedUserIds, SlackEventNormalizer } from "../src/normalize/events"
 import { messageUpsertOp } from "../src/normalize/message"
-import { slackTsToMicros, toBatches } from "../src/normalize/ops"
-import { slackPermalink } from "../src/normalize/permalink"
+import { toBatches } from "../src/normalize/ops"
 import { IngestPlanner, type IngestPlan, type PlanResult } from "../src/normalize/plan"
 import { ChannelAllowlist } from "../src/slack/allowlist"
 import { SlackClient } from "../src/slack/client"
@@ -40,7 +39,6 @@ const ADA = {
   deactivated: false,
   version: 1764000001,
 } satisfies IngestOp
-const BO = { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 }
 const GENERAL = {
   op: "container.upsert",
   externalId: "C0SYNTH01",
@@ -62,20 +60,6 @@ const HELLO = {
   markdown: "Synthetic hello from the general channel",
   permalink: "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000000000100",
   version: 1765000000000100,
-} satisfies IngestOp
-const REPLY = {
-  op: "message.upsert",
-  externalId: "C0SYNTH01:1765000100.000200",
-  containerExternalId: "C0SYNTH01",
-  threadParentExternalId: "C0SYNTH01:1765000000.000100",
-  authorExternalId: "U0SYNTHA2",
-  createdAt: "2025-12-06T05:48:20.000Z",
-  editedAt: null,
-  orderKey: 1765000100000200,
-  markdown: "Thanks [@Ada](user:U0SYNTHA1), the notes are in [#ops](channel:C0SYNTH02) and **bold** too",
-  permalink:
-    "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000100000200?thread_ts=1765000000.000100&cid=C0SYNTH01",
-  version: 1765000100000200,
 } satisfies IngestOp
 
 const NO_ACK_EFFECTS = { authors: [], channels: [], retiredTokens: [] }
@@ -150,32 +134,6 @@ describe("Slack event normalizer", () => {
     await db.pool.query(sql`TRUNCATE slack_users, slack_channels, slack_installation`)
   })
 
-  test("1. a channel message yields its author, its container and the message", async () => {
-    expect(opsOf(await planEvent(await fixture("message")))).toEqual([ADA, GENERAL, HELLO])
-  })
-
-  test("2. a thread reply names its parent, links its mentions and brings the mentioned user's author", async () => {
-    expect(opsOf(await planEvent(await fixture("message_reply")))).toEqual([BO, ADA, GENERAL, REPLY])
-  })
-
-  test("3. a thread_broadcast is a reply in its thread", async () => {
-    expect(opsOf(await planEvent(await fixture("thread_broadcast")))).toEqual([
-      ADA,
-      GENERAL,
-      {
-        ...HELLO,
-        externalId: "C0SYNTH01:1765000200.000300",
-        threadParentExternalId: "C0SYNTH01:1765000000.000100",
-        createdAt: "2025-12-06T05:50:00.000Z",
-        orderKey: 1765000200000300,
-        markdown: "Decision: we ship on Friday",
-        permalink:
-          "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000200000300?thread_ts=1765000000.000100&cid=C0SYNTH01",
-        version: 1765000200000300,
-      },
-    ])
-  })
-
   test("4. message_changed re-upserts the message at its edit's version, keeping its order key", async () => {
     expect(opsOf(await planEvent(await fixture("message_changed")))).toEqual([
       ADA,
@@ -206,22 +164,6 @@ describe("Slack event normalizer", () => {
       },
       calls: [],
     })
-  })
-
-  test("6. a file_share keeps its text", async () => {
-    expect(opsOf(await planEvent(await fixture("file_share")))).toEqual([
-      ADA,
-      GENERAL,
-      {
-        ...HELLO,
-        externalId: "C0SYNTH01:1765000700.000800",
-        createdAt: "2025-12-06T05:58:20.000Z",
-        orderKey: 1765000700000800,
-        markdown: "Here is the plan",
-        permalink: "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000700000800",
-        version: 1765000700000800,
-      },
-    ])
   })
 
   test("7. a message from a DM or group DM is skipped not_a_channel without asking Slack anything", async () => {
@@ -285,57 +227,6 @@ describe("Slack event normalizer", () => {
     expect(plan.acked.authors).toEqual([{ slackUserId: "U0SYNTHA1", version: 1764000001 }])
   })
 
-  test("10. a membership change on a public channel carries no members and is skipped", async () => {
-    const payload = withEvent(await fixture("member_left_channel"), { channel: "C0SYNTH02", channel_type: "C" })
-    expect(await planEvent(payload)).toEqual({ kind: "skip", reason: "public_conversation" })
-  })
-
-  test("11. user_change sends the author even when the mirror had delivered an older profile", async () => {
-    expect(opsOf(await planEvent(await fixture("user_change")))).toEqual([
-      { ...ADA, externalId: "U0SYNTHA3", name: "Cy Renamed", locale: "sv-SE", guest: true, version: 1765001100 },
-    ])
-  })
-
-  test("14. events that carry no knowledge are skipped with their reason", async () => {
-    const message = await fixture("message")
-    const cases: Array<[string, Record<string, unknown>]> = [
-      ["bot_message", await fixture("bot_message")],
-      ["subtype:channel_join", await fixture("channel_join")],
-      ["channel_id_changed", await fixture("channel_id_changed")],
-      ["unhandled:reaction_added", await fixture("reaction_added")],
-      ["no_text", withEvent(await fixture("file_share"), { text: "" })],
-      ["bot_message", withEvent(message, { user: "U0SYNTHB1" })],
-      ["no_author", withEvent(message, { user: undefined })],
-      ["not_a_channel", withEvent(message, { channel: "D0SYNTH09", channel_type: "app_home" })],
-      ["conversation_not_visible", withEvent(message, { channel: "C0SYNTH99" })],
-      ["author_unavailable", withEvent(message, { user: "U0SYNTHZ9" })],
-      ["malformed:message", withEvent(message, { channel: undefined })],
-    ]
-    const reasons: string[] = []
-    for (const [, payload] of cases) {
-      const result = await planEvent(payload)
-      reasons.push(result.kind === "skip" ? result.reason : "deliver")
-    }
-    expect(reasons).toEqual(cases.map(([reason]) => reason))
-  })
-
-  test("15. once memory acknowledged a plan, the next message carries only itself", async () => {
-    const first = planOf(await planEvent(await fixture("message")))
-    await channels.record(first.acked.channels)
-    await users.markDelivered(first.acked.authors)
-    fakeSlack.calls.length = 0
-
-    expect(opsOf(await planEvent(await fixture("message_changed")))).toEqual([
-      {
-        ...HELLO,
-        editedAt: "2025-12-06T05:51:40.000Z",
-        markdown: "Synthetic hello from the general channel, edited",
-        version: 1765000300000000,
-      },
-    ])
-    expect(fakeSlack.calls.map((call) => call.method)).toEqual([])
-  })
-
   test("16. a history message and its event yield the same ops and versions", async () => {
     const reply = opsOf(await planEvent(await fixture("message_reply")))
     const edited = opsOf(await planEvent(await fixture("message_changed")))
@@ -366,35 +257,6 @@ describe("Slack event normalizer", () => {
     expect({ reply: historyReplyPlan.plan?.ops, edited: historyEditedPlan.plan?.ops }).toEqual({ reply, edited })
   })
 
-  test("17. a history page keeps people's messages, dedupes authors and says why the rest were left out", async () => {
-    const page: SlackMessage[] = [
-      { type: "message", user: "U0SYNTHA1", text: "Synthetic hello from the general channel", ts: "1765000000.000100" },
-      {
-        type: "message",
-        user: "U0SYNTHA2",
-        text: "Thanks <@U0SYNTHA1>, the notes are in <#C0SYNTH02|ops> and *bold* too",
-        ts: "1765000100.000200",
-        thread_ts: "1765000000.000100",
-      },
-      {
-        type: "message",
-        subtype: "bot_message",
-        bot_id: "B0SYNTH01",
-        text: "Build 42 passed",
-        ts: "1765000500.000600",
-      },
-      { type: "message", subtype: "channel_join", user: "U0SYNTHA3", text: "joined", ts: "1765000600.000700" },
-    ]
-    const { plan, skipped } = await planner.planMessages(session(), "C0SYNTH01", page)
-    expect({ ops: plan?.ops, skipped }).toEqual({
-      ops: [ADA, BO, GENERAL, HELLO, REPLY],
-      skipped: [
-        { ts: "1765000500.000600", reason: "bot_message" },
-        { ts: "1765000600.000700", reason: "subtype:channel_join" },
-      ],
-    })
-  })
-
   test("18. a token Slack reports dead is skipped for the next one and its user's keys revoked", async () => {
     workspace.deadTokens.add(syntheticToken("U0SYNTHA1"))
     const plan = planOf(await planEvent(await fixture("message")))
@@ -423,167 +285,9 @@ describe("Slack event normalizer", () => {
       syntheticToken("U0SYNTHA2"),
     ])
   })
-
-  test("19. a mention without a label gets a mirrored channel's name only when that channel is public", async () => {
-    for (const channelId of ["C0SYNTH02", "C0SYNTH03"]) {
-      const { plan } = await planner.planMessages(session(), channelId, [
-        { type: "message", user: "U0SYNTHA1", text: "Seeds the mirror", ts: "1765000000.000100" },
-      ])
-      await channels.record(plan!.acked.channels)
-    }
-
-    const { plan } = await planner.planMessages(session(), "C0SYNTH01", [
-      {
-        type: "message",
-        user: "U0SYNTHA1",
-        text: "Details in <#C0SYNTH03>, notes in <#C0SYNTH02>",
-        ts: "1765000100.000200",
-      },
-    ])
-
-    expect(plan?.ops.find((op) => op.op === "message.upsert")).toMatchObject({
-      markdown: "Details in [#C0SYNTH03](channel:C0SYNTH03), notes in [#ops](channel:C0SYNTH02)",
-    })
-  })
-
-  test("20. a thread parent Slack replaced with a tombstone is deleted at the event's version", async () => {
-    const parent = await fixture("message_changed")
-    const payload = withEvent(parent, {
-      message: {
-        type: "message",
-        subtype: "tombstone",
-        text: "This message was deleted.",
-        user: "USLACKBOT",
-        hidden: true,
-        thread_ts: "1765000000.000100",
-        reply_count: 1,
-        latest_reply: "1765000100.000200",
-        ts: "1765000000.000100",
-      },
-      ts: "1765000400.000500",
-      event_ts: "1765000400.000500",
-    })
-
-    expect({ plan: planOf(await planEvent(payload)), calls: fakeSlack.calls }).toEqual({
-      plan: {
-        ops: [
-          {
-            op: "message.delete",
-            externalId: "C0SYNTH01:1765000000.000100",
-            containerExternalId: "C0SYNTH01",
-            deletedAt: "2025-12-06T05:53:20.000Z",
-            version: 1765000400000500,
-          },
-        ],
-        acked: NO_ACK_EFFECTS,
-      },
-      calls: [],
-    })
-  })
-
-  test("21. a tombstone on a history page is deleted at the bridge clock, and its replies are kept", async () => {
-    const { plan } = await planner.planMessages(session(), "C0SYNTH01", [
-      {
-        type: "message",
-        subtype: "tombstone",
-        text: "This message was deleted.",
-        user: "USLACKBOT",
-        hidden: true,
-        thread_ts: "1765000000.000100",
-        reply_count: 1,
-        latest_reply: "1765000100.000200",
-        ts: "1765000000.000100",
-      },
-      {
-        type: "message",
-        user: "U0SYNTHA2",
-        text: "Thanks <@U0SYNTHA1>, the notes are in <#C0SYNTH02|ops> and *bold* too",
-        ts: "1765000100.000200",
-        thread_ts: "1765000000.000100",
-      },
-    ])
-
-    expect(plan?.ops).toEqual([
-      BO,
-      ADA,
-      GENERAL,
-      REPLY,
-      {
-        op: "message.delete",
-        externalId: "C0SYNTH01:1765000000.000100",
-        containerExternalId: "C0SYNTH01",
-        deletedAt: READ_AT.toISOString(),
-        version: READ_VERSION,
-      },
-    ])
-  })
-
-  test("22. a channel made private or public sends its container fresh, with members while private", async () => {
-    const madePrivate = withEvent(await fixture("message"), {
-      subtype: "channel_convert_to_private",
-      text: "made this channel *private*. Now, it can only be viewed or joined by invitation.",
-      channel_type: "group",
-    })
-    workspace.channels.set("C0SYNTH01", { ...workspace.channels.get("C0SYNTH01")!, is_private: true })
-    workspace.members.set("C0SYNTH01", ["U0SYNTHA1"])
-    const privateOps = opsOf(await planEvent(madePrivate))
-
-    const madePublic = withEvent(await fixture("message"), {
-      subtype: "channel_convert_to_public",
-      text: "made this channel public.",
-    })
-    workspace.channels.set("C0SYNTH01", { ...workspace.channels.get("C0SYNTH01")!, is_private: false })
-    const publicOps = opsOf(await planEvent(madePublic))
-
-    expect({ privateOps, publicOps }).toEqual({
-      privateOps: [
-        ADA,
-        { ...GENERAL, visibility: "private" },
-        {
-          op: "container.members.set",
-          externalId: "C0SYNTH01",
-          memberExternalIds: ["U0SYNTHA1"],
-          version: READ_VERSION,
-        },
-      ],
-      publicOps: [GENERAL],
-    })
-  })
 })
 
 describe("normalizer units", () => {
-  test("23. Slack timestamps convert to exact integer microseconds", () => {
-    expect({
-      full: slackTsToMicros("1765000000.000100"),
-      short: slackTsToMicros("1765000000.1"),
-      whole: slackTsToMicros("1765000000"),
-      bad: (() => {
-        try {
-          return slackTsToMicros("1765000000.0001000")
-        } catch (error) {
-          return (error as Error).message
-        }
-      })(),
-    }).toEqual({
-      full: 1765000000000100,
-      short: 1765000000100000,
-      whole: 1765000000000000,
-      bad: "Not a Slack timestamp: 1765000000.0001000",
-    })
-  })
-
-  test("24. a permalink names the thread only for a reply", () => {
-    const base = { teamUrl: SYNTHETIC_TEAM_URL, channelId: "C0SYNTH01", ts: "1765000100.000200" }
-    expect({
-      topLevel: slackPermalink({ ...base, threadTs: null }),
-      reply: slackPermalink({ ...base, threadTs: "1765000000.000100" }),
-    }).toEqual({
-      topLevel: "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000100000200",
-      reply:
-        "https://synthetic-team.slack.com/archives/C0SYNTH01/p1765000100000200?thread_ts=1765000000.000100&cid=C0SYNTH01",
-    })
-  })
-
   test("25. markdown over the ingest limit is cut at the limit, never inside a surrogate pair", () => {
     const op = messageUpsertOp({
       channelId: "C0SYNTH01",

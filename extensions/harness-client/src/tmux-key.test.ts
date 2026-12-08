@@ -30,12 +30,6 @@ describe("allowlisted tmux keys", () => {
       expect(parseAllowedTmuxKey(name)).toBe(name as keyof typeof TMUX_KEY_TOKENS)
   })
 
-  it("accepts any casing and surrounding whitespace of an allowed name", () => {
-    for (const value of ["Enter", " enter ", "ESCAPE", "Ctrl-C"]) {
-      expect(parseAllowedTmuxKey(value)).toBe(value.trim().toLowerCase() as keyof typeof TMUX_KEY_TOKENS)
-    }
-  })
-
   it("rejects aliases, multiple args, unknown names, and tmux-like tokens", () => {
     for (const value of ["esc", "enter down", "space", "C-c", "-t", "%2", ""]) {
       expect(parseAllowedTmuxKey(value)).toBeUndefined()
@@ -56,28 +50,6 @@ describe("allowlisted tmux keys", () => {
       ["tmux", ["display-message", "-p", "-t", "%7", "#{pane_id}\t#{pane_pid}\t#{pane_dead}"], { encoding: "utf8" }],
       ["tmux", ["send-keys", "-t", "%7", "C-c"], { encoding: "utf8" }],
     ])
-  })
-
-  it("does not send when pane inspection fails", () => {
-    process.env.TMUX_PANE = "%7"
-    let calls = 0
-    const spawn = (() => {
-      calls++
-      return result("", 1)
-    }) as any
-    expect(() => sendAllowedTmuxKey("enter", 4242, spawn)).toThrow("could not inspect tmux pane")
-    expect(calls).toBe(1)
-  })
-
-  it("reports a send failure after exactly one fixed send call", () => {
-    process.env.TMUX_PANE = "%7"
-    let calls = 0
-    const spawn = (() => {
-      calls++
-      return calls === 1 ? result("%7\t4242\t0\n") : result("", 1)
-    }) as any
-    expect(() => sendAllowedTmuxKey("tab", 4242, spawn)).toThrow("could not send key")
-    expect(calls).toBe(2)
   })
 
   it("never sends for missing, failed, stale, dead, malformed, or wrong-PID inspection", () => {

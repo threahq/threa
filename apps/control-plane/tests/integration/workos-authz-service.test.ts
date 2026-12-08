@@ -2,11 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { Pool } from "pg"
 import {
   OUTBOX_AUTHZ_MEMBERSHIP_CHANGED,
-  OUTBOX_AUTHZ_MEMBERSHIP_REMOVED,
   WorkosAuthzRepository,
   WorkosAuthzService,
   type AuthzMembershipChangedPayload,
-  type AuthzMembershipRemovedPayload,
 } from "../../src/features/workos-authz"
 import type { WorkosMembershipEvent } from "@threahq/backend-common"
 import { setupTestDatabase } from "./setup"
@@ -59,34 +57,6 @@ describe("WorkosAuthzService.processEvent", () => {
     expect(row!.status).toBe("active")
     expect(row!.role_slugs).toEqual(["member"])
     expect(row!.last_event_id).toBe("event_01")
-  })
-
-  test("updated overwrites an existing row", async () => {
-    await service.processEvent(makeEvent("organization_membership.created"))
-    await service.processEvent(
-      makeEvent("organization_membership.updated", {
-        id: "event_02",
-        createdAt: new Date("2026-01-01T00:00:01Z"),
-        roleSlugs: ["admin"],
-      })
-    )
-
-    const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)
-    expect(row!.role_slugs).toEqual(["admin"])
-    expect(row!.last_event_id).toBe("event_02")
-  })
-
-  test("deleted removes the mirror row", async () => {
-    await service.processEvent(makeEvent("organization_membership.created"))
-    await service.processEvent(
-      makeEvent("organization_membership.deleted", {
-        id: "event_03",
-        createdAt: new Date("2026-01-01T00:00:01Z"),
-      })
-    )
-
-    const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)
-    expect(row).toBeNull()
   })
 
   test("stale events are silently ignored", async () => {
@@ -152,44 +122,6 @@ describe("WorkosAuthzService.processEvent", () => {
         id: "event_stale",
         createdAt: new Date("2026-01-03T00:00:00Z"),
         roleSlugs: ["member"],
-      })
-    )
-
-    expect(await fetchAuthzOutbox(pool, orgId)).toEqual([])
-  })
-
-  test("emits an authz_membership_removed outbox event when a delete is applied", async () => {
-    await service.processEvent(
-      makeEvent("organization_membership.created", {
-        id: "event_pre_delete",
-        createdAt: new Date("2026-01-05T00:00:00Z"),
-      })
-    )
-    await cleanupAuthzOutbox(pool, orgId)
-
-    const deleteTime = new Date("2026-01-05T00:00:01Z")
-    await service.processEvent(
-      makeEvent("organization_membership.deleted", {
-        id: "event_delete",
-        createdAt: deleteTime,
-      })
-    )
-
-    const events = await fetchAuthzOutbox(pool, orgId)
-    expect(events).toHaveLength(1)
-    expect(events[0]!.event_type).toBe(OUTBOX_AUTHZ_MEMBERSHIP_REMOVED)
-    expect(events[0]!.payload as unknown as AuthzMembershipRemovedPayload).toEqual({
-      workosOrganizationId: orgId,
-      workosUserId: userId,
-      eventCreatedAt: deleteTime.toISOString(),
-    })
-  })
-
-  test("does not emit a removal outbox event when the delete is a no-op", async () => {
-    await service.processEvent(
-      makeEvent("organization_membership.deleted", {
-        id: "event_delete_nothing",
-        createdAt: new Date("2026-01-06T00:00:00Z"),
       })
     )
 

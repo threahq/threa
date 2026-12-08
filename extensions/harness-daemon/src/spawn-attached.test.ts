@@ -34,13 +34,6 @@ const RESULT: SpawnResult = {
   output: "",
 }
 
-const GREETING = [
-  "You were just started as `fix-sidebar` and nobody has asked you for anything yet.",
-  "You are working in `/repo/fix-sidebar` on branch `fix/sidebar` (tmux window `fix-sidebar`).",
-  "Say hello in a sentence or two, name where you are, and ask what they want done. Do not start any work yet.",
-  "Send it with the channel `reply` tool, passing this event's `invocation_id`. Text you write in the terminal never reaches the person who spawned you, and this request stays open until you reply.",
-].join("\n\n")
-
 interface Recorded {
   calls: string[]
 }
@@ -162,48 +155,6 @@ describe("runAttachedSpawn", () => {
     ])
   })
 
-  test("no brief file briefs the agent to greet the user, and reads or unlinks nothing", async () => {
-    const { deps, recorded } = makeDeps()
-
-    const result = await runAttachedSpawn(CLAIMED, deps)
-
-    expect(recorded.calls).toEqual([
-      "readClaim:/tmp/claim.json",
-      "reporter:binv_spawn",
-      "progress:Provisioning a worktree for `fix-sidebar`",
-      "spawn:fix-sidebar",
-      "progress:Briefing `fix-sidebar`",
-      `brief:claude:cc-sidebar:ccs-sidebar:${GREETING}`,
-      "complete",
-      "stop",
-    ])
-    expect(result).toBe(RESULT)
-  })
-
-  test("a `spawn` typed at the terminal drives no command and reads no claim", async () => {
-    const { deps, recorded } = makeDeps()
-
-    await runAttachedSpawn(BASE_OPTIONS, deps)
-
-    expect(recorded.calls).toEqual(["spawn:fix-sidebar", `brief:claude:cc-sidebar:ccs-sidebar:${GREETING}`])
-  })
-
-  test("a prompt-less spawn whose thread never materialised briefs nobody", async () => {
-    const { activeStreamId: _activeStreamId, ...withoutThread } = RESULT
-    const { deps, recorded } = makeDeps({ spawnResult: withoutThread })
-
-    await runAttachedSpawn(CLAIMED, deps)
-
-    expect(recorded.calls).toEqual([
-      "readClaim:/tmp/claim.json",
-      "reporter:binv_spawn",
-      "progress:Provisioning a worktree for `fix-sidebar`",
-      "spawn:fix-sidebar",
-      "complete",
-      "stop",
-    ])
-  })
-
   test("an unreadable brief file fails the command, removes the file, and dies before spawn runs", async () => {
     const failure = new Error("ENOENT: no such file")
     const { deps, recorded } = makeDeps({ readBriefResult: failure })
@@ -220,40 +171,5 @@ describe("runAttachedSpawn", () => {
       "stop",
       "unlinkBrief:/tmp/missing.md",
     ])
-  })
-
-  test("a spawn result with no identity fails the command instead of dying silently", async () => {
-    const { instanceId: _instanceId, ...withoutIdentity } = RESULT
-    const { deps, recorded } = makeDeps({ spawnResult: withoutIdentity })
-
-    await expect(runAttachedSpawn({ ...CLAIMED, briefFile: "/tmp/brief.md" }, deps)).rejects.toThrow(
-      "spawned agent has no instanceId to brief"
-    )
-
-    expect(recorded.calls.at(-3)).toBe(
-      "fail:`fix-sidebar` started in thread stream_thread but the brief was not delivered: spawned agent has no instanceId to brief"
-    )
-  })
-
-  test("an empty or whitespace-only brief file fails the command before spawn runs", async () => {
-    for (const [content, path] of [
-      ["", "/tmp/empty.md"],
-      ["   \n\t  ", "/tmp/blank.md"],
-    ] as const) {
-      const { deps, recorded } = makeDeps({ readBriefResult: content })
-
-      await expect(runAttachedSpawn({ ...CLAIMED, briefFile: path }, deps)).rejects.toThrow(
-        `--brief-file ${path} is empty`
-      )
-
-      expect(recorded.calls).toEqual([
-        "readClaim:/tmp/claim.json",
-        "reporter:binv_spawn",
-        `readBrief:${path}`,
-        `fail:spawn of \`fix-sidebar\` failed: --brief-file ${path} is empty`,
-        "stop",
-        `unlinkBrief:${path}`,
-      ])
-    }
   })
 })

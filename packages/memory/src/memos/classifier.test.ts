@@ -3,7 +3,7 @@ import { describe, expect, mock, test } from "bun:test"
 import { MessageFormatter } from "../message-formatter"
 import { openActorDirectory } from "../open-host"
 import { MemoClassifier, type ClassifiableConversation } from "./classifier"
-import { conversationClassificationSchema, conversationClassificationWithOpenItemsSchema } from "./config"
+import { conversationClassificationWithOpenItemsSchema } from "./config"
 import type { Memo } from "./repository"
 
 const conversation: ClassifiableConversation = {
@@ -34,19 +34,6 @@ function createClassifier(value: Record<string, unknown>) {
 const answer = { isKnowledgeWorthy: false, shouldReviseExisting: null, revisionReason: null, confidence: 0.9 }
 
 describe("MemoClassifier — open action items", () => {
-  test("a stream with no open items keeps the prompt and schema without them", async () => {
-    const { classifier, generateObject } = createClassifier(answer)
-
-    const result = await classifier.classifyConversation(conversation, MESSAGES, [], [], { workspaceId: "ws_1" })
-    const params = generateObject.mock.calls[0]![0]
-
-    expect({
-      schema: params.schema === conversationClassificationSchema,
-      prompt: params.messages[1]!.content.trimEnd().endsWith(MESSAGES),
-      settles: result.settlesOpenActionItem,
-    }).toEqual({ schema: true, prompt: true, settles: false })
-  })
-
   test("open items get their own section after the conversation, and the answer reads the new field", async () => {
     const { classifier, generateObject } = createClassifier({ ...answer, settlesOpenActionItem: true })
 

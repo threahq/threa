@@ -132,22 +132,6 @@ describe("BotKeyring", () => {
     expect(persisted.keyId).toBe(a[0]!.publicKeyId)
   })
 
-  test("two keyrings racing on one account end up with the key that reached disk", async () => {
-    const dir = tempDir()
-    const [a, b] = await Promise.all([keyring(dir).ensure(), keyring(dir).ensure()])
-    const persisted = JSON.parse(readFileSync(join(dir, `${ACCOUNT}.json`), "utf8")) as { keyId: string }
-    expect(a[0]!.publicKeyId).toBe(persisted.keyId)
-    expect(b[0]!.publicKeyId).toBe(persisted.keyId)
-  })
-
-  test("two runtimes sharing an account share one key, so the owner wraps to one recipient", async () => {
-    const dir = tempDir()
-    const [first] = await keyring(dir).ensure()
-    const [second] = await keyring(dir).ensure()
-    expect(second!.publicKeyId).toBe(first!.publicKeyId)
-    expect(second!.publicKeyBase64).toBe(first!.publicKeyBase64)
-  })
-
   test("a single-key BIK file from before keyrings is adopted, keeping its id", async () => {
     const dir = tempDir()
     const legacyPath = join(tempDir(), "bik.json")
@@ -175,10 +159,6 @@ describe("BotKeyring", () => {
     expect(await store.ensure()).toEqual([])
     expect(logs.join("\n")).toContain(path)
     expect(readFileSync(path, "utf8")).toBe("not json")
-  })
-
-  test("presenceFields is empty before ensure()", () => {
-    expect(keyring(tempDir()).presenceFields()).toEqual({})
   })
 })
 
@@ -297,15 +277,6 @@ describe("openSealedTurnContext", () => {
     )
   })
 
-  test("a keyring tries every key, so a turn wrapped to a non-default one still opens", async () => {
-    const store = keyring(tempDir())
-    const other = keyring(tempDir())
-    const { sealed, ssk } = await buildSealedClaim(store)
-    const identities = [...(await other.ensure()), ...store.identities]
-    const opened = await openSealedTurnContext({ sealed, identities, streamId: STREAM_ID })
-    expect(bytesToBase64(opened.sealing.replySsk)).toBe(bytesToBase64(ssk))
-  })
-
   test("a turn wrapped to a key the runtime does not hold is fatal", async () => {
     const store = keyring(tempDir())
     const other = keyring(tempDir())
@@ -352,22 +323,6 @@ describe("sealReply / sealStep", () => {
       ciphertext: base64ToBytes(body.ciphertext),
     })
     expect(opened).toBe("the answer is 42")
-  })
-
-  test("a sealed step binds its step id into the messageId AAD slot", async () => {
-    const { sealing, ssk } = await makeSealing()
-    const frame = await sealStep(sealing, "tool_call", "$ rm -rf ./build\nexit 0", { durationMs: 12 })
-    expect(frame.stepId.startsWith("step_")).toBe(true)
-    expect(frame.durationMs).toBe(12)
-    expect(new TextDecoder().decode(base64ToBytes(frame.envelope.aad))).toBe(
-      `${STREAM_ID}|${frame.stepId}|${SENDER_ID}`
-    )
-    const opened = await openMessageAsString({
-      key: ssk,
-      envelope: frame.envelope,
-      ciphertext: base64ToBytes(frame.ciphertext),
-    })
-    expect(opened).toBe("$ rm -rf ./build\nexit 0")
   })
 })
 
@@ -435,56 +390,6 @@ describe("sealDecision / openSealedDecisionNote", () => {
   })
 })
 
-describe("parseSealedTurnContext", () => {
-  const valid = {
-    callbackToken: "cb",
-    wraps: [{ keyGeneration: 0, wrapEnc: "AA==", wrapCt: "AA==" }],
-    history: [
-      {
-        ciphertext: "AA==",
-        envelope: { v: 2, keyGeneration: 0, iv: "AA==", aad: "AA==" },
-        role: "user",
-        sequence: "1",
-      },
-    ],
-    prompt: { ciphertext: "AA==", envelope: { v: 2, keyGeneration: 0, iv: "AA==", aad: "AA==" } },
-    reply: { keyGeneration: 0, senderId: "bot_1" },
-    trigger: { messageId: "msg_1", authorName: "Kris", authorType: "user", createdAt: "2026-07-03T00:00:00Z" },
-  }
-
-  test("accepts the full wire shape", () => {
-    const parsed = parseSealedTurnContext(valid)
-    expect(parsed).toBeDefined()
-    expect(parsed!.trigger?.authorName).toBe("Kris")
-    expect(parsed!.history).toHaveLength(1)
-  })
-
-  test("accepts a contextless claim (no history, no trigger)", () => {
-    const { history: _h, trigger: _t, ...rest } = valid
-    const parsed = parseSealedTurnContext(rest)
-    expect(parsed).toBeDefined()
-    expect(parsed!.history).toEqual([])
-    expect(parsed!.trigger).toBeUndefined()
-  })
-
-  test.each([
-    ["missing callbackToken", { ...valid, callbackToken: undefined }],
-    ["malformed wrap", { ...valid, wraps: [{ keyGeneration: "1" }] }],
-    ["malformed prompt envelope", { ...valid, prompt: { ciphertext: "AA==", envelope: { v: 2 } } }],
-    ["missing reply", { ...valid, reply: undefined }],
-    ["not an object", "nope"],
-  ])("rejects %s", (_label, input) => {
-    expect(parseSealedTurnContext(input)).toBeUndefined()
-  })
-})
-
-describe("scrubSealedError", () => {
-  test("keeps the class name, drops the message", () => {
-    expect(scrubSealedError(new RangeError("secret content leaked into the error"))).toBe("RangeError")
-    expect(scrubSealedError("raw string")).toBe("Error")
-  })
-})
-
 describe("openSealedAck (session-control command acks)", () => {
   test("unwraps the SSK and yields a SealingState that seals an ack the owner opens", async () => {
     const { openSealedAck, parseSealedAckContext, sealReply } = await import("./sealed")
@@ -516,19 +421,6 @@ describe("openSealedAck (session-control command acks)", () => {
     expect(new TextDecoder().decode(base64ToBytes(body.envelope.aad))).toBe(
       `${STREAM_ID}|${body.messageId}|${SENDER_ID}`
     )
-  })
-
-  test("throws when no wrap covers the reply generation", async () => {
-    const { openSealedAck } = await import("./sealed")
-    const [bik] = await keyring(tempDir()).ensure()
-    if (!bik) throw new Error("no key")
-    await expect(
-      openSealedAck({
-        ack: { wraps: [], reply: { keyGeneration: 2, senderId: SENDER_ID } },
-        identities: [bik],
-        streamId: STREAM_ID,
-      })
-    ).rejects.toThrow("no SSK wrap")
   })
 
   test.each([

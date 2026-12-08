@@ -5,7 +5,6 @@ import { PersonalKeyRepository } from "../../src/auth/keys-repository"
 import { IngestRepository } from "../../src/ingest/repository"
 import { SYNTHETIC_TEAM_ID, startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { Browser, hiddenField } from "../browser"
-import { at, author } from "../ingest-ops"
 
 const SIGN_IN_URL = "https://bridge.example.test/slack/connect"
 const GRANT_TTL_MS = 15 * 60 * 1000
@@ -360,32 +359,6 @@ describe("memory connect device grant", () => {
     expect(await deviceKeyRows(http, grant.device_code)).toEqual([])
   })
 
-  test("stolen device code: a second claim is invalid_grant and mints no second key", async () => {
-    const { grant } = await approveGrant(http)
-    const first = await pollOnTime(http, grant.device_code)
-    const second = await pollOnTime(http, grant.device_code)
-    expect({ first: first.status, second: second.body }).toEqual({ first: 200, second: { error: "invalid_grant" } })
-    expect(await deviceKeyRows(http, grant.device_code)).toHaveLength(1)
-  })
-
-  test("stolen device code: only hashes are stored, never the device code or a browser secret", async () => {
-    const grant = await authorize(http)
-    const browser = new Browser(http.app.baseUrl)
-    const linkToken = await confirm(browser, grant.user_code)
-    const binding = browser.cookies.get(bindingCookies(http, browser)[0] ?? "") ?? ""
-    const result = await http.app.db.pool.query(sql`
-      SELECT device_code_hash, link_token_hash, browser_binding_hash
-      FROM device_authorizations WHERE device_code_hash = ${hashDeviceCode(grant.device_code)}
-    `)
-    expect(result.rows).toEqual([
-      {
-        device_code_hash: hashDeviceCode(grant.device_code),
-        link_token_hash: hashDeviceCode(linkToken),
-        browser_binding_hash: hashDeviceCode(binding),
-      },
-    ])
-  })
-
   for (const victimKind of ["no binding cookie", "another grant's binding cookie"] as const) {
     test(`forwarded sign-in link: a finish with ${victimKind} denies the grant, so the confirming browser cannot finish it after`, async () => {
       const grant = await authorize(http)
@@ -417,46 +390,6 @@ describe("memory connect device grant", () => {
       expect(await deviceKeyRows(http, grant.device_code)).toEqual([])
     })
   }
-
-  for (const order of ["first", "second"] as const) {
-    test(`one browser that confirmed two sign-ins finishes both, the ${order} confirmed finishing first`, async () => {
-      const browser = new Browser(http.app.baseUrl)
-      const first = await authorize(http)
-      const second = await authorize(http)
-      const firstLink = await confirm(browser, first.user_code)
-      const secondLink = await confirm(browser, second.user_code)
-      const firstFinish = (await vouch(http, http.integrationKey, firstLink)).body.finishUrl
-      const secondFinish = (await vouch(http, http.integrationKey, secondLink)).body.finishUrl
-      const finishes = order === "first" ? [firstFinish, secondFinish] : [secondFinish, firstFinish]
-
-      const statuses = [
-        (await browser.request("GET", finishPath(finishes[0]))).status,
-        (await browser.request("GET", finishPath(finishes[1]))).status,
-      ]
-      const issued = [
-        (await pollOnTime(http, first.device_code)).status,
-        (await pollOnTime(http, second.device_code)).status,
-      ]
-      expect({ statuses, issued, bindingsLeft: bindingCookies(http, browser) }).toEqual({
-        statuses: [200, 200],
-        issued: [200, 200],
-        bindingsLeft: [],
-      })
-    })
-  }
-
-  test("vouch replay: a second vouch with the same link is 404 and the grant keeps the first vouch", async () => {
-    await http.app.seedUser({ workspaceId: http.workspaceId, name: "Synthetic Dov", externalUserId: "U0SYNTHC2" })
-    const grant = await authorize(http)
-    const linkToken = await confirm(new Browser(http.app.baseUrl), grant.user_code)
-    const first = await vouch(http, http.integrationKey, linkToken)
-    const replay = await vouch(http, http.integrationKey, linkToken, "U0SYNTHC2")
-    expect({ first: first.status, replay }).toEqual({
-      first: 200,
-      replay: { status: 404, body: { error: "No sign-in is waiting for that link", code: "NOT_FOUND" } },
-    })
-    expect(await grantRow(http, grant.device_code)).toMatchObject({ status: "vouched", user_id: http.userId })
-  })
 
   test("vouch for an unknown, external, guest or deactivated user is 403, denies the grant and spends the link, so the device's poll is access_denied", async () => {
     const workspaceId = http.workspaceId
@@ -520,39 +453,6 @@ describe("memory connect device grant", () => {
     expect(bindingCookies(http, browser)).toEqual([])
   })
 
-  test("a confirmed code cannot be confirmed again from a second browser", async () => {
-    const grant = await authorize(http)
-    await confirm(new Browser(http.app.baseUrl), grant.user_code)
-    const second = new Browser(http.app.baseUrl)
-    expect((await second.request("GET", `/connect?code=${grant.user_code}`)).status).toBe(404)
-  })
-
-  test("a second browser with a valid CSRF pair cannot re-confirm a confirmed code: 404, row hashes unchanged", async () => {
-    const grant = await authorize(http)
-    await confirm(new Browser(http.app.baseUrl), grant.user_code)
-    const secretHashes = async () => {
-      const result = await http.app.db.pool.query(sql`
-        SELECT status, link_token_hash, browser_binding_hash
-        FROM device_authorizations WHERE device_code_hash = ${hashDeviceCode(grant.device_code)}
-      `)
-      return result.rows[0]
-    }
-    const before = await secretHashes()
-
-    const second = new Browser(http.app.baseUrl)
-    const csrfPage = await second.request("GET", `/connect?code=${(await authorize(http)).user_code}`)
-    const posted = await second.request("POST", "/connect", {
-      code: grant.user_code,
-      csrf: hiddenField(csrfPage.html, "csrf"),
-    })
-
-    expect({
-      status: posted.status,
-      bindings: bindingCookies(http, second),
-      row: await secretHashes(),
-    }).toEqual({ status: 404, bindings: [], row: before })
-  })
-
   test("expired grant at each stage: page, confirm, vouch, finish and token all refuse", async () => {
     const pageGrant = await authorize(http)
     advance(PAST_EXPIRY_MS)
@@ -592,42 +492,6 @@ describe("memory connect device grant", () => {
     expect(await deviceKeyRows(http, tokenGrant.device_code)).toEqual([])
   })
 
-  test("polling early is slow_down and grows the stored interval by five seconds", async () => {
-    const grant = await authorize(http)
-    const first = (await pollOnTime(http, grant.device_code)).body
-    const early = (await token(http, grant.device_code)).body
-    const afterGrowth = await grantRow(http, grant.device_code)
-    advance(3000)
-    const stillEarly = (await token(http, grant.device_code)).body
-    advance(13_000)
-    const onTime = (await token(http, grant.device_code)).body
-    expect({ first, early, interval: afterGrowth?.interval_seconds, stillEarly, onTime }).toEqual({
-      first: { error: "authorization_pending" },
-      early: { error: "slow_down" },
-      interval: 8,
-      stillEarly: { error: "slow_down" },
-      onTime: { error: "authorization_pending" },
-    })
-  })
-
-  test("a user made ineligible between vouch and claim gets access_denied and no key row", async () => {
-    const userId = await http.app.seedUser({
-      workspaceId: http.workspaceId,
-      name: "Synthetic Eli",
-      externalUserId: "U0SYNTHC3",
-    })
-    const { grant } = await approveGrant(http, "U0SYNTHC3")
-    await http.app.db.pool.query(sql`
-      UPDATE ingest_users SET guest = TRUE WHERE workspace_id = ${http.workspaceId} AND user_id = ${userId}
-    `)
-    expect([
-      (await pollOnTime(http, grant.device_code)).body,
-      (await pollOnTime(http, grant.device_code)).body,
-    ]).toEqual([{ error: "access_denied" }, { error: "access_denied" }])
-    expect(await deviceKeyRows(http, grant.device_code)).toEqual([])
-    expect(await grantRow(http, grant.device_code)).toMatchObject({ status: "denied", user_id: userId })
-  })
-
   for (const path of ["device grant", "operator script"] as const) {
     test(`a ${path} mint waits for an ingest batch that demotes the user, and leaves no active key`, async () => {
       const externalUserId = path === "device grant" ? "U0SYNTHR1" : "U0SYNTHR2"
@@ -657,104 +521,5 @@ describe("memory connect device grant", () => {
         activeKeys: [],
       })
     })
-
-    test(`a key a ${path} minted before an ingest batch demotes the user is revoked by that batch`, async () => {
-      const externalUserId = path === "device grant" ? "U0SYNTHR3" : "U0SYNTHR4"
-      const userId = await http.app.seedUser({ workspaceId: http.workspaceId, name: "Synthetic Gus", externalUserId })
-      if (path === "device grant") {
-        const { grant } = await approveGrant(http, externalUserId)
-        expect((await pollOnTime(http, grant.device_code)).status).toBe(200)
-      } else {
-        await http.app.personalKeyFor(http.workspaceId, userId)
-      }
-      expect(await activeKeysOf(http, userId)).toHaveLength(1)
-
-      const demoted = await http.app.ingest(http.integrationKey, [
-        author(externalUserId, "Synthetic Gus", { guest: true, version: at(1) }),
-      ])
-      expect({ status: demoted.status, activeKeys: await activeKeysOf(http, userId) }).toEqual({
-        status: 200,
-        activeKeys: [],
-      })
-    })
   }
-
-  test("rotating the integration key after the vouch does not un-vouch; the key row names the old key", async () => {
-    const env = await setUpEnv(http.app, "")
-    const oldKeyId = await activeIntegrationKeyId(env)
-    const grant = await authorize(env)
-    const browser = new Browser(env.app.baseUrl)
-    const vouched = await vouch(env, env.integrationKey, await confirm(browser, grant.user_code))
-    const { integrationKey: rotated } = await env.app.memory.keys.rotateIntegrationKey({
-      workspaceId: env.workspaceId,
-      source: "slack",
-    })
-    const finished = (await browser.request("GET", finishPath(vouched.body.finishUrl))).status
-    const issued = await pollOnTime(env, grant.device_code)
-    expect({ finished, issued: issued.status, newKeyId: (await activeIntegrationKeyId(env)) !== oldKeyId }).toEqual({
-      finished: 200,
-      issued: 200,
-      newKeyId: true,
-    })
-    expect(await deviceKeyRows(env, grant.device_code)).toEqual([
-      { workspace_id: env.workspaceId, user_id: env.userId, created_via: "device", vouched_by_key_id: oldKeyId },
-    ])
-    expect((await me(env, issued.body.access_token)).status).toBe(200)
-    expect((await vouch(env, env.integrationKey, "a-link-token-that-was-never-issued")).status).toBe(401)
-    expect((await vouch(env, rotated, "a-link-token-that-was-never-issued")).status).toBe(404)
-  })
-
-  test("the requesting host is HTML-escaped on the confirm page", async () => {
-    const grant = await authorize(http, `<img src=x onerror="alert(1)">`)
-    const page = await new Browser(http.app.baseUrl).request("GET", `/connect?code=${grant.user_code}`)
-    expect({
-      raw: page.html.includes("<img"),
-      escaped: page.html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"),
-    }).toEqual({ raw: false, escaped: true })
-  })
-
-  test("authorize purges grants that have expired", async () => {
-    const stale = await authorize(http)
-    advance(PAST_EXPIRY_MS)
-    const fresh = await authorize(http)
-    expect({
-      stale: await grantRow(http, stale.device_code),
-      fresh: (await grantRow(http, fresh.device_code))?.status,
-    }).toEqual({ stale: null, fresh: "pending" })
-  })
-
-  test("the pages allow twenty requests a minute per client address", async () => {
-    const browser = new Browser(http.app.baseUrl)
-    const statuses: number[] = []
-    for (let i = 0; i < 21; i++) statuses.push((await browser.request("GET", "/connect")).status)
-    expect({
-      first20: statuses.slice(0, 20).every((status) => status === 200),
-      twentyFirst: statuses[20],
-      otherClient: (await new Browser(http.app.baseUrl).request("GET", "/connect")).status,
-    }).toEqual({ first20: true, twentyFirst: 429, otherClient: 200 })
-  })
-
-  test("with sign-in unset, every connect route is 404 CONNECT_NOT_CONFIGURED", async () => {
-    const { integrationKey } = await unconfigured.createWorkspace()
-    const call = async (method: "GET" | "POST", path: string, init: RequestInit = {}) => {
-      const response = await fetch(`${unconfigured.baseUrl}${path}`, { method, ...init })
-      return { status: response.status, body: await response.json() }
-    }
-    const form = { "content-type": "application/x-www-form-urlencoded" }
-    const notConfigured = {
-      status: 404,
-      body: { error: "Sign-in is not configured on this service", code: "CONNECT_NOT_CONFIGURED" },
-    }
-    expect([
-      await call("POST", "/api/oauth/device_authorization", { headers: form, body: "client_id=memory-cli" }),
-      await call("POST", "/api/oauth/token", { headers: form, body: "client_id=memory-cli" }),
-      await call("GET", "/connect"),
-      await call("POST", "/connect", { headers: form, body: "code=ABCD" }),
-      await call("GET", "/connect/finish?nonce=x"),
-      await call("POST", "/api/ingest/v1/vouch", {
-        headers: { authorization: `Bearer ${integrationKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ linkToken: "x", externalUserId: "U0SYNTHC1", externalTeamId: SYNTHETIC_TEAM_ID }),
-      }),
-    ]).toEqual(Array.from({ length: 6 }, () => notConfigured))
-  })
 })

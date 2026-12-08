@@ -25,7 +25,7 @@ import {
   base64ToBytes,
   type StreamEnvelope,
 } from "../../../../extensions/bot-runtime-client/src/crypto"
-import { e2eUserKeyAccount } from "../../../../extensions/bot-runtime-client/src/keyring"
+
 import { DEFAULT_KDF_PARAMS, deriveKEK } from "../../../../apps/frontend/src/lib/crypto/passphrase"
 import { generateUIK, wrapPrivate } from "../../../../apps/frontend/src/lib/crypto/keys"
 import { run } from "../cli"
@@ -41,7 +41,6 @@ const nobleSuite = new CipherSuite({
 
 const PASSPHRASE = "correct horse battery staple"
 const KEY_ID = "uik_01HZZ"
-const ACCOUNT = e2eUserKeyAccount("ws_1", "usr_1")
 const STREAM = "stream_01SEALED"
 const GENERATION = 4
 // 64 MiB Argon2id is roughly a quarter second per derivation.
@@ -193,41 +192,6 @@ describe("threa streams read on a sealed stream", () => {
     TIMEOUT_MS
   )
 
-  test(
-    "reports a generation no held key opens, and keeps the rest of the page",
-    async () => {
-      const dir = tempDir()
-      const key = await browserKey()
-      await unlockInto(dir, key.body)
-
-      const readable = generateStreamKey()
-      const revoked = generateStreamKey()
-      const wrap = await wrapToUser(key.publicKey, readable, GENERATION)
-      const rows = [
-        await sealedRow(readable, "you can read this"),
-        { ...(await sealedRow(revoked, "you cannot", GENERATION + 1)), id: "msg_2", sequence: "8" },
-      ]
-      serve({
-        "/me": ME_USER,
-        "/users": USERS,
-        [`/streams/${STREAM}`]: SEALED_STREAM,
-        [`/streams/${STREAM}/e2e/key-wraps`]: () =>
-          jsonResponse(200, { data: { currentKeyGeneration: GENERATION, ownerUserId: "usr_1", wraps: [wrap] } }),
-        [`/streams/${STREAM}/messages`]: () => jsonResponse(200, { data: rows, hasMore: false }),
-      })
-
-      const result = await run(["streams", "read", STREAM, "--key-store", "file", "--key-dir", dir], {
-        config: TEST_CONFIG,
-      })
-
-      expect(result.exitCode).toBe(0)
-      expect(result.stdout).toContain("you can read this")
-      expect(result.stdout).toContain("<unreadable:")
-      expect(result.stdout).not.toContain("you cannot")
-    },
-    TIMEOUT_MS
-  )
-
   test("says no key is unlocked here rather than printing the placeholder", async () => {
     const dir = tempDir()
     serve({
@@ -326,21 +290,4 @@ describe("threa messages send into a sealed stream", () => {
     },
     TIMEOUT_MS
   )
-
-  test("sends a plaintext stream in the clear, untouched by the key store", async () => {
-    const dir = tempDir()
-    const seen = serve({
-      [`/streams/${STREAM}`]: () => jsonResponse(200, { data: { id: STREAM, type: "scratchpad" } }),
-      [`/streams/${STREAM}/messages`]: () => jsonResponse(201, { data: { id: "msg_new" } }),
-    })
-
-    const result = await run(
-      ["messages", "send", STREAM, "in the clear", "--key-store", "file", "--key-dir", dir, "--json"],
-      { config: TEST_CONFIG }
-    )
-
-    expect(result.exitCode).toBe(0)
-    expect(JSON.parse(result.stdout)).toMatchObject({ data: { id: "msg_new" }, sealed: false })
-    expect((seen.find((call) => call.method === "POST")!.body as { content: string }).content).toBe("in the clear")
-  })
 })

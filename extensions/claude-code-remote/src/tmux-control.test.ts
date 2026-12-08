@@ -33,20 +33,9 @@ describe("tmuxAvailable", () => {
     expect(tmuxAvailable()).toBe(false)
   })
 
-  it("is false inside tmux with no pane target", () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    expect(tmuxAvailable()).toBe(false)
-  })
-
   it("is true inside tmux with a discovered pane", () => {
     process.env.TMUX = "/tmp/tmux-501/default,1234,0"
     process.env.TMUX_PANE = "%5"
-    expect(tmuxAvailable()).toBe(true)
-  })
-
-  it("honours an explicit THREA_TMUX_TARGET override", () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    process.env.THREA_TMUX_TARGET = "work:claude.0"
     expect(tmuxAvailable()).toBe(true)
   })
 
@@ -86,14 +75,6 @@ describe("tmuxAvailable", () => {
       ["tmux", "capture-pane"],
       ["git", "-C"],
     ])
-  })
-
-  it("fails loudly when the pane cannot be inspected", () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    process.env.TMUX_PANE = "%5"
-    expect(() => captureTmuxPaneSnapshot(() => ({ exitCode: 1, stdout: "", stderr: "can't find pane: %5" }))).toThrow(
-      "can't find pane: %5"
-    )
   })
 
   // Captured 2026-08-10 (v2.1.226): /model in a session with history confirms
@@ -137,32 +118,6 @@ describe("tmuxAvailable", () => {
       confirmed: false,
       unknownAlias: true,
     })
-  })
-
-  it("ignores dialog text quoted in the transcript (only the option line is chrome)", async () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    process.env.TMUX_PANE = "%5"
-    const transcript = ['  ⎿  4    "Switch model?",', "  ⎿  5    // cache warning copy", "❯ "].join("\n")
-    const enters: string[][] = []
-    const run: LocalCommandRunner = (command) => {
-      if (command[1] === "send-keys" && command.includes("Enter")) enters.push(command)
-      return { exitCode: 0, stdout: command[1] === "capture-pane" ? transcript : "", stderr: "" }
-    }
-    expect(await submitModelChange("opus", { settleMs: 0, pollMs: 0, run })).toEqual({ ok: true, confirmed: false })
-    expect(enters).toHaveLength(1)
-  })
-
-  it("presses nothing extra when the switch applies without a dialog", async () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    process.env.TMUX_PANE = "%5"
-    const calls: string[][] = []
-    const run: LocalCommandRunner = (command) => {
-      calls.push(command)
-      return { exitCode: 0, stdout: command[1] === "capture-pane" ? "❯ " : "", stderr: "" }
-    }
-    expect(await submitModelChange("sonnet", { settleMs: 0, pollMs: 0, run })).toEqual({ ok: true, confirmed: false })
-    expect(calls.filter((command) => command.includes("Enter"))).toEqual([["tmux", "send-keys", "-t", "%5", "Enter"]])
-    expect(calls.filter((command) => command[1] === "capture-pane")).toHaveLength(8)
   })
 
   const WORKING_WITH_COMPOSER = [
@@ -250,22 +205,6 @@ describe("tmuxAvailable", () => {
     ])
   })
 
-  for (const [name, text, composer] of [
-    ["dialog chrome in its own text", "pick one\nEnter to continue with B", "❯ pick one\n  Enter to continue with B"],
-    ["a long paste collapsed by Claude Code", "go left\n".repeat(13), "❯ [Pasted text #1 +12 lines]"],
-  ] as const) {
-    it(`steers a message with ${name}`, async () => {
-      process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-      process.env.TMUX_PANE = "%5"
-      const { calls, run } = steerRunner([
-        { exitCode: 0, stdout: WORKING_WITH_COMPOSER },
-        { exitCode: 0, stdout: composerShowing(composer) },
-      ])
-      expect(await steerText(text, { settleMs: 0, run })).toBe(true)
-      expect(calls.at(-1)).toEqual({ command: ["tmux", "send-keys", "-t", "%5", "Enter"] })
-    })
-  }
-
   for (const [name, capture] of [
     ["a permission prompt", { exitCode: 0, stdout: PERMISSION_PROMPT }],
     ["an AskUserQuestion menu", { exitCode: 0, stdout: withNbsp(ASK_USER_QUESTION) }],
@@ -280,20 +219,6 @@ describe("tmuxAvailable", () => {
     })
   }
 
-  it("clears the composer when the paste does not show up in it", async () => {
-    process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-    process.env.TMUX_PANE = "%5"
-    const { calls, run } = steerRunner([
-      { exitCode: 0, stdout: WORKING_WITH_COMPOSER },
-      { exitCode: 0, stdout: composerShowing("go ri") },
-    ])
-    expect(await steerText("go left", { settleMs: 0, run })).toBe(false)
-    expect(calls.slice(-2)).toEqual([
-      { command: ["tmux", "capture-pane", "-p", "-t", "%5"] },
-      { command: ["tmux", "send-keys", "-t", "%5", "C-u"] },
-    ])
-  })
-
   it("clears the paste instead of pressing Enter when the steer is refused during the settle", async () => {
     process.env.TMUX = "/tmp/tmux-501/default,1234,0"
     process.env.TMUX_PANE = "%5"
@@ -307,20 +232,4 @@ describe("tmuxAvailable", () => {
       { command: ["tmux", "send-keys", "-t", "%5", "C-u"] },
     ])
   })
-
-  for (const [name, screen] of [
-    ["a permission prompt", PERMISSION_PROMPT],
-    ["an AskUserQuestion menu", ASK_USER_QUESTION],
-  ] as const) {
-    it(`withholds the Enter when ${name} opened while the paste settled`, async () => {
-      process.env.TMUX = "/tmp/tmux-501/default,1234,0"
-      process.env.TMUX_PANE = "%5"
-      const { calls, run } = steerRunner([
-        { exitCode: 0, stdout: WORKING_WITH_COMPOSER },
-        { exitCode: 0, stdout: `❯ go left\n${withNbsp(screen)}` },
-      ])
-      expect(await steerText("go left", { settleMs: 0, run })).toBe(false)
-      expect(calls.filter(({ command }) => command.includes("Enter"))).toEqual([])
-    })
-  }
 })

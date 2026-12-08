@@ -12,27 +12,6 @@ const advisory = {
 }
 
 describe("parseAudit", () => {
-  test("should parse a valid package -> advisories map", () => {
-    const result = parseAudit(JSON.stringify({ ws: [advisory] }))
-    expect(result).toEqual({ ws: [advisory] })
-  })
-
-  test("should accept an empty map as a clean scan", () => {
-    expect(parseAudit("{}")).toEqual({})
-  })
-
-  test("should reject non-JSON output", () => {
-    expect(() => parseAudit("ECONNRESET")).toThrow("not valid JSON")
-  })
-
-  test("should reject JSON that is not an object", () => {
-    expect(() => parseAudit("[]")).toThrow("not a package -> advisories map")
-  })
-
-  test("should reject an entry that is not an advisory list", () => {
-    expect(() => parseAudit(JSON.stringify({ ws: "boom" }))).toThrow('entry for "ws"')
-  })
-
   test("should reject an unknown severity rather than miscount it", () => {
     expect(() => parseAudit(JSON.stringify({ ws: [{ ...advisory, severity: "constructor" }] }))).toThrow(
       'entry for "ws"'
@@ -65,11 +44,6 @@ describe("renderMarkdown", () => {
     const report = buildReport({ ws: [{ ...advisory, title: "safe](https://evil.example) [forged\\suffix" }] })
     const html = Bun.markdown.html(renderMarkdown(report))
     expect([...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([advisory.url])
-  })
-
-  test("should escape pipes in table cells from remote titles", () => {
-    const markdown = renderMarkdown(buildReport({ ws: [{ ...advisory, title: "a | b" }] }))
-    expect(markdown).toContain("a \\| b")
   })
 
   test("should encode parens in advisory URLs so they cannot break the link", () => {

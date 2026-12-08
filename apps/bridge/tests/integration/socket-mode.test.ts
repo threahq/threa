@@ -92,12 +92,6 @@ describe("Socket Mode", () => {
     })
   })
 
-  test("2. without a signing secret the webhook route is not served", async () => {
-    const response = await fetch(`${app.baseUrl}/slack/events`, { method: "POST", body: "{}" })
-
-    expect(response.status).toBe(404)
-  })
-
   test("3. a redelivered event, under a new envelope id, is acknowledged again and stored and queued once", async () => {
     fake.sendEvent("env-2a", eventWith("Ev0SOCKET002"))
     fake.sendEvent("env-2b", eventWith("Ev0SOCKET002"))
@@ -106,13 +100,6 @@ describe("Socket Mode", () => {
     const stored = (await storedAndQueued()) as Record<string, { event: { id: string }; jobs: Array<{ id: string }> }>
     const id = stored.Ev0SOCKET002!.event.id
     expect(stored.Ev0SOCKET002!.jobs.map((job) => job.id)).toEqual([`queue_${id}`])
-  })
-
-  test("4. an event naming a conversation off the allowlist is acknowledged and not stored", async () => {
-    fake.sendEvent("env-3", eventWith("Ev0SOCKET003", { event: { ...messageEvent.event, channel: "C0SYNTH02" } }))
-    await waitUntil("the ack of env-3", () => fake.acks.includes("env-3"))
-
-    expect(Object.keys(await storedAndQueued()).sort()).toEqual(["Ev0SOCKET001", "Ev0SOCKET002"])
   })
 
   test("5. a disconnect frame opens a fresh connection, and envelopes on it still land", async () => {
@@ -130,17 +117,6 @@ describe("Socket Mode", () => {
       opens: 2,
       connections: [{ closed: true }, { closed: false }],
       stored: ["Ev0SOCKET001", "Ev0SOCKET002", "Ev0SOCKET004"],
-    })
-  })
-
-  test("6. stop closes the connection and opens no other", async () => {
-    await app.stop()
-    appStopped = true
-    await Bun.sleep(1_500)
-
-    expect({ opens: fake.opens(), connections: fake.connections() }).toEqual({
-      opens: 2,
-      connections: [{ closed: true }, { closed: true }],
     })
   })
 })

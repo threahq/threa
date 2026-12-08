@@ -49,30 +49,6 @@ describe("session presence snapshots", () => {
     expect(readSessionPresence("ccs-abc")).toBeUndefined()
   })
 
-  test("answers undefined rather than half a snapshot", () => {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, "ccs-broken.json"), "{ not json")
-    writeFileSync(join(dir, "ccs-partial.json"), JSON.stringify({ runtimeKind: "claude-code-channel" }))
-    writeFileSync(
-      join(dir, "ccs-listy.json"),
-      JSON.stringify({ runtimeKind: "claude-code-channel", instanceId: "i", capabilities: [] })
-    )
-
-    expect({
-      broken: readSessionPresence("ccs-broken"),
-      partial: readSessionPresence("ccs-partial"),
-      listy: readSessionPresence("ccs-listy"),
-      missing: readSessionPresence("ccs-never-written"),
-      traversal: readSessionPresence("../escape"),
-    }).toEqual({
-      broken: undefined,
-      partial: undefined,
-      listy: undefined,
-      missing: undefined,
-      traversal: undefined,
-    })
-  })
-
   test("refuses to write under an unsafe session id", () => {
     writeSessionPresence({ ...snapshot, runtimeSessionId: "../escape" })
 

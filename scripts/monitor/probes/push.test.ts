@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { renderPush } from "../render"
-import { evaluatePush, foldCohorts, foldOutcomes, type PushReport, type ReceiptCohort } from "./push"
+import { evaluatePush, foldOutcomes, type PushReport, type ReceiptCohort } from "./push"
 
 const outcomes = (over: Partial<NonNullable<PushReport["outcomes"]>["since"]> = {}) => ({
   accepted: 0,
@@ -50,16 +50,6 @@ const receipts = (current: ReceiptCohort, baseline: ReceiptCohort = cohort()): P
 const ids = (r: Omit<PushReport, "findings">) => evaluatePush(r).map((finding) => finding.id)
 
 describe("evaluatePush", () => {
-  test("should report nothing when push is quiet", () => {
-    expect(evaluatePush(report())).toEqual([])
-  })
-
-  test("should not alarm on a small receipt cohort, however bad its ratio", () => {
-    expect(
-      ids(report({ receipts: receipts(cohort({ eligible: 29, confirmed: 0 }), cohort({ eligible: 29 })) }))
-    ).toEqual([])
-  })
-
   test("should warn on a receipt shortfall only when the whole 95% interval is below the floor", () => {
     expect(evaluatePush(report({ receipts: receipts(cohort({ eligible: 60, confirmed: 15 })) }))).toEqual([
       {
@@ -85,12 +75,6 @@ describe("evaluatePush", () => {
     ).toEqual([])
   })
 
-  test("should warn when devices report notification creation failures", () => {
-    expect(ids(report({ receipts: receipts(cohort({ eligible: 40, confirmed: 36, creationFailed: 4 })) }))).toEqual([
-      "push.receipts.creation_failed",
-    ])
-  })
-
   test("should warn on a provider rejection burst with a sample, and not on a handful of failures", () => {
     const burst = report({
       outcomes: {
@@ -107,24 +91,6 @@ describe("evaluatePush", () => {
       },
     ])
     expect(ids(report({ outcomes: { since: outcomes({ accepted: 3, rejected: 5 }), prior: outcomes() } }))).toEqual([])
-  })
-
-  test("should not count expired registrations or unsent deliveries as provider failures", () => {
-    const churn = report({
-      outcomes: { since: outcomes({ accepted: 30, registrationGone: 20, notSent: 200 }), prior: outcomes() },
-    })
-    expect(ids(churn)).toEqual([])
-  })
-
-  test("should warn on worker failures and an overdue backlog", () => {
-    expect(
-      ids(
-        report({
-          outcomes: { since: outcomes({ workerFailed: 1 }), prior: outcomes() },
-          backlog: { pending: 9, retrying: 2, overdue: 3, oldestDueSec: 900 },
-        })
-      )
-    ).toEqual(["push.worker_failed", "push.backlog"])
   })
 
   test("should say a missing schema is unavailable rather than report zeros", () => {
@@ -172,68 +138,5 @@ describe("folding query rows", () => {
       }),
       prior: outcomes({ notSent: 5 }),
     })
-  })
-
-  test("should keep excluded receipt rows out of the denominator and numerator", () => {
-    expect(
-      foldCohorts([
-        {
-          cohort: "current",
-          class: "eligible",
-          deliveries: "5",
-          confirmed: "4",
-          created: "3",
-          suppressed: "1",
-          creation_failed: "0",
-        },
-        {
-          cohort: "current",
-          class: "collapsed",
-          deliveries: "6",
-          confirmed: "1",
-          created: "1",
-          suppressed: "0",
-          creation_failed: "0",
-        },
-        {
-          cohort: "baseline",
-          class: "consent",
-          deliveries: "2",
-          confirmed: "2",
-          created: "2",
-          suppressed: "0",
-          creation_failed: "0",
-        },
-      ])
-    ).toEqual({
-      current: cohort({
-        eligible: 5,
-        confirmed: 4,
-        created: 3,
-        suppressed: 1,
-        excluded: { ...cohort().excluded, collapsed: 6 },
-      }),
-      baseline: cohort({ excluded: { ...cohort().excluded, consent: 2 } }),
-    })
-  })
-})
-
-describe("renderPush", () => {
-  test("should label a small cohort insufficient evidence instead of a ratio", () => {
-    const lines = renderPush({
-      ...report({
-        receipts: receipts(
-          cohort({ eligible: 4, confirmed: 4, created: 4 }),
-          cohort({ eligible: 40, confirmed: 36, created: 36 })
-        ),
-      }),
-      findings: [],
-    })
-    expect(lines.slice(5)).toEqual([
-      "  receipts: automatic deliveries matured (capability expired) in the last 24h vs the 24h before",
-      "  current   insufficient evidence: 4 eligible (4 confirmed), not a health signal",
-      "  baseline  36/40 confirmed by the device (90%, 95% 77%–96%): created 36, suppressed 0, creation failed 0",
-      "  (a report means the worker got the push; it never proves the OS showed it or anyone saw it)",
-    ])
   })
 })

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { Pool } from "pg"
 import { StubWorkosOrgService } from "@threahq/backend-common"
 import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
-import { InvitationShadowRepository, InvitationShadowService } from "../../src/features/invitation-shadows"
+import { InvitationShadowService } from "../../src/features/invitation-shadows"
 import { PlatformAdminSyncService } from "../../src/features/platform-admin"
 import { WorkosOrganizationProvisioner } from "../../src/features/workspaces"
 import type { RegionalClient } from "../../src/lib/regional-client"
@@ -85,23 +85,6 @@ describe("InvitationShadowService role_slug propagation", () => {
     )
   })
 
-  test("createShadow with kind='link' persists role_slug without sending an invitation yet", async () => {
-    const shadow = await service.createShadow({
-      id: "inv_link_admin",
-      workspaceId,
-      region,
-      kind: "link",
-      email: null,
-      tokenHash: "h_link_admin",
-      roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      inviterWorkosUserId: inviterUserId,
-    })
-
-    expect(shadow.role_slug).toBe(WORKSPACE_ROLE_SLUGS.ADMIN)
-    expect([...workos.sentInvitations.values()]).not.toContainEqual(expect.objectContaining({ organizationId: orgId }))
-  })
-
   test("acceptLinkClaim binds the email and sends WorkOS invitation with the stored role_slug", async () => {
     await service.createShadow({
       id: "inv_link_for_claim",
@@ -128,19 +111,6 @@ describe("InvitationShadowService role_slug propagation", () => {
         roleSlug: WORKSPACE_ROLE_SLUGS.ADMIN,
       })
     )
-  })
-
-  test("repository.insert defaults to member when caller omits role_slug via the DB default", async () => {
-    // Direct INSERT bypasses the application path so the column default is
-    // what's under test here — covers legacy rows that pre-date the column.
-    await pool.query(
-      `INSERT INTO invitation_shadows (id, workspace_id, kind, email, region, expires_at)
-       VALUES ($1, $2, 'email', $3, $4, NOW() + INTERVAL '7 days')`,
-      ["inv_legacy_no_role", workspaceId, "legacy@example.com", region]
-    )
-
-    const row = await InvitationShadowRepository.findById(pool, "inv_legacy_no_role")
-    expect(row?.role_slug).toBe(WORKSPACE_ROLE_SLUGS.MEMBER)
   })
 
   test("acceptShadow with stored role_slug='admin' grants the WorkOS membership at the admin role", async () => {

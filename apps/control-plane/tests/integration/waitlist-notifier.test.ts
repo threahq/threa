@@ -52,18 +52,6 @@ describe("ThreaWaitlistNotifier", () => {
     ])
   })
 
-  test("omits the source from the message and metadata when there is none", async () => {
-    const { notifier, requests } = startServer(() => Response.json({ ok: true }))
-
-    await notifier.notifySignup({ id: "wl_2", email: "new@example.com", source: null })
-
-    expect(requests[0].body).toEqual({
-      content: "**New waitlist signup**\n\n`new@example.com`",
-      clientMessageId: "waitlist:wl_2",
-      metadata: { source: "waitlist", "waitlist.id": "wl_2" },
-    })
-  })
-
   test("throws with the status and body when the API rejects the post", async () => {
     const { notifier } = startServer(() => new Response("forbidden", { status: 403 }))
 

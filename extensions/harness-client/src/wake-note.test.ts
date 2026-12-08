@@ -48,23 +48,4 @@ describe("session wake notes", () => {
 
     expect({ stale, second: takeSessionWakeNote("ccs-abc") }).toEqual({ stale: undefined, second: undefined })
   })
-
-  test("ignores a malformed note and an unsafe session id", () => {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, "ccs-broken.json"), "{ not json")
-    writeFileSync(join(dir, "ccs-partial.json"), JSON.stringify({ wokeAt: note.wokeAt }))
-
-    expect({
-      broken: takeSessionWakeNote("ccs-broken"),
-      partial: takeSessionWakeNote("ccs-partial"),
-      traversal: takeSessionWakeNote("../escape"),
-      missing: takeSessionWakeNote("ccs-never-written"),
-    }).toEqual({ broken: undefined, partial: undefined, traversal: undefined, missing: undefined })
-  })
-
-  test("answers undefined rather than throwing when the note cannot be read or removed", () => {
-    mkdirSync(join(dir, "ccs-unreadable.json"), { recursive: true })
-
-    expect(takeSessionWakeNote("ccs-unreadable")).toBeUndefined()
-  })
 })

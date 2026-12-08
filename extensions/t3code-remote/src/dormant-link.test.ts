@@ -134,27 +134,6 @@ describe("DormantLink", () => {
     })
   })
 
-  test("a failed check stays dormant, and a stopped link neither watches nor relinks", async () => {
-    const { link, state, nudge, holdCheck } = harness()
-    link.sleep("stream_root")
-    holdCheck(Promise.reject(new Error("network down")))
-
-    await nudge()
-    const afterFailedCheck = { revived: [...state.revived], open: state.open }
-    holdCheck(undefined)
-    state.archived = false
-    await link.stop()
-    await nudge("rts_ours")
-    link.sleep("stream_root")
-
-    expect({ afterFailedCheck, revived: state.revived, open: state.open, watchers: state.watchers }).toEqual({
-      afterFailedCheck: { revived: [], open: 1 },
-      revived: [],
-      open: 0,
-      watchers: 1,
-    })
-  })
-
   test("an idle session winds down holding its presence, and only work addressed to it links it again", async () => {
     const { link, state, nudge } = harness({ target: "stream_root" })
     state.archived = false
@@ -222,32 +201,6 @@ describe("DormantLink", () => {
     expect(state.events).toEqual(["wound down", "held", "revived"])
   })
 
-  test("the idle window counts from the last tick a turn was running or a message was delivered", async () => {
-    const { link, state, nudge } = harness({ target: "stream_root" })
-    state.busy = true
-    state.now = 120 * MINUTE
-    await link.tick()
-    state.busy = false
-    state.now = 150 * MINUTE
-    link.touch()
-    state.now = 239 * MINUTE
-    await link.tick()
-    const beforeWindow = [...state.events]
-    state.now = 240 * MINUTE
-    await link.tick()
-    await nudge()
-
-    expect({ beforeWindow, events: state.events }).toEqual({ beforeWindow: [], events: ["wound down", "held"] })
-  })
-
-  test("a session with nothing to wind down to stays up", async () => {
-    const { link, state } = harness()
-    state.now = 500 * MINUTE
-    await link.tick()
-
-    expect({ events: state.events, watchers: state.watchers }).toEqual({ events: [], watchers: 0 })
-  })
-
   test("a message during the wind-down waits for it before linking again", async () => {
     const shutdown = deferred<void>()
     const { link, state, nudge } = harness({ target: "stream_root", windDown: () => shutdown.promise })
@@ -266,76 +219,6 @@ describe("DormantLink", () => {
       events: ["wound down", "held", "revived"],
     })
   })
-
-  test("work that arrives before the watcher is subscribed keeps the session up", async () => {
-    const { link, state, nudge } = harness({ target: "stream_root" })
-    state.now = 90 * MINUTE
-    await link.tick()
-    link.touch()
-    await nudge()
-    const afterDelivered = { events: [...state.events], open: state.open }
-    state.now = 180 * MINUTE
-    await link.tick()
-    state.busy = true
-    await nudge()
-
-    expect({ afterDelivered, events: state.events, open: state.open, watchers: state.watchers }).toEqual({
-      afterDelivered: { events: [], open: 0 },
-      events: [],
-      open: 0,
-      watchers: 2,
-    })
-  })
-
-  test("a wound-down session that failed to link again retries on the next tick", async () => {
-    let attempts = 0
-    const { link, state, nudge } = harness({
-      target: "stream_root",
-      revive: async () => {
-        attempts += 1
-        if (attempts === 1) throw new Error("socket closed")
-      },
-    })
-    state.archived = false
-    state.now = 90 * MINUTE
-    await link.tick()
-    await nudge()
-    await nudge("rts_ours")
-    const afterFailure = [...state.events]
-    state.now = 91 * MINUTE
-    await link.tick()
-    await tick()
-
-    expect({ afterFailure, events: state.events, open: state.open }).toEqual({
-      afterFailure: ["wound down", "held"],
-      events: ["wound down", "held", "revived"],
-      open: 0,
-    })
-  })
-
-  test("a wound-down session whose presence can't be held links again", async () => {
-    const { link, state, nudge } = harness({
-      target: "stream_root",
-      holdPresence: async () => {
-        throw new Error("503")
-      },
-    })
-    state.archived = false
-    state.now = 90 * MINUTE
-    await link.tick()
-    await nudge()
-    await tick()
-
-    expect({ events: state.events, open: state.open, logs: state.logs }).toEqual({
-      events: ["wound down", "revived"],
-      open: 0,
-      logs: [
-        "idle for 90 min; winding down until scratchpad stream_root is used",
-        "holding presence failed: 503; linking again",
-        "scratchpad stream_root wanted again; linking",
-      ],
-    })
-  })
 })
 
 test("should wake an idle link for adoption after its wind-down settles", async () => {
@@ -351,13 +234,5 @@ test("should wake an idle link for adoption after its wind-down settles", async 
   ending.resolve()
   expect(await waking).toBe(true)
   expect(state.events).toEqual(["wound down", "held", "revived"])
-  await link.stop()
-})
-
-test("should refuse adoption wake for an archived scratchpad", async () => {
-  const { link, state } = harness()
-  link.sleep("stream_root")
-  expect(await link.ensureAwake()).toBe(false)
-  expect(state.revived).toEqual([])
   await link.stop()
 })

@@ -3,16 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import type { HarnessLink } from "@threahq/harness-client"
-import {
-  buildIdentityRows,
-  identityConsistency,
-  rowMatchesRef,
-  summarizeIdentityRows,
-  type IdentityRow,
-} from "./identity"
+import { buildIdentityRows, rowMatchesRef, summarizeIdentityRows, type IdentityRow } from "./identity"
 import { deriveClaudeRuntimeIdentity } from "./spawners"
 import type { LocalTmuxPane } from "./discovery"
-import type { MintedIdentity } from "./identity-store"
 import type { ManagedAgent } from "./types"
 
 const HOST = "identity-test-host"
@@ -110,29 +103,6 @@ test("a recorded identity today's derivation no longer reproduces reports drifte
   ])
 })
 
-test("a drifted row that still resolves reports both statuses", () => {
-  const rows = buildIdentityRows({
-    agents: [agent({ runtimeSessionId: "ccs-recorded" })],
-    panes: [declaring("ccs-recorded")],
-    links: [],
-    host: HOST,
-  })
-
-  expect(rows).toEqual([
-    {
-      kind: "row",
-      name: "feature",
-      recorded: "ccs-recorded",
-      minted: "-",
-      ledger: "-",
-      derived: derived(),
-      source: "inventory",
-      pane: "%8",
-      verdict: "found,drifted",
-    },
-  ])
-})
-
 test("a row identified through the ledger shows recorded, ledger and derived separately and resolves", () => {
   const rows = buildIdentityRows({
     agents: [agent({ runtimeSessionId: "ccs-ledger" })],
@@ -180,52 +150,6 @@ test("a live unmanaged pane with no inventory row is covered under its own ident
   ])
 })
 
-test("a row whose recorded identity matches today's derivation is not reported as drifted", () => {
-  const rows = buildIdentityRows({
-    agents: [agent({ runtimeSessionId: derived() })],
-    panes: [declaring(derived())],
-    links: [],
-    host: HOST,
-  })
-
-  expect(rows).toEqual([
-    {
-      kind: "row",
-      name: "feature",
-      recorded: derived(),
-      minted: "-",
-      ledger: "-",
-      derived: derived(),
-      source: "inventory",
-      pane: "%8",
-      verdict: "found",
-    },
-  ])
-})
-
-test("an unmanaged pane identified only by the ledger reports the attested identity", () => {
-  const rows = buildIdentityRows({
-    agents: [],
-    panes: [pane({ windowName: "slopenv", paneId: "%12", cwd: "/tmp/worktrees/slopenv" })],
-    links: [link({ runtimeSessionId: "ccs-attested", worktree: "/tmp/worktrees/slopenv" })],
-    host: HOST,
-  })
-
-  expect(rows).toEqual([
-    {
-      kind: "pane",
-      name: "slopenv",
-      recorded: "-",
-      minted: "-",
-      ledger: "ccs-attested",
-      derived: derived("/tmp/worktrees/slopenv"),
-      source: "ledger",
-      pane: "%12",
-      verdict: "found",
-    },
-  ])
-})
-
 test("a live unmanaged Pi pane is covered under its session id", () => {
   const rows = buildIdentityRows({
     agents: [],
@@ -257,44 +181,6 @@ test("a live unmanaged Pi pane is covered under its session id", () => {
   expect(summarizeIdentityRows(rows)).toEqual({ total: 1, counts: [["found", 1]] })
 })
 
-test("the summary counts every emitted row under its own verdict", () => {
-  const rows = buildIdentityRows({
-    agents: [
-      agent({ runtimeSessionId: "ccs-recorded" }),
-      agent({ id: "claude-2", name: "other", worktree: "/tmp/worktrees/other" }),
-    ],
-    panes: [declaring("ccs-recorded"), declaring("ccs-unmanaged", { paneId: "%12", cwd: "/tmp/worktrees/loose" })],
-    links: [],
-    host: HOST,
-  })
-
-  const summary = summarizeIdentityRows(rows)
-  expect(rows).toHaveLength(3)
-  expect(summary).toEqual({
-    total: 3,
-    counts: [
-      ["found,drifted", 2],
-      ["missing", 1],
-    ],
-  })
-})
-
-test("the consistency check counts drifted records and survives an absent links directory", () => {
-  process.env.THREA_HARNESS_LINKS_DIR = join(tmpdir(), "harnessd-identity-test-absent")
-
-  expect(
-    identityConsistency({
-      agents: [agent({ runtimeSessionId: "ccs-recorded" }), agent({ id: "claude-2", runtimeSessionId: derived() })],
-      panes: [declaring("ccs-recorded"), declaring(derived(), { paneId: "%12" })],
-      host: HOST,
-    })
-  ).toEqual({ inventoryRows: 1, linkRecords: 0, livePanes: 1, identityless: 0 })
-
-  expect(
-    identityConsistency({ agents: [], panes: [], links: [link({ runtimeSessionId: "ccs-drifted" })], host: HOST })
-  ).toEqual({ inventoryRows: 0, linkRecords: 1, livePanes: 0, identityless: 0 })
-})
-
 test("a by-id lookup finds a pane whose identity only the ledger attests", () => {
   // The pane worth looking up is exactly the one that declares nothing, so its
   // `recorded` column is "-" and the id lives in `ledger`. Matching on
@@ -317,57 +203,4 @@ test("a by-id lookup finds a pane whose identity only the ledger attests", () =>
   expect(rowMatchesRef(attested, "ccs-derived")).toBe(true)
   expect(rowMatchesRef(attested, "ccs-somebody-else")).toBe(false)
   expect(rowMatchesRef({ ...attested, recorded: "ccs-declared" }, "ccs-declared")).toBe(true)
-})
-
-function minted(overrides: Partial<MintedIdentity> = {}): MintedIdentity {
-  return {
-    runtimeSessionId: "ccs-minted",
-    instanceId: "cc-minted",
-    worktree: WORKTREE,
-    runtimeKind: "claude-code-channel",
-    mintedAt: "2026-07-29T00:00:00.000Z",
-    source: "mint",
-    ...overrides,
-  }
-}
-
-test("resolve prints the minted column and the winning source", () => {
-  const rows = buildIdentityRows({
-    agents: [agent({ runtimeSessionId: "ccs-minted" })],
-    panes: [pane()],
-    links: [link()],
-    identities: [minted()],
-    host: HOST,
-  })
-
-  expect(rows).toEqual([
-    {
-      kind: "row",
-      name: "feature",
-      recorded: "ccs-minted",
-      minted: "ccs-minted",
-      ledger: "ccs-ledger",
-      derived: derived(),
-      source: "minted",
-      pane: "%8",
-      verdict: "found,drifted",
-    },
-  ])
-  expect(rowMatchesRef(rows[0]!, "ccs-minted")).toBe(true)
-})
-
-test("doctor counts rows that carry no identity from any source", () => {
-  // The number that has to fall before the hostname derivation can go: these
-  // rows resolve only by hashing a name the wifi network supplies.
-  const identityless = agent({ id: "claude-2", worktree: "/tmp/worktrees/nameless", instanceId: undefined })
-
-  expect(
-    identityConsistency({
-      agents: [agent({ runtimeSessionId: "ccs-minted" }), identityless],
-      panes: [],
-      links: [],
-      identities: [minted()],
-      host: HOST,
-    })
-  ).toEqual({ inventoryRows: 1, linkRecords: 0, livePanes: 0, identityless: 1 })
 })

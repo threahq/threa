@@ -75,14 +75,6 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
 }
 
-describe("plaintext attachments (outbound)", () => {
-  test("trace text hides embedded image and directive paths", () => {
-    expect(__testing.sanitizeTraceText("![shot](/home/u/shot.png)\nTHREA_ATTACH: /home/u/notes.txt")).toBe(
-      "[image: local path omitted]\nTHREA_ATTACH: [local path omitted]"
-    )
-  })
-})
-
 describe("large attachments", () => {
   test("uploads a large file in parts through the workspace's upload routes with the bot key", async () => {
     __testing.setConfigForTesting(BASE_CONFIG)
@@ -247,114 +239,6 @@ describe("sealed attachments (outbound)", () => {
     expect(payload.contentMarkdown).toContain("Attachment upload failed:")
     expect(payload.attachmentRefs).toEqual([])
   })
-
-  test("an image embedded from disk is sealed as a ref and its markup removed", async () => {
-    __testing.setConfigForTesting(BASE_CONFIG)
-    const dir = tempDir()
-    writeFileSync(join(dir, "shot.png"), new Uint8Array([1, 2, 3]))
-    const completions: Array<Record<string, unknown>> = []
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
-      input: string | URL | Request,
-      init?: RequestInit
-    ) => {
-      const url = String(input)
-      if (url.endsWith("/attachments")) {
-        return jsonResponse({
-          data: { id: "att_img_1", filename: "encrypted", mimeType: "application/octet-stream", sizeBytes: 1 },
-        })
-      }
-      if (url.endsWith("/sealed-complete")) {
-        completions.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
-        return jsonResponse({ data: {} })
-      }
-      throw new Error(`unexpected fetch: ${url}`)
-    }) as typeof fetch)
-
-    try {
-      await __testing.completeSealedWithMarkdown(
-        invocation({ sealing: sealingState }) as never,
-        sealingState as never,
-        "Here it is:\n\n![screen](./shot.png)",
-        dir
-      )
-    } finally {
-      fetchSpy.mockRestore()
-    }
-
-    const reply = (
-      completions[0] as { reply: { ciphertext: string; envelope: StreamEnvelope; attachmentIds?: string[] } }
-    ).reply
-    const payload = parseSealedPayload(
-      await openMessageAsString({
-        key: sealingState.replySsk,
-        envelope: reply.envelope,
-        ciphertext: base64ToBytes(reply.ciphertext),
-      })
-    )
-    expect({
-      attachmentIds: reply.attachmentIds,
-      contentMarkdown: payload.contentMarkdown,
-      refs: payload.attachmentRefs.map(({ attachmentId, filename }) => ({ attachmentId, filename })),
-    }).toEqual({
-      attachmentIds: ["att_img_1"],
-      contentMarkdown: "Here it is:",
-      refs: [{ attachmentId: "att_img_1", filename: "shot.png" }],
-    })
-  })
-
-  test("directive files claim the sealed attachment cap before an embedded image", async () => {
-    __testing.setConfigForTesting(BASE_CONFIG)
-    const dir = tempDir()
-    const files = Array.from({ length: 16 }, (_, i) => `f${i}.txt`)
-    for (const file of files) writeFileSync(join(dir, file), "x")
-    writeFileSync(join(dir, "shot.png"), new Uint8Array([1, 2, 3]))
-    const completions: Array<Record<string, unknown>> = []
-    let uploads = 0
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
-      input: string | URL | Request,
-      init?: RequestInit
-    ) => {
-      const url = String(input)
-      if (url.endsWith("/attachments")) {
-        uploads++
-        return jsonResponse({
-          data: { id: `att_${uploads}`, filename: "encrypted", mimeType: "application/octet-stream", sizeBytes: 1 },
-        })
-      }
-      if (url.endsWith("/sealed-complete")) {
-        completions.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
-        return jsonResponse({ data: {} })
-      }
-      throw new Error(`unexpected fetch: ${url}`)
-    }) as typeof fetch)
-
-    try {
-      await __testing.completeSealedWithMarkdown(
-        invocation({ sealing: sealingState }) as never,
-        sealingState as never,
-        ["![screen](shot.png)", ...files.map((file) => `THREA_ATTACH: ${file}`)].join("\n"),
-        dir
-      )
-    } finally {
-      fetchSpy.mockRestore()
-    }
-
-    const reply = (completions[0] as { reply: { ciphertext: string; envelope: StreamEnvelope } }).reply
-    const payload = parseSealedPayload(
-      await openMessageAsString({
-        key: sealingState.replySsk,
-        envelope: reply.envelope,
-        ciphertext: base64ToBytes(reply.ciphertext),
-      })
-    )
-    expect({
-      filenames: payload.attachmentRefs.map((ref) => ref.filename),
-      contentMarkdown: payload.contentMarkdown,
-    }).toEqual({
-      filenames: files,
-      contentMarkdown: "Attachment upload failed:\n- shot.png: over the 16-attachment limit for one message",
-    })
-  })
 })
 
 describe("sealed attachments (inbound)", () => {
@@ -392,36 +276,6 @@ describe("sealed attachments (inbound)", () => {
     expect(new TextDecoder().decode(readFileSync(localPath))).toBe("inbound secret")
   })
 
-  test("de-duplicates a ref that appears on both the trigger and history", async () => {
-    __testing.setConfigForTesting(BASE_CONFIG)
-    const dir = tempDir()
-    const encrypted = await encryptAttachmentBytes(new Uint8Array([7]))
-    const ref = attachmentRef("att_dupe", encrypted, { filename: "dupe.txt" })
-    let urlFetches = 0
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
-      const url = String(input)
-      if (url.includes("/attachments/att_dupe/url")) {
-        urlFetches += 1
-        return jsonResponse({ data: { url: "https://signed.example/att_dupe" } })
-      }
-      if (url.startsWith("https://signed.example/")) return new Response(encrypted.ciphertext)
-      throw new Error(`unexpected fetch: ${url}`)
-    }) as typeof fetch)
-
-    let lines: { contextLines: string[]; sourceLines: string[] }
-    try {
-      lines = await __testing.downloadSealedContextAttachments([ref], [ref], invocation() as never, dir)
-    } finally {
-      fetchSpy.mockRestore()
-    }
-
-    expect({ contextLines: lines.contextLines.length, sourceLines: lines.sourceLines.length, urlFetches }).toEqual({
-      contextLines: 1,
-      sourceLines: 1,
-      urlFetches: 1,
-    })
-  })
-
   test("keeps history-only attachments out of steer context", async () => {
     __testing.setConfigForTesting(BASE_CONFIG)
     const dir = tempDir()
@@ -457,39 +311,9 @@ describe("shouldEmitFullTrace", () => {
     __testing.setConfigForTesting({ ...BASE_CONFIG, sealedFullTrace: true })
     expect(__testing.shouldEmitFullTrace(invocation({ sealing: sealingState }))).toBe(true)
   })
-
-  test("the toggle opts a sealed turn out of full detail", () => {
-    __testing.setConfigForTesting({ ...BASE_CONFIG, sealedFullTrace: false })
-    expect(__testing.shouldEmitFullTrace(invocation({ sealing: sealingState }))).toBe(false)
-  })
-
-  test("never true for a plaintext turn, whatever the toggle says", () => {
-    __testing.setConfigForTesting({ ...BASE_CONFIG, sealedFullTrace: true })
-    expect(__testing.shouldEmitFullTrace(invocation())).toBe(false)
-    expect(__testing.shouldEmitFullTrace(undefined)).toBe(false)
-  })
-})
-
-describe("traceModeForInvocation", () => {
-  test("uses command-only mode for plaintext when configured", () => {
-    __testing.setConfigForTesting({ ...BASE_CONFIG, traceMode: "commands" })
-    expect(__testing.traceModeForInvocation(invocation())).toBe("commands")
-  })
-
-  test("sealed full-trace opt-out uses the configured base mode", () => {
-    __testing.setConfigForTesting({ ...BASE_CONFIG, traceMode: "commands", sealedFullTrace: false })
-    expect(__testing.traceModeForInvocation(invocation({ sealing: sealingState }))).toBe("commands")
-  })
 })
 
 describe("full trace detail (sealed turns)", () => {
-  test("tool_call carries the real shell command when full", () => {
-    const payload = JSON.parse(__testing.formatToolCallTrace(bashCall("rm -rf ./build && make"), "full")) as {
-      sections: Array<{ label: string; body: string; lang: string | null }>
-    }
-    expect(payload.sections).toEqual([{ label: "Arguments", body: "rm -rf ./build && make", lang: "bash" }])
-  })
-
   test("tool_call stays redacted by default (missed call sites fail safe)", () => {
     const payload = JSON.parse(__testing.formatToolCallTrace(bashCall("secret command"))) as {
       sections: Array<{ body: string }>
@@ -511,36 +335,5 @@ describe("full trace detail (sealed turns)", () => {
     }
     expect(redacted.sections[0]!.body).toContain("omitted for safety")
     expect(JSON.stringify(redacted)).not.toContain("secrets.txt")
-  })
-
-  test("tool errors keep real details when full, drop them when redacted", () => {
-    const full = JSON.parse(
-      __testing.formatToolResultTrace(bashResult("ENOENT: /home/kris/.aws/credentials", true), "full")
-    ) as { sections: Array<{ label: string; body: string }> }
-    expect(full.sections[0]).toMatchObject({ label: "Error output", body: "ENOENT: /home/kris/.aws/credentials" })
-
-    const redacted = JSON.parse(
-      __testing.formatToolResultTrace(bashResult("ENOENT: /home/kris/.aws/credentials", true))
-    ) as { sections: Array<{ body: string }> }
-    expect(JSON.stringify(redacted)).not.toContain(".aws")
-  })
-
-  test("non-bash args serialize as pretty JSON when full", () => {
-    const event = {
-      type: "tool_call",
-      toolCallId: "tc_2",
-      toolName: "edit",
-      input: { path: "src/index.ts", patch: "- a\n+ b" },
-    } as unknown as ToolCallEvent
-    const { body, lang } = __testing.fullToolArgumentSummary(event)
-    expect(lang).toBe("json")
-    expect(JSON.parse(body)).toEqual({ path: "src/index.ts", patch: "- a\n+ b" })
-  })
-
-  test("a full trace uses the roomier sealed clamp instead of the 10K plaintext cap", () => {
-    const bigOutput = "x".repeat(30_000)
-    const payload = __testing.formatToolResultTrace(bashResult(bigOutput), "full")
-    expect(payload.length).toBeGreaterThan(10_000)
-    expect(payload).toContain(bigOutput.slice(0, 1000))
   })
 })

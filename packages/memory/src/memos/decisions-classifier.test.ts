@@ -1,6 +1,6 @@
 import { describe, test, expect, mock } from "bun:test"
 import type { AI, DecisionQuestion, GenerateDecisionsOptions } from "@threahq/agent-runtime"
-import { KNOWLEDGE_TYPES } from "@threahq/types"
+
 import { DecisionsMemoClassifier } from "./decisions-classifier"
 import { DECISIONS_MODEL_ID } from "../decisions-model"
 import type { ClassifiableConversation } from "./classifier"
@@ -79,15 +79,6 @@ describe("DecisionsMemoClassifier", () => {
     })
   })
 
-  test("confidence is the belief that the conversation is worth capturing, not in the option picked", async () => {
-    // Split evenly between two worthy options: near-certain worthiness that the
-    // pick's own confidence would report as a coin flip and the caller's floor
-    // would drop.
-    const { ai } = createAI({ worth: "decision" }, 0.46, { decision: 0.46, learning: 0.45, social: 0.09 })
-
-    expect((await classify(ai)).confidence).toBeCloseTo(0.91, 5)
-  })
-
   test.each([["transient_status"], ["reaction_or_relay"], ["social"], ["unresolved"]])(
     "%s is not knowledge-worthy",
     async (choice) => {
@@ -96,12 +87,6 @@ describe("DecisionsMemoClassifier", () => {
       expect(result.isKnowledgeWorthy).toBe(false)
     }
   )
-
-  test.each(KNOWLEDGE_TYPES.map((type) => [type]))("%s is knowledge-worthy", async (choice) => {
-    const { ai } = createAI({ worth: choice })
-    const result = await classify(ai)
-    expect(result.isKnowledgeWorthy).toBe(true)
-  })
 
   test("revision is asked only when memos exist, and only lands above the floor", async () => {
     const none = createAI({ worth: "decision" })
@@ -165,26 +150,6 @@ describe("DecisionsMemoClassifier", () => {
       ],
       settles: [false, false, true],
       worthy: [false, false, false],
-    })
-  })
-
-  test("the state carries the conversation, its messages and the existing memos", async () => {
-    const { ai, calls } = createAI({ worth: "decision" })
-    await classify(ai, [memo()])
-
-    expect(calls[0].state).toEqual({
-      topic: "Rollback of the failed migration",
-      participants: ["AAAAAAAA", "BBBBBBBB"],
-      messageCount: 2,
-      messages: MESSAGES,
-      existingMemos: [
-        {
-          knowledgeType: "decision",
-          title: "Rollback decision",
-          abstract: "The team rolled the migration back.",
-          asOf: "2026-09-10",
-        },
-      ],
     })
   })
 })

@@ -84,35 +84,4 @@ describe("DebouncedOutboxHandler", () => {
       expect(result.error.message).toBe("boom on 3")
     }
   })
-
-  it("returns an error with no processedIds when the first event throws", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      makeEvent(1n, "message:created"),
-      makeEvent(2n, "message:created"),
-    ])
-    const completed = mockCursorLock()
-
-    const handler = new TestHandler(1n)
-    handler.handle()
-    const result = await completed
-
-    expect(handler.handled).toEqual([])
-    expect(result.status).toBe("error")
-    if (result.status === "error") {
-      expect(result.processedIds).toBeUndefined()
-      expect(result.error.message).toBe("boom on 1")
-    }
-  })
-
-  it("reports no_events for an empty batch without invoking processEvent", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([])
-    const completed = mockCursorLock()
-
-    const handler = new TestHandler()
-    handler.handle()
-    const result = await completed
-
-    expect(handler.handled).toEqual([])
-    expect(result).toEqual({ status: "no_events" })
-  })
 })

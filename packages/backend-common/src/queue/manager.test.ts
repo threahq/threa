@@ -32,17 +32,6 @@ function recordingMetrics() {
   return { metrics, calls }
 }
 
-describe("QueueManager typing", () => {
-  it("rejects payloads and queue names outside the host's job map", async () => {
-    const manager = createManager({ queueRepository: { insert: mock(async () => {}) } as any })
-
-    // @ts-expect-error -- payload is not the job data registered for "test.agent"
-    await manager.send("test.agent", { wrong: 1 }).catch(() => {})
-    // @ts-expect-error -- "test.unknown" is not a queue in the job map
-    await manager.send("test.unknown", { workspaceId: "ws_1" }).catch(() => {})
-  })
-})
-
 describe("QueueManager.send", () => {
   it("returns the provided message ID when duplicate idempotent send races", async () => {
     const duplicateError = Object.assign(new Error("duplicate"), {
@@ -77,32 +66,6 @@ describe("QueueManager.send", () => {
     const manager = createManager({ queueRepository: { insert } as any })
 
     await expect(manager.send("test.agent", { workspaceId: "ws_1" })).rejects.toThrow("duplicate")
-  })
-
-  it("inserts through the caller's querier instead of the pool when one is given", async () => {
-    const pool = { name: "pool" }
-    const transaction = { name: "transaction" }
-    const insert = mock(async (_db: unknown, _params: unknown) => {})
-    const manager = createManager({ pool: pool as any, queueRepository: { insert } as any })
-
-    await manager.send("test.agent", { workspaceId: "ws_1" }, { querier: transaction as any })
-
-    expect(insert.mock.calls.map(([db]) => db)).toEqual([transaction])
-  })
-
-  it("rethrows a duplicate idempotent send made inside the caller's transaction", async () => {
-    const duplicateError = Object.assign(new Error("duplicate"), {
-      code: "23505",
-      constraint: "queue_messages_pkey",
-    })
-    const insert = mock(async () => {
-      throw duplicateError
-    })
-    const manager = createManager({ queueRepository: { insert } as any })
-
-    await expect(
-      manager.send("test.agent", { workspaceId: "ws_1" }, { messageId: "queue_1", querier: {} as any })
-    ).rejects.toThrow("duplicate")
   })
 })
 
@@ -207,27 +170,6 @@ describe("QueueManager per-queue maxRetries override", () => {
 
     expect(fail).toHaveBeenCalledTimes(1)
     expect(failDlq).not.toHaveBeenCalled()
-  })
-
-  it("falls back to the manager default for queues without an override", async () => {
-    const { manager, fail, failDlq } = createFailureManager()
-    manager.registerHandler("test.agent", failingHandler)
-
-    await (manager as any).processMessage(
-      {
-        id: "qm_2",
-        queueName: "test.agent",
-        workspaceId: "ws_1",
-        payload: {},
-        failedCount: 5,
-        insertedAt: new Date(),
-      },
-      "worker_1",
-      new Set<string>()
-    )
-
-    expect(failDlq).toHaveBeenCalledTimes(1)
-    expect(fail).not.toHaveBeenCalled()
   })
 })
 

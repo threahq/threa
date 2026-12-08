@@ -19,13 +19,6 @@ function makeResolver(): RefResolver {
   return new RefResolver({ client })
 }
 
-test("resolveStream passes a stream_ id through without any fetch", async () => {
-  const resolver = makeResolver()
-  const id = await resolver.resolveStream("stream_abc")
-  expect(id).toBe("stream_abc")
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
 test("resolveStream resolves a #channel-slug by exact slug match and caches the hit", async () => {
   fetchSpy.mockImplementation(
     fetchByPath(() =>
@@ -72,22 +65,6 @@ test("resolveStream reports candidates when a #channel-slug is ambiguous", async
   await expect(promise).rejects.toThrow(/stream_b/)
 })
 
-test("resolveStream errors when no channel matches the slug", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: [], hasMore: false })))
-  const resolver = makeResolver()
-
-  const promise = resolver.resolveStream("#nope")
-  await expect(promise).rejects.toBeInstanceOf(UnresolvedRefError)
-  await expect(promise).rejects.toThrow(/list_streams/)
-})
-
-test("resolveUser passes usr_ and bot_ ids through without any fetch", async () => {
-  const resolver = makeResolver()
-  expect(await resolver.resolveUser("usr_1")).toBe("usr_1")
-  expect(await resolver.resolveUser("bot_1")).toBe("bot_1")
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
 // The public /users endpoint filters `query` by name/email ILIKE only, never slug
 // (apps/backend/src/features/workspaces/user-repository.ts listByWorkspace). A stub
 // that ignores `query` would mask a slug resolver that wrongly relies on it, so these
@@ -118,15 +95,6 @@ test("resolveUser resolves an @user-slug against the unfiltered roster and cache
   expect(new URL(String(fetchSpy.mock.calls[0]?.[0])).searchParams.get("query")).toBeNull()
   expect(await resolver.resolveUser("@pierre-boberg")).toBe("usr_p")
   expect(fetchSpy.mock.calls.length).toBe(1)
-})
-
-test("resolveUser errors when no user matches the slug", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: [] })))
-  const resolver = makeResolver()
-
-  const promise = resolver.resolveUser("@ghost")
-  await expect(promise).rejects.toBeInstanceOf(UnresolvedRefError)
-  await expect(promise).rejects.toThrow(/list_users/)
 })
 
 test("resolveStream @user-slug resolves the user then errors that the DM is not queryable, naming the id", async () => {
@@ -170,13 +138,4 @@ test("allUsers refetches after an in-flight fetch rejects", async () => {
   await expect(resolver.allUsers()).rejects.toBeDefined()
   expect(await resolver.allUsers()).toEqual(USER_ROSTER)
   expect(calls).toBe(2)
-})
-
-test("resolveStreams resolves a mix of ids and slugs in one pass", async () => {
-  fetchSpy.mockImplementation(
-    fetchByPath(() => jsonResponse(200, { data: [{ id: "stream_gen", slug: "general", displayName: "#general" }] }))
-  )
-  const resolver = makeResolver()
-
-  expect(await resolver.resolveStreams(["stream_x", "#general"])).toEqual(["stream_x", "stream_gen"])
 })

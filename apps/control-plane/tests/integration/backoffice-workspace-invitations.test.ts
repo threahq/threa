@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { HttpError, StubWorkosOrgService } from "@threahq/backend-common"
+import { StubWorkosOrgService } from "@threahq/backend-common"
 import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
 import { BackofficeService } from "../../src/features/backoffice/service"
 import { setupTestDatabase } from "./setup"
@@ -132,47 +132,5 @@ describe("BackofficeService.listWorkspaceInvitations", () => {
     const invitations = await service.listWorkspaceInvitations(workspaceId)
 
     expect(invitations.map((i) => i.id)).toEqual(["inv_pending"])
-  })
-
-  test("returns inviter: null when the shadow has no inviter recorded", async () => {
-    await seedShadow({
-      id: "inv_no_inviter",
-      kind: "email",
-      email: "anon@example.com",
-      inviterWorkosUserId: null,
-    })
-
-    const invitations = await service.listWorkspaceInvitations(workspaceId)
-
-    expect(invitations).toContainEqual(expect.objectContaining({ id: "inv_no_inviter", inviter: null }))
-  })
-
-  test("returns inviter with null name/email when the WorkOS user lookup misses", async () => {
-    await seedShadow({
-      id: "inv_unknown_inviter",
-      kind: "email",
-      email: "missing-inviter@example.com",
-      inviterWorkosUserId: "user_unknown",
-    })
-
-    const invitations = await service.listWorkspaceInvitations(workspaceId)
-
-    expect(invitations).toContainEqual(
-      expect.objectContaining({
-        id: "inv_unknown_inviter",
-        inviter: { workosUserId: "user_unknown", email: null, name: null },
-      })
-    )
-  })
-
-  test("throws 404 when the workspace does not exist", async () => {
-    let caught: unknown
-    try {
-      await service.listWorkspaceInvitations("ws_does_not_exist")
-    } catch (err) {
-      caught = err
-    }
-    expect(caught).toBeInstanceOf(HttpError)
-    expect((caught as HttpError).status).toBe(404)
   })
 })

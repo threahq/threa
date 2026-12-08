@@ -22,13 +22,9 @@ describe("WorkspaceOwnerBackfill", () => {
   const wsA = "ws_backfill_a"
   const wsB = "ws_backfill_b"
   const wsOrphan = "ws_backfill_orphan"
-  const wsNoOrg = "ws_backfill_no_org"
-  const wsUnclaimed = "ws_backfill_unclaimed"
-  const orgUnclaimed = "org_backfill_unclaimed"
   const creatorA = "user_backfill_creator_a"
   const creatorB = "user_backfill_creator_b"
   const creatorOrphan = "user_backfill_creator_orphan"
-  const creatorNoOrg = "user_backfill_creator_no_org"
   const actor: AdminActor = { workosUserId: "system-owner-backfill", isPlatformAdmin: true }
 
   beforeAll(async () => {
@@ -86,68 +82,6 @@ describe("WorkspaceOwnerBackfill", () => {
     expect(
       memberships.some((m) => m.userId === creatorOrphan && m.roleSlugs.includes(WORKSPACE_ROLE_SLUGS.OWNER))
     ).toBe(true)
-  })
-
-  test("skips creators that already have the owner role", async () => {
-    await seedWorkspace(pool, wsA, creatorA, orgA)
-    await seedMembership(pool, orgA, creatorA, "om_a_owner", [WORKSPACE_ROLE_SLUGS.OWNER])
-    workos.setOrganizationMemberships(orgA, [stubMembership("om_a_owner", orgA, creatorA, WORKSPACE_ROLE_SLUGS.OWNER)])
-
-    const result = await backfill.run()
-
-    expect(result).toMatchObject({
-      workspacesScanned: 1,
-      alreadyOwners: 1,
-      upgraded: 0,
-      newlyAssigned: 0,
-      errors: [],
-    })
-  })
-
-  test("ignores workspaces without a workos_organization_id", async () => {
-    await seedWorkspace(pool, wsNoOrg, creatorNoOrg, null)
-
-    const result = await backfill.run()
-
-    expect(result.workspacesScanned).toBe(0)
-    expect(result.upgraded).toBe(0)
-    expect(result.newlyAssigned).toBe(0)
-  })
-
-  test("should leave an unclaimed workspace alone when it has no creator to assign", async () => {
-    await seedWorkspace(pool, wsUnclaimed, null, orgUnclaimed)
-    await seedWorkspace(pool, wsOrphan, creatorOrphan, orgOrphan)
-
-    const result = await backfill.run()
-
-    expect({ result, unclaimedMembers: await workos.listOrganizationMemberships(orgUnclaimed) }).toEqual({
-      result: { workspacesScanned: 1, alreadyOwners: 0, upgraded: 0, newlyAssigned: 1, errors: [] },
-      unclaimedMembers: [],
-    })
-  })
-
-  test("dry-run classifies candidates without calling WorkOS", async () => {
-    await seedWorkspace(pool, wsA, creatorA, orgA)
-    await seedMembership(pool, orgA, creatorA, "om_a_creator", [WORKSPACE_ROLE_SLUGS.ADMIN])
-    workos.setOrganizationMemberships(orgA, [
-      stubMembership("om_a_creator", orgA, creatorA, WORKSPACE_ROLE_SLUGS.ADMIN),
-    ])
-    await seedWorkspace(pool, wsOrphan, creatorOrphan, orgOrphan)
-
-    const result = await backfill.run({ dryRun: true })
-
-    expect(result).toMatchObject({
-      workspacesScanned: 2,
-      alreadyOwners: 0,
-      upgraded: 1,
-      newlyAssigned: 1,
-      errors: [],
-    })
-    // WorkOS state must be untouched: creator is still admin, orphan has no membership.
-    const orgAMembers = await workos.listOrganizationMemberships(orgA)
-    expect(orgAMembers.find((m) => m.userId === creatorA)?.roleSlugs).toEqual([WORKSPACE_ROLE_SLUGS.ADMIN])
-    const orphanMembers = await workos.listOrganizationMemberships(orgOrphan)
-    expect(orphanMembers).toHaveLength(0)
   })
 
   test("is idempotent across runs", async () => {

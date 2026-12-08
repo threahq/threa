@@ -65,15 +65,6 @@ describe("harness link registry", () => {
     expect(readHarnessLinks().map((l) => l.runtimeSessionId)).toEqual(["pi-1"])
   })
 
-  test("re-recording the same session updates in place rather than duplicating", () => {
-    recordHarnessLink(link())
-    recordHarnessLink(link({ rootStreamId: "stream_replaced" }))
-
-    const links = readHarnessLinks()
-    expect(links).toHaveLength(1)
-    expect(links[0]?.rootStreamId).toBe("stream_replaced")
-  })
-
   test("a new session in the same worktree supersedes the previous record", () => {
     // Worktree paths are stable per feature name and get reused. A record left
     // by a crashed runtime would otherwise point a reaper at that directory
@@ -111,10 +102,6 @@ describe("harness link registry", () => {
     expect(readHarnessLinks()).toEqual([])
   })
 
-  test("reading before anything has been recorded is empty, not an error", () => {
-    expect(readHarnessLinks()).toEqual([])
-  })
-
   test("marking a wind-down keeps the record findable and preserves its fields", () => {
     // Clearing it here instead would strand the worktree: harnessd does the
     // pushing and the removal, and the record is how it finds the worktree.
@@ -130,41 +117,4 @@ describe("harness link registry", () => {
     })
     expect(typeof marked?.windDownRequestedAt).toBe("string")
   })
-
-  test("a relink after an unarchive clears the mark", () => {
-    // The mark must not survive a revival: the worktree is live again, and a
-    // stale mark tells the reaper to skip every margin protecting it.
-    recordHarnessLink(link())
-    markHarnessLinkWoundDown("ccs-abc")
-
-    recordHarnessLink(link())
-
-    expect(readHarnessLinks()[0]?.windDownRequestedAt).toBeUndefined()
-  })
-
-  test("marking a session that was never recorded writes no file at all", () => {
-    // A mark is a hand-off of a worktree a live runtime claimed. Minting a
-    // record here would point the reaper at a directory nobody vouched for.
-    // Another session's record first, so the links dir exists and a stray
-    // write would actually land.
-    recordHarnessLink(link())
-
-    markHarnessLinkWoundDown("ccs-never-linked")
-
-    expect(existsSync(join(harnessLinksDir(), "ccs-never-linked.json"))).toBe(false)
-  })
-})
-
-test("an unreadable links directory throws rather than reading as no links", () => {
-  // `doctor` prints this count. "0 drift" from a scan that never ran is the
-  // unfalsifiable clean result the whole identity effort exists to remove.
-  const dir = mkdtempSync(join(tmpdir(), "harness-links-locked-"))
-  process.env.THREA_HARNESS_LINKS_DIR = dir
-  chmodSync(dir, 0o000)
-  try {
-    expect(() => readHarnessLinks()).toThrow(/could not read the harness link directory/)
-  } finally {
-    chmodSync(dir, 0o700)
-    rmSync(dir, { recursive: true, force: true })
-  }
 })

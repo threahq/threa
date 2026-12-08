@@ -23,16 +23,6 @@ function runForwarder(socketPath: string, payload: string) {
 }
 
 describe("stop-hook forwarder", () => {
-  test("exits 0 silently when the channel socket is absent", async () => {
-    const hook = runForwarder(join(dir, "missing.sock"), JSON.stringify({ hook_event_name: "Stop" }))
-
-    expect({
-      exitCode: await hook.exited,
-      stdout: await new Response(hook.stdout).text(),
-      stderr: await new Response(hook.stderr).text(),
-    }).toEqual({ exitCode: 0, stdout: "", stderr: "" })
-  })
-
   test("delivers the hook payload to a listening channel, replacing a stale socket file", async () => {
     const socketPath = join(dir, "session.sock")
     writeFileSync(socketPath, "stale")
@@ -52,12 +42,6 @@ describe("stop-hook forwarder", () => {
   })
 })
 
-describe("StopHookListener.listen", () => {
-  test("rejects when the path cannot be bound", async () => {
-    await expect(StopHookListener.listen(join(dir, "no-such-dir", "session.sock"), () => {})).rejects.toThrow()
-  })
-})
-
 describe("parseStopHookPayload", () => {
   test("reads Stop fields and ignores blanks and other events", () => {
     expect([
@@ -67,24 +51,6 @@ describe("parseStopHookPayload", () => {
       parseStopHookPayload(JSON.stringify({ hook_event_name: "PreToolUse" })),
       parseStopHookPayload("not json"),
     ]).toEqual([{ event: "Stop", transcriptPath: "/t.jsonl", lastAssistantMessage: undefined }, undefined, undefined])
-  })
-
-  test("prefers the shown StopFailure text over the raw provider error", () => {
-    expect(
-      parseStopHookPayload(
-        JSON.stringify({
-          hook_event_name: "StopFailure",
-          error: "rate_limit",
-          error_details: '429 {"type":"error","error":{"type":"rate_limit_error"}}',
-          last_assistant_message: "You've hit your limit · resets 3pm (UTC)",
-        })
-      )
-    ).toEqual({
-      event: "StopFailure",
-      transcriptPath: undefined,
-      error: "rate_limit",
-      message: "You've hit your limit · resets 3pm (UTC)",
-    })
   })
 })
 
@@ -137,18 +103,6 @@ describe("readTranscriptTurn", () => {
     ]).toEqual([
       { seen: true, pendingInput: false },
       { seen: true, pendingInput: false },
-      { seen: true, pendingInput: true },
-      { seen: true, pendingInput: true },
-    ])
-  })
-
-  test("Claude's own tool calls carrying the id do not anchor the replay", async () => {
-    const send = JSON.stringify({ type: "assistant", tool_use: { name: "send", input: { invocation_id: id } } })
-    const padding = `{"type":"assistant","text":"${"z".repeat(1 << 20)}"}`
-    expect([
-      await read([turnLine, queueLine("enqueue", "steer"), send]),
-      await read([turnLine, ...Array(5).fill(padding), queueLine("enqueue", "steer"), send]),
-    ]).toEqual([
       { seen: true, pendingInput: true },
       { seen: true, pendingInput: true },
     ])

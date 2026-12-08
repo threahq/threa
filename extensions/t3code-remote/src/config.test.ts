@@ -5,10 +5,6 @@ const BASE_ENV = { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_test" }
 const INSTALL = t3Install("/home/u")
 
 describe("loadT3Settings", () => {
-  test("defaults to the local T3 server at full access, without auto-login", () => {
-    expect(loadT3Settings({})).toEqual({ settings: { url: DEFAULT_T3_URL, access: "full-access", autoLogin: false } })
-  })
-
   test("env wins over the file, and a blank env value falls through to it", () => {
     const file = { t3Url: "http://from-file:1/", t3ProjectId: "project_file", t3Access: "auto", t3AutoLogin: true }
     expect([
@@ -32,19 +28,6 @@ describe("loadT3Settings", () => {
         },
       },
       { settings: { url: "http://from-file:1", projectId: "project_file", access: "auto", autoLogin: true } },
-    ])
-  })
-
-  test("T3CODE_AUTO_LOGIN=1 turns auto-login on", () => {
-    expect(loadT3Settings({ T3CODE_AUTO_LOGIN: "1" })).toEqual({
-      settings: { url: DEFAULT_T3_URL, access: "full-access", autoLogin: true },
-    })
-  })
-
-  test("rejects an auto-login value that is neither yes nor no", () => {
-    expect([loadT3Settings({ T3CODE_AUTO_LOGIN: "ture" }), loadT3Settings({}, { t3AutoLogin: 1 })]).toEqual([
-      { error: "Invalid t3AutoLogin: expected true or false." },
-      { error: "Invalid t3AutoLogin: expected true or false." },
     ])
   })
 

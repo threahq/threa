@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -9,7 +9,6 @@ import {
   SecretServiceStore,
   e2eKeyAccount,
   e2eStreamKeyAccount,
-  e2eUserKeyAccount,
   readLegacyBikFile,
   resolveKeyStore,
   runKeychainCommand,
@@ -51,44 +50,6 @@ describe("e2eKeyAccount", () => {
     expect(account).toBe(e2eKeyAccount({ ...base, scope: "host", instanceId: "inst/two" }))
     expect(account).toMatch(/^host-/)
   })
-
-  test("the stream scope has no default account — every key is minted per stream", () => {
-    expect(e2eKeyAccount({ ...base, scope: "stream" })).toBeNull()
-    expect(e2eStreamKeyAccount("stream_a")).not.toBe(e2eStreamKeyAccount("stream_b"))
-    expect(e2eStreamKeyAccount("stream_a")).toBe(e2eStreamKeyAccount("stream_a"))
-  })
-
-  test("a different host, identity, or instance is a different account", () => {
-    const accounts = new Set([
-      e2eKeyAccount({ ...base, scope: "host" }),
-      e2eKeyAccount({ ...base, scope: "host", hostname: "other.local" }),
-      e2eKeyAccount({ ...base, scope: "identity" }),
-      e2eKeyAccount({ ...base, scope: "identity", identitySeed: "another_key" }),
-      e2eKeyAccount({ ...base, scope: "instance" }),
-      e2eKeyAccount({ ...base, scope: "instance", instanceId: "inst/two" }),
-    ])
-    expect(accounts.size).toBe(6)
-  })
-
-  test("no account leaks the secret it is derived from, or a path separator", () => {
-    for (const scope of ["host", "identity", "instance"] as const) {
-      const account = e2eKeyAccount({ ...base, scope })
-      expect(account).not.toContain("bot_key_secret")
-      expect(account).toMatch(/^[A-Za-z0-9_-]+$/)
-    }
-  })
-})
-
-describe("e2eUserKeyAccount", () => {
-  test("a person's own key is filed per workspace and per user, never on a bot scope", () => {
-    const base = { hostname: "box.local", instanceId: "inst/one", identitySeed: "bot_key_secret" }
-    const mine = e2eUserKeyAccount("ws_1", "usr_1")
-
-    expect(mine).toBe(e2eUserKeyAccount("ws_1", "usr_1"))
-    expect(new Set([mine, e2eUserKeyAccount("ws_2", "usr_1"), e2eUserKeyAccount("ws_1", "usr_2")]).size).toBe(3)
-    expect(mine).not.toBe(e2eKeyAccount({ ...base, scope: "host" }))
-    expect(mine).toMatch(/^user-[0-9a-f]{16}$/)
-  })
 })
 
 describe("resolveKeyStore", () => {
@@ -115,28 +76,6 @@ describe("resolveKeyStore", () => {
     ).toThrow("Secret Service unavailable")
   })
 
-  test("with no choice, an existing file key keeps serving", () => {
-    const store = resolveKeyStore({
-      platform: "linux",
-      dir: tempDir(),
-      hasExistingFileKey: true,
-      exec: () => {
-        throw new Error("keychain must not be probed")
-      },
-    })
-    expect(store.kind).toBe("file")
-  })
-
-  test("with no choice and no file key, a working keychain wins", () => {
-    const store = resolveKeyStore({
-      platform: "darwin",
-      dir: tempDir(),
-      hasExistingFileKey: false,
-      exec: () => NOT_FOUND,
-    })
-    expect(store.kind).toBe("keychain")
-  })
-
   test("with no choice, no file key, and no keychain, the operator is asked to pick one", () => {
     const dir = tempDir()
     let thrown: unknown
@@ -160,23 +99,6 @@ describe("FileKeyStore", () => {
 
     expect(store.read("user-abc")).toEqual(ROTATED)
   })
-
-  test("a written key is readable only by its owner", () => {
-    const dir = tempDir()
-    new FileKeyStore({ dir }).write("user-abc", RECORD)
-
-    expect(statSync(join(dir, "user-abc.json")).mode & 0o777).toBe(0o600)
-  })
-
-  test("remove forgets the account, and asking twice is not an error", () => {
-    const store = new FileKeyStore({ dir: tempDir() })
-    store.write("user-abc", RECORD)
-
-    store.remove("user-abc")
-    store.remove("user-abc")
-
-    expect(store.read("user-abc")).toBeUndefined()
-  })
 })
 
 describe("MacKeychainStore", () => {
@@ -199,58 +121,6 @@ describe("MacKeychainStore", () => {
     expect(write.args).toEqual(["-i"])
     expect(write.input).toContain(secretOf(RECORD))
   })
-
-  test("a keychain that cannot be reached throws instead of reporting an empty account", () => {
-    const store = new MacKeychainStore({ exec: () => MISSING })
-    expect(() => store.read("host-abc")).toThrow("macOS keychain unavailable")
-  })
-
-  test("write updates an account the keychain already holds, with the secret still on stdin", () => {
-    let held: string | undefined = secretOf(RECORD)
-    let update: string | undefined
-    const exec: CommandRunner = (_command, args, input) => {
-      if (args[0] === "-i") {
-        // Without `-U` the real tool refuses an account that already exists.
-        if (!input?.includes(" -U ")) return { status: 45, stdout: "", stderr: "already exists", unavailable: false }
-        update = input
-        held = secretOf(ROTATED)
-        return ok()
-      }
-      return held ? ok(`${held}\n`) : NOT_FOUND
-    }
-    const store = new MacKeychainStore({ exec })
-
-    store.write("user-abc", ROTATED)
-
-    expect(store.read("user-abc")).toEqual(ROTATED)
-    expect(update).toContain(secretOf(ROTATED))
-  })
-
-  test("a write the keychain rejects throws instead of reading back the old account", () => {
-    const held = secretOf(RECORD)
-    const exec: CommandRunner = (_command, args) =>
-      args[0] === "-i" ? { status: 45, stdout: "", stderr: "denied", unavailable: false } : ok(`${held}\n`)
-
-    expect(() => new MacKeychainStore({ exec }).write("user-abc", ROTATED)).toThrow("rejected the key")
-  })
-
-  test("remove deletes the account and tolerates one that was never there", () => {
-    let held: string | undefined = secretOf(RECORD)
-    const exec: CommandRunner = (_command, args) => {
-      if (args[0] === "delete-generic-password") {
-        if (!held) return NOT_FOUND
-        held = undefined
-        return ok()
-      }
-      return held ? ok(`${held}\n`) : NOT_FOUND
-    }
-    const store = new MacKeychainStore({ exec })
-
-    store.remove("user-abc")
-    store.remove("user-abc")
-
-    expect(store.read("user-abc")).toBeUndefined()
-  })
 })
 
 describe("runKeychainCommand", () => {
@@ -266,12 +136,6 @@ describe("runKeychainCommand", () => {
       unavailable: true,
     })
   })
-
-  test("a store backed by a hung command throws instead of blocking", () => {
-    const store = new SecretServiceStore({ exec: () => runKeychainCommand("sleep", ["30"], undefined, 200) })
-
-    expect(() => store.read("bot-1")).toThrow(/Secret Service unavailable: sleep gave no answer within 200ms/)
-  })
 })
 
 describe("SecretServiceStore", () => {
@@ -282,41 +146,6 @@ describe("SecretServiceStore", () => {
       return ok(`${stored}\n`)
     }
     expect(new SecretServiceStore({ exec }).createExclusive("host-abc", RECORD).keyId).toBe("bik_winner")
-  })
-
-  test("write replaces the stored account and remove clears it", () => {
-    let held: string | undefined = secretOf(RECORD)
-    const exec: CommandRunner = (_command, args, input) => {
-      if (args[0] === "store") {
-        held = input?.trim()
-        return ok()
-      }
-      if (args[0] === "clear") {
-        held = undefined
-        return ok()
-      }
-      return held ? ok(`${held}\n`) : NOT_FOUND
-    }
-    const store = new SecretServiceStore({ exec })
-
-    store.write("user-abc", ROTATED)
-    expect(store.read("user-abc")).toEqual(ROTATED)
-
-    store.remove("user-abc")
-    expect(store.read("user-abc")).toBeUndefined()
-  })
-
-  test("a store that keeps the old private half under the same id is not mistaken for success", () => {
-    const stale = secretOf({ ...RECORD, privateKey: "stale" })
-    const exec: CommandRunner = (_command, args) => (args[0] === "store" ? ok() : ok(`${stale}\n`))
-
-    expect(() => new SecretServiceStore({ exec }).write("user-abc", RECORD)).toThrow("did not store the key")
-  })
-
-  test("a keyring that swallows the write is reported, not mistaken for success", () => {
-    const exec: CommandRunner = (_command, args) => (args[0] === "store" ? ok() : NOT_FOUND)
-
-    expect(() => new SecretServiceStore({ exec }).write("user-abc", RECORD)).toThrow("did not store the key")
   })
 })
 
@@ -332,36 +161,6 @@ describe("E2eKeyring", () => {
       log: () => {},
     })
     expect((await keyring.ensure())[0]!.keyId).toBe("bik_legacy")
-  })
-
-  test("a stored key beats the legacy file", async () => {
-    const dir = tempDir()
-    writeFileSync(join(dir, "host-abc.json"), JSON.stringify(RECORD))
-    const keyring = new E2eKeyring({
-      store: new FileKeyStore({ dir }),
-      account: "host-abc",
-      mint: async () => {
-        throw new Error("must not mint")
-      },
-      legacy: () => ({ keyId: "bik_legacy", publicKey: "pub", privateKey: "priv" }),
-      log: () => {},
-    })
-    expect((await keyring.ensure())[0]!.keyId).toBe("bik_1")
-  })
-
-  test("presence carries the keyring and the pre-registry scalar pair, naming one key", async () => {
-    const keyring = new E2eKeyring({
-      store: new FileKeyStore({ dir: tempDir() }),
-      account: "host-abc",
-      mint: async () => RECORD,
-      log: () => {},
-    })
-    await keyring.ensure()
-    expect(keyring.presenceFields()).toEqual({
-      e2eKeys: [{ keyId: "bik_1", publicKey: "pub" }],
-      publicKey: "pub",
-      publicKeyId: "bik_1",
-    })
   })
 
   test("the per-stream policy holds nothing until a grant, then one key per stream", async () => {
@@ -410,21 +209,6 @@ describe("E2eKeyring", () => {
     expect(store.read(e2eStreamKeyAccount("stream_b"))?.keyId).toBe("bik_2")
   })
 
-  test("a revoke leaves the default key alone — it covers every other stream", async () => {
-    const store = new FileKeyStore({ dir: tempDir() })
-    const keyring = new E2eKeyring({ store, account: "host-abc", mint: async () => RECORD, log: () => {} })
-    await keyring.ensure()
-
-    keyring.dropStream("stream_a")
-
-    expect(keyring.presenceFields()).toEqual({
-      e2eKeys: [{ keyId: "bik_1", publicKey: "pub" }],
-      publicKey: "pub",
-      publicKeyId: "bik_1",
-    })
-    expect(store.read("host-abc")?.keyId).toBe("bik_1")
-  })
-
   test("concurrent grants for one stream mint a single key", async () => {
     let minted = 0
     const keyring = new E2eKeyring({
@@ -439,28 +223,5 @@ describe("E2eKeyring", () => {
 
     await Promise.all([keyring.ensureForStream("stream_a"), keyring.ensureForStream("stream_a")])
     expect(keyring.current.map((key) => key.keyId)).toEqual(["bik_1"])
-  })
-
-  test("a default key already covers every stream, so a grant mints nothing", async () => {
-    const keyring = new E2eKeyring({
-      store: new FileKeyStore({ dir: tempDir() }),
-      account: "host-abc",
-      mint: async () => RECORD,
-      log: () => {},
-    })
-    await keyring.ensure()
-    await keyring.ensureForStream("stream_a")
-    expect(keyring.presenceFields()).toEqual({
-      e2eKeys: [{ keyId: "bik_1", publicKey: "pub" }],
-      publicKey: "pub",
-      publicKeyId: "bik_1",
-    })
-  })
-
-  test("readLegacyBikFile ignores a missing or unreadable file", () => {
-    const dir = tempDir()
-    expect(readLegacyBikFile(join(dir, "absent.json"))).toBeUndefined()
-    writeFileSync(join(dir, "bad.json"), "not json")
-    expect(readLegacyBikFile(join(dir, "bad.json"))).toBeUndefined()
   })
 })

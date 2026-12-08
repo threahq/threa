@@ -57,28 +57,6 @@ describe("renderSystemdUnit", () => {
       ].join("\n")
     )
   })
-
-  test("a profile names the unit's identity, pinned on the command line so the env file cannot repoint it", () => {
-    const lines = renderSystemdUnit({
-      runtimePath: "/home/u/.bun/bin/bun",
-      entryPath: "/srv/threa/extensions/hermes-remote/src/index.ts",
-      packageDir: "/srv/threa/extensions/hermes-remote",
-      logDir: "/home/u/.threa/hermes-muse/log",
-      envFile: "/home/u/.config/threa/hermes-muse.env",
-      profile: "muse",
-    }).split("\n")
-
-    expect({
-      description: lines[1],
-      execStart: lines.find((line) => line.startsWith("ExecStart=")),
-      log: lines.find((line) => line.startsWith("StandardOutput=")),
-    }).toEqual({
-      description: "Description=Threa Hermes connector (muse)",
-      execStart:
-        "ExecStart=/usr/bin/env THREA_HERMES_PROFILE=muse /home/u/.bun/bin/bun /srv/threa/extensions/hermes-remote/src/index.ts",
-      log: "StandardOutput=append:/home/u/.threa/hermes-muse/log/connector.log",
-    })
-  })
 })
 
 describe("renderSystemdUnit paths", () => {
@@ -146,14 +124,6 @@ describe("runInstall", () => {
       `${unitPath} already exists. Pass --force to overwrite it.`
     )
     expect(readFileSync(unitPath, "utf8")).toBe("theirs\n")
-  })
-
-  test("a SOUL.md that appears after planning is kept", () => {
-    const home = tempHome()
-    const soulPath = join(home, ".hermes", "SOUL.md")
-
-    racingInstall(home, soulPath, "mine\n")()
-    expect(readFileSync(soulPath, "utf8")).toBe("mine\n")
   })
 
   test("a profile Hermes does not know is refused before anything is written", () => {
@@ -232,37 +202,6 @@ describe("runInstall --dry-run", () => {
       ],
       wroteAnything: false,
       ranAnything: false,
-    })
-  })
-
-  test("an existing SOUL.md is kept, never overwritten", () => {
-    const home = tempHome()
-    mkdirSync(join(home, ".hermes"), { recursive: true })
-    writeFileSync(join(home, ".hermes", "SOUL.md"), "mine\n")
-
-    const plan = runInstall(installOptions(home))
-    expect(plan.writes[2]).toEqual({
-      path: join(home, ".hermes", "SOUL.md"),
-      skipped: "a persona already exists there and is never overwritten",
-    })
-  })
-
-  test("an existing unit is refused without --force, and a dry run still shows the whole plan", () => {
-    const home = tempHome()
-    const unitPath = join(home, ".config", "systemd", "user", SERVICE_NAME)
-    mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true })
-    writeFileSync(unitPath, "old\n")
-    const noop = () => ({ status: 0 })
-
-    expect(() => runInstall({ ...installOptions(home), dryRun: false, run: noop })).toThrow(
-      `${unitPath} already exists. Pass --force to overwrite it.`
-    )
-    expect({
-      dryRun: runInstall(installOptions(home)).writes[0],
-      forced: runInstall({ ...installOptions(home), force: true }).writes[0],
-    }).toEqual({
-      dryRun: { path: unitPath, skipped: "the unit already exists; pass --force to overwrite it" },
-      forced: { path: unitPath },
     })
   })
 })

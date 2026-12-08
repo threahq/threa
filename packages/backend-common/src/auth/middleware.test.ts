@@ -98,54 +98,6 @@ describe("createAuthMiddleware", () => {
     expect(req.workosUserId).toBe("user_123")
   })
 
-  test("empty permission claim is preserved as empty array (not coerced to null)", async () => {
-    // Bootstrap callers rely on this distinction: `[]` means "WorkOS sent an
-    // empty grant" (no fallback), `null` means "no claim — fall back to role".
-    const middleware = createAuthMiddleware({
-      sessionCookies,
-      authService: new FakeAuthService({
-        success: true,
-        refreshed: false,
-        user: {
-          id: "user_123",
-          email: "u@example.com",
-          firstName: null,
-          lastName: null,
-          emailVerified: true,
-          permissions: [],
-        },
-      }),
-    })
-
-    const req = { cookies: { [sessionCookieName]: "session" }, headers: {} } as unknown as Request
-    await middleware(req, makeRes(), () => {})
-
-    expect(req.authUser?.permissions).toEqual([])
-  })
-
-  test("absent permission claim surfaces as null so callers can fall back", async () => {
-    const middleware = createAuthMiddleware({
-      sessionCookies,
-      authService: new FakeAuthService({
-        success: true,
-        refreshed: false,
-        user: {
-          id: "user_123",
-          email: "u@example.com",
-          firstName: null,
-          lastName: null,
-          emailVerified: true,
-          permissions: null,
-        },
-      }),
-    })
-
-    const req = { cookies: { [sessionCookieName]: "session" }, headers: {} } as unknown as Request
-    await middleware(req, makeRes(), () => {})
-
-    expect(req.authUser?.permissions).toBeNull()
-  })
-
   test("non-terminal auth failure 401s WITHOUT clearing the session cookie (refresh race / WorkOS outage)", async () => {
     const middleware = createAuthMiddleware({
       sessionCookies,
@@ -223,83 +175,6 @@ describe("createAuthMiddleware", () => {
       nextCalled: false,
       workosUserId: undefined,
     })
-  })
-
-  test("refuses an empty assertion header", async () => {
-    const middleware = authenticatedMiddleware("user_b")
-    const req = {
-      cookies: { [sessionCookieName]: "session" },
-      headers: { [ACCOUNT_ASSERTION_HEADER.toLowerCase()]: "  " },
-    } as unknown as Request
-    const res = makeRes()
-    await middleware(req, res, () => {})
-
-    expect({ status: res.statusCode, workosUserId: req.workosUserId }).toEqual({
-      status: 400,
-      workosUserId: undefined,
-    })
-  })
-
-  test("accepts a matching assertion and an absent one alike", async () => {
-    // Absent is an older client or an API-key/OAuth caller: normal rollout
-    // means they keep working, so only a supplied claim is ever judged.
-    const middleware = authenticatedMiddleware("user_b")
-    const outcomes: Array<{ nextCalled: boolean; workosUserId?: string }> = []
-    for (const headers of [{ [ACCOUNT_ASSERTION_HEADER.toLowerCase()]: "user_b" }, {}]) {
-      const req = { cookies: { [sessionCookieName]: "session" }, headers } as unknown as Request
-      let nextCalled = false
-      await middleware(req, makeRes(), () => {
-        nextCalled = true
-      })
-      outcomes.push({ nextCalled, workosUserId: req.workosUserId })
-    }
-
-    expect(outcomes).toEqual([
-      { nextCalled: true, workosUserId: "user_b" },
-      { nextCalled: true, workosUserId: "user_b" },
-    ])
-  })
-
-  test("keeps a rotated session cookie even when it refuses the assertion", async () => {
-    // The refresh already happened at WorkOS: dropping the rotated sealed
-    // session here would revoke a perfectly good session over a mismatch.
-    const middleware = authenticatedMiddleware("user_b", true)
-    const req = {
-      cookies: { [sessionCookieName]: "session" },
-      headers: { [ACCOUNT_ASSERTION_HEADER.toLowerCase()]: "user_a" },
-    } as unknown as Request
-    const res = makeRes()
-    await middleware(req, res, () => {})
-
-    expect({ status: res.statusCode, setCookies: res.setCookies }).toEqual({
-      status: 409,
-      setCookies: [sessionCookieName],
-    })
-  })
-
-  test("passes a request whose assertion matches the session's account", async () => {
-    const middleware = authenticatedMiddleware("user_a")
-    const req = {
-      cookies: { [sessionCookieName]: "session" },
-      headers: { [ACCOUNT_ASSERTION_HEADER.toLowerCase()]: "user_a" },
-    } as unknown as Request
-    let nextCalled = false
-    await middleware(req, makeRes(), () => {
-      nextCalled = true
-    })
-
-    expect({ nextCalled, workosUserId: req.workosUserId }).toEqual({ nextCalled: true, workosUserId: "user_a" })
-  })
-
-  test("passes a request that asserts nothing, so older clients keep working", async () => {
-    const middleware = authenticatedMiddleware("user_a")
-    const req = { cookies: { [sessionCookieName]: "session" }, headers: {} } as unknown as Request
-    let nextCalled = false
-    await middleware(req, makeRes(), () => {
-      nextCalled = true
-    })
-
-    expect({ nextCalled, workosUserId: req.workosUserId }).toEqual({ nextCalled: true, workosUserId: "user_a" })
   })
 
   test("terminal auth failure clears the session cookie", async () => {

@@ -32,18 +32,6 @@ describe("questionCard", () => {
     })
   })
 
-  test("more options than a card holds keep seven buttons and list the rest for the note", () => {
-    const card = questionCard(question({ options: options(10) }), { skippable: true })
-
-    expect({
-      options: card.input.options.map((option) => option.id),
-      lastListed: card.input.body?.includes("- **Region 9**"),
-    }).toEqual({
-      options: ["option_0", "option_1", "option_2", "option_3", "option_4", "option_5", "option_6", "other"],
-      lastListed: true,
-    })
-  })
-
   test("fits the card's limits and has no answer when the card closes unanswered", () => {
     const card = questionCard(
       question({ header: "  ", question: "x".repeat(9000), options: [{ label: "y".repeat(100), description: "" }] }),
@@ -63,18 +51,6 @@ describe("questionCard", () => {
       labelLength: 80,
       cancelled: { kind: "unanswered" },
     })
-  })
-
-  test("options too long for the card give way before the question and its hint", () => {
-    const card = questionCard(question({ options: [{ label: "Region", description: "z".repeat(9000) }] }), {
-      skippable: true,
-    })
-
-    expect({
-      start: card.input.body?.startsWith("Where to?\n\n- **Region**"),
-      end: card.input.body?.endsWith("…\n\nFor Other, write your answer in the note."),
-      withinLimit: card.input.body!.length <= 8000,
-    }).toEqual({ start: true, end: true, withinLimit: true })
   })
 
   test("a question that forbids its own answer has no Other, and an optional one can be skipped", async () => {

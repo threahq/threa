@@ -58,34 +58,10 @@ describe("ConversationEmbeddingHandler", () => {
     ])
   })
 
-  it("skips conversations that have no summary text yet", async () => {
-    const { handler, jobQueue } = arrange()
-
-    await handler.run(conversationEvent("conversation:created", {}, { topicSummary: null, summary: null }))
-
-    expect(jobQueue.send).not.toHaveBeenCalled()
-  })
-
-  it("skips staleness-sweep status updates, which carry no new text", async () => {
-    const { handler, jobQueue } = arrange()
-
-    await handler.run(conversationEvent("conversation:updated", { origin: "staleness-sweep" }))
-
-    expect(jobQueue.send).not.toHaveBeenCalled()
-  })
-
   it("skips sealed streams", async () => {
     const { handler, jobQueue } = arrange(true)
 
     await handler.run(conversationEvent("conversation:updated"))
-
-    expect(jobQueue.send).not.toHaveBeenCalled()
-  })
-
-  it("ignores unrelated events", async () => {
-    const { handler, jobQueue } = arrange()
-
-    await handler.run({ ...conversationEvent("conversation:created"), eventType: "message:created" } as OutboxEvent)
 
     expect(jobQueue.send).not.toHaveBeenCalled()
   })

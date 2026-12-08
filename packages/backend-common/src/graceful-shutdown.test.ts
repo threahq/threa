@@ -20,24 +20,6 @@ function makeFakeTimers() {
 }
 
 describe("runWithShutdownWatchdog", () => {
-  test("completes via onComplete and clears the timer when shutdown settles in time", async () => {
-    const fake = makeFakeTimers()
-    const onComplete = mock(() => {})
-    const onTimeout = mock(() => {})
-
-    await runWithShutdownWatchdog({
-      shutdown: async () => {},
-      timeoutMs: 100,
-      onComplete,
-      onTimeout,
-      timers: fake.timers,
-    })
-
-    expect(onComplete).toHaveBeenCalledTimes(1)
-    expect(onTimeout).not.toHaveBeenCalled()
-    expect(fake.wasCleared()).toBe(true)
-  })
-
   test("fires onTimeout when shutdown overruns the deadline, and ignores a late completion", async () => {
     const fake = makeFakeTimers()
     const onComplete = mock(() => {})

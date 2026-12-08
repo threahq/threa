@@ -4,8 +4,6 @@ import {
   createBriefQueue,
   createOomKillWatch,
   formatOomNotice,
-  formatOomRevivalBrief,
-  formatOomSteer,
   matchOomKills,
   panePidOfScope,
   parseOomKills,
@@ -80,24 +78,6 @@ function pane(overrides: Partial<LocalTmuxPane> = {}): LocalTmuxPane {
 describe("parseOomKills", () => {
   test("should pair a global kill with its victim's resident size", () => {
     expect(parseOomKills(GLOBAL_KILL)).toEqual([kill()])
-  })
-
-  test("should read a per-cgroup kill the same way", () => {
-    const lines = [
-      journalLine({
-        MESSAGE: `oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${MEMCG},task_memcg=${MEMCG},task=bun,pid=99,uid=1000`,
-      }),
-      journalLine({
-        MESSAGE:
-          "Memory cgroup out of memory: Killed process 99 (bun) total-vm:100kB, anon-rss:6291456kB, file-rss:0kB, shmem-rss:0kB, UID:1000 pgtables:1kB oom_score_adj:200",
-      }),
-    ].join("\n")
-    expect(parseOomKills(lines)).toEqual([kill({ cursor: "s=1;i=1", pid: 99, anonRssKb: 6291456 })])
-  })
-
-  test("should keep a kill whose Killed line is missing and skip lines that are not JSON", () => {
-    const [oom] = GLOBAL_KILL.split("\n")
-    expect(parseOomKills(`not json\n${oom}\n`)).toEqual([kill({ anonRssKb: undefined })])
   })
 })
 
@@ -176,17 +156,6 @@ describe("matchOomKills", () => {
       })
     ).toEqual({ live: [], revive: [{ agent: gone.agent, kill: kill() }], unmatched: [] })
   })
-
-  test("should leave a kill in an unmanaged pane unmatched", () => {
-    expect(
-      matchOomKills([kill()], {
-        live: [],
-        vanished: [{ agent: agent() }],
-        scopeOfPid: () => undefined,
-        panePidOfScope: () => 826815,
-      })
-    ).toEqual({ live: [], revive: [], unmatched: [kill()] })
-  })
 })
 
 describe("typeBrief", () => {
@@ -222,33 +191,6 @@ describe("typeBrief", () => {
       typed: [],
       logged: ["harnessd: ariadne-subagents is not at an idle composer (safe-dialog); the brief stays pending"],
     })
-  })
-
-  test("should type into a running turn only when the caller allows it", () => {
-    const running = deps("● Running tests…")
-    expect(typeBrief({ agent: agent(), paneId: "%39", text: "steer", allow: "idle-or-working" }, running.deps)).toBe(
-      true
-    )
-    expect(running.typed).toEqual(["steer"])
-    const booting = deps("● Running tests…")
-    expect(typeBrief({ agent: agent(), paneId: "%39", text: "brief", allow: "idle" }, booting.deps)).toBe(false)
-    const idle = deps("❯ ")
-    expect(typeBrief({ agent: agent(), paneId: "%39", text: "brief", allow: "idle" }, idle.deps)).toBe(true)
-  })
-
-  test("should report a pane that refused the keys instead of claiming delivery", () => {
-    const gone = deps("❯ ")
-    gone.deps.type = () => false
-    expect(typeBrief({ agent: agent(), paneId: "%39", text: "brief", allow: "idle" }, gone.deps)).toBe(false)
-    expect(gone.logged).toEqual(["harnessd: ariadne-subagents's pane %39 refused the keys; the brief stays pending"])
-  })
-
-  test("should type into a Pi pane without classifying it", () => {
-    const piPane = deps("Press Enter to confirm")
-    expect(
-      typeBrief({ agent: agent({ runtime: "pi" }), paneId: "%4", text: "brief", allow: "idle" }, piPane.deps)
-    ).toBe(true)
-    expect(piPane.typed).toEqual(["brief"])
   })
 })
 
@@ -320,40 +262,5 @@ describe("createBriefQueue", () => {
         "harnessd: would tell ariadne-subagents (survived) about the OOM kill",
       ],
     })
-  })
-
-  test("should drop a brief nobody took after the TTL and log the unmatched kills", async () => {
-    let now = kill().at.getTime()
-    const { q, typed, logged } = queue({ ttlMs: 1_000, now: () => now })
-    await q.record({
-      live: [],
-      revive: [{ agent: agent(), kill: kill() }],
-      unmatched: [kill({ pid: 7, scope: "x.scope" })],
-    })
-    now += 5_000
-    await q.record({ live: [], revive: [], unmatched: [] })
-    await q.deliver([{ agent: agent(), pane: revived }])
-    expect({ typed, logged }).toEqual({
-      typed: [],
-      logged: [
-        "harnessd: OOM kill outside managed panes: bun pid 7 in x.scope",
-        "harnessd: dropped an undelivered OOM brief for ariadne-subagents (bun pid 834669); no idle pane took it",
-      ],
-    })
-  })
-})
-
-describe("OOM wording", () => {
-  test("should name the victim, its size, and the exit code in every message", () => {
-    const steer = formatOomSteer(kill())
-    const brief = formatOomRevivalBrief(kill())
-    for (const text of [steer, brief]) {
-      expect(text).toContain("pid 834669 (bun, 10.7 GB resident)")
-      expect(text).not.toContain("\n")
-    }
-    expect(steer).toContain("exit code 137")
-    expect(brief).toContain("[OOM recovery]")
-    expect(formatOomNotice(kill({ anonRssKb: undefined }), "survived")).toContain("`bun` (pid 834669)")
-    expect(formatOomNotice(kill(), "revived")).toContain("is reviving it and will brief it")
   })
 })

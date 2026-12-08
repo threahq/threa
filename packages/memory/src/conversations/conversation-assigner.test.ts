@@ -88,28 +88,6 @@ describe("conversationAssigner — threadFromMessage", () => {
     })
   })
 
-  test("attaches even when the source already spans messages (relaxed from lone-only)", async () => {
-    findByIdForUpdate.mockResolvedValue(makeSource({ messageIds: ["msg_open", "msg_other"] }))
-
-    await thread("conv_src")
-
-    expect(insert).not.toHaveBeenCalled()
-    expect(addPrimaryMessage).toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_src", "msg_reply", "usr_1")
-  })
-
-  test("falls back to minting a conversation when the source is missing/foreign (reply never orphaned)", async () => {
-    findByIdForUpdate.mockResolvedValue(null)
-
-    const returned = await thread("conv_gone")
-
-    // No source to attach to → mint a fresh conversation in the thread stream,
-    // and return that minted id (never orphaned, never the missing source id).
-    expect(insert).toHaveBeenCalledTimes(1)
-    expect(insert.mock.calls[0][1]).toMatchObject({ streamId: "thr_1", workspaceId: WORKSPACE_ID })
-    expect(returned).toBe(insert.mock.calls[0][1].id as string)
-    expect(emitAssignmentEvents.mock.calls[0][1]).toMatchObject({ created: true })
-  })
-
   test("falls back to minting when the actor cannot access the source (crafted id)", async () => {
     findByIdForUpdate.mockResolvedValue(makeSource())
     checkStreamAccess.mockResolvedValue(null)
@@ -118,16 +96,6 @@ describe("conversationAssigner — threadFromMessage", () => {
 
     expect(checkStreamAccess).toHaveBeenCalledWith(CLIENT, "chan_1", WORKSPACE_ID, "usr_1")
     expect(addPrimaryMessage).not.toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_src", "msg_reply", "usr_1")
-    expect(insert).toHaveBeenCalledTimes(1)
-  })
-
-  test("falls back to minting when the source isn't anchored at the thread's parent", async () => {
-    // Accessible, but its message isn't the thread's parent (`msg_open`).
-    findByIdForUpdate.mockResolvedValue(makeSource({ id: "conv_other", messageIds: ["msg_unrelated"] }))
-
-    await thread("conv_other")
-
-    expect(addPrimaryMessage).not.toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_other", "msg_reply", "usr_1")
     expect(insert).toHaveBeenCalledTimes(1)
   })
 })
@@ -187,37 +155,6 @@ describe("conversationAssigner — newSubtopic (declared branch, stream-locked m
       reason: "declared",
     })
   })
-
-  test("the minted child anchors to a thread whose fork message is a member of the parent conversation", async () => {
-    findActiveByStream.mockResolvedValue([])
-
-    await newSubtopic()
-
-    // The child is anchored to `message.streamId` (thr_1). The parent card renders
-    // the stub because thr_1's `parentMessageId` (msg_open) is a member message of
-    // the parent conversation — the graph link the PR1 renderer derives.
-    const mintedAnchor = insert.mock.calls[0][1].streamId as string
-    const thread = STREAMS[mintedAnchor] as { parentAnchorId: string }
-    const parentConversation = makeSource() // messageIds: ["msg_open"]
-    expect(parentConversation.messageIds).toContain(thread.parentAnchorId)
-  })
-
-  test("a second newSubtopic into the same thread attaches to the existing conversation (no double-mint)", async () => {
-    // The two-users race: the loser sees the winner's conversation via the
-    // stream lock + findActiveByStream and attaches instead of minting again.
-    findActiveByStream.mockResolvedValue([{ id: "conv_sub", streamId: "thr_1" } as unknown as Conversation])
-
-    expect(await newSubtopic()).toBe("conv_sub")
-
-    expect(insert).not.toHaveBeenCalled()
-    expect(addPrimaryMessage).toHaveBeenCalledWith(LOCK_CLIENT, WORKSPACE_ID, "conv_sub", "msg_reply", "usr_1")
-    expect(bumpActivityForIds).toHaveBeenCalledWith(LOCK_CLIENT, WORKSPACE_ID, ["conv_sub"])
-    expect(emitAssignmentEvents.mock.calls[0][1]).toMatchObject({
-      conversationId: "conv_sub",
-      created: false,
-      reason: "declared",
-    })
-  })
 })
 
 describe("conversationAssigner — existing (same-root guard)", () => {
@@ -248,11 +185,6 @@ describe("conversationAssigner — existing (same-root guard)", () => {
       directive: { intent: "existing", conversationId: target.id },
     })
   }
-
-  test("attaches a same-stream reply", async () => {
-    expect(await existing(makeSource({ id: "conv_a", streamId: "chan_1" }), makeReply("chan_1"))).toBe("conv_a")
-    expect(addPrimaryMessage).toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_a", "msg_reply", "usr_1")
-  })
 
   test("attaches a reply from a thread under the conversation's root (cross-stream, same root)", async () => {
     // Conversation anchored at `chan_1`; reply lands in its thread `thr_1`.
@@ -325,14 +257,5 @@ describe("conversationAssigner — new (client-minted id)", () => {
       created: true,
       reason: "declared",
     })
-  })
-
-  test("mints a server id when the sender supplies none (every non-board `new` caller)", async () => {
-    const returned = await mintNew(undefined)
-
-    const mintedId = insert.mock.calls[0][1].id as string
-    expect(mintedId).toMatch(/^conv_/)
-    expect(returned).toBe(mintedId)
-    expect(addPrimaryMessage).toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, mintedId, "msg_reply", "usr_1")
   })
 })

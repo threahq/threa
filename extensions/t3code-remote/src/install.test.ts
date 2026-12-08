@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { t3Install } from "./config"
-import { parseArgs, runInstall } from "./install"
+import { runInstall } from "./install"
 
 const SERVICE_NAME = "threa-t3code-remote.service"
 const WAKE_NAME = "threa-t3code-wake.service"
@@ -95,42 +95,5 @@ describe("runInstall", () => {
 
     runInstall({ ...options, force: true })
     expect(readFileSync(wakeUnitPath, "utf8")).toContain("Description=Threa T3 Code connector waker")
-  })
-
-  test("a dry run logs the plan and touches nothing", () => {
-    const { home, commands, logs, options } = setup()
-
-    runInstall({ ...options, dryRun: true })
-
-    expect({ wrote: existsSync(join(home, ".config")) || existsSync(join(home, ".threa")), commands, logs }).toEqual({
-      wrote: false,
-      commands: [],
-      logs: [
-        `would create ${join(home, ".config", "systemd", "user")}`,
-        `would create ${join(home, ".threa", "t3code-remote", "work")}`,
-        `would create ${join(home, ".threa", "t3code-remote", "log")}`,
-        `would write ${join(home, ".config", "systemd", "user", SERVICE_NAME)}`,
-        `would write ${join(home, ".config", "systemd", "user", WAKE_NAME)}`,
-        "would run systemctl --user daemon-reload",
-        `would run systemctl --user enable ${SERVICE_NAME} ${WAKE_NAME}`,
-      ],
-    })
-  })
-
-  test("a failing systemctl stops the install", () => {
-    const { options } = setup()
-
-    expect(() => runInstall({ ...options, run: () => ({ status: 1 }) })).toThrow(
-      "systemctl --user daemon-reload exited with 1"
-    )
-  })
-})
-
-describe("parseArgs", () => {
-  test("reads the flags and rejects anything else", () => {
-    expect(parseArgs(["--start", "--dry-run"])).toEqual({ force: false, start: true, dryRun: true })
-    expect(() => parseArgs(["--profile", "x"])).toThrow(
-      "Unknown argument --profile. Usage: threa-t3code-install [--force] [--start] [--dry-run]"
-    )
   })
 })

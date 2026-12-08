@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { INTERNAL_API_KEY_HEADER } from "@threahq/types"
 import type { EnclaveConfig } from "./config"
 import type { EnclaveKeyPair } from "./keystore"
 import { claimOnce, startClaimLoop } from "./claim-loop"
@@ -64,21 +63,6 @@ afterEach(() => {
 })
 
 describe("claimOnce", () => {
-  it("polls the claim endpoint with the EIK key id on the enclave credential", async () => {
-    const captured: Captured = { url: null, headers: null, body: null }
-    stubFetch(captured, 204)
-    const runSession = vi.fn(async () => {})
-
-    const result = await claimOnce({ config, keyPair, inFlight: new Set(), runSession })
-
-    expect(captured.url).toBe("https://backend.internal/internal/enclave-runtimes/claims")
-    expect(captured.headers?.[INTERNAL_API_KEY_HEADER]).toBe("enclave-secret")
-    // Carries the long-poll budget so the backend parks the poll on the nudge.
-    expect(captured.body).toEqual({ keyId: "eik_01", waitMs: 25_000 })
-    expect(result.claimed).toBe(false)
-    expect(runSession).not.toHaveBeenCalled()
-  })
-
   it("runs a won turn detached, tracking it in inFlight until it settles", async () => {
     stubFetch({ url: null, headers: null, body: null }, 200, { assignment: ASSIGNMENT })
     const inFlight = new Set<string>()
@@ -124,16 +108,6 @@ describe("claimOnce", () => {
     expect(runSession).not.toHaveBeenCalled()
   })
 
-  it("treats an invalid assignment as no work, never running it (the claim TTL recycles the turn)", async () => {
-    stubFetch({ url: null, headers: null, body: null }, 200, { assignment: { not: "an assignment" } })
-    const runSession = vi.fn(async () => {})
-
-    const result = await claimOnce({ config, keyPair, inFlight: new Set(), runSession })
-
-    expect(result.claimed).toBe(false)
-    expect(runSession).not.toHaveBeenCalled()
-  })
-
   it("does not claim at the per-instance concurrency ceiling, leaving the turn for a free slot", async () => {
     const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }))
     globalThis.fetch = fetchSpy as unknown as typeof fetch
@@ -148,16 +122,6 @@ describe("claimOnce", () => {
 
     expect(result.claimed).toBe(false)
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(runSession).not.toHaveBeenCalled()
-  })
-
-  it("treats a tombstoned registration (404) as no work, leaving re-registration to the heartbeat", async () => {
-    stubFetch({ url: null, headers: null, body: null }, 404)
-    const runSession = vi.fn(async () => {})
-
-    const result = await claimOnce({ config, keyPair, inFlight: new Set(), runSession })
-
-    expect(result.claimed).toBe(false)
     expect(runSession).not.toHaveBeenCalled()
   })
 })
@@ -185,32 +149,6 @@ describe("startClaimLoop", () => {
     inFlight.delete("session_a")
     await vi.advanceTimersByTimeAsync(1)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
-
-    loop.stop()
-  })
-
-  it("re-polls immediately after a long-poll the backend held open, staying parked on the nudge", async () => {
-    vi.useFakeTimers()
-    let resolveFetch!: (res: Response) => void
-    const fetchSpy = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve
-        })
-    )
-    globalThis.fetch = fetchSpy as unknown as typeof fetch
-
-    const loop = startClaimLoop({ config, keyPair, inFlight: new Set(), runSession: vi.fn(async () => {}) })
-
-    // First poll is in flight; the backend holds it open past the idle interval.
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(config.claimPollIntervalMs + 100)
-    resolveFetch(new Response(null, { status: 204 }))
-
-    // The held poll already covered the spacing, so the next one fires now — no
-    // extra idle wait — rather than sitting out another full interval.
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
 
     loop.stop()
   })

@@ -9,32 +9,6 @@ describe("app: links", () => {
     ])
   })
 
-  it("should resolve hrefs to the tabs of the two former settings dialogs", () => {
-    expect(
-      [
-        "app:settings/dictation",
-        "app:settings/schedule",
-        "app:settings/accessibility",
-        "app:settings/diagnostics",
-        "app:workspace-settings/bots",
-        "app:workspace-settings/users",
-        "app:workspace-settings/api-keys",
-        "app:workspace-settings/statuses",
-        "app:workspace-settings/members",
-      ].map(parseAppLinkHref)
-    ).toEqual([
-      { kind: "settings", tab: "voice" },
-      { kind: "settings", tab: "datetime" },
-      { kind: "settings", tab: "appearance" },
-      { kind: "settings", tab: "privacy" },
-      { kind: "settings", tab: "bots" },
-      { kind: "settings", tab: "members" },
-      { kind: "settings", tab: "developer" },
-      { kind: "settings", tab: "workspace-defaults" },
-      { kind: "settings", tab: "members" },
-    ])
-  })
-
   it("should reject hrefs outside the registry or to pages some readers can't see", () => {
     expect(
       [

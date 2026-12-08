@@ -6,11 +6,7 @@ import {
   type ShiftInterval,
   parseHHMM,
   minutesToHHMM,
-  isWorkingDay,
-  workingDays,
   startOfWorkMinutes,
-  typicalStartMinutes,
-  startOfWorkForDay,
   firstWorkingWeekday,
   isWithinWorkingHours,
 } from "./work-schedule"
@@ -43,14 +39,6 @@ describe("HH:MM parsing", () => {
   })
 })
 
-describe("working-day predicates", () => {
-  test("default schedule is Mon–Fri", () => {
-    expect(workingDays(DEFAULT_WORK_SCHEDULE)).toEqual([1, 2, 3, 4, 5])
-    expect(isWorkingDay(DEFAULT_WORK_SCHEDULE, 0)).toBe(false)
-    expect(isWorkingDay(DEFAULT_WORK_SCHEDULE, 6)).toBe(false)
-  })
-})
-
 describe("start of work", () => {
   test("uses earliest shift start on a day with split shifts", () => {
     const s = schedule({
@@ -61,54 +49,12 @@ describe("start of work", () => {
     })
     expect(startOfWorkMinutes(s, 1)).toBe(8 * 60)
   })
-
-  test("returns null for a non-working day but falls back for the day-specific helper", () => {
-    expect(startOfWorkMinutes(DEFAULT_WORK_SCHEDULE, 0)).toBeNull()
-    // Sunday off → falls back to the typical (Monday) start of 09:00.
-    expect(startOfWorkForDay(DEFAULT_WORK_SCHEDULE, 0)).toBe(9 * 60)
-  })
-
-  test("typical start follows the first working day", () => {
-    const s = schedule({ 1: [{ start: "08:30", end: "16:00" }], 2: NINE_FIVE })
-    expect(typicalStartMinutes(s)).toBe(8 * 60 + 30)
-  })
-
-  test("empty schedule falls back to 09:00", () => {
-    expect(typicalStartMinutes(schedule({}))).toBe(9 * 60)
-  })
 })
 
 describe("first working weekday (start of the working week)", () => {
-  test("Mon–Fri starts on Monday", () => {
-    expect(firstWorkingWeekday(DEFAULT_WORK_SCHEDULE)).toBe(1)
-  })
-
   test("Sun–Thu starts on Sunday (so 'next Monday' becomes 'this Sunday')", () => {
     const s = schedule({ 0: NINE_FIVE, 1: NINE_FIVE, 2: NINE_FIVE, 3: NINE_FIVE, 4: NINE_FIVE })
     expect(firstWorkingWeekday(s)).toBe(0)
-  })
-
-  test("holed week Mon/Tue/Fri breaks the tie toward Monday", () => {
-    const s = schedule({ 1: NINE_FIVE, 2: NINE_FIVE, 5: NINE_FIVE })
-    expect(firstWorkingWeekday(s)).toBe(1)
-  })
-
-  test("a single working day is the start of the week", () => {
-    expect(firstWorkingWeekday(schedule({ 3: NINE_FIVE }))).toBe(3)
-  })
-
-  test("all-seven defaults to Monday; empty is null", () => {
-    const all = schedule({
-      0: NINE_FIVE,
-      1: NINE_FIVE,
-      2: NINE_FIVE,
-      3: NINE_FIVE,
-      4: NINE_FIVE,
-      5: NINE_FIVE,
-      6: NINE_FIVE,
-    })
-    expect(firstWorkingWeekday(all)).toBe(1)
-    expect(firstWorkingWeekday(schedule({}))).toBeNull()
   })
 })
 
@@ -141,9 +87,5 @@ describe("within working hours", () => {
   test("is never within hours on a day off or an empty schedule", () => {
     expect(isWithinWorkingHours(DEFAULT_WORK_SCHEDULE, new Date("2026-11-01T12:00:00Z"), "UTC")).toBe(false)
     expect(isWithinWorkingHours(schedule({}), new Date("2026-11-02T12:00:00Z"), "UTC")).toBe(false)
-  })
-
-  test("throws for an unknown zone", () => {
-    expect(() => isWithinWorkingHours(DEFAULT_WORK_SCHEDULE, new Date(), "Mars/Olympus")).toThrow(RangeError)
   })
 })

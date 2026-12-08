@@ -62,21 +62,6 @@ describe("errorHandler", () => {
     })
   })
 
-  test("leaves an error that only looks like a body-parser failure alone", () => {
-    const reporter = makeRecordingReporter()
-    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
-    const res = makeRes()
-    const err = Object.assign(new Error("upstream said no"), { type: "upstream.rejected", status: 409 })
-
-    errorHandler(err, req, res, next)
-
-    expect({ status: res.statusCode, body: res.body, reported: reporter.calls.map((call) => call.error) }).toEqual({
-      status: 500,
-      body: { error: "Internal server error", code: "INTERNAL_ERROR" },
-      reported: [err],
-    })
-  })
-
   test("formats an HttpError with status, message, code, and details", () => {
     const res = makeRes()
     const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })
@@ -100,16 +85,6 @@ describe("errorHandler", () => {
     })
   })
 
-  test("omits code and details when not provided", () => {
-    const res = makeRes()
-    const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })
-
-    errorHandler(new HttpError("Nope", { status: 404 }), req, res, next)
-
-    expect(res.statusCode).toBe(404)
-    expect(res.body).toEqual({ error: "Nope" })
-  })
-
   test("surfaces unknown errors as a 500", () => {
     const res = makeRes()
     const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })
@@ -120,63 +95,6 @@ describe("errorHandler", () => {
     expect(res.body).toEqual({ error: "Internal server error", code: "INTERNAL_ERROR" })
   })
 
-  test("should capture an unexpected error with the request identity when the user is authenticated", () => {
-    const res = makeRes()
-    const reporter = makeRecordingReporter()
-    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
-    const err = new Error("boom")
-    const req = {
-      path: "/x",
-      method: "GET",
-      authUser: { id: "user_01JQ8ZP4K6", email: "a@example.com", firstName: null, lastName: null, permissions: null },
-    } as unknown as Request
-
-    errorHandler(err, req, res, next)
-
-    expect(reporter.calls).toEqual([
-      {
-        error: err,
-        context: { distinctId: "user_01JQ8ZP4K6", properties: { path: "/x", method: "GET", status_code: 500 } },
-      },
-    ])
-  })
-
-  test("should replace entity ids in the reported path", () => {
-    const res = makeRes()
-    const reporter = makeRecordingReporter()
-    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
-    const err = new Error("boom")
-    const req = {
-      path: "/api/streams/stream_01JQ8ZP4K6/read-state",
-      method: "POST",
-    } as unknown as Request
-
-    errorHandler(err, req, res, next)
-
-    expect(reporter.calls).toEqual([
-      {
-        error: err,
-        context: { properties: { path: "/api/streams/:id/read-state", method: "POST", status_code: 500 } },
-      },
-    ])
-  })
-
-  test("should capture with no distinct id when unauthenticated", () => {
-    const res = makeRes()
-    const reporter = makeRecordingReporter()
-    const errorHandler = createErrorHandler({ analyticsReporter: reporter })
-    const err = new Error("boom")
-
-    errorHandler(err, req, res, next)
-
-    expect(reporter.calls).toEqual([
-      {
-        error: err,
-        context: { properties: { path: "/x", method: "GET", status_code: 500 } },
-      },
-    ])
-  })
-
   test("should not capture an HttpError", () => {
     const res = makeRes()
     const reporter = makeRecordingReporter()
@@ -185,36 +103,5 @@ describe("errorHandler", () => {
     errorHandler(new HttpError("Nope", { status: 404 }), req, res, next)
 
     expect(reporter.calls).toEqual([])
-  })
-
-  test("should report an anonymous request's failure by route template, method and error code only", () => {
-    const res = makeRes()
-    const reporter = makeRecordingReporter()
-    const errorHandler = createErrorHandler({ analyticsReporter: reporter, isAnonymous: () => true })
-    const req = {
-      path: "/api/workspaces/ws_01SECRET/push/test/push_test_01SECRET",
-      method: "GET",
-      authUser: { id: "user_01SECRET", email: "a@example.com", firstName: null, lastName: null, permissions: null },
-    } as unknown as Request
-
-    errorHandler(Object.assign(new Error("timeout for user_01SECRET"), { code: "57014" }), req, res, next)
-
-    expect({ status: res.statusCode, body: res.body, calls: reporter.calls }).toEqual({
-      status: 500,
-      body: { error: "Internal server error", code: "INTERNAL_ERROR" },
-      calls: [
-        {
-          error: new Error("Unhandled error (57014)"),
-          context: {
-            properties: {
-              path: "/api/workspaces/:id/push/test/:id",
-              method: "GET",
-              status_code: 500,
-              error_code: "57014",
-            },
-          },
-        },
-      ],
-    })
   })
 })

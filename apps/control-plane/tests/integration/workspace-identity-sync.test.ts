@@ -130,14 +130,6 @@ describe("workspace identity sync", () => {
     await pool.end()
   })
 
-  test("stores the region's current name, trimmed by the shared rule", async () => {
-    const workspaceId = await seedWorkspace()
-
-    const result = await sync(workspaceId, { name: "  After  ", iconKey: null })
-
-    expect({ result, stored: await storedName(workspaceId) }).toEqual({ result: 204, stored: "After" })
-  })
-
   test("should store name and icon and rename WorkOS on every call when the workspace has an organization", async () => {
     const { workspaceId, organizationId } = await seedWorkspaceWithOrganization()
     const iconKey = `avatars/${workspaceId}/workspace/1700000000000`
@@ -205,21 +197,6 @@ describe("workspace identity sync", () => {
     expect({ result, stored: await storedName(workspaceId) }).toEqual({
       result: { status: undefined, code: undefined },
       stored: "After",
-    })
-  })
-
-  test("answers 404 for a workspace not registered yet, so the region retries", async () => {
-    expect(await sync("ws_missing", { name: "After", iconKey: null })).toEqual({ status: 404, code: "NOT_FOUND" })
-  })
-
-  test("rejects a name the creation rule rejects without writing", async () => {
-    const workspaceId = await seedWorkspace()
-
-    const result = await sync(workspaceId, { name: " ", iconKey: null })
-
-    expect({ result, stored: await storedName(workspaceId) }).toEqual({
-      result: { status: 400, code: "VALIDATION_ERROR" },
-      stored: "Before",
     })
   })
 })

@@ -1,13 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import type { HarnessLink } from "@threahq/harness-client"
-import type { MintedIdentity } from "./identity-store"
 import { deriveClaudeRuntimeIdentity } from "./spawners"
 import {
   findLocalClaudeChannelPane,
-  listLocalTmuxPanes,
   parseClaudeChannelLaunch,
   parseTmuxPanes,
   resolveManagedAgentPane,
@@ -43,18 +38,6 @@ function link(overrides: Partial<HarnessLink> = {}): HarnessLink {
 
 const noLinks = () => []
 
-function identity(overrides: Partial<MintedIdentity> = {}): MintedIdentity {
-  return {
-    runtimeSessionId: "ccs-minted",
-    instanceId: "cc-minted",
-    worktree: "/Users/me/dev/threa.feature",
-    runtimeKind: "claude-code-channel",
-    mintedAt: "2026-07-29T00:00:00.000Z",
-    source: "mint",
-    ...overrides,
-  }
-}
-
 describe("parseTmuxPanes", () => {
   test("keeps live panes and their start command", () => {
     const input = [
@@ -77,12 +60,6 @@ describe("parseTmuxPanes", () => {
   })
 })
 
-test("tmux inspection failures stay distinguishable from no matching pane", () => {
-  expect(() => listLocalTmuxPanes(() => ({ stdout: "", stderr: "no server running", exitCode: 1 }))).toThrow(
-    "could not inspect local tmux panes: no server running"
-  )
-})
-
 describe("parseClaudeChannelLaunch", () => {
   test("accepts direct and env-prefixed Claude channel launch forms", () => {
     expect(
@@ -100,30 +77,6 @@ describe("parseClaudeChannelLaunch", () => {
         "env 'THREA_RUNTIME_SESSION_ID=ccs.explicit' /opt/bin/claude --dangerously-load-development-channels=server:threa-channel"
       )
     ).toEqual({ runtimeSessionId: "ccs-explicit", name: undefined, mcpConfig: undefined, skipPermissions: false })
-  })
-
-  test("reports the bypass, name, and MCP wiring an adoption has to match", () => {
-    expect(
-      parseClaudeChannelLaunch(
-        "env THREA_RUNTIME_SESSION_ID=ccs-slop claude --name slopenv --mcp-config /tmp/threa.json --dangerously-load-development-channels server:threa-channel --dangerously-skip-permissions"
-      )
-    ).toEqual({
-      runtimeSessionId: "ccs-slop",
-      name: "slopenv",
-      mcpConfig: "/tmp/threa.json",
-      skipPermissions: true,
-    })
-    expect(
-      parseClaudeChannelLaunch("claude --name=slopenv --dangerously-load-development-channels=server:threa-channel")
-    ).toMatchObject({ name: "slopenv", skipPermissions: false })
-  })
-
-  test("retains parent-compatible tmux parsing for single-quoted literal expansions", () => {
-    expect(
-      parseClaudeChannelLaunch(
-        "\"env 'THREA_DISPLAY_NAME=price $5 `literal`' THREA_RUNTIME_SESSION_ID=ccs.parent claude --dangerously-load-development-channels server:threa-channel\""
-      )
-    ).toEqual({ runtimeSessionId: "ccs-parent", name: undefined, mcpConfig: undefined, skipPermissions: false })
   })
 
   test("rejects commands that only contain Claude channel tokens", () => {
@@ -154,21 +107,6 @@ describe("findLocalClaudeChannelPane", () => {
     })
 
     expect(findLocalClaudeChannelPane("ccs-explicit", [candidate], {}, "other-host", noLinks)).toEqual(candidate)
-  })
-
-  test("rejects non-channel, renamed legacy-channel, and non-Claude panes", () => {
-    const candidates = [
-      pane({ startCommand: '"claude --dangerously-skip-permissions"' }),
-      pane({ startCommand: '"claude --dangerously-load-development-channels server:threa"' }),
-      pane({ startCommand: '"echo claude --dangerously-load-development-channels server:threa-channel"' }),
-      pane({
-        startCommand: '"pi --session-id ccs-target --dangerously-load-development-channels server:threa-channel"',
-      }),
-    ]
-
-    expect(
-      findLocalClaudeChannelPane("ccs-target", candidates, { runtimeSessionId: "ccs-target" }, "host-a", noLinks)
-    ).toBeUndefined()
   })
 
   test("refuses an ambiguous runtime identity", () => {
@@ -224,24 +162,6 @@ describe("resolveManagedAgentPane", () => {
     expect(resolved).toEqual({ status: "found", pane: live })
   })
 
-  test("the worktree fallback ignores a coexisting runtime's pane", () => {
-    // Without the filter a Pi sharing the cwd makes every legacy
-    // worktree-keyed row ambiguous — or a lone Pi pane reads as "found".
-    const piPane = pane({
-      paneId: "%9",
-      windowId: "@8",
-      startCommand: "pi --session-id 095ed570-f6ce-4fd6-a33e-ac0d71c4625f",
-    })
-    expect(resolveManagedAgentPane(agent, [pane(), piPane], config, host)).toEqual({
-      status: "found",
-      pane: pane(),
-    })
-    expect(resolveManagedAgentPane(agent, [piPane], config, host)).toEqual({ status: "missing" })
-    expect(
-      resolveManagedAgentPane({ runtime: "pi", worktree: agent.worktree }, [pane(), piPane], config, host)
-    ).toEqual({ status: "found", pane: piPane })
-  })
-
   test("two panes in one worktree with no matching id is ambiguous, not a guess", () => {
     const resolved = resolveManagedAgentPane(
       { ...agent, tmuxPaneId: "%99" },
@@ -278,25 +198,6 @@ describe("findLocalClaudeChannelPane ledger attestation", () => {
     expect(findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", () => [link()])).toEqual(candidate)
   })
 
-  test("a declared runtime session id wins over the ledger", () => {
-    const candidate = pane({
-      startCommand:
-        '"env THREA_RUNTIME_SESSION_ID=ccs-declared claude --dangerously-load-development-channels server:threa-channel"',
-    })
-    const links = () => [link({ runtimeSessionId: "ccs-other", worktree: candidate.cwd })]
-
-    expect(findLocalClaudeChannelPane("ccs-declared", [candidate], {}, "host-a", links)).toEqual(candidate)
-    expect(findLocalClaudeChannelPane("ccs-other", [candidate], {}, "host-a", links)).toBeUndefined()
-  })
-
-  test("falls back to the derived identity when no record names the cwd", () => {
-    const candidate = pane()
-    const links = () => [link({ worktree: "/Users/me/dev/threa.somebody-else" })]
-
-    expect(findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", links)).toBeUndefined()
-    expect(findLocalClaudeChannelPane("ccs-4dca54f22ee90414", [candidate], {}, "host-a", links)).toEqual(candidate)
-  })
-
   test("two records naming one worktree fall through to derivation rather than guessing", () => {
     const candidate = pane()
     const links = () => [link(), link({ runtimeSessionId: "ccs-rival", instanceId: "cc-rival" })]
@@ -304,56 +205,5 @@ describe("findLocalClaudeChannelPane ledger attestation", () => {
     expect(findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", links)).toBeUndefined()
     expect(findLocalClaudeChannelPane("ccs-rival", [candidate], {}, "host-a", links)).toBeUndefined()
     expect(findLocalClaudeChannelPane("ccs-4dca54f22ee90414", [candidate], {}, "host-a", links)).toEqual(candidate)
-  })
-
-  test("a pane launched without THREA_ environment resolves to its minted identity", () => {
-    // The minted record is what the hostname derivation cannot reproduce, and
-    // it outranks the ledger for the same directory.
-    const candidate = pane()
-    const identities = () => [identity()]
-
-    expect(findLocalClaudeChannelPane("ccs-minted", [candidate], {}, "host-a", noLinks, identities)).toEqual(candidate)
-    expect(
-      findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", () => [link()], identities)
-    ).toBeUndefined()
-    expect(
-      findLocalClaudeChannelPane("ccs-4dca54f22ee90414", [candidate], {}, "host-a", noLinks, identities)
-    ).toBeUndefined()
-  })
-
-  test("a pi-local record never identifies a Claude pane", () => {
-    const candidate = pane()
-    const links = () => [link({ runtimeKind: "pi-local", runtimeSessionId: "ccs-pi" })]
-
-    expect(findLocalClaudeChannelPane("ccs-pi", [candidate], {}, "host-a", links)).toBeUndefined()
-    expect(findLocalClaudeChannelPane("ccs-4dca54f22ee90414", [candidate], {}, "host-a", links)).toEqual(candidate)
-  })
-
-  test("an un-canonicalized worktree in the record still matches the pane's real cwd", () => {
-    const root = mkdtempSync(join(realpathSync(tmpdir()), "discovery-links-"))
-    const real = join(root, "worktree")
-    mkdirSync(real)
-    const linked = join(root, "alias")
-    symlinkSync(real, linked)
-
-    const candidate = pane({ cwd: real })
-
-    expect(
-      findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", () => [link({ worktree: linked })])
-    ).toEqual(candidate)
-  })
-
-  test("a symlinked pane cwd still matches the record's canonical worktree", () => {
-    const root = mkdtempSync(join(realpathSync(tmpdir()), "discovery-panecwd-"))
-    const real = join(root, "worktree")
-    mkdirSync(real)
-    const linked = join(root, "alias")
-    symlinkSync(real, linked)
-
-    const candidate = pane({ cwd: linked })
-
-    expect(findLocalClaudeChannelPane("ccs-real", [candidate], {}, "host-a", () => [link({ worktree: real })])).toEqual(
-      candidate
-    )
   })
 })

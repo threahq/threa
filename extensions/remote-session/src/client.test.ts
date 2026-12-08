@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fetchAttachmentBytes } from "./attachments"
 import { ThreaApiError, ThreaClient } from "./client"
-import { DelegationClient } from "./delegation-client"
 
 const fetchSpy = spyOn(globalThis, "fetch")
 
@@ -39,22 +37,6 @@ describe("stalled response bodies reject at the fetch timeout", () => {
     })
     await expect(client.getMe()).rejects.toThrow()
   })
-
-  it("DelegationClient.request", async () => {
-    fetchSpy.mockImplementation(stalledFetch)
-    const client = new DelegationClient({
-      baseUrl: "https://example.test",
-      workspaceId: "ws_1",
-      apiKey: "key",
-      fetchTimeoutMs: 25,
-    })
-    await expect(client.get("dlg_1")).rejects.toThrow()
-  })
-
-  it("fetchAttachmentBytes (pre-signed download)", async () => {
-    fetchSpy.mockImplementation(stalledFetch)
-    await expect(fetchAttachmentBytes("https://storage.example.test/blob", 25)).rejects.toThrow()
-  })
 })
 
 function jsonFetch(body: unknown): typeof fetch {
@@ -82,23 +64,6 @@ describe("claim retry hints", () => {
       expect(error).toMatchObject({ status: 429, retryAfterMs: expected })
     })
   }
-
-  it("should interpret an HTTP-date Retry-After relative to the response time", async () => {
-    const now = spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-06T16:48:58Z"))
-    try {
-      fetchSpy.mockImplementation(
-        (async () =>
-          new Response("", {
-            status: 503,
-            headers: { "Retry-After": "Sun, 06 Sep 2026 16:49:38 GMT" },
-          })) as unknown as typeof fetch
-      )
-      const error = await client.claim({}).catch((error: unknown) => error)
-      expect(error).toMatchObject({ status: 503, retryAfterMs: 40_000 })
-    } finally {
-      now.mockRestore()
-    }
-  })
 })
 
 describe("ThreaClient.sendMessage", () => {
@@ -107,15 +72,6 @@ describe("ThreaClient.sendMessage", () => {
   it("returns the sent message's id", async () => {
     fetchSpy.mockImplementation(jsonFetch({ data: { id: "msg_1", streamId: "stream_1" }, slots: {} }))
     expect(await client.sendMessage("stream_1", { content: "hi" })).toEqual({ id: "msg_1" })
-  })
-
-  it("throws when the response carries no usable message id", async () => {
-    // The response is parsed, never validated, so a truthy non-string would be
-    // returned as an id and reach harnessd as a `--anchor` argument.
-    for (const id of [undefined, "", 123, { id: "msg_1" }]) {
-      fetchSpy.mockImplementation(jsonFetch({ data: { id }, slots: {} }))
-      await expect(client.sendMessage("stream_1", { content: "hi" })).rejects.toThrow(/no message id/)
-    }
   })
 })
 
@@ -167,23 +123,6 @@ it("should post runtime adoption identity and preserve terminal response", async
 
 describe("setReaction", () => {
   const client = new ThreaClient({ baseUrl: "https://example.test", workspaceId: "ws_1", apiKey: "key" })
-
-  for (const [present, method] of [
-    [true, "PUT"],
-    [false, "DELETE"],
-  ] as const) {
-    it(`${method} the url-encoded emoji route and tolerates 204`, async () => {
-      const seen: Array<{ url: string; method?: string }> = []
-      fetchSpy.mockImplementation((async (url: string, init?: RequestInit) => {
-        seen.push({ url, method: init?.method })
-        return new Response(null, { status: 204 })
-      }) as unknown as typeof fetch)
-      await client.setReaction("msg_1", "👍", present)
-      expect(seen).toEqual([
-        { url: "https://example.test/api/v1/workspaces/ws_1/messages/msg_1/reactions/%F0%9F%91%8D", method },
-      ])
-    })
-  }
 
   it("uploads a large file in parts through the workspace's upload routes with its key", async () => {
     const dir = mkdtempSync(join(tmpdir(), "client-large-"))

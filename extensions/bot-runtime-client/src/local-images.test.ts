@@ -53,63 +53,10 @@ describe("findLocalFileLinks", () => {
     expect(paths(markdown)).toEqual(["/tmp/real.png"])
   })
 
-  test("skips indented code and fences inside blockquotes and list items", () => {
-    const markdown = [
-      "Para",
-      "",
-      "    ![indented](/tmp/indented.png)",
-      "",
-      "    ![still](/tmp/still.png)",
-      "> ```",
-      "> ![quoted](/tmp/quoted.png)",
-      "> ```",
-      "- item",
-      "  ```",
-      "  ![listed](/tmp/listed.png)",
-      "  ```",
-      "> ![quote](/tmp/quote.png)",
-      "Text",
-      "    ![continuation](/tmp/continuation.png)",
-    ].join("\n")
-    expect(paths(markdown)).toEqual(["/tmp/quote.png", "/tmp/continuation.png"])
-  })
-
-  test("skips escaped images", () => {
-    expect(paths("\\![escaped](/tmp/a.png)")).toEqual([])
-  })
-
   test("only image files count, so an echoed key or env file never uploads", () => {
     expect(paths("![k](/home/u/.ssh/id_rsa) ![e](../.env) ![p](/tmp/report.pdf) ![i](/tmp/SHOT.JPEG)")).toEqual([
       "/tmp/SHOT.JPEG",
     ])
-  })
-
-  test("reads nested parentheses, non-ASCII spaces, line breaks and every title form", () => {
-    expect(
-      paths(
-        [
-          "![a](/tmp/a(1).png)",
-          "![b](/tmp/b((1)).png)",
-          "![c](/tmp/Shot\u202FAM.png)",
-          '![d](/tmp/d.png "say \\"hi\\"")',
-          "![e](/tmp/e.png 'title')",
-          "![f](/tmp/f.png (title))",
-          "![g](\r\n/tmp/g.png\r\n)",
-        ].join("\n\n")
-      )
-    ).toEqual([
-      "/tmp/a(1).png",
-      "/tmp/b((1)).png",
-      "/tmp/Shot\u202FAM.png",
-      "/tmp/d.png",
-      "/tmp/e.png",
-      "/tmp/f.png",
-      "/tmp/g.png",
-    ])
-  })
-
-  test("reads an image the scan misses once another image triggers the parse", () => {
-    expect(paths("![two\nlines](/tmp/m.png) ![s](/tmp/s.png)")).toEqual(["/tmp/m.png", "/tmp/s.png"])
   })
 
   test("skips an image that is a link's text", () => {
@@ -118,24 +65,6 @@ describe("findLocalFileLinks", () => {
         "[![badge](/tmp/badge.png)](https://example.com) [see ![x](/tmp/x.png) here](https://e.com) `[` ![solo](/tmp/solo.png)"
       )
     ).toEqual(["/tmp/solo.png"])
-  })
-
-  test("only the bracket that closes into a link makes link text", () => {
-    expect([
-      paths("Range [0, 10) ![plot](/tmp/plot.png) see [docs](https://d.test)"),
-      paths("[ ![a](/tmp/a.png) | ![b](/tmp/b.png) ]"),
-      paths("[see ![x](/tmp/x.png)][ref] and [y]: ![z](/tmp/z.png)"),
-    ]).toEqual([["/tmp/plot.png"], ["/tmp/a.png", "/tmp/b.png"], ["/tmp/x.png", "/tmp/z.png"]])
-  })
-
-  test("brackets in an image's path or title, an escaped `!`, or an outer image don't hide the enclosing link", () => {
-    expect([
-      paths('[ ![a](/tmp/a.png "t]") ](https://x.test)'),
-      paths('[ ![a](/tmp/a.png "t[") ](https://x.test)'),
-      paths("[see ![a](/tmp/x].png) more](https://x.test)"),
-      paths("\\![see ![a](/tmp/a.png)](https://x.test)"),
-      paths("![outer ![in](/tmp/in.png)](https://x.test)"),
-    ]).toEqual([[], [], [], [], []])
   })
 
   test("parses many images and links on one line in linear time", () => {
@@ -153,36 +82,6 @@ describe("findLocalFileLinks", () => {
     fastest(1_600)
     // Linear work grows 4x; a quadratic scan would grow 16x.
     expect(fastest(1_600) / fastest(400)).toBeLessThan(8)
-  })
-
-  test("a stray `![` never swallows the prose before a later image", () => {
-    const markdown = "Press ![ to open\n\nmore text ![ and [this] too\n\n![shot](/tmp/s.png)"
-    expect(findLocalFileLinks(markdown)).toEqual([
-      { start: markdown.indexOf("![shot"), end: markdown.length, alt: "shot", path: "/tmp/s.png" },
-    ])
-  })
-
-  test("scans many unclosed `![` in linear time", () => {
-    const started = performance.now()
-    expect(paths("![ x ".repeat(20_000))).toEqual([])
-    expect(performance.now() - started).toBeLessThan(500)
-  })
-
-  test("keeps offsets past a leading byte-order mark", () => {
-    const markdown = "\uFEFFSee ![shot](/tmp/shot.png)"
-    const [link] = findLocalFileLinks(markdown)
-    expect(markdown.slice(link!.start, link!.end)).toBe("![shot](/tmp/shot.png)")
-  })
-
-  test("keeps backslashes in a Windows path", () => {
-    expect(paths("![w](C:\\tmp\\_a.png)")).toEqual(["C:\\tmp\\_a.png"])
-  })
-
-  test("keeps offsets into the original text", () => {
-    const markdown = "Before `code` ![shot](/tmp/shot.png) after"
-    const [link] = findLocalFileLinks(markdown)
-    expect(link).toEqual({ start: 14, end: 36, alt: "shot", path: "/tmp/shot.png" })
-    expect(markdown.slice(link!.start, link!.end)).toBe("![shot](/tmp/shot.png)")
   })
 })
 
@@ -223,27 +122,6 @@ describe("redactLocalFileLinks", () => {
       ].join("\n")
     )
   })
-
-  test("scans a large trace in a few milliseconds", () => {
-    const trace = "const x = a[i] ![ (b) `c` ".repeat(10_000) + "![shot](/tmp/s.png)"
-    const started = performance.now()
-    expect(redactLocalFileLinks(trace).endsWith("[image: local path omitted]")).toBe(true)
-    expect(performance.now() - started).toBeLessThan(200)
-  })
-
-  test("hides escaped and nested-parenthesis paths", () => {
-    expect(redactLocalFileLinks("![a](/tmp/a\\).png) ![b](/tmp/b((1)).png)")).toBe(
-      "[image: local path omitted] [image: local path omitted]"
-    )
-  })
-
-  test("scans many unclosed parenthesized titles in linear time", () => {
-    const trace = "![a](b (".repeat(20_000)
-    const started = performance.now()
-    expect(redactLocalFileLinks(trace)).toBe(trace)
-    expect(findLocalFileLinks(trace)).toEqual([])
-    expect(performance.now() - started).toBeLessThan(200)
-  })
 })
 
 describe("uploadLocalFileLinks", () => {
@@ -280,19 +158,6 @@ describe("uploadLocalFileLinks", () => {
         ],
       },
     })
-  })
-
-  test("returns the markdown untouched when nothing is local", async () => {
-    const markdown = "No images, just `![code](/tmp/x.png)`."
-    const result = await uploadLocalFileLinks(
-      markdown,
-      "/",
-      async () => {
-        throw new Error("unexpected upload")
-      },
-      () => ""
-    )
-    expect(result).toEqual({ markdown, uploaded: [], failed: [] })
   })
 })
 

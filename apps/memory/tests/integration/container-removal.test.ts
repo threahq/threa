@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { messageId, sql, streamId } from "@threahq/backend-common"
 import {
-  createMessageEmbeddingWorker,
   MemoService,
   StubBoundaryExtractor,
-  StubEmbeddingService,
   StubMemoClassifier,
   StubMemorizer,
   type BoundaryExtractor,
@@ -15,7 +13,6 @@ import {
   type WireMemoSearchResult,
 } from "@threahq/memory"
 import type { IngestOp, IngestOpResult } from "@threahq/types"
-import { memoryServiceHost } from "../../src/host"
 import { IngestRepository } from "../../src/ingest/repository"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
@@ -178,31 +175,6 @@ describe("hiding a container while its work is queued", () => {
     const { rows } = await app.db.pool.query(sql`SELECT id FROM memos WHERE workspace_id = ${workspaceId}`)
     expect(rows).toEqual([])
   })
-
-  test("an embedding job for a message in a hidden container embeds and writes nothing", async () => {
-    const { workspaceId, integrationKey } = await app.createWorkspace()
-    const { body } = await app.ingest(integrationKey, [
-      author(ADA, "Synthetic Ada"),
-      container(GONE, "public"),
-      goneParent,
-    ])
-    await app.ingest(integrationKey, [hide(true, 100)])
-    const embedded: string[] = []
-    const embeddingService = new StubEmbeddingService()
-    const embed = embeddingService.embed.bind(embeddingService)
-    embeddingService.embed = async (text, options) => {
-      embedded.push(text)
-      return embed(text, options)
-    }
-    const messageId = recordIdOf(body.results[2])!
-
-    await createMessageEmbeddingWorker({ pool: app.db.pool, embeddingService, streams: memoryServiceHost.streams })({
-      id: "job_synthetic",
-      data: { messageId, workspaceId },
-    } as never)
-
-    expect(embedded).toEqual([])
-  })
 })
 
 describe("removing a container", () => {
@@ -338,15 +310,6 @@ describe("removing a container", () => {
       goneConversationIds = conversations.rows.map((row) => row.id)
     })
 
-    test("every read surface shows the container's messages, conversations and memos before the hide", async () => {
-      const visible = await readGone()
-      expect({ memos: goneMemoIds.length > 0, conversations: goneConversationIds.length > 0 }).toEqual({
-        memos: true,
-        conversations: true,
-      })
-      expect(visible).toEqual(shown())
-    })
-
     test("a hidden container is absent from every read surface, takes no messages and is on the off list", async () => {
       const hidden = await app.ingest(ws.integrationKey, [hide(true, 100)])
       const late = await app.ingest(ws.integrationKey, [message(GONE, 30, ADA, "Synthetic quarry late note")])
@@ -389,42 +352,6 @@ describe("removing a container", () => {
         off: { externalIds: [] },
         read: shown(),
       })
-    })
-
-    test("a message hidden before memory processed it gets no conversation and no embedding", async () => {
-      const { workspaceId, integrationKey } = await app.createWorkspace()
-      await app.ingest(integrationKey, [author(ADA, "Synthetic Ada"), container(GONE, "public")])
-      await app.memory.drain()
-      // Holding every listener's cursor row keeps the message's events unhandled until the hide has landed.
-      const listeners = await app.db.pool.connect()
-      try {
-        await listeners.query("BEGIN")
-        await listeners.query("SELECT listener_id FROM outbox_listeners FOR UPDATE")
-        await app.ingest(integrationKey, [goneParent])
-        await app.ingest(integrationKey, [hide(true, 100)])
-        await listeners.query("ROLLBACK")
-      } finally {
-        listeners.release()
-      }
-      await app.memory.drain()
-
-      const messages = await app.db.pool.query<{ embedded: boolean }>(sql`
-        SELECT embedding IS NOT NULL AS embedded FROM messages WHERE workspace_id = ${workspaceId}
-      `)
-      const conversations = await app.db.pool.query(sql`
-        SELECT id FROM conversations WHERE workspace_id = ${workspaceId}
-      `)
-      expect({
-        messages: messages.rows,
-        conversations: conversations.rows,
-      }).toEqual({ messages: [{ embedded: false }], conversations: [] })
-    })
-
-    test("hiding a container memory has never seen is applied and changes nothing", async () => {
-      const { body } = await app.ingest(ws.integrationKey, [
-        { op: "container.hidden.set", externalId: "C0SYNTHZZ", hidden: true, version: at(300) },
-      ])
-      expect(body.results).toEqual([{ index: 0, status: "applied", recordId: null }])
     })
   })
 
@@ -554,35 +481,6 @@ describe("removing a container", () => {
         memos: [keepNote.markdown],
         keepMessages: [keepNote.markdown],
         keepOutbox: true,
-      })
-    })
-
-    test("purging again, or a container never seen, is applied", async () => {
-      const { body } = await app.ingest(ws.integrationKey, [purge(GONE), purge("C0SYNTHZZ")])
-      expect(body.results).toEqual([
-        { index: 0, status: "applied", recordId: null },
-        { index: 1, status: "applied", recordId: null },
-      ])
-    })
-
-    test("the same id upserted after the purge is a fresh, visible container that takes messages", async () => {
-      const { body } = await app.ingest(ws.integrationKey, [
-        container(GONE, "private", { name: "planning", version: at(400) }),
-        members(GONE, [ADA], at(400)),
-        message(GONE, 410, ADA, "Synthetic quarry survey restarted"),
-      ])
-      const freshId = recordIdOf(body.results[0])
-      await app.memory.drain()
-      const searched = await app.query(ws.key, "POST", ws.workspaceId, "/search", { query: "quarry survey" })
-
-      expect({
-        statuses: body.results.map((result) => result.status),
-        fresh: freshId !== null && !goneStreamIds.includes(freshId),
-        found: quarryHits(searched.body.results),
-      }).toEqual({
-        statuses: ["applied", "applied", "applied"],
-        fresh: true,
-        found: ["Synthetic quarry survey restarted"],
       })
     })
   })

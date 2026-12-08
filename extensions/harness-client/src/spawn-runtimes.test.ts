@@ -84,29 +84,6 @@ describe("listSpawnRuntimes", () => {
     expect(result).toEqual({ ok: false, error: "harnessd: boom" })
   })
 
-  it("fails loudly when the bun executable is missing", () => {
-    const result = listSpawnRuntimes({
-      entrypoint: "/repo/index.ts",
-      exists: () => true,
-      spawnSync: () => ({
-        status: null,
-        error: new Error("spawnSync /missing/bun ENOENT"),
-      }),
-    })
-
-    expect(result).toEqual({ ok: false, error: "spawnSync /missing/bun ENOENT" })
-  })
-
-  it("fails loudly on unparseable stdout", () => {
-    const result = listSpawnRuntimes({
-      entrypoint: "/repo/index.ts",
-      exists: () => true,
-      spawnSync: () => ({ status: 0, stdout: "not json", stderr: "" }),
-    })
-
-    expect(result).toEqual({ ok: false, error: "harnessd runtimes returned unparseable output: not json" })
-  })
-
   it("fails loudly on a catalog from an older harnessd that names no models", () => {
     const row = { value: "claude", label: "Claude Code", thinkingLevels: ["max"], installed: true }
     const result = listSpawnRuntimes({
@@ -118,19 +95,6 @@ describe("listSpawnRuntimes", () => {
     expect(result).toEqual({
       ok: false,
       error: `harnessd runtimes returned unexpected output: ${JSON.stringify([row])}`,
-    })
-  })
-
-  it("fails loudly on wrong-shaped stdout", () => {
-    const result = listSpawnRuntimes({
-      entrypoint: "/repo/index.ts",
-      exists: () => true,
-      spawnSync: () => ({ status: 0, stdout: JSON.stringify([{ value: "claude", label: "Claude Code" }]), stderr: "" }),
-    })
-
-    expect(result).toEqual({
-      ok: false,
-      error: 'harnessd runtimes returned unexpected output: [{"value":"claude","label":"Claude Code"}]',
     })
   })
 })

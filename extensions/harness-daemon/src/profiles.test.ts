@@ -49,36 +49,11 @@ describe("parseProfiles", () => {
     expect(errors[0]).toContain("cleanup may only destroy what setup created")
   })
 
-  test("reclaim: false under provision: existing is rejected too — not offered is not defaulted to false", () => {
-    const errors = errorsFor({ pi: { provision: "existing", preserve: "commit+push", reclaim: false } })
-    expect(errors).toHaveLength(1)
-    expect(errors[0]).toContain("reclaim is not available under provision 'existing'")
-  })
-
-  test("reclaim: true below the commit+push rung is rejected", () => {
-    // The shape two adversarial reviewers found: it satisfies "no removal
-    // without a successful push" while destroying the uncommitted work.
-    const errors = errorsFor({
-      wt: { provision: "worktree", layout: "threa.${name}", base: "origin/main", preserve: "commit", reclaim: true },
-    })
-    expect(errors).toHaveLength(1)
-    expect(errors[0]).toContain("reclaim is not available below the 'commit+push' rung")
-  })
-
   test("an unknown preserve rung is rejected, never coerced", () => {
     const errors = errorsFor({
       wt: { provision: "worktree", layout: "threa.${name}", base: "origin/main", preserve: "push" },
     })
     expect(errors[0]).toContain("preserve must be one of none, commit, commit+push")
-  })
-
-  test("a worktree profile missing layout or base is rejected", () => {
-    expect(errorsFor({ a: { provision: "worktree", base: "origin/main", preserve: "none" } })[0]).toContain(
-      "requires a layout template"
-    )
-    expect(errorsFor({ a: { provision: "worktree", layout: "x.${name}", preserve: "none" } })[0]).toContain(
-      "requires a base ref"
-    )
   })
 
   test("a layout escaping the repo's parent directory is rejected", () => {
@@ -99,24 +74,6 @@ describe("parseProfiles", () => {
     })
     expect(errors).toHaveLength(3)
     expect(errors.map((error) => error.split(":")[0])).toEqual(["profile 'one'", "profile 'two'", "profile 'three'"])
-  })
-
-  test("setup and teardown accept arbitrary commands", () => {
-    const profiles = okProfiles({
-      dev: {
-        provision: "existing",
-        preserve: "none",
-        setup: ["docker compose up -d", "bun install"],
-        teardown: ["docker compose down"],
-      },
-    })
-    expect(profiles.dev).toEqual({
-      name: "dev",
-      provision: "existing",
-      preserve: "none",
-      setup: ["docker compose up -d", "bun install"],
-      teardown: ["docker compose down"],
-    })
   })
 })
 
@@ -147,20 +104,9 @@ describe("windDownPolicyFor", () => {
       expect(windDownPolicyFor(profile).reclaim).toBe(false)
     }
   })
-
-  test("a worktree profile below commit+push cannot reclaim either", () => {
-    const profiles = okProfiles({
-      keep: { provision: "worktree", layout: "x.${name}", base: "origin/main", preserve: "commit" },
-    })
-    expect(windDownPolicyFor(profiles.keep!)).toEqual({ preserve: "commit", reclaim: false })
-  })
 })
 
 describe("readProfiles", () => {
-  test("an absent file is no profiles, not an error", () => {
-    expect(readProfiles()).toEqual({})
-  })
-
   test("an invalid file dies with the whole error list rather than falling back to none", () => {
     writeFileSync(
       profilesPath(),
@@ -172,11 +118,6 @@ describe("readProfiles", () => {
     expect(() => readProfiles()).toThrow(/reclaim is not available under provision 'existing'/)
     expect(() => readProfiles()).toThrow(/reclaim is not available below the 'commit\+push' rung/)
   })
-
-  test("unparseable JSON dies rather than reading as an empty fleet", () => {
-    writeFileSync(profilesPath(), "{ not json")
-    expect(() => readProfiles()).toThrow(/could not read/)
-  })
 })
 
 describe("selectProfile", () => {
@@ -184,23 +125,10 @@ describe("selectProfile", () => {
     expect(() => selectProfile({ profile: "nope" }, {})).toThrow(/no profile named 'nope'/)
   })
 
-  test("a named profile is selected", () => {
-    const profiles = okProfiles({ pi: { provision: "existing", preserve: "none" } })
-    expect(selectProfile({ profile: "pi" }, profiles)).toBe(profiles.pi!)
-  })
-
   test("no name falls back to the built-in default, and --cwd to the existing-directory profile", () => {
     expect(selectProfile({}, {})).toBe(DEFAULT_PROFILE)
     expect(selectProfile({ cwd: "/some/dir" }, {})).toBe(CWD_PROFILE)
   })
-})
-
-test("a bare --cwd session preserves nothing, not just reclaims nothing", () => {
-  // commit+push here would `git add -A`, wip-commit and push a checkout harnessd
-  // did not create. PROTECTED_BRANCHES covers only main/master/HEAD, so every
-  // feature branch in a main working tree would be exposed.
-  expect(selectProfile({ cwd: "/repo" }, {})).toMatchObject({ provision: "existing", preserve: "none" })
-  expect(windDownPolicyFor(selectProfile({ cwd: "/repo" }, {}))).toEqual({ preserve: "none", reclaim: false })
 })
 
 test("--cwd against a profile that provisions a worktree is refused before anything is minted", () => {

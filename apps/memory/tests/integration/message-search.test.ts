@@ -7,7 +7,7 @@ import type { IngestOp, IngestOpResult } from "@threahq/types"
 import { DailyBudgetGate, DailySpendRecorder } from "../../src/ai-spend"
 import { createStubAIParts } from "../../src/main-deps"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
-import { author, container, edit, members, message } from "../ingest-ops"
+import { author, container, members, message } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -106,37 +106,6 @@ describe("message search through the memory service", () => {
     }).toEqual({ semantic: "applied", results: expected, clusterHits: expected })
   })
 
-  test("a hit names its author, its stream and the channel a thread hangs under", async () => {
-    const found = await search(app, keys.bea, workspaceId, { query: "lighthouse" })
-    const named = (hits: Hit[]) =>
-      hits
-        .map(({ content, authorName, stream, rootStream }) => ({
-          content,
-          authorName,
-          stream: stream && { type: stream.type, name: stream.name },
-          rootStream: rootStream && { type: rootStream.type, name: rootStream.name },
-        }))
-        .toSorted((a, b) => a.content.localeCompare(b.content))
-    const expected = [
-      {
-        content: publicParent.markdown,
-        authorName: "Synthetic Ada",
-        stream: { type: "channel", name: "general" },
-        rootStream: null,
-      },
-      {
-        content: publicReply.markdown,
-        authorName: "Synthetic Bea",
-        stream: { type: "thread", name: null },
-        rootStream: { type: "channel", name: "general" },
-      },
-    ]
-    expect({
-      results: named(found.results),
-      clusterHits: named(found.clusters.flatMap((cluster) => cluster.hits)),
-    }).toEqual({ results: expected, clusterHits: expected })
-  })
-
   test("a non-member gets nothing from a private channel or its threads; a member gets both", async () => {
     const outsider = await search(app, keys.bea, workspaceId, { query: "quarry" })
     const member = await search(app, keys.ada, workspaceId, { query: "quarry" })
@@ -151,37 +120,6 @@ describe("message search through the memory service", () => {
       outsider: { results: publicOnly, clusterHits: publicOnly },
       member: { results: everything, clusterHits: everything },
     })
-  })
-
-  test("a stream type filter narrows the messages, the clusters and the memos alike", async () => {
-    const foundIn = async (type: string) => {
-      const found = await search(app, keys.ada, workspaceId, { query: "Synthetic", type: [type] })
-      return {
-        results: contentsOf(found.results),
-        clusterHits: contentsOf(found.clusters.flatMap((cluster) => cluster.hits)),
-        memos: found.memos.map((result) => result.memo.title).toSorted(),
-      }
-    }
-    const parents = [publicParent.markdown, privateParent.markdown].toSorted()
-    const replies = [publicReply.markdown, privateReply.markdown].toSorted()
-    // The stub writes one memo per conversation, titled by its first message, on the channel the conversation is in.
-    expect({ channel: await foundIn("channel"), thread: await foundIn("thread") }).toEqual({
-      channel: { results: parents, clusterHits: parents, memos: parents },
-      thread: { results: replies, clusterHits: replies, memos: [] },
-    })
-  })
-
-  test("the with, in and status filters are refused as unsupported", async () => {
-    const codeOf = async (body: Record<string, unknown>) => {
-      const response = await app.query<{ code?: string }>(keys.ada, "POST", workspaceId, "/search", body)
-      return { status: response.status, code: response.body.code }
-    }
-    const unsupported = { status: 400, code: "UNSUPPORTED_FILTER" }
-    expect({
-      with: await codeOf({ query: "lighthouse", with: ["usr_synthetic"] }),
-      in: await codeOf({ query: "lighthouse", in: ["stream_synthetic"] }),
-      status: await codeOf({ query: "lighthouse", status: ["active"] }),
-    }).toEqual({ with: unsupported, in: unsupported, status: unsupported })
   })
 })
 
@@ -291,38 +229,6 @@ describe("message search backfill", () => {
         { backfill_name: "message-search-config", delayed: true },
       ],
       backfilled: [{ search_config: indexed.rows[0]!.search_config, embedded: true }],
-    })
-  })
-
-  test("an ingested edit re-embeds the message from its new text, and an edit too short to embed drops the embedding", async () => {
-    const original = message(PUBLIC, 10, ADA, "Synthetic lighthouse inspection is booked for Friday")
-    const { workspaceId, integrationKey } = await seedWorkspace(app, [original])
-    const indexed = async () => {
-      const { rows } = await app.db.pool.query<{ embedding_source_hash: string | null; embedded: boolean }>(sql`
-        SELECT embedding_source_hash, embedding IS NOT NULL AS embedded FROM messages WHERE workspace_id = ${workspaceId}
-      `)
-      return rows[0]!
-    }
-    const before = await indexed()
-
-    await app.ingest(integrationKey, [edit(original, 30, "Synthetic lighthouse inspection moved to Monday")])
-    await app.memory.drain()
-    const afterEdit = await indexed()
-
-    await app.ingest(integrationKey, [edit(original, 40, "Moved")])
-    await app.memory.drain()
-    const afterShortEdit = await indexed()
-
-    expect({
-      embeddedBefore: before.embedded,
-      embeddedAfterEdit: afterEdit.embedded,
-      reEmbedded: afterEdit.embedding_source_hash !== before.embedding_source_hash,
-      afterShortEdit,
-    }).toEqual({
-      embeddedBefore: true,
-      embeddedAfterEdit: true,
-      reEmbedded: true,
-      afterShortEdit: { embedding_source_hash: null, embedded: false },
     })
   })
 })

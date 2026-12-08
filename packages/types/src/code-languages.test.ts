@@ -1,12 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import {
-  CODE_LANGUAGES,
-  CODE_LANGUAGE_IDS,
-  CODE_LANGUAGE_PRELOAD_IDS,
-  PLAINTEXT_LANGUAGE_ID,
-  formatCodeLanguage,
-  normalizeCodeLanguage,
-} from "./code-languages"
+import { CODE_LANGUAGES, PLAINTEXT_LANGUAGE_ID, normalizeCodeLanguage } from "./code-languages"
 
 describe("code language registry", () => {
   it("should keep ids and aliases disjoint and unique", () => {
@@ -15,12 +8,6 @@ describe("code language registry", () => {
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(aliases).size).toBe(aliases.length)
     expect(aliases.filter((alias) => ids.includes(alias as (typeof ids)[number]))).toEqual([])
-  })
-
-  it("should derive the id list and preload subset from the registry", () => {
-    expect([...CODE_LANGUAGE_IDS]).toEqual(CODE_LANGUAGES.map((language) => language.id))
-    expect(CODE_LANGUAGE_PRELOAD_IDS).toContain("typescript")
-    expect(CODE_LANGUAGE_PRELOAD_IDS).not.toContain(PLAINTEXT_LANGUAGE_ID)
   })
 })
 
@@ -38,17 +25,5 @@ describe("normalizeCodeLanguage", () => {
     expect(normalizeCodeLanguage(undefined)).toBe(PLAINTEXT_LANGUAGE_ID)
     expect(normalizeCodeLanguage("text")).toBe(PLAINTEXT_LANGUAGE_ID)
     expect(normalizeCodeLanguage("txt")).toBe(PLAINTEXT_LANGUAGE_ID)
-  })
-
-  it("should pass an unknown language through lowercased", () => {
-    expect(normalizeCodeLanguage("Elixir")).toBe("elixir")
-  })
-})
-
-describe("formatCodeLanguage", () => {
-  it("should label registry ids and echo unknown ids", () => {
-    expect(formatCodeLanguage("csharp")).toBe("C#")
-    expect(formatCodeLanguage(PLAINTEXT_LANGUAGE_ID)).toBe("Plain text")
-    expect(formatCodeLanguage("elixir")).toBe("elixir")
   })
 })

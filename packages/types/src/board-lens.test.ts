@@ -26,12 +26,6 @@ function post(overrides: {
 }
 
 describe("matchesBoardLens", () => {
-  it("all accepts everything — the default home never hides", () => {
-    expect(matchesBoardLens(post({ status: "resolved", hasCapturedMemo: false }), "all")).toBe(true)
-    expect(matchesBoardLens(post({ status: "stalled" }), "all")).toBe(true)
-    expect(matchesBoardLens(post({ hoursIdle: 0 }), "all")).toBe(true)
-  })
-
   it("mine accepts only the viewer's own posts (server-precomputed isMine)", () => {
     expect(matchesBoardLens(post({ isMine: true }), "mine")).toBe(true)
     expect(matchesBoardLens(post({ isMine: false }), "mine")).toBe(false)

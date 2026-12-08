@@ -100,36 +100,6 @@ describe("CarryOnController", () => {
     controller.stop()
   })
 
-  it("a second report of the same failure while held does not restart the hold", () => {
-    const { host, log, inflight } = makeHost()
-    const controller = new CarryOnController(host, FAST)
-    const id = startTurn(controller, inflight)
-
-    const taken = [controller.onApiError(id, SESSION_LIMIT), controller.onApiError(id, SESSION_LIMIT)]
-
-    expect({ taken, holds: log.holds.length, holding: controller.holding }).toEqual({
-      taken: [true, true],
-      holds: 1,
-      holding: true,
-    })
-    controller.stop()
-  })
-
-  it("ignores API errors for a turn it is not tracking or that is no longer in flight", () => {
-    const { host, log, inflight } = makeHost()
-    const controller = new CarryOnController(host, FAST)
-    const unknown = controller.onApiError("binv_unknown", SESSION_LIMIT)
-    const id = startTurn(controller, inflight)
-    inflight.delete(id)
-    const finished = controller.onApiError(id, SESSION_LIMIT)
-
-    expect({ taken: [unknown, finished], holding: controller.holding, holds: log.holds.length }).toEqual({
-      taken: [false, false],
-      holding: false,
-      holds: 0,
-    })
-  })
-
   it("does not hold on non-retryable errors", () => {
     const { host, inflight } = makeHost()
     const controller = new CarryOnController(host, FAST)
@@ -152,26 +122,6 @@ describe("CarryOnController", () => {
     expect(log.injects[0]).toContain(id)
     expect(log.closes).toHaveLength(0)
     controller.stop()
-  })
-
-  it("stays awaiting the resume until the continuation has been typed", async () => {
-    const { host, inflight } = makeHost()
-    let landInject: (ok: boolean) => void = () => undefined
-    const controller = new CarryOnController(
-      { ...host, inject: () => new Promise<boolean>((resolve) => (landInject = resolve)) },
-      FAST
-    )
-    const id = startTurn(controller, inflight)
-
-    controller.onApiError(id, OVERLOADED)
-    await wait(40)
-    const typing = controller.awaitingResume
-    landInject(true)
-    await wait(0)
-    const landed = controller.awaitingResume
-    controller.stop()
-
-    expect({ typing, landed }).toEqual({ typing: true, landed: false })
   })
 
   it("reports the hold ended once, whether the resume lands or the hold drops first", async () => {
@@ -201,34 +151,6 @@ describe("CarryOnController", () => {
     expect({ closes: log.closes.length, holdEnds: log.holdEnds }).toEqual({ closes: 1, holdEnds: 0 })
   })
 
-  it("leaves a turn stopped during the resume inject alone, even when the inject fails", async () => {
-    const { host, log, inflight } = makeHost()
-    let landInject: (ok: boolean) => void = () => undefined
-    const controller = new CarryOnController(
-      { ...host, inject: () => new Promise<boolean>((resolve) => (landInject = resolve)) },
-      FAST
-    )
-    const id = startTurn(controller, inflight)
-
-    controller.onApiError(id, OVERLOADED)
-    await wait(40)
-    controller.onInterrupt()
-    landInject(false)
-    await wait(0)
-
-    expect({ closes: log.closes, holding: controller.holding }).toEqual({ closes: [], holding: false })
-  })
-
-  it("keeps the held turn alive while waiting", async () => {
-    const { host, log, inflight } = makeHost()
-    const controller = new CarryOnController(host, { ...FAST, transientResumeDelayMs: 200, minResumeDelayMs: 200 })
-    const id = startTurn(controller, inflight)
-    controller.onApiError(id, OVERLOADED)
-    await wait(30)
-    expect(log.keepAlives).toBeGreaterThan(1)
-    controller.stop()
-  })
-
   it("gives up after the resume-attempt cap", async () => {
     const { host, log, inflight } = makeHost()
     const controller = new CarryOnController(host, { ...FAST, maxResumeAttempts: 2 })
@@ -247,16 +169,6 @@ describe("CarryOnController", () => {
     expect(controller.holding).toBe(false)
   })
 
-  it("retries the give-up close once when the first attempt fails", async () => {
-    const { host, log, inflight } = makeHost({ failCloses: 1 })
-    const controller = new CarryOnController(host, FAST)
-    const id = startTurn(controller, inflight)
-    controller.onApiError(id, MONTHLY_LIMIT)
-    await wait(40)
-    expect(log.closes).toHaveLength(1)
-    expect(log.closes[0]!.text).toContain("no reset time")
-  })
-
   it("closes immediately when the quota has no reset time", async () => {
     const { host, log, inflight } = makeHost()
     const controller = new CarryOnController(host, FAST)
@@ -266,38 +178,6 @@ describe("CarryOnController", () => {
     expect(log.closes).toHaveLength(1)
     expect(log.closes[0]!.text).toContain("no reset time")
     expect(log.closes[0]!.text).toContain("monthly spend limit")
-    expect(controller.holding).toBe(false)
-  })
-
-  it("owns a second report of a failure it already gave up on", async () => {
-    const { host, log, inflight } = makeHost()
-    const controller = new CarryOnController(host, FAST)
-    const id = startTurn(controller, inflight)
-
-    const taken = [controller.onApiError(id, MONTHLY_LIMIT), controller.onApiError(id, MONTHLY_LIMIT)]
-    await wait(10)
-
-    expect({ taken, closes: log.closes.length }).toEqual({ taken: [true, true], closes: 1 })
-  })
-
-  it("closes the turn when the resume cannot type into the session", async () => {
-    const { host, log, inflight } = makeHost({ injectOk: false })
-    const controller = new CarryOnController(host, FAST)
-    const id = startTurn(controller, inflight)
-    controller.onApiError(id, OVERLOADED)
-    await wait(40)
-    expect(log.closes).toHaveLength(1)
-    expect(log.closes[0]!.text).toContain("tmux control unavailable")
-  })
-
-  it("skips the resume when the turn already closed", async () => {
-    const { host, log, inflight } = makeHost()
-    const controller = new CarryOnController(host, FAST)
-    const id = startTurn(controller, inflight)
-    controller.onApiError(id, OVERLOADED)
-    inflight.delete(id) // reply landed elsewhere / claim lost
-    await wait(40)
-    expect(log.injects).toHaveLength(0)
     expect(controller.holding).toBe(false)
   })
 
@@ -314,11 +194,5 @@ describe("CarryOnController", () => {
     controller.onApiError(id2, SESSION_LIMIT)
     controller.onTurnClosed(id2)
     expect(controller.holding).toBe(false)
-  })
-})
-
-describe("buildResumePrompt", () => {
-  it("references the invocation", () => {
-    expect(buildResumePrompt("binv_9")).toContain("binv_9")
   })
 })

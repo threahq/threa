@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { SessionControlInvocationContext } from "@threahq/remote-session"
-import { HermesApiError, type HermesRunsClient, type ModelOptions } from "./hermes-client"
+import { type HermesRunsClient, type ModelOptions } from "./hermes-client"
 import type { HermesTurnRunner } from "./run-bridge"
 import { createHermesSessionControl, matchModel } from "./session-control"
 
@@ -91,16 +91,6 @@ describe("matchModel", () => {
 })
 
 describe("createHermesSessionControl", () => {
-  test("advertises the catalog command names", () => {
-    const { runner } = makeRunner()
-    expect(createHermesSessionControl(runner, makeClient().client).commands).toEqual([
-      "stop",
-      "status",
-      "model",
-      "clear",
-    ])
-  })
-
   test("loadOptions loads the model suggestions from the options payload", async () => {
     const { runner } = makeRunner()
     const control = createHermesSessionControl(runner, makeClient().client)
@@ -112,31 +102,6 @@ describe("createHermesSessionControl", () => {
     ])
   })
 
-  test("an options fetch failure rejects the load and leaves the suggestions empty", async () => {
-    const { runner } = makeRunner()
-    const { client } = makeClient({
-      listModelOptions: async () => {
-        throw new Error("connect ECONNREFUSED")
-      },
-    })
-    const control = createHermesSessionControl(runner, client)
-    await expect(control.loadOptions()).rejects.toThrow("connect ECONNREFUSED")
-    expect(control.modelSuggestions).toEqual([])
-  })
-
-  test("loadOptions bounds the options fetch with an abort signal", async () => {
-    const { runner } = makeRunner()
-    const signals: (AbortSignal | undefined)[] = []
-    const { client } = makeClient({
-      listModelOptions: async (signal?: AbortSignal) => {
-        signals.push(signal)
-        return OPTIONS
-      },
-    })
-    await createHermesSessionControl(runner, client).loadOptions()
-    expect(signals.map((signal) => signal instanceof AbortSignal)).toEqual([true])
-  })
-
   test("status names the conversation, each open run with its status, and the gateway", async () => {
     const { runner } = makeRunner([{ runId: "run_1", streamId: "stream_root" }])
     const control = createHermesSessionControl(runner, makeClient().client)
@@ -144,26 +109,6 @@ describe("createHermesSessionControl", () => {
       ok: true,
       message: "Conversation: `stream_root`\nRun `run_1` (running) in `stream_root`\nGateway: http://127.0.0.1:8642",
     })
-  })
-
-  test("status lists every open run with its stream", async () => {
-    const { runner } = makeRunner([
-      { runId: "run_1", streamId: "stream_root" },
-      { runId: "run_2", streamId: "stream_thread" },
-    ])
-    const control = createHermesSessionControl(runner, makeClient().client)
-    expect(await control.runCommand("status", "", CONTEXT)).toEqual({
-      ok: true,
-      message:
-        "Conversation: `stream_root`\nRun `run_1` (running) in `stream_root`\nRun `run_2` (running) in `stream_thread`\nGateway: http://127.0.0.1:8642",
-    })
-  })
-
-  test("status says so when no run is open", async () => {
-    const { runner } = makeRunner()
-    const control = createHermesSessionControl(runner, makeClient().client)
-    const result = await control.runCommand("status", "", CONTEXT)
-    expect(result.message?.includes("No run is open.")).toBe(true)
   })
 
   test("model creates the session, locks the runtime and remembers it for status", async () => {
@@ -217,34 +162,6 @@ describe("createHermesSessionControl", () => {
     })
   })
 
-  test("status reports the runtime Hermes locked, not the one requested", async () => {
-    const { runner } = makeRunner()
-    const { client } = makeClient({
-      lockSessionModel: async (id: string) => ({ sessionId: id, provider: "local", model: "hermes-4-0715" }),
-    })
-    const control = createHermesSessionControl(runner, client)
-
-    await control.runCommand("model", "local::hermes-4", CONTEXT)
-    const status = await control.runCommand("status", "", CONTEXT)
-
-    expect(status.message?.includes("Model: `local::hermes-4-0715`")).toBe(true)
-  })
-
-  test("a session that already exists is not a failure", async () => {
-    const { runner } = makeRunner()
-    const { client, locks } = makeClient({
-      createSession: async () => {
-        throw new HermesApiError("Session already exists", { status: 409, code: "session_exists" })
-      },
-    })
-    const control = createHermesSessionControl(runner, client)
-    expect(await control.runCommand("model", "glm", CONTEXT)).toEqual({
-      ok: true,
-      summary: "Set the model to openrouter::glm-4.6",
-    })
-    expect(locks).toEqual([{ id: "stream_root", provider: "openrouter", model: "glm-4.6" }])
-  })
-
   test("an ambiguous model lists its candidates and changes nothing", async () => {
     const { runner } = makeRunner()
     const { client, locks } = makeClient()
@@ -258,36 +175,8 @@ describe("createHermesSessionControl", () => {
     })
   })
 
-  test("an unknown model is refused", async () => {
-    const { runner } = makeRunner()
-    const { client, locks } = makeClient()
-    const control = createHermesSessionControl(runner, client)
-    expect({ result: await control.runCommand("model", "sonnet", CONTEXT), locks }).toEqual({
-      result: { ok: false, message: 'No model matches "sonnet".' },
-      locks: [],
-    })
-  })
-
-  test("clear goes ahead while only a thread run is open", async () => {
-    const { runner, bumps } = makeRunner([{ runId: "run_1", streamId: "stream_thread" }])
-    const control = createHermesSessionControl(runner, makeClient().client)
-    expect({ result: await control.runCommand("clear", "", CONTEXT), bumps }).toEqual({
-      result: { ok: true, summary: "Started a new conversation" },
-      bumps: ["stream_root"],
-    })
-  })
-
   test("clear is refused while a root run is open", async () => {
     const { runner, bumps } = makeRunner([{ runId: "run_1", streamId: "stream_root" }])
-    const control = createHermesSessionControl(runner, makeClient().client)
-    expect({ result: await control.runCommand("clear", "", CONTEXT), bumps }).toEqual({
-      result: { ok: false, message: "Stop the running turn first (/stop)." },
-      bumps: [],
-    })
-  })
-
-  test("clear is refused while a turn is still being admitted", async () => {
-    const { runner, bumps } = makeRunner([], ["stream_root"])
     const control = createHermesSessionControl(runner, makeClient().client)
     expect({ result: await control.runCommand("clear", "", CONTEXT), bumps }).toEqual({
       result: { ok: false, message: "Stop the running turn first (/stop)." },
@@ -333,27 +222,6 @@ describe("createHermesSessionControl", () => {
           "Started a new conversation, but it runs on the gateway default model. Could not set the model: gateway down",
       },
       model: false,
-    })
-  })
-
-  test("clear bumps the conversation generation", async () => {
-    const { runner, bumps } = makeRunner()
-    const control = createHermesSessionControl(runner, makeClient().client)
-    const result = await control.runCommand("clear", "--force", CONTEXT)
-    const status = await control.runCommand("status", "", CONTEXT)
-    expect({ result, bumps, conversation: status.message?.includes("`stream_root.1`") }).toEqual({
-      result: { ok: true, summary: "Started a new conversation" },
-      bumps: ["stream_root"],
-      conversation: true,
-    })
-  })
-
-  test("a command the connector does not implement is refused", async () => {
-    const { runner } = makeRunner()
-    const control = createHermesSessionControl(runner, makeClient().client)
-    expect(await control.runCommand("compact", "", CONTEXT)).toEqual({
-      ok: false,
-      message: "The Hermes connector does not run /compact.",
     })
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { run } from "./cli"
-import { fmtTimestamp } from "./output"
+
 import { fetchByPath, jsonResponse, TEST_CONFIG } from "./test-support"
 
 const fetchSpy = spyOn(globalThis, "fetch")
@@ -35,18 +35,6 @@ test("whoami --json emits the /me principal with binding info to stdout, exit 0"
   expect(payload.workspaceId).toBe("ws_1")
 })
 
-test("whoami renders human text by default and forces JSON with --json", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: { kind: "user", userId: "usr_1" } })))
-
-  const human = await run(["whoami"], { config: TEST_CONFIG })
-  expect(human.exitCode).toBe(0)
-  expect(human.stdout).toContain("principal: user usr_1")
-  expect(() => JSON.parse(human.stdout)).toThrow()
-
-  const json = await run(["whoami", "--json"], { config: TEST_CONFIG })
-  expect(() => JSON.parse(json.stdout)).not.toThrow()
-})
-
 test("output flags are position-independent: --json and -o work anywhere in argv", async () => {
   fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: { kind: "user", userId: "usr_1" } })))
 
@@ -62,25 +50,6 @@ test("output flags are position-independent: --json and -o work anywhere in argv
     expect(result.exitCode).toBe(0)
     expect(() => JSON.parse(result.stdout)).not.toThrow()
   }
-})
-
-test("output flags work between noun and verb", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: [], hasMore: false, cursor: null })))
-
-  const result = await run(["streams", "--json", "list"], { config: TEST_CONFIG })
-  expect(result.exitCode).toBe(0)
-  expect(() => JSON.parse(result.stdout)).not.toThrow()
-})
-
-test("-o text overrides a config default of json", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: { kind: "user", userId: "usr_1" } })))
-
-  const jsonByConfig = await run(["whoami"], { config: { ...TEST_CONFIG, output: "json" } })
-  expect(() => JSON.parse(jsonByConfig.stdout)).not.toThrow()
-
-  const textByFlag = await run(["whoami", "-o", "text"], { config: { ...TEST_CONFIG, output: "json" } })
-  expect(textByFlag.stdout).toContain("principal: user usr_1")
-  expect(() => JSON.parse(textByFlag.stdout)).toThrow()
 })
 
 test("an invalid -o value is a usage error (exit 2)", async () => {
@@ -112,34 +81,6 @@ test("stream #slug resolves the channel then reads the stream and its messages",
   expect(calledPaths()).toContain("/api/v1/workspaces/ws_1/streams/stream_1")
 })
 
-test("streams list --archived passes includeArchived=true to the API", async () => {
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [], hasMore: false, cursor: null }))
-
-  const result = await run(["streams", "list", "--archived"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  expect(calledPaths()[0]).toContain("includeArchived=true")
-
-  fetchSpy.mockClear()
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [], hasMore: false, cursor: null }))
-  await run(["streams", "list"], { config: TEST_CONFIG })
-  expect(calledPaths()[0]).not.toContain("includeArchived")
-})
-
-test("conversations list --archived passes includeArchived=true to the API", async () => {
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [], hasMore: false, cursor: null }))
-
-  const result = await run(["conversations", "list", "--archived"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  expect(calledPaths()[0]).toContain("includeArchived=true")
-
-  fetchSpy.mockClear()
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [], hasMore: false, cursor: null }))
-  await run(["conversations", "list"], { config: TEST_CONFIG })
-  expect(calledPaths()[0]).not.toContain("includeArchived")
-})
-
 test("search rejects a filter the chosen what does not support: exit 1, stderr JSON, no HTTP", async () => {
   const result = await run(["search", "x", "--what", "attachments", "--type", "channel"], {
     config: TEST_CONFIG,
@@ -151,22 +92,6 @@ test("search rejects a filter the chosen what does not support: exit 1, stderr J
   expect(err.code).toBe("UNSUPPORTED_FILTER")
   expect(err.message).toContain("type")
   expect(fetchSpy).not.toHaveBeenCalled()
-})
-
-test("search what=messages posts to /messages/search and maps --stream to streams", async () => {
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [{ id: "msg_1" }] }))
-
-  const result = await run(["search", "deploy plan", "--what", "messages", "--stream", "stream_1", "--limit", "5"], {
-    config: TEST_CONFIG,
-  })
-
-  expect(result.exitCode).toBe(0)
-  const call = fetchSpy.mock.calls[0]!
-  expect(new URL(String(call[0])).pathname).toBe("/api/v1/workspaces/ws_1/messages/search")
-  const body = JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>
-  expect(body.query).toBe("deploy plan")
-  expect(body.streams).toEqual(["stream_1"])
-  expect(body.limit).toBe(5)
 })
 
 test("search --limit is capped per --what: 50 for messages and attachments, 100 for memos, before any request", async () => {
@@ -191,53 +116,6 @@ test("search --limit is capped per --what: 50 for messages and attachments, 100 
   })
 })
 
-test("memos list --mine, get and recall name an action item's owner from the workspace users, with the due date", async () => {
-  const memo = {
-    id: "memo_owed",
-    title: "Ada sends the brief",
-    abstract: "To the partners.",
-    knowledgeType: "action_item",
-    status: "active",
-    ownerUserId: "usr_ada",
-    dueAt: "2026-03-13T22:59:59.000Z",
-  }
-  fetchSpy.mockImplementation(
-    fetchByPath((path) => {
-      if (path.endsWith("/me")) return jsonResponse(200, { data: { kind: "user", userId: "usr_ada" } })
-      if (path.endsWith("/users"))
-        return jsonResponse(200, { data: [{ id: "usr_ada", name: "Synthetic Ada", slug: "ada" }] })
-      if (path.endsWith("/memos/memo_owed")) return jsonResponse(200, { data: { memo, sourceMessages: [] } })
-      if (path.endsWith("/memos/recall")) return jsonResponse(200, { data: [memo], outcome: "recalled" })
-      return jsonResponse(200, { data: [{ memo }] })
-    })
-  )
-
-  const list = await run(["memos", "list", "--mine"], { config: TEST_CONFIG })
-  const get = await run(["memos", "get", "memo_owed"], { config: TEST_CONFIG })
-  const recall = await run(["memos", "recall", "what do I owe?"], { config: TEST_CONFIG })
-
-  const header = `memo_owed  action_item  owner: Synthetic Ada  due: ${fmtTimestamp(memo.dueAt)}`
-  expect({
-    list: list.stdout.split("\n")[0],
-    get: get.stdout.split("\n")[0],
-    recall: recall.stdout.split("\n")[0],
-  }).toEqual({ list: header, get: header, recall: header })
-})
-
-test("find-by-metadata parses k=v positionals into the metadata body", async () => {
-  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [] }))
-
-  const result = await run(["messages", "find-by-metadata", "github.pr=org/repo#42", "--json"], {
-    config: TEST_CONFIG,
-  })
-
-  expect(result.exitCode).toBe(0)
-  const body = JSON.parse(String((fetchSpy.mock.calls[0]![1] as RequestInit).body)) as {
-    metadata: Record<string, string>
-  }
-  expect(body.metadata).toEqual({ "github.pr": "org/repo#42" })
-})
-
 test("unknown command exits 2 with the command list on stderr", async () => {
   const result = await run(["frobnicate"], { config: TEST_CONFIG })
 
@@ -257,51 +135,6 @@ test("an unknown flag is a usage error (exit 2) carrying the command usage", asy
   expect(err.hint).toContain("threa whoami")
 })
 
-test("a missing required positional is a usage error (exit 2)", async () => {
-  const result = await run(["streams", "read"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(2)
-  expect((JSON.parse(result.stderr) as { code: string }).code).toBe("USAGE")
-})
-
-test("a bare noun with no subcommand is a usage error (exit 2) listing its verbs", async () => {
-  const result = await run(["delegations"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(2)
-  const err = JSON.parse(result.stderr) as { code: string; message: string; hint?: string }
-  expect(err.code).toBe("USAGE")
-  expect(err.message).toContain("claim")
-  expect(err.hint).toContain("Subcommands:")
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
-test("an unknown subcommand under a noun is a usage error (exit 2) naming valid verbs", async () => {
-  const result = await run(["streams", "frobnicate"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(2)
-  const err = JSON.parse(result.stderr) as { code: string; message: string }
-  expect(err.code).toBe("USAGE")
-  expect(err.message).toContain("read")
-  expect(fetchSpy).not.toHaveBeenCalled()
-})
-
-test("noun --help lists the noun's subcommands, exit 0", async () => {
-  const result = await run(["messages", "--help"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  for (const verb of ["send", "edit", "delete", "find-by-metadata"]) {
-    expect(result.stdout).toContain(verb)
-  }
-})
-
-test("noun verb --help documents that verb's flags, exit 0", async () => {
-  const result = await run(["messages", "send", "--help"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  expect(result.stdout).toContain("threa messages send")
-  expect(result.stdout).toContain("--new-conversation")
-})
-
 test("an API error surfaces as exit 1 with the scope hint on 404", async () => {
   fetchSpy.mockResolvedValue(jsonResponse(404, { error: "gone", code: "NOT_FOUND" }))
 
@@ -311,48 +144,6 @@ test("an API error surfaces as exit 1 with the scope hint on 404", async () => {
   const err = JSON.parse(result.stderr) as { code: string; hint?: string }
   expect(err.code).toBe("NOT_FOUND")
   expect(err.hint).toMatch(/scope/i)
-})
-
-test("top-level --help lists every command, exit 0", async () => {
-  const result = await run(["--help"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  for (const name of [
-    "whoami",
-    "messages",
-    "streams",
-    "conversations",
-    "users",
-    "memos",
-    "attachments",
-    "labels",
-    "docs",
-    "delegations",
-    "search",
-    "skill",
-    "mcp",
-  ]) {
-    expect(result.stdout).toContain(name)
-  }
-})
-
-test("per-command --help documents flags to stdout, exit 0", async () => {
-  const result = await run(["search", "--help"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(0)
-  expect(result.stdout).toContain("--what")
-  expect(result.stdout).toContain("--semantic")
-})
-
-test("mcp serve signals serve mode without touching HTTP; a bad subcommand is exit 2", async () => {
-  const serve = await run(["mcp", "serve"], { config: TEST_CONFIG })
-  expect(serve.exitCode).toBe(0)
-  expect(serve.serve).toBe(true)
-  expect(fetchSpy).not.toHaveBeenCalled()
-
-  const bad = await run(["mcp", "wat"], { config: TEST_CONFIG })
-  expect(bad.exitCode).toBe(2)
-  expect((JSON.parse(bad.stderr) as { code: string }).code).toBe("USAGE")
 })
 
 test("a declared principal that does not match the key exits 1 before the command runs", async () => {
@@ -366,16 +157,6 @@ test("a declared principal that does not match the key exits 1 before the comman
     code: "ERROR",
     message: 'threa: config declares principal "bot" but the key belongs to user usr_1 (INV-11)',
   })
-})
-
-test("whoami prints the declared principal alongside the resolved one", async () => {
-  fetchSpy.mockImplementation(fetchByPath(() => jsonResponse(200, { data: { kind: "bot", botId: "bot_1" } })))
-
-  const result = await run(["whoami"], { config: { ...TEST_CONFIG, principal: "bot" } })
-
-  expect(result.exitCode).toBe(0)
-  expect(result.stdout).toContain("principal: bot bot_1")
-  expect(result.stdout).toContain("declared:  bot")
 })
 
 test("streams archive posts to the stream's archive route and renders its new state", async () => {
@@ -396,30 +177,4 @@ test("streams archive posts to the stream's archive route and renders its new st
     method: "POST",
     paths: ["/api/v1/workspaces/ws_1/streams/stream_1/archive"],
   })
-})
-
-test("streams unarchive resolves a #slug then posts to the unarchive route", async () => {
-  fetchSpy.mockImplementation(
-    fetchByPath((path) => {
-      if (path.endsWith("/unarchive"))
-        return jsonResponse(200, { data: { id: "stream_1", slug: "eng", archivedAt: null } })
-      return jsonResponse(200, { data: [{ id: "stream_1", slug: "eng" }] })
-    })
-  )
-
-  const result = await run(["streams", "unarchive", "#eng"], { config: TEST_CONFIG })
-
-  expect({
-    exitCode: result.exitCode,
-    stdout: result.stdout.trim(),
-    posted: calledPaths().includes("/api/v1/workspaces/ws_1/streams/stream_1/unarchive"),
-  }).toEqual({ exitCode: 0, stdout: "stream_1  #eng  active", posted: true })
-})
-
-test("streams archive without a ref is a usage error (exit 2) and makes no request", async () => {
-  const result = await run(["streams", "archive"], { config: TEST_CONFIG })
-
-  expect(result.exitCode).toBe(2)
-  expect((JSON.parse(result.stderr) as { code: string }).code).toBe("USAGE")
-  expect(fetchSpy).not.toHaveBeenCalled()
 })

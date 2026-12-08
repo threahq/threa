@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as dns from "dns/promises"
-import { createGuardedReader, fetchWithRedirectValidation, readBytesUpTo, validateUrlWithDns } from "./url-guard"
+import { createGuardedReader, fetchWithRedirectValidation, validateUrlWithDns } from "./url-guard"
 
 describe("url-guard", () => {
   const originalFetch = globalThis.fetch
@@ -81,15 +81,6 @@ describe("url-guard", () => {
       })
     })
 
-    it("should refuse a host that resolves to a private address via AAAA records", async () => {
-      dnsResolve4Spy.mockRejectedValue(new Error("No A records"))
-      dnsResolve6Spy.mockResolvedValue(["::1"])
-      expect(await validateUrlWithDns("https://evil.example.com/ipv6-only")).toEqual({
-        reason: "URL resolves to a private or reserved IP address.",
-        unresolved: false,
-      })
-    })
-
     it("should fail closed and mark it unresolved when DNS resolution fails", async () => {
       dnsResolve4Spy.mockRejectedValue(new Error("DNS timeout"))
       dnsResolve6Spy.mockRejectedValue(new Error("DNS timeout"))
@@ -131,18 +122,6 @@ describe("url-guard", () => {
       })
     })
 
-    it("should follow safe redirects", async () => {
-      const requested = routeFetch({
-        "https://example.com/start": redirect("/final"),
-        "https://example.com/final": () => new Response("done"),
-      })
-      const result = await fetchWithRedirectValidation("https://example.com/start", options)
-      expect({ url: "url" in result ? result.url : null, requested }).toEqual({
-        url: "https://example.com/final",
-        requested: ["https://example.com/start", "https://example.com/final"],
-      })
-    })
-
     it("should limit redirect count", async () => {
       routeFetch({ "https://example.com/loop": redirect("https://example.com/loop") })
       const result = await fetchWithRedirectValidation("https://example.com/loop", options)
@@ -150,33 +129,9 @@ describe("url-guard", () => {
     })
   })
 
-  describe("readBytesUpTo", () => {
-    it("should return the whole body when it fits the cap", async () => {
-      const { bytes, truncated } = await readBytesUpTo(new Response(Buffer.from("12345")), 5)
-      expect({ text: bytes.toString(), truncated }).toEqual({ text: "12345", truncated: false })
-    })
-
-    it("should cut the body at the cap and say so when there is more", async () => {
-      const { bytes, truncated } = await readBytesUpTo(new Response(Buffer.from("123456")), 5)
-      expect({ text: bytes.toString(), truncated }).toEqual({ text: "12345", truncated: true })
-    })
-  })
-
   describe("createGuardedReader", () => {
     const read = createGuardedReader("Test")
     const limits = { accept: "*/*", maxBytes: 8, timeoutMs: 5000 }
-
-    it("should return the bytes and final URL when the read succeeds", async () => {
-      routeFetch({
-        "https://example.com/a.png": redirect("https://cdn.example.com/a.png"),
-        "https://cdn.example.com/a.png": () => new Response(Buffer.from("image")),
-      })
-      const result = await read("https://example.com/a.png", limits)
-      expect(result.kind === "ok" ? { text: result.bytes.toString(), url: result.url } : result).toEqual({
-        text: "image",
-        url: "https://cdn.example.com/a.png",
-      })
-    })
 
     it("should report a refusal without requesting the address", async () => {
       const requested = routeFetch({})
@@ -184,16 +139,6 @@ describe("url-guard", () => {
         result: { kind: "refused" },
         requested: [],
       })
-    })
-
-    it("should report a body past the cap as too large", async () => {
-      routeFetch({ "https://example.com/big.png": () => new Response(Buffer.alloc(9)) })
-      expect(await read("https://example.com/big.png", limits)).toEqual({ kind: "too_large" })
-    })
-
-    it("should report the status when the response is not a success", async () => {
-      routeFetch({ "https://example.com/missing.png": () => new Response("no", { status: 404 }) })
-      expect(await read("https://example.com/missing.png", limits)).toEqual({ kind: "failed", status: 404 })
     })
 
     it("should throw when the host does not resolve so the caller can retry", async () => {

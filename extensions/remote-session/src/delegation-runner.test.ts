@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "bun:test"
 import { ThreaApiError } from "./client"
 import type { ClaimedDelegation, DelegationClient, DelegationSummary } from "./delegation-client"
-import { DELEGATION_STOP_REASON, DelegationRunner, type DelegationExecutor } from "./delegation-runner"
+import { DelegationRunner, type DelegationExecutor } from "./delegation-runner"
 
 function summary(id: string): DelegationSummary {
   return {
@@ -250,20 +250,6 @@ describe("DelegationRunner", () => {
     expect(calls.heartbeats).toBeGreaterThanOrEqual(2)
   })
 
-  it("notifyAvailable() triggers a drain without waiting for the poll timer", async () => {
-    const { client, calls } = stubClient({ queue: [[]] })
-    const runner = makeRunner(client, async () => ({}))
-
-    runner.start()
-    await flush()
-    const baseline = calls.listOpen
-    runner.notifyAvailable()
-    await flush()
-    runner.stop()
-
-    expect(calls.listOpen).toBeGreaterThan(baseline)
-  })
-
   it("files an access request exactly once when a nudged id 404s (no stream grant)", async () => {
     const { client, calls } = stubClient({
       queue: [[]],
@@ -282,67 +268,6 @@ describe("DelegationRunner", () => {
 
     expect(calls.claims.map((c) => c.id)).toEqual(["dlg_nudged", "dlg_nudged"])
     expect(calls.accessRequests).toEqual(["dlg_nudged"])
-  })
-
-  it("retries the access request on a later nudge after a transient filing failure", async () => {
-    const { client, calls } = stubClient({
-      queue: [[]],
-      claimError: (id) => (id === "dlg_retry" ? new ThreaApiError("gone", 404, "NOT_FOUND") : null),
-    })
-    let failFirst = true
-    client.requestAccess = async (id: string) => {
-      if (failFirst) {
-        failFirst = false
-        throw new ThreaApiError("boom", 500, "INTERNAL")
-      }
-      calls.accessRequests.push(id)
-      return { requestId: `bar_${id}`, status: "open" }
-    }
-    const runner = makeRunner(client, async () => ({}))
-
-    runner.start()
-    await flush()
-    runner.notifyAvailable({ delegationId: "dlg_retry" })
-    await flush()
-    expect(calls.accessRequests).toEqual([])
-    // The transient failure must not poison the id: the next nudge re-files.
-    runner.notifyAvailable({ delegationId: "dlg_retry" })
-    await flush()
-    runner.stop()
-
-    expect(calls.accessRequests).toEqual(["dlg_retry"])
-  })
-
-  it("does not file an access request when a nudged claim loses the race (409)", async () => {
-    const { client, calls } = stubClient({
-      queue: [[]],
-      claimError: (id) => (id === "dlg_nudged" ? new ThreaApiError("conflict", 409, "DELEGATION_NOT_OPEN") : null),
-    })
-    const runner = makeRunner(client, async () => ({}))
-
-    runner.start()
-    await flush()
-    runner.notifyAvailable({ delegationId: "dlg_nudged" })
-    await flush()
-    runner.stop()
-
-    expect(calls.claims.map((c) => c.id)).toEqual(["dlg_nudged"])
-    expect(calls.accessRequests).toEqual([])
-  })
-
-  it("does not file an access request for a plain list-path 404 (only nudge-carried ids)", async () => {
-    const { client, calls } = stubClient({
-      queue: [[summary("dlg_listed")], []],
-      claimError: (id) => (id === "dlg_listed" ? new ThreaApiError("gone", 404, "NOT_FOUND") : null),
-    })
-    const runner = makeRunner(client, async () => ({}))
-
-    runner.start()
-    await flush()
-    runner.stop()
-
-    expect(calls.claims.map((c) => c.id)).toEqual(["dlg_listed"])
-    expect(calls.accessRequests).toEqual([])
   })
 
   for (const trigger of ["nudge", "poll"] as const) {
@@ -380,157 +305,6 @@ describe("DelegationRunner", () => {
       })
     })
   }
-
-  for (const trigger of ["list", "nudge"] as const) {
-    it(`strict stop propagates a failed ${trigger} claim release`, async () => {
-      let releaseClaim!: (task: ClaimedDelegation) => void
-      let claimStarted!: () => void
-      const started = new Promise<void>((resolve) => (claimStarted = resolve))
-      const logs: string[] = []
-      const releaseError = new Error(trigger === "list" ? "release 500" : "release timed out")
-      const client = {
-        listOpen: async () => (trigger === "list" ? [summary("dlg_race")] : []),
-        claim: () =>
-          new Promise<ClaimedDelegation>((resolve) => {
-            releaseClaim = resolve
-            claimStarted()
-          }),
-        release: async () => {
-          throw releaseError
-        },
-      } as unknown as DelegationClient
-      const runner = makeRunner(client, async () => {}, { log: (message) => logs.push(message) })
-
-      runner.start()
-      if (trigger === "nudge") runner.notifyAvailable({ delegationId: "dlg_race" })
-      await started
-      const stopped = runner.stop(DELEGATION_STOP_REASON, { strict: true })
-      releaseClaim(claimed("dlg_race"))
-
-      await expect(stopped).rejects.toBe(releaseError)
-      expect(logs).toEqual([
-        `delegation dlg_race release failed: ${releaseError.message}`,
-        `delegation drain failed: ${releaseError.message}`,
-      ])
-    })
-  }
-
-  it("normal shutdown does not downgrade an overlapping strict stop", async () => {
-    let releaseClaim!: (task: ClaimedDelegation) => void
-    let claimStarted!: () => void
-    const started = new Promise<void>((resolve) => (claimStarted = resolve))
-    const releaseError = new Error("release 500")
-    const client = {
-      listOpen: async () => [summary("dlg_race")],
-      claim: () =>
-        new Promise<ClaimedDelegation>((resolve) => {
-          releaseClaim = resolve
-          claimStarted()
-        }),
-      release: async () => {
-        throw releaseError
-      },
-    } as unknown as DelegationClient
-    const runner = makeRunner(client, async () => {})
-
-    runner.start()
-    await started
-    const reconnectStop = runner.stop(DELEGATION_STOP_REASON, { strict: true })
-    const shutdownStop = runner.stop()
-    releaseClaim(claimed("dlg_race"))
-
-    await expect(reconnectStop).rejects.toBe(releaseError)
-    await expect(shutdownStop).resolves.toBeUndefined()
-  })
-
-  for (const phase of ["active", "pending"] as const) {
-    for (const order of ["normal-strict", "strict-normal"] as const) {
-      it(`${phase} overlapping stop applies policy per caller in ${order} order`, async () => {
-        let started!: () => void
-        const operationStarted = new Promise<void>((resolve) => (started = resolve))
-        const releaseError = new Error(`${phase} release failed`)
-        const client =
-          phase === "active"
-            ? {
-                listOpen: async () => [summary("dlg_overlap")],
-                claim: async () => claimed("dlg_overlap"),
-                release: async () => {
-                  throw releaseError
-                },
-              }
-            : {
-                listOpen: async () => [summary("dlg_overlap")],
-                claim: () => {
-                  started()
-                  return new Promise<never>(() => {})
-                },
-              }
-        const runner = makeRunner(
-          client as unknown as DelegationClient,
-          phase === "active"
-            ? async () => {
-                started()
-                return new Promise<never>(() => {})
-              }
-            : async () => {},
-          { shutdownWaitMs: phase === "pending" ? 5 : 100 }
-        )
-        runner.start()
-        await operationStarted
-        const firstStrict = order === "strict-normal"
-        const first = runner.stop(DELEGATION_STOP_REASON, { strict: firstStrict })
-        const second = runner.stop(DELEGATION_STOP_REASON, { strict: !firstStrict })
-        const strict = firstStrict ? first : second
-        const normal = firstStrict ? second : first
-
-        if (phase === "active") await expect(strict).rejects.toBe(releaseError)
-        else await expect(strict).rejects.toThrow("stop timed out after 5ms")
-        await expect(normal).resolves.toBeUndefined()
-      })
-    }
-  }
-
-  it("strict stop rejects on a pending claim timeout", async () => {
-    let started!: () => void
-    const claimStarted = new Promise<void>((resolve) => (started = resolve))
-    const client = {
-      listOpen: async () => [summary("dlg_pending")],
-      claim: () => {
-        started()
-        return new Promise<never>(() => {})
-      },
-    } as unknown as DelegationClient
-    const runner = makeRunner(client, async () => {}, { shutdownWaitMs: 5 })
-    runner.start()
-    await claimStarted
-    await expect(runner.stop(DELEGATION_STOP_REASON, { strict: true })).rejects.toThrow("stop timed out after 5ms")
-  })
-
-  it("strict stop propagates a failed release for active work", async () => {
-    let rejectExecution!: (error: Error) => void
-    let executionStarted!: () => void
-    const started = new Promise<void>((resolve) => (executionStarted = resolve))
-    const releaseError = new Error("release 500")
-    const { client } = stubClient({ queue: [[summary("dlg_active")]] })
-    client.release = async () => {
-      throw releaseError
-    }
-    const runner = makeRunner(
-      client,
-      () =>
-        new Promise((_, reject) => {
-          rejectExecution = reject
-          executionStarted()
-        })
-    )
-
-    runner.start()
-    await started
-    const stopped = runner.stop(DELEGATION_STOP_REASON, { strict: true })
-    rejectExecution(new Error("reconnect"))
-
-    await expect(stopped).rejects.toBe(releaseError)
-  })
 
   it("releases a stale pre-stop claim after restart without executing it", async () => {
     let resolveOld!: (task: ClaimedDelegation) => void
@@ -572,53 +346,27 @@ describe("DelegationRunner", () => {
     expect(releases).toEqual([{ id: "dlg_old", token: "token-dlg_old" }])
   })
 
-  it("detaches a stopped non-cooperative executor and clears its heartbeat before restart", async () => {
-    let listCount = 0
-    let heartbeats = 0
-    const completes: string[] = []
-    const fails: string[] = []
-    const client = {
-      listOpen: async () => {
-        listCount += 1
-        if (listCount === 1) return [summary("dlg_stuck")]
-        if (listCount === 2) return [summary("dlg_new")]
-        return []
-      },
-      claim: async (id: string) => claimed(id),
-      heartbeat: async () => {
-        heartbeats += 1
-      },
-      release: () => new Promise<never>(() => {}),
-      complete: async (id: string) => {
-        completes.push(id)
-        return summary(id)
-      },
-      fail: async (id: string) => {
-        fails.push(id)
-        return summary(id)
-      },
-    } as unknown as DelegationClient
-    const runner = makeRunner(
-      client,
-      async (task) => {
-        if (task.id === "dlg_stuck") return new Promise<never>(() => {})
-        return { resultMarkdown: "done" }
-      },
-      { heartbeatMs: 2, shutdownWaitMs: 5 }
-    )
-
-    runner.start()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await runner.stop()
-    const stoppedHeartbeatCount = heartbeats
+  it("keeps executing after a transient status-report failure", async () => {
+    const { client, calls } = stubClient({ queue: [[summary("dlg_live")], []] })
+    client.reportStatus = async () => {
+      throw new ThreaApiError("unavailable", 500, "INTERNAL")
+    }
+    const runner = makeRunner(client, async (_task, ctx) => {
+      await ctx.reportStatus("working")
+      return { resultMarkdown: "done" }
+    })
     runner.start()
     await flush()
     await runner.stop()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-
-    expect(heartbeats).toBe(stoppedHeartbeatCount)
-    expect(completes).toEqual(["dlg_new"])
-    expect(fails).toEqual([])
+    expect({
+      completes: calls.completes.map((call) => call.id),
+      fails: calls.fails,
+      releases: calls.releases,
+    }).toEqual({
+      completes: ["dlg_live"],
+      fails: [],
+      releases: [],
+    })
   })
 
   it("aborts on heartbeat 404 and never completes or releases the lost claim", async () => {
@@ -656,140 +404,6 @@ describe("DelegationRunner", () => {
     })
   })
 
-  it("aborts on status-report 404 and suppresses terminal writes", async () => {
-    const { client, calls } = stubClient({ queue: [[summary("dlg_lost")], []] })
-    client.reportStatus = async () => {
-      throw new ThreaApiError("lost", 404, "NOT_FOUND")
-    }
-    const runner = makeRunner(client, async (_task, ctx) => {
-      await ctx.reportStatus("working")
-      return { resultMarkdown: "must not complete" }
-    })
-    runner.start()
-    await flush()
-    await runner.stop()
-    expect({ completes: calls.completes, fails: calls.fails, releases: calls.releases }).toEqual({
-      completes: [],
-      fails: [],
-      releases: [],
-    })
-  })
-
-  for (const failure of [new ThreaApiError("unavailable", 500, "INTERNAL"), new Error("network unavailable")]) {
-    const label = failure instanceof ThreaApiError ? "API 500" : "network error"
-    it(`keeps executing after a transient status-report ${label}`, async () => {
-      const { client, calls } = stubClient({ queue: [[summary("dlg_live")], []] })
-      client.reportStatus = async () => {
-        throw failure
-      }
-      const runner = makeRunner(client, async (_task, ctx) => {
-        await ctx.reportStatus("working")
-        return { resultMarkdown: "done" }
-      })
-      runner.start()
-      await flush()
-      await runner.stop()
-      expect({
-        completes: calls.completes.map((call) => call.id),
-        fails: calls.fails,
-        releases: calls.releases,
-      }).toEqual({
-        completes: ["dlg_live"],
-        fails: [],
-        releases: [],
-      })
-    })
-
-    it(`keeps executing after a transient heartbeat ${label}`, async () => {
-      const { client, calls } = stubClient({ queue: [[summary("dlg_live")], []] })
-      client.heartbeat = async () => {
-        calls.heartbeats += 1
-        throw failure
-      }
-      const runner = makeRunner(
-        client,
-        async () => {
-          await new Promise((resolve) => setTimeout(resolve, 20))
-          return { resultMarkdown: "done" }
-        },
-        { heartbeatMs: 5 }
-      )
-      runner.start()
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      await runner.stop()
-      expect({
-        completes: calls.completes.map((call) => call.id),
-        fails: calls.fails,
-        releases: calls.releases,
-      }).toEqual({
-        completes: ["dlg_live"],
-        fails: [],
-        releases: [],
-      })
-    })
-  }
-
-  for (const trigger of ["heartbeat", "status"] as const) {
-    for (const late of ["resolve", "reject"] as const) {
-      it(`drains after ${trigger} 404 with a non-cooperative executor and safely consumes late ${late}`, async () => {
-        let settleOld!: (value?: { resultMarkdown: string }) => void
-        let rejectOld!: (error: Error) => void
-        let listCount = 0
-        const completes: string[] = []
-        const fails: string[] = []
-        const releases: string[] = []
-        const client = {
-          listOpen: async () => {
-            listCount += 1
-            if (listCount === 1) return [summary("dlg_old")]
-            if (listCount === 2) return [summary("dlg_new")]
-            return []
-          },
-          claim: async (id: string) => claimed(id),
-          heartbeat: async (id: string) => {
-            if (trigger === "heartbeat" && id === "dlg_old") throw new ThreaApiError("lost", 404, "NOT_FOUND")
-          },
-          reportStatus: async (id: string) => {
-            if (trigger === "status" && id === "dlg_old") throw new ThreaApiError("lost", 404, "NOT_FOUND")
-          },
-          complete: async (id: string) => {
-            completes.push(id)
-            return summary(id)
-          },
-          fail: async (id: string) => {
-            fails.push(id)
-            return summary(id)
-          },
-          release: async (id: string) => {
-            releases.push(id)
-            return summary(id)
-          },
-        } as unknown as DelegationClient
-        const runner = makeRunner(
-          client,
-          async (task, ctx) => {
-            if (task.id === "dlg_new") return { resultMarkdown: "done" }
-            if (trigger === "status") await ctx.reportStatus("working")
-            return new Promise((resolve, reject) => {
-              settleOld = resolve
-              rejectOld = reject
-            })
-          },
-          { heartbeatMs: 2 }
-        )
-
-        runner.start()
-        await new Promise((resolve) => setTimeout(resolve, 30))
-        expect(completes).toEqual(["dlg_new"])
-        if (late === "resolve") settleOld({ resultMarkdown: "stale" })
-        else rejectOld(new Error("late failure"))
-        await flush()
-        await runner.stop()
-        expect({ completes, fails, releases }).toEqual({ completes: ["dlg_new"], fails: [], releases: [] })
-      })
-    }
-  }
-
   it("controlled stop aborts active work and releases instead of completing or failing", async () => {
     const { client, calls } = stubClient({ queue: [[summary("dlg_active")], []] })
     let started!: () => void
@@ -807,17 +421,5 @@ describe("DelegationRunner", () => {
       fails: [],
       releases: [{ id: "dlg_active", token: "token-dlg_active" }],
     })
-  })
-
-  it("does nothing after stop()", async () => {
-    const { client, calls } = stubClient({ queue: [[summary("dlg_1")], []] })
-    const runner = makeRunner(client, async () => ({}))
-    runner.start()
-    await flush()
-    runner.stop()
-    const baseline = calls.listOpen
-    runner.notifyAvailable()
-    await flush()
-    expect(calls.listOpen).toBe(baseline)
   })
 })

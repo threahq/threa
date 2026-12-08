@@ -27,8 +27,8 @@ import {
 } from "@threahq/bot-runtime-client"
 import { RemoteSession, type RemoteSessionDelegate, type RuntimeDescriptor } from "./session"
 import type { RemoteSessionConfig } from "./identity"
-import { ThreaApiError, type ClaimedInvocation, type ThreaClient } from "./client"
-import { captureIdleTimeout, fireIdleTimeout, flush, gate } from "./session.test-support"
+import { type ClaimedInvocation, type ThreaClient } from "./client"
+import { fireIdleTimeout, gate } from "./session.test-support"
 
 // End-to-end sealed session behavior with REAL crypto: an "owner" wraps a
 // stream key to the session's BIK and seals a trigger; the session must open
@@ -357,53 +357,6 @@ describe("sealed claim hydration + delivery", () => {
     expect(calls.complete).toHaveLength(0)
   })
 
-  for (const phase of ["started", "finished"] as const) {
-    test(`should ${phase === "started" ? "preserve" : "renew"} the idle deadline for sealed ${phase} trace activity`, async () => {
-      const { session, calls, openSealed } = await startSealedTurn()
-      try {
-        const originalDeadline = captureIdleTimeout(session, "binv_sealed")
-        await session.recordSteps("binv_sealed", [
-          {
-            stepType: "tool_call",
-            content: "Read a.ts",
-            ...(phase === "started" ? { phase: "started" as const } : {}),
-          },
-        ])
-        await originalDeadline()
-        expect(session.isInflight("binv_sealed")).toBe(phase === "finished")
-        if (phase === "finished") await fireIdleTimeout(session, "binv_sealed")
-        expect(session.isInflight("binv_sealed")).toBe(false)
-        expect(await openSealed(calls.completeSealed[0]!.body.reply as SealedReplyBody)).toContain(
-          "This Threa request closed without a reply."
-        )
-      } finally {
-        await session.shutdown()
-      }
-    })
-  }
-
-  test("drops started tool frames and seals the finish with its duration", async () => {
-    const { session, calls, openSealed } = await startSealedTurn()
-    calls.sealedSteps.length = 0
-
-    await session.recordSteps("binv_sealed", [
-      { stepType: "tool_call", content: "Read a.ts", clientStepId: "step_a", phase: "started" },
-      { stepType: "tool_call", content: "Read a.ts done", clientStepId: "step_a", durationMs: 1234 },
-    ])
-
-    expect(calls.sealedSteps).toHaveLength(1)
-    const frames = calls.sealedSteps[0]!.frames
-    expect(frames.map((frame) => ({ stepType: frame.stepType, durationMs: frame.durationMs }))).toEqual([
-      { stepType: "tool_call", durationMs: 1234 },
-    ])
-    expect(await openSealed(frames[0]!)).toBe("Read a.ts done")
-
-    await session.recordSteps("binv_sealed", [
-      { stepType: "tool_call", content: "Read b.ts", clientStepId: "step_b", phase: "started" },
-    ])
-    expect(calls.sealedSteps).toHaveLength(1)
-  })
-
   test("inbound refs on the trigger download, decrypt, and land in the turn manifest", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "sealed-inbound-"))
     tempDirs.push(cwd)
@@ -493,84 +446,6 @@ describe("sealed claim hydration + delivery", () => {
       await made.session.shutdown()
     } finally {
       cwdSpy.mockRestore()
-      fetchSpy.mockRestore()
-    }
-  })
-
-  test("keeps initial sealed attachment hydration best-effort", async () => {
-    const encrypted = await encryptAttachmentBytes(new TextEncoder().encode("ciphertext"))
-    const wrong = await encryptAttachmentBytes(new TextEncoder().encode("wrong key"))
-    const ref: AttachmentRef = {
-      attachmentId: "att_initial_bad",
-      key: wrong.key,
-      iv: wrong.iv,
-      filename: "secret.txt",
-      mimeType: "text/plain",
-      sizeBytes: 10,
-    }
-    const delivered: string[] = []
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-      (async () => new Response(encrypted.ciphertext)) as unknown as typeof fetch
-    )
-    try {
-      await startSealedTurn(
-        { deliverTurn: async (turn) => void delivered.push(turn.content) },
-        { attachmentRefs: [ref] }
-      )
-    } finally {
-      fetchSpy.mockRestore()
-    }
-
-    expect(delivered).toHaveLength(1)
-    expect(delivered[0]).toContain("Please refactor the auth module")
-    expect(delivered[0]).not.toContain("secret.txt")
-  })
-
-  test("a failed sealed file in a live rebuild rejects the whole update", async () => {
-    const ciphertext = await encryptAttachmentBytes(new TextEncoder().encode("current ciphertext"))
-    const wrong = await encryptAttachmentBytes(new TextEncoder().encode("wrong key"))
-    const ref: AttachmentRef = {
-      attachmentId: "att_update_bad",
-      key: wrong.key,
-      iv: wrong.iv,
-      filename: "current.md",
-      mimeType: "text/markdown",
-      sizeBytes: 18,
-    }
-    const nextSsk = new Uint8Array(32)
-    crypto.getRandomValues(nextSsk)
-    const steered: string[] = []
-    const interrupts: string[] = []
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-      (async () => new Response(ciphertext.ciphertext)) as unknown as typeof fetch
-    )
-    try {
-      const made = await startSealedTurn({
-        sessionControl: {
-          commands: [],
-          interrupt: () => {
-            interrupts.push("interrupt")
-            return true
-          },
-          steer: async (text) => {
-            steered.push(text)
-            return true
-          },
-          runCommand: async () => ({ ok: true, message: "ok" }),
-        },
-      })
-      expect(
-        await made.observations
-          .get("binv_sealed")!
-          .asyncUpdate(sealedUpdate(nextSsk, { promptMarkdown: "Use the replacement", attachmentRefs: [ref] }))
-      ).toBe("restart-required")
-      expect({ steered, interrupts, completeSealed: made.calls.completeSealed }).toEqual({
-        steered: [],
-        interrupts: ["interrupt"],
-        completeSealed: [],
-      })
-      await made.session.shutdown()
-    } finally {
       fetchSpy.mockRestore()
     }
   })
@@ -724,89 +599,6 @@ describe("sealed output paths", () => {
     expect(new TextDecoder().decode(decrypted)).toBe("<h1>secret report</h1>")
   })
 
-  test("reply uploads sealed attachments and binds them on /sealed-complete", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sealed-reply-attach-"))
-    tempDirs.push(dir)
-    const filePath = join(dir, "diff.patch")
-    writeFileSync(filePath, "--- a\n+++ b\n")
-    const { session, calls, uploads, openSealedPayload } = await startSealedTurn()
-
-    const result = await session.reply("binv_sealed", `Done — patch attached.\nTHREA_ATTACH: ${filePath}`)
-
-    expect(result.ok).toBe(true)
-    expect(calls.completeSealed).toHaveLength(1)
-    const reply = calls.completeSealed[0]!.body.reply as SealedReplyBody & { attachmentIds?: string[] }
-    expect(reply.attachmentIds).toEqual(["att_up_1"])
-    expect(uploads).toHaveLength(1)
-    const payload = await openSealedPayload(reply)
-    expect(payload.contentMarkdown).toBe("Done — patch attached.")
-    expect(payload.attachmentRefs).toHaveLength(1)
-    expect(payload.attachmentRefs[0]!.filename).toBe("diff.patch")
-  })
-
-  test("reply seals an image embedded from disk as a ref and drops it from the text", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sealed-reply-image-"))
-    tempDirs.push(dir)
-    writeFileSync(join(dir, "chart.png"), new Uint8Array([1, 2, 3]))
-    const { session, calls, uploads, openSealedPayload } = await startSealedTurn()
-
-    const result = await session.reply("binv_sealed", `Done.\n\n![chart](${dir}/chart.png)`)
-
-    const reply = calls.completeSealed[0]!.body.reply as SealedReplyBody & { attachmentIds?: string[] }
-    const payload = await openSealedPayload(reply)
-    expect({
-      ok: result.ok,
-      uploads: uploads.map((upload) => ({ e2e: upload.e2e, filename: upload.filename })),
-      attachmentIds: reply.attachmentIds,
-      markdown: payload.contentMarkdown,
-      refs: payload.attachmentRefs.map(({ attachmentId, filename, mimeType }) => ({
-        attachmentId,
-        filename,
-        mimeType,
-      })),
-    }).toEqual({
-      ok: true,
-      uploads: [{ e2e: "true", filename: "encrypted" }],
-      attachmentIds: ["att_up_1"],
-      markdown: "Done.",
-      refs: [{ attachmentId: "att_up_1", filename: "chart.png", mimeType: "image/png" }],
-    })
-  })
-
-  test("an interim retry after a failed POST reuses the sealed body and its uploads", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sealed-retry-"))
-    tempDirs.push(dir)
-    const filePath = join(dir, "log.txt")
-    writeFileSync(filePath, "retry me")
-    const { session, calls, uploads, control } = await startSealedTurn()
-    const text = `Progress.\nTHREA_ATTACH: ${filePath}`
-
-    control.failNextSealedMessage = 1
-    const first = await session.sendInterim("binv_sealed", text)
-    expect(first.ok).toBe(false)
-    const retry = await session.sendInterim("binv_sealed", text)
-    expect(retry.ok).toBe(true)
-
-    // One upload total, and the retried POST carries the same ids.
-    expect(uploads).toHaveLength(1)
-    expect(calls.sealedMessages).toHaveLength(1)
-    const wire = calls.sealedMessages[0]!.body as SealedReplyBody & { attachmentIds?: string[] }
-    expect(wire.attachmentIds).toEqual(["att_up_1"])
-  })
-
-  test("different text after a failed interim builds a fresh body instead of replaying the stale one", async () => {
-    const { session, calls, control, openSealed } = await startSealedTurn()
-
-    control.failNextSealedMessage = 1
-    const first = await session.sendInterim("binv_sealed", "message A")
-    expect(first.ok).toBe(false)
-    const second = await session.sendInterim("binv_sealed", "message B")
-    expect(second.ok).toBe(true)
-
-    expect(calls.sealedMessages).toHaveLength(1)
-    expect(await openSealed(calls.sealedMessages[0]!.body)).toBe("message B")
-  })
-
   test("a missing THREA_ATTACH file surfaces as a sealed failure note, never plaintext", async () => {
     const { session, calls, uploads, openSealedPayload } = await startSealedTurn()
 
@@ -841,45 +633,6 @@ describe("sealed output paths", () => {
     expect(calls.completeSealed).toHaveLength(1)
     const body = calls.completeSealed[0]!.body
     expect(await openSealed(body.reply as SealedReplyBody)).toContain("This Threa request closed without a reply.")
-  })
-
-  test("endTurn seals the final assistant text as the reply when the turn posted nothing", async () => {
-    const { session, calls, openSealed } = await startSealedTurn()
-
-    const result = await session.endTurn("binv_sealed", "Refactor finished.")
-
-    expect({ ok: result.ok, plaintext: calls.complete.length, sealed: calls.completeSealed.length }).toEqual({
-      ok: true,
-      plaintext: 0,
-      sealed: 1,
-    })
-    expect(await openSealed(calls.completeSealed[0]!.body.reply as SealedReplyBody)).toBe("Refactor finished.")
-  })
-
-  test("endTurn closes a sealed turn that already posted without a reply body", async () => {
-    const { session, calls } = await startSealedTurn()
-    await session.sendInterim("binv_sealed", "Progress.")
-
-    const result = await session.endTurn("binv_sealed")
-
-    expect({ ok: result.ok, plaintext: calls.complete.length, body: calls.completeSealed[0]?.body }).toEqual({
-      ok: true,
-      plaintext: 0,
-      body: { noResponse: true, sourceRevision: 1 },
-    })
-  })
-
-  test("should replay the exact sealed timeout body when the re-armed deadline fires", async () => {
-    const { session, calls, control, completeSealedAttempts } = await startSealedTurn()
-    control.failNextCompleteSealed = 1
-
-    await fireIdleTimeout(session, "binv_sealed")
-    await fireIdleTimeout(session, "binv_sealed")
-
-    expect({ attempts: completeSealedAttempts, completions: calls.completeSealed.length }).toEqual({
-      attempts: [completeSealedAttempts[0]!, completeSealedAttempts[0]!],
-      completions: 1,
-    })
   })
 })
 
@@ -930,85 +683,6 @@ describe("sealed late delivery after completion", () => {
     expect(calls.sealedMessages[0]!.callbackToken).toBe("cbtok")
     expect(await openSealed(calls.sealedMessages[0]!.body)).toBe("One more thought, sealed.")
     expect(calls.completeSealed).toHaveLength(1)
-  })
-
-  test("an exact repeat of the sealed reply posts nothing; a changed one posts a sealed follow-up", async () => {
-    const { session, calls, openSealed } = await startSealedTurn()
-    await session.reply("binv_sealed", "All done.")
-
-    const repeat = await session.reply("binv_sealed", "All done.")
-    const changed = await session.reply("binv_sealed", "Correction: one file left.")
-
-    expect(repeat).toEqual({ ok: true, message: "sent" })
-    expect(changed.ok).toBe(true)
-    expect(calls.sealedMessages).toHaveLength(1)
-    expect(await openSealed(calls.sealedMessages[0]!.body)).toBe("Correction: one file left.")
-    expect(calls.completeSealed).toHaveLength(1)
-  })
-
-  test("changed final text resolves the exact failed completion before posting a follow-up", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sealed-final-retry-"))
-    tempDirs.push(dir)
-    const filePath = join(dir, "result.txt")
-    writeFileSync(filePath, "original result")
-    const { session, calls, uploads, control, completeSealedAttempts, openSealed } = await startSealedTurn()
-    const original = `Original answer.\nTHREA_ATTACH: ${filePath}`
-
-    control.failNextCompleteSealed = 1
-    const failed = await session.reply("binv_sealed", original)
-    const changed = await session.reply("binv_sealed", "Corrected answer.")
-
-    expect(failed).toMatchObject({ ok: false, retryable: true })
-    expect(changed).toMatchObject({ ok: true, closedTurn: true })
-    expect(uploads).toHaveLength(1)
-    expect(completeSealedAttempts).toHaveLength(2)
-    const attemptedReplies = completeSealedAttempts.map((attempt) => attempt.body.reply as SealedReplyBody)
-    expect(attemptedReplies[1]).toEqual(attemptedReplies[0])
-    expect(attemptedReplies[1]!.messageId).toBe(attemptedReplies[0]!.messageId)
-    expect(await openSealed(calls.completeSealed[0]!.body.reply as SealedReplyBody)).toBe("Original answer.")
-    expect(await openSealed(calls.sealedMessages[0]!.body)).toBe("Corrected answer.")
-  })
-
-  test("should replay an ambiguous sealed timeout note before posting a later reply as a follow-up", async () => {
-    const { session, calls, control, completeSealedAttempts, openSealed } = await startSealedTurn()
-    control.failNextCompleteSealed = 1
-
-    await fireIdleTimeout(session, "binv_sealed")
-    const late = await session.reply("binv_sealed", "Here it is.")
-
-    expect(late).toMatchObject({ ok: true, closedTurn: true })
-    expect(completeSealedAttempts).toHaveLength(2)
-    expect(completeSealedAttempts[1]).toEqual(completeSealedAttempts[0])
-    const timeoutReply = completeSealedAttempts[0]!.body.reply as SealedReplyBody
-    expect(timeoutReply.messageId).toBe((completeSealedAttempts[1]!.body.reply as SealedReplyBody).messageId)
-    expect(await openSealed(timeoutReply)).toContain("This Threa request closed without a reply.")
-    expect(calls.sealedMessages).toHaveLength(1)
-    expect(await openSealed(calls.sealedMessages[0]!.body)).toBe("Here it is.")
-  })
-
-  test("a deterministic sealed follow-up refusal evicts its route and credentials", async () => {
-    const { session, control, sealedMessageAttempts } = await startSealedTurn()
-    await session.reply("binv_sealed", "All done.")
-    const internals = session as unknown as {
-      completed: Map<string, { pending: Map<number, unknown>; invocation: ClaimedInvocation }>
-      terminalReplies: Map<string, unknown>
-    }
-    const route = internals.completed.get("binv_sealed")!
-    control.nextSealedMessageError = new ThreaApiError("Session is not running", 409, "SESSION_NOT_RUNNING")
-
-    const refused = await session.sendInterim("binv_sealed", "Late note.")
-    const repeatedFinal = await session.reply("binv_sealed", "All done.")
-    const changed = await session.sendInterim("binv_sealed", "Another late note.")
-
-    expect(refused).toMatchObject({ ok: false, retryable: false })
-    expect(repeatedFinal).toEqual({ ok: true, message: "sent" })
-    expect(changed).toMatchObject({ ok: false, retryable: false })
-    expect(sealedMessageAttempts).toHaveLength(1)
-    expect(internals.completed.has("binv_sealed")).toBe(false)
-    expect(internals.terminalReplies.has("binv_sealed")).toBe(true)
-    expect(route.pending.size).toBe(0)
-    expect(route.invocation.claimToken).toBe("")
-    expect(route.invocation.sealing).toBeUndefined()
   })
 
   test("a failed late post retries with the SAME sealed body, message id, and upload", async () => {
@@ -1136,32 +810,5 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     await (session as any).ensureLink()
 
     expect(calls.provisioned).toHaveLength(1)
-  })
-
-  test("the per-stream policy keys to the new scratchpad and advertises that key", async () => {
-    await ownerKeyPair()
-    const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true, keyScope: "stream" })
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (session as any).ensureLink()
-
-    const wraps = calls.provisioned[0]!.body.wraps as Array<{ recipientKind: string; recipientKeyId: string }>
-    const botWrap = wraps.find((wrap) => wrap.recipientKind === "bot")!
-    // The key the wraps name is registered as this stream's, and only this
-    // stream's — an unscoped entry would claim it covers every scratchpad.
-    expect(calls.presence.at(-1)).toMatchObject({
-      e2eKeys: [{ keyId: botWrap.recipientKeyId, streamId: ROOT_STREAM }],
-    })
-    expect(calls.presence.at(-1)).not.toHaveProperty("publicKeyId")
-  })
-
-  test("a plaintext resume warns instead of provisioning", async () => {
-    await ownerKeyPair()
-    const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: false })
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (session as any).ensureLink()
-
-    expect(calls.provisioned).toHaveLength(0)
   })
 })

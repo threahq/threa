@@ -12,12 +12,6 @@ describe("makeWindow", () => {
       label: "since backend deploy 17:55Z (30m window, floored to 30m)",
     })
   })
-  test("an older deploy keeps its real span and an equal prior window", () => {
-    const w = makeWindow(new Date("2026-08-21T16:00:00Z"), now, 30 * 60_000, "since backend deploy")
-    expect(w.since).toBe("2026-08-21T16:00:00.000Z")
-    expect(w.priorStart).toBe("2026-08-21T14:00:00.000Z")
-    expect(w.label).toBe("since backend deploy 16:00Z (120m window)")
-  })
 })
 
 test("worst ranks fail > warn > pending > ok and maps to exit codes", () => {

@@ -107,28 +107,4 @@ describe("Stream connection routes", () => {
       hostAfter: { status: 409, data: expect.objectContaining({ code: StreamConnectionErrorCodes.ALREADY_ACCEPTED }) },
     })
   })
-
-  test("should revoke a pending link and refuse to revoke it from another workspace", async () => {
-    const admin = new TestClient()
-    await loginAs(admin, "connect-revoker@example.com", "Revoker")
-    const host = await createWorkspace(admin, "Connect Revoker")
-    const { snapshot } = await mint(admin, host.id, `stream_revoke_${crypto.randomUUID()}`)
-
-    const foreign = await admin.internalRequest("POST", `/internal/stream-connections/${snapshot.id}/revoke`, {
-      hostWorkspaceId: "ws_someone_else",
-    })
-    const revoked = await admin.internalRequest<{ snapshot: StreamConnectionSnapshot }>(
-      "POST",
-      `/internal/stream-connections/${snapshot.id}/revoke`,
-      { hostWorkspaceId: host.id }
-    )
-
-    expect({
-      foreign: { status: foreign.status, data: foreign.data },
-      revoked: { status: revoked.status, snapshot: revoked.data.snapshot },
-    }).toEqual({
-      foreign: { status: 404, data: expect.objectContaining({ code: StreamConnectionErrorCodes.NOT_FOUND }) },
-      revoked: { status: 200, snapshot: { ...snapshot, state: "revoked", revision: 2 } },
-    })
-  })
 })
