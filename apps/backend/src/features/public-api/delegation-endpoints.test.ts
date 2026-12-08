@@ -198,6 +198,27 @@ describe("claimDelegation", () => {
     )
   })
 
+  it("should 404 a claim by a reads-as-owner bot when it can only read the stream", async () => {
+    const claim = mock(async () => makeDelegation())
+    const handlers = makeHandlers({
+      delegationService: { getById: mock(async () => makeDelegation()), claim } as Partial<DelegationService>,
+      botChannelService: {
+        isStreamAccessibleForBot: mock(async () => true),
+        isStreamActionableForBot: mock(async () => false),
+      },
+    })
+    const { res } = createResponse()
+
+    const refusal = await handlers
+      .claimDelegation(makeRequest({ userKey: false, botKey: true, body: { claimedByLabel: "Rig" } }), res)
+      .catch((error: { status?: number; code?: string }) => ({ status: error.status, code: error.code }))
+
+    expect({ refusal, claims: claim.mock.calls.length }).toEqual({
+      refusal: { status: 404, code: "NOT_FOUND" },
+      claims: 0,
+    })
+  })
+
   it("returns the executor's working set: brief, contextRefs, and the cleartext claim token once", async () => {
     const claimed = makeDelegation({
       status: DelegationStatuses.CLAIMED,
