@@ -199,7 +199,7 @@ export class IngestPlanner {
     }
   }
 
-  /** A profile change: the mirror takes it first (which notices a reactivation), then memory gets the author. */
+  /** A profile change: the mirror takes it first, then memory gets the author. */
   async planAuthor(session: SlackTokenSession, user: SlackUser): Promise<PlanResult> {
     if (user.is_bot) return { kind: "skip", reason: "bot_user" }
     await this.deps.users.record([user])
@@ -225,24 +225,6 @@ export class IngestPlanner {
   planRevocations(session: SlackTokenSession): IngestPlan | null {
     const plan = this.compose(session, { users: new Map(), authorIds: [], forced: new Set(), snapshots: [], ops: [] })
     return plan.ops.length === 0 ? null : plan
-  }
-
-  /**
-   * New member snapshots of every mirrored non-public conversation `slackUserId` is in, with that user's author op
-   * ahead of them in the same batch: memory skips deactivated users in a snapshot, so the reactivation must land first.
-   * Null when no such conversation is visible. A conversation mirrored before it left the allowlist is not read.
-   */
-  async planMemberSnapshots(session: SlackTokenSession, slackUserId: string): Promise<IngestPlan | null> {
-    const snapshots: ChannelSnapshot[] = []
-    for (const channel of await this.deps.channels.listNonPublic()) {
-      if (!this.deps.channelAllowlist.allows(channel.channelId)) continue
-      const snapshot = await this.deps.channels.snapshot(session, channel.channelId)
-      if (snapshot?.memberIds?.includes(slackUserId)) snapshots.push(snapshot)
-    }
-    if (snapshots.length === 0) return null
-    const memberIds = snapshots.flatMap((snapshot) => snapshot.memberIds ?? [])
-    const users = await this.deps.users.resolve(session, memberIds)
-    return this.compose(session, { users, authorIds: memberIds, forced: new Set([slackUserId]), snapshots, ops: [] })
   }
 
   /**

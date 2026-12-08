@@ -14,7 +14,7 @@ import { createApp } from "./app"
 import type { SlackAppConfig } from "./config"
 import { BRIDGE_MIGRATION_DIRS } from "./db/migrations"
 import { SlackEventIntake } from "./events/intake"
-import { createMemberSnapshotsWorker, createSlackEventWorker } from "./events/worker"
+import { createSlackEventWorker } from "./events/worker"
 import { BridgeJobQueues, type BridgeJobDataMap } from "./jobs"
 import { ChannelMirror } from "./mirror/channels"
 import { InstallationMirror } from "./mirror/installation"
@@ -103,7 +103,6 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
     maxRetries: 12,
     hooks: { onDLQ: events.onDLQ },
   })
-  queue.registerHandler(BridgeJobQueues.SLACK_MEMBER_SNAPSHOTS, createMemberSnapshotsWorker(workerDeps), heavy)
   queue.registerHandler(BridgeJobQueues.SLACK_RECONCILE, () => reconciler.reconcile(), heavy)
   queue.registerHandler(BridgeJobQueues.SLACK_BACKFILL, (job) => reconciler.backfill(job.data.slackUserId), heavy)
 

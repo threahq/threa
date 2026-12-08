@@ -157,12 +157,11 @@ The script signs each envelope with the given secret, prints the status of each 
 
 ## Jobs
 
-| Queue                    | Started by                         | Does                                                                                                                                                                        |
-| ------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slack.event`            | `POST /slack/events`, Socket Mode  | Turns one stored event into ops and delivers them                                                                                                                           |
-| `slack.reconcile`        | Cron, every 10 minutes             | Conversations taken off or put back on the allowlist, user directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
-| `slack.backfill`         | OAuth callback, `install:token`    | The installer's profile, then their conversations, from the cursor or 30 days back                                                                                          |
-| `slack.member-snapshots` | A reactivated user's `user_change` | Fresh member lists of the non-public conversations they are in                                                                                                              |
+| Queue             | Started by                        | Does                                                                                                                                                                        |
+| ----------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slack.event`     | `POST /slack/events`, Socket Mode | Turns one stored event into ops and delivers them                                                                                                                           |
+| `slack.reconcile` | Cron, every 10 minutes            | Conversations taken off or put back on the allowlist, user directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
+| `slack.backfill`  | OAuth callback, `install:token`   | The installer's profile, then their conversations, from the cursor or 30 days back                                                                                          |
 
 Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged, and every top-level message at or before it is in memory. A walk reads every page from 24 hours before `history_ts` (30 days back for a conversation never read) up to now, then sends what is new or edited oldest page first, moving `history_ts` after each page memory acknowledges, so a walk cut short starts the next one from the last acknowledged page. A walk holds its whole window in the bridge's memory while it sends. Thread progress is in `slack_thread_cursors`.
 
@@ -190,7 +189,7 @@ With a list set, for a conversation not on it:
 
 - An event that names it is answered 200 and dropped before it is stored, so its text is never written to the bridge's database. Events that name no conversation, such as `user_change`, are handled as usual.
 - Reconcile and backfill do not read it: no `conversations.info`, `conversations.members`, `conversations.history` or `conversations.replies` call, and nothing about it (container, members, messages) is sent to memory.
-- An event stored before the list was set or narrowed is skipped without a Slack call and ends `skipped` with `conversation_not_allowed`. The member refresh after a reactivated user's `user_change` also leaves it out.
+- An event stored before the list was set or narrowed is skipped without a Slack call and ends `skipped` with `conversation_not_allowed`.
 - A mention of it in a message from a listed conversation shows its id, never its name.
 - A message from it that someone shares, forwards or links into a listed conversation is left out of that message, which keeps only its own text. A quote that names no source conversation is left out too.
 
@@ -275,7 +274,7 @@ COMMIT;
 
 Replace `T…` with `SLACK_TENANT_ID` and `sev_…` with the row's `id`. Check that the `UPDATE` reports one row before you commit. A requeued message is sent with today's state of its author and conversation; an edit or delete that happened since then has its own event.
 
-Failed `slack.reconcile`, `slack.backfill` and `slack.member-snapshots` jobs are in `queue_messages` with `dlq_at` set and `last_error`, after 5 retries. A failed reconcile needs nothing: the next cron tick starts a fresh one. A failed backfill needs nothing either: every reconcile pass walks every conversation of every installed user, the installer's included, and continues an unfinished walk from its cursor, or starts the 30 days for a conversation the backfill never reached. Installing again also queues a new backfill.
+Failed `slack.reconcile` and `slack.backfill` jobs are in `queue_messages` with `dlq_at` set and `last_error`, after 5 retries. A failed reconcile needs nothing: the next cron tick starts a fresh one. A failed backfill needs nothing either: every reconcile pass walks every conversation of every installed user, the installer's included, and continues an unfinished walk from its cursor, or starts the 30 days for a conversation the backfill never reached. Installing again also queues a new backfill.
 
 ## Known gaps
 

@@ -385,47 +385,6 @@ describe("slack.event delivery", () => {
     })
   })
 
-  test("11. a reactivated user gets their author back ahead of fresh snapshots of their private conversations", async () => {
-    const cy = { ...ADA, externalId: "U0SYNTHA3", name: "Cy Renamed", locale: "sv-SE", guest: true }
-    const deactivatedUser = { ...workspace.users.get("U0SYNTHA3"), deleted: true, updated: 1765001000 }
-    await settled(await post("user_change", { user: deactivatedUser }, "Ev0SYNTH0101"))
-    await settled(
-      await post(
-        "member_left_channel",
-        { type: "member_joined_channel", channel: "G0SYNTH01", user: "U0SYNTHA3" },
-        "Ev0SYNTH0102"
-      )
-    )
-    const reactivated = await settled(await post("user_change"))
-
-    const batches = await waitFor(
-      async () => sent(),
-      (all) => all.length >= 4,
-      "the member snapshots"
-    )
-    const oldPlanning = container("G0SYNTH01", { kind: "channel", visibility: "private", name: "old-planning" })
-    const oldPlanningMembers = {
-      op: "container.members.set",
-      externalId: "G0SYNTH01",
-      memberExternalIds: ["U0SYNTHA1", "U0SYNTHA2", "U0SYNTHA3"],
-      version: expect.any(Number),
-    }
-    // The snapshots job is enqueued while the reactivating event is still delivering, so their batches may land in either order.
-    const [deactivation, groupJoin, ...afterReactivation] = batches
-    expect({
-      status: reactivated?.status,
-      batches: [deactivation, groupJoin, ...afterReactivation.sort((a, b) => a.length - b.length)],
-    }).toEqual({
-      status: "delivered",
-      batches: [
-        [{ ...ADA, externalId: "U0SYNTHA3", name: "Cy", deactivated: true, guest: true, version: 1765001000 }],
-        [ADA, { ...ADA, externalId: "U0SYNTHA2", name: "Bo", version: 1764000002 }, oldPlanning, oldPlanningMembers],
-        [{ ...cy, version: 1765001100 }],
-        [{ ...cy, version: 1765001100 }, oldPlanning, oldPlanningMembers],
-      ],
-    })
-  })
-
   test("12. a token Slack reports dead is revoked in memory and deleted once memory acknowledges, not before", async () => {
     workspace.deadTokens.add(syntheticToken("U0SYNTHA1"))
     fakeIngest.answerNext(503)

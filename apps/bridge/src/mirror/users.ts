@@ -1,7 +1,6 @@
 import type { Pool } from "pg"
-import { enqueueQueuedJob, queueId, sql, withTransaction, type Querier } from "@threahq/backend-common"
+import { sql, type Querier } from "@threahq/backend-common"
 import { toIngestText } from "@threahq/types"
-import { BridgeJobQueues, type BridgeJobDataMap } from "../jobs"
 import type { AuthorFields } from "../normalize/ops"
 import type { SlackClient } from "../slack/client"
 import type { SlackTokenSession } from "../slack/tokens"
@@ -94,20 +93,10 @@ export const SlackUserRepository = {
     return new Map(result.rows.map((row) => [row.slack_user_id, mapRow(row)]))
   },
 
-  /** Locks the rows in id order, so two writers over overlapping users cannot deadlock. */
-  async lockMany(db: Querier, tenantId: string, slackUserIds: string[]): Promise<Map<string, MirroredUser>> {
-    const result = await db.query<SlackUserDbRow>(sql`
-      SELECT slack_user_id, team_id, name, timezone, locale, is_bot, guest, external, deleted, updated_version,
-             delivered_version
-      FROM slack_users
-      WHERE tenant_id = ${tenantId} AND slack_user_id = ANY(${slackUserIds}::text[])
-      ORDER BY slack_user_id
-      FOR UPDATE
-    `)
-    return new Map(result.rows.map((row) => [row.slack_user_id, mapRow(row)]))
-  },
-
-  /** A row only moves forward: an older Slack read never overwrites a newer one. */
+  /**
+   * A row only moves forward: an older Slack read never overwrites a newer one. Callers pass rows in id order, so two
+   * writers over overlapping users cannot deadlock.
+   */
   async upsertMany(db: Querier, tenantId: string, users: MirroredUserFields[]): Promise<void> {
     if (users.length === 0) return
     await db.query(sql`
@@ -199,11 +188,7 @@ export class UserMirror {
     return this.find(ids)
   }
 
-  /**
-   * Stores what Slack said about these users. A user the mirror had as deactivated who comes back active gets fresh
-   * member snapshots of their non-public conversations, enqueued in the same transaction: memory drops a deactivated
-   * user's memberships and restores none on reactivation.
-   */
+  /** Stores what Slack said about these users, the newest read of each. */
   async record(users: SlackUser[]): Promise<void> {
     if (users.length === 0) return
     const { tenantId } = this.deps
@@ -213,28 +198,8 @@ export class UserMirror {
       const current = latest.get(fields.slackUserId)
       if (!current || current.updatedVersion <= fields.updatedVersion) latest.set(fields.slackUserId, fields)
     }
-    const writes = [...latest.values()]
-    await withTransaction(this.deps.pool, async (tx) => {
-      const previous = await SlackUserRepository.lockMany(
-        tx,
-        tenantId,
-        writes.map((write) => write.slackUserId)
-      )
-      await SlackUserRepository.upsertMany(tx, tenantId, writes)
-      const reactivated = writes.filter((write) => {
-        const before = previous.get(write.slackUserId)
-        return before !== undefined && before.deleted && !write.deleted && write.updatedVersion > before.updatedVersion
-      })
-      for (const write of reactivated) {
-        await enqueueQueuedJob<BridgeJobDataMap, typeof BridgeJobQueues.SLACK_MEMBER_SNAPSHOTS>(tx, {
-          queueName: BridgeJobQueues.SLACK_MEMBER_SNAPSHOTS,
-          workspaceId: tenantId,
-          payload: { workspaceId: tenantId, slackUserId: write.slackUserId },
-          processAfter: new Date(),
-          generateId: queueId,
-        })
-      }
-    })
+    const ordered = [...latest.values()].sort((a, b) => (a.slackUserId < b.slackUserId ? -1 : 1))
+    await SlackUserRepository.upsertMany(this.deps.pool, tenantId, ordered)
   }
 
   markDelivered(delivered: Array<{ slackUserId: string; version: number }>): Promise<void> {

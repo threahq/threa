@@ -64,16 +64,6 @@ export const SlackChannelRepository = {
     return new Map(result.rows.map((row) => [row.channel_id, mapRow(row)]))
   },
 
-  async listNonPublic(db: Querier, tenantId: string): Promise<MirroredChannel[]> {
-    const result = await db.query<SlackChannelDbRow>(sql`
-      SELECT channel_id, is_private, is_ext_shared, name, synced_at
-      FROM slack_channels
-      WHERE tenant_id = ${tenantId} AND kind = 'channel' AND is_private
-      ORDER BY channel_id
-    `)
-    return result.rows.map(mapRow)
-  },
-
   /** The conversation's next read takes a fresh snapshot, whatever the age of the stored one. */
   async markStale(db: Querier, tenantId: string, channelId: string): Promise<void> {
     await db.query(sql`
@@ -120,10 +110,6 @@ export class ChannelMirror {
 
   findMany(channelIds: string[]): Promise<Map<string, MirroredChannel>> {
     return SlackChannelRepository.findMany(this.deps.pool, this.deps.tenantId, [...new Set(channelIds)])
-  }
-
-  listNonPublic(): Promise<MirroredChannel[]> {
-    return SlackChannelRepository.listNonPublic(this.deps.pool, this.deps.tenantId)
   }
 
   isFresh(channel: MirroredChannel, now: Date = new Date()): boolean {
