@@ -23,6 +23,8 @@ import * as mentionablesModule from "@/hooks/use-mentionables"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as streamStoreModule from "@/stores/stream-store"
 import * as draftMessageModule from "@/hooks/use-draft-message"
+import * as attachmentsModule from "@/hooks/use-attachments"
+import { useDraftComposer as realUseDraftComposer } from "@/hooks/use-draft-composer"
 import type { MessageComposerProps } from "@/components/composer"
 import { ENQUEUE_COMMAND, type JSONContent } from "@threahq/types"
 
@@ -490,5 +492,123 @@ describe("InlineComposerForm /enqueue", () => {
       cleared: composerStub.setContent.mock.calls.length,
     }).toEqual({ toasts: [[commandSendModule.SCHEDULED_ENQUEUE_ERROR]], scheduled: 0, cleared: 0 })
     errorToast.mockRestore()
+  })
+})
+
+describe("InlineComposerForm send window", () => {
+  const typedDoc: JSONContent = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "my reply" }] }],
+  }
+
+  beforeEach(() => {
+    composerStub.content = typedDoc
+    composerStub.canSend = true
+  })
+
+  it("should post once when Send is pressed twice before the first post resolves", async () => {
+    const stub = composerStub
+    spyOnExport(hooksModule, "useDraftComposer").mockReturnValue((() => {
+      const [isSending, setIsSending] = useState(false)
+      return { ...stub, isSending, canSend: !isSending, setIsSending }
+    }) as never)
+    const onSubmit = vi.fn(() => new Promise<void>(() => {}))
+    render(<Anchored>{form({ onSubmit })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it("should restore the typed content when the post fails", async () => {
+    vi.spyOn(toast, "error").mockReturnValue("t1")
+    const onClose = vi.fn()
+    render(<Anchored>{form({ onSubmit: vi.fn().mockRejectedValue(new Error("offline")), onClose })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(composerStub.setIsSending).toHaveBeenLastCalledWith(false))
+    expect({ lastContent: composerStub.setContent.mock.calls.at(-1), closed: onClose.mock.calls.length }).toEqual({
+      lastContent: [typedDoc],
+      closed: 0,
+    })
+  })
+})
+
+describe("InlineComposerForm floating slot claim (mobile)", () => {
+  it("should not call onClose on mount when the mobile form claims the floating slot", async () => {
+    vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(true)
+    const onClose = vi.fn()
+    render(<Anchored>{form({ onClose })}</Anchored>)
+
+    const anchor = screen.getByTestId("anchor")
+    await waitFor(() => expect(anchor.contains(screen.getByTestId("editor-stub"))).toBe(true))
+
+    expect({ closes: onClose.mock.calls, flushes: flushDraft.mock.calls.length }).toEqual({ closes: [], flushes: 0 })
+  })
+})
+
+describe("InlineComposerForm quote insert", () => {
+  const savedDraft: JSONContent = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "saved draft body" }] }],
+  }
+  const quote = {
+    messageId: "msg_q",
+    streamId: "stream_1",
+    authorName: "Ada",
+    authorId: "usr_ada",
+    actorType: "user",
+    snippet: "quoted words",
+    version: null,
+    range: null,
+  }
+
+  beforeEach(() => {
+    spyOnExport(hooksModule, "useDraftComposer").mockReturnValue(realUseDraftComposer as never)
+    vi.spyOn(draftMessageModule, "useDraftMessage").mockReturnValue({
+      isLoaded: true,
+      contentJson: savedDraft,
+      attachments: [],
+      contextRefs: [],
+      loadedDraftId: "draft_1",
+      saveDraft: vi.fn().mockResolvedValue(null),
+      saveDraftDebounced: vi.fn(),
+      cancelPendingSave: vi.fn(),
+      addAttachment: vi.fn(),
+      removeAttachment: vi.fn(),
+      clearDraft: vi.fn(),
+      resolveDraft: vi.fn(),
+    } as unknown as ReturnType<typeof draftMessageModule.useDraftMessage>)
+    vi.spyOn(attachmentsModule, "useAttachments").mockReturnValue({
+      pendingAttachments: [],
+      getPendingAttachmentsSnapshot: () => [],
+      fileInputRef: { current: null },
+      handleFileSelect: vi.fn(),
+      removeAttachment: vi.fn(),
+      cancelUpload: vi.fn(),
+      uploadedIds: [],
+      isUploading: false,
+      isReserving: false,
+      hasFailed: false,
+      clear: vi.fn(),
+      forget: vi.fn(),
+      restore: vi.fn(),
+    } as unknown as ReturnType<typeof attachmentsModule.useAttachments>)
+  })
+
+  it("should keep the saved draft and append the quote when the draft hydrates after the quote arrives", async () => {
+    const onQuoteConsumed = vi.fn()
+    render(<Anchored>{form({ pendingQuote: quote, onQuoteConsumed })}</Anchored>)
+
+    await waitFor(() => expect(onQuoteConsumed).toHaveBeenCalled())
+
+    const content = (editorSpy.mock.calls.at(-1)![0] as MessageComposerProps).content
+    expect(content?.content).toEqual([
+      savedDraft.content![0],
+      expect.objectContaining({ type: "quoteReply", attrs: expect.objectContaining({ messageId: "msg_q" }) }),
+      { type: "paragraph" },
+    ])
   })
 })
