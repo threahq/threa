@@ -1,5 +1,5 @@
 import { MemoryRouter } from "react-router-dom"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, spyOnExport } from "@/test"
 import { createMockMemoResult } from "@/test/fixtures/search"
 import * as relativeTimeModule from "@/components/relative-time"
@@ -39,7 +39,14 @@ describe("MemoResultItem time", () => {
 describe("MemoResultItem action item owner and due date", () => {
   const due = new Date(2026, 2, 13, 23, 59, 59).toISOString()
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
+    // Earlier blocks stub RelativeTime; this one asserts the real due-date text.
+    vi.restoreAllMocks()
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 10, 9, 0) })
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)
     vi.spyOn(hooks, "useActors").mockReturnValue({
       getActorName: (id: string) => (id === "usr_ada" ? "Synthetic Ada" : "Unknown"),
@@ -50,14 +57,14 @@ describe("MemoResultItem action item owner and due date", () => {
     renderItem({ knowledgeType: "action_item", ownerUserId: "usr_ada", dueAt: due })
     expect({
       owner: screen.getByText("Synthetic Ada").textContent,
-      due: screen.getByText(/^Due /).textContent,
-    }).toEqual({ owner: "Synthetic Ada", due: "Due 2026-03-13" })
+      due: screen.getByText(/^Due\b/).textContent,
+    }).toEqual({ owner: "Synthetic Ada", due: "Due March 13 23:59" })
   })
 
   it("shows nothing extra for an action item with neither, or for another type that carries them", () => {
     renderItem({ knowledgeType: "action_item" })
     renderItem({ knowledgeType: "decision", ownerUserId: "usr_ada", dueAt: due })
-    expect({ owner: screen.queryByText("Synthetic Ada"), due: screen.queryByText(/^Due /) }).toEqual({
+    expect({ owner: screen.queryByText("Synthetic Ada"), due: screen.queryByText(/^Due\b/) }).toEqual({
       owner: null,
       due: null,
     })
