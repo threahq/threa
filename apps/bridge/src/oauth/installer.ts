@@ -21,25 +21,25 @@ export class SlackTokenInstaller {
     throw new HttpError("This bridge serves a different Slack workspace", { status: 403, code: "WRONG_TENANT" })
   }
 
-  /** A reinstall replaces the user's token and queues another backfill. `teamUrl` is `auth.test`'s `url`. */
+  /**
+   * A reinstall replaces the user's token and queues another backfill. `teamUrl` is `auth.test`'s `url`. Answers
+   * `not_eligible`, storing nothing, for someone memory gives no key.
+   */
   async install(params: {
     slackUserId: string
     token: string
     scopes: string
     teamId: string
     teamUrl: string
-  }): Promise<void> {
+  }): Promise<"installed" | "not_eligible"> {
     const { pool, slack, tenantId, tokenSecret } = this.deps
-    const installer = mirroredUserFromSlack(await slack.usersInfo(params.token, params.slackUserId), tenantId)
-    if (installer.guest || installer.external || installer.deleted) {
+    const profile = mirroredUserFromSlack(await slack.usersInfo(params.token, params.slackUserId), tenantId)
+    if (profile.guest || profile.external || profile.deleted) {
       logger.warn(
         { slackUserId: params.slackUserId },
         "Refused an install from a guest, external or deactivated account"
       )
-      throw new HttpError("Guests, people from other organizations and deactivated accounts cannot install", {
-        status: 403,
-        code: "INSTALLER_NOT_ELIGIBLE",
-      })
+      return "not_eligible"
     }
     await withTransaction(pool, async (tx) => {
       await SlackTokenRepository.upsert(tx, {
@@ -59,5 +59,6 @@ export class SlackTokenInstaller {
       })
     })
     logger.info({ slackUserId: params.slackUserId }, "Installed a Slack user's token; backfill enqueued")
+    return "installed"
   }
 }

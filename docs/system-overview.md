@@ -251,7 +251,7 @@ Integration keys are minted with scripts; personal keys with a script or by `mem
 
 ## Slack Bridge
 
-**What:** `apps/bridge` copies one Slack workspace into the memory service (untested on Enterprise Grid, see `docs/bridge/runbook.md`). Full members install the Slack app with their own user token; guests, external and deactivated accounts are refused. The bridge receives Slack events over Socket Mode or the Events API, reads history with the installers' tokens, and sends authors, channels, members, messages, edits and deletes to memory's ingest API. `SLACK_CHANNEL_ALLOWLIST` limits it to listed channels. Read-only on Slack, and never reads DMs.
+**What:** `apps/bridge` copies one Slack workspace into the memory service (untested on Enterprise Grid, see `docs/bridge/runbook.md`). Full members install the Slack app with their own user token; an install from a guest, external or deactivated account is refused. The bridge receives Slack events over Socket Mode or the Events API, reads history with the installers' tokens, and sends authors, channels, members, messages, edits and deletes to memory's ingest API. `SLACK_CHANNEL_ALLOWLIST` limits it to listed channels. Read-only on Slack, and never reads DMs.
 
 **Deployed on:** wherever its operator runs it, always one replica (Slack rate limits are paced in process); Threa runs no instance. Docker image from `Dockerfile.bridge`, health check `/health`. On Railway, service config `apps/bridge/railway.toml`; on Google Cloud Run, `docs/memory/gcp.md`; locally, `docker-compose.memory.yml --profile bridge`.
 

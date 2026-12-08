@@ -215,14 +215,15 @@ describe("Slack OAuth install", () => {
       enterprise: null,
     })
     const { state } = await install()
-    const refused = await errorCode(await callback({ code: "synthetic-code", state }, state))
+    const response = await callback({ code: "synthetic-code", state }, state)
+    const refused = { status: response.status, title: (await response.text()).match(/<h1>([^<]+)<\/h1>/)?.[1] }
     const tokens = await app.db.pool.query(sql`
       SELECT slack_user_id FROM slack_user_tokens WHERE tenant_id = ${SYNTHETIC_TENANT_ID}
     `)
     const jobs = await app.db.pool.query(sql`SELECT id FROM queue_messages WHERE workspace_id = ${SYNTHETIC_TENANT_ID}`)
 
     expect({ refused, tokens: tokens.rows, jobs: jobs.rows }).toEqual({
-      refused: { status: 403, code: "INSTALLER_NOT_ELIGIBLE" },
+      refused: { status: 403, title: "No memory key for this account" },
       tokens: [],
       jobs: [],
     })

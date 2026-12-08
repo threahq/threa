@@ -3,6 +3,7 @@ import { sql } from "@threahq/backend-common"
 import type { TestDatabase } from "@threahq/backend-common/test-database"
 import { installPastedToken } from "../../src/oauth/install-token"
 import { SlackTokenInstaller } from "../../src/oauth/installer"
+import { NOT_ELIGIBLE_TEXT } from "../../src/oauth/pages"
 import { SLACK_USER_SCOPES } from "../../src/oauth/service"
 import { SlackClient } from "../../src/slack/client"
 import { MethodLimiter } from "../../src/slack/limiter"
@@ -110,9 +111,9 @@ describe("install:token", () => {
       user_id: "U0SYNTHA3",
     })
 
-    const refused = await install(syntheticToken("U0SYNTHA3")).catch((error: { code?: string }) => error.code)
+    const refused = await install(syntheticToken("U0SYNTHA3")).catch((error: Error) => error.message)
 
-    expect({ refused, ...(await stored()) }).toEqual({ refused: "INSTALLER_NOT_ELIGIBLE", ...nothingStored })
+    expect({ refused, ...(await stored()) }).toEqual({ refused: NOT_ELIGIBLE_TEXT, ...nothingStored })
   })
 
   test("3. refuses a token missing a scope the install needs, naming it", async () => {

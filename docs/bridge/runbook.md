@@ -75,7 +75,7 @@ The manifest asks for five user scopes, `channels:history`, `groups:history`, `c
 
 Each person who wants their Slack channels in memory opens `https://<bridge host>/slack/install` and approves. The callback stores their token, encrypted with `SLACK_TOKEN_SECRET`, and queues a `slack.backfill` job. Installing again replaces the token and queues another backfill, which sends only what memory does not have yet.
 
-An install from someone memory would give no key (a guest, someone from another organization, or a deactivated account, read from `users.info` with their new token) is refused with 403 `INSTALLER_NOT_ELIGIBLE`, and nothing is stored. A `memory connect` started by such a person keeps polling until its link expires.
+An install from someone memory would give no key (a guest, someone from another organization, or a deactivated account, read from `users.info` with their new token) is refused at install with the 403 "No memory key for this account" page, and nothing is stored. A `memory connect` started by such a person keeps polling until its link expires. The check runs only at install: a token stored before someone became a guest or was deactivated stays stored, and the bridge keeps reading with it until it is revoked in Slack.
 
 Public channels need one installer in total. A private channel needs one of its own members to install.
 
@@ -92,9 +92,9 @@ Without the bridge's `MEMORY_PUBLIC_URL`, `/slack/connect` answers 404 `CONNECT_
 
 `/slack/connect` is `/slack/install` with memory's link token kept on the state row, never in a URL, cookie or log line. The callback consumes the state, which clears the token, and installs the person's token exactly as an install does: signing in also starts tailing and backfilling their conversations. It then sends memory the person's profile, so memory knows a first-time installer, asks memory to vouch for them with the integration key, and redirects the browser to the finish page memory names, only if it is on `MEMORY_PUBLIC_URL`'s origin. The person goes back to the terminal, where `memory connect` saves their key.
 
-When the sign-in cannot finish, the install still stands and the token stays stored. The page says why:
+When the sign-in cannot finish, the install usually still stands and the token stays stored (see the 403 case). The page says why:
 
-- 403 "No memory key for this account": memory refused the person (a guest, someone from another organization, or deactivated).
+- 403 "No memory key for this account": the person is a guest, from another organization, or deactivated. The bridge refused the install and stored nothing, or memory refused the sign-in and the install stands.
 - 404 "This sign-in expired": memory's link is unknown, already used or past its 15 minutes. Run `memory connect` again.
 - 502 "Sign-in could not be completed": memory could not be reached, refused the person's profile, answered something else, or named a finish page off `MEMORY_PUBLIC_URL`'s origin. The cause is in the bridge's error log. Run `memory connect` again.
 
