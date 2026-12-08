@@ -4,6 +4,7 @@ import backoffice from "./apps/backoffice/eslint.config.js"
 import dbReadProxy from "./apps/db-read-proxy/eslint.config.js"
 import enclave from "./apps/enclave/eslint.config.js"
 import { OXLINT_JS_PLUGINS } from "./eslint/lib/oxlint"
+import { aiProviderImportRestriction, dotenvRestrictedImportPattern, exemptionBlock } from "./eslint/threa-plugin.js"
 
 const apps = [
   ["control-plane", controlPlane],
@@ -68,6 +69,22 @@ export default {
       rules: { "no-undef": "error" },
     },
     ...apps.flatMap(([app, config]) => appOverrides(app, config)),
+    {
+      files: ["packages/agent-runtime/src/**/*.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [dotenvRestrictedImportPattern, ...aiProviderImportRestriction.patterns],
+            paths: aiProviderImportRestriction.paths,
+          },
+        ],
+      },
+    },
+    exemptionBlock(
+      ["packages/agent-runtime/src/ai/ai.ts", "packages/agent-runtime/src/ai/ai-sink.test.ts"],
+      ["no-restricted-imports"]
+    ),
     {
       files: ["apps/memory/src/**"],
       rules: {

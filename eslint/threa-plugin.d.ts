@@ -4,7 +4,10 @@ declare const threaPlugin: ESLint.Plugin
 export default threaPlugin
 
 export declare const dotenvRestrictedImportPattern: { group: string[]; message: string }
-export declare const providerSdkRestrictedImportPattern: { group: string[]; message: string }
+export declare const aiProviderImportRestriction: {
+  patterns: Array<{ group: string[]; message: string }>
+  paths: Array<{ name: string; importNames: string[]; message: string }>
+}
 
 /** Repo-relative test file -> count of SQL-text assertions predating INV-68. */
 export declare const sqlTextAssertionAllowlist: Record<string, number>

@@ -1,5 +1,5 @@
 import tsParser from "@typescript-eslint/parser"
-import { dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
+import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
 
 /**
  * ESLint configuration for the enclave service.
@@ -20,7 +20,8 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          patterns: [dotenvRestrictedImportPattern],
+          patterns: [dotenvRestrictedImportPattern, ...aiProviderImportRestriction.patterns],
+          paths: aiProviderImportRestriction.paths,
         },
       ],
     },

@@ -1,8 +1,8 @@
 import tsParser from "@typescript-eslint/parser"
 import tsPlugin from "@typescript-eslint/eslint-plugin"
 import threaPlugin, {
+  aiProviderImportRestriction,
   dotenvRestrictedImportPattern,
-  providerSdkRestrictedImportPattern,
   sqlTextAssertionExemptions,
   unscopedSqlExemptions,
 } from "../../eslint/threa-plugin.js"
@@ -34,21 +34,8 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          patterns: [dotenvRestrictedImportPattern],
-        },
-      ],
-    },
-  },
-
-  // INV-28: provider SDK imports are only allowed inside the AI wrapper.
-  {
-    files: ["src/**/*.ts", "tests/**/*.ts", "evals/**/*.ts", "scripts/**/*.ts"],
-    ignores: ["src/lib/ai/ai.ts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern],
+          patterns: [dotenvRestrictedImportPattern, ...aiProviderImportRestriction.patterns],
+          paths: aiProviderImportRestriction.paths,
         },
       ],
     },
@@ -66,7 +53,6 @@ export default [
   {
     files: ["src/lib/**/*.ts"],
     ignores: [
-      "src/lib/ai/ai.ts",
       "src/lib/ai/static-config-resolver.ts",
       "src/lib/outbox/audiences.ts",
       "src/lib/outbox/audiences.test.ts",
@@ -81,13 +67,14 @@ export default [
         {
           patterns: [
             dotenvRestrictedImportPattern,
-            providerSdkRestrictedImportPattern,
+            ...aiProviderImportRestriction.patterns,
             {
               group: ["**/features/*", "**/features/**"],
               message:
                 "lib/ is infrastructure — it must not import from features/ (INV-51). Move shared code to lib/ or invert the dependency.",
             },
           ],
+          paths: aiProviderImportRestriction.paths,
         },
       ],
     },
@@ -106,7 +93,7 @@ export default [
         {
           patterns: [
             dotenvRestrictedImportPattern,
-            providerSdkRestrictedImportPattern,
+            ...aiProviderImportRestriction.patterns,
             {
               group: [
                 "**/streams/**",
@@ -125,6 +112,7 @@ export default [
               message: "Import from feature barrels only (features/x/index.ts), not internals (INV-52).",
             },
           ],
+          paths: aiProviderImportRestriction.paths,
         },
       ],
     },

@@ -1,6 +1,6 @@
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
-import { dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern } from "./patterns.js"
+import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
 import noModuleMock from "./rules/no-module-mock.js"
@@ -9,7 +9,7 @@ import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getqueryda
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
-export { dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern } from "./patterns.js"
+export { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 export { unscopedSqlAllowlist, workspaceIdExemptTables } from "./allowlists/workspace-scoped-sql.js"
 
@@ -58,7 +58,10 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       rules: {
         "no-restricted-imports": [
           "error",
-          { patterns: [dotenvRestrictedImportPattern, providerSdkRestrictedImportPattern] },
+          {
+            patterns: [dotenvRestrictedImportPattern, ...aiProviderImportRestriction.patterns],
+            paths: aiProviderImportRestriction.paths,
+          },
         ],
       },
     },

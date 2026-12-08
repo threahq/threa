@@ -3,7 +3,43 @@ export const dotenvRestrictedImportPattern = {
   message: "Bun auto-loads .env. Do not import dotenv in this repo.",
 }
 
-export const providerSdkRestrictedImportPattern = {
-  group: ["@openrouter/ai-sdk-provider", "@langchain/openai", "openai", "@anthropic-ai/sdk", "anthropic"],
-  message: "Import AI provider SDKs only inside src/lib/ai/ai.ts (INV-28). Use createAI elsewhere.",
+const aiProviderMessage =
+  "Reach a model through createAI: only packages/agent-runtime/src/ai/ai.ts imports provider SDKs or the model-calling functions of `ai` (INV-28)."
+
+const aiModelCallingImports = [
+  "generateText",
+  "streamText",
+  "generateObject",
+  "streamObject",
+  "embed",
+  "embedMany",
+  "generateImage",
+  "generateSpeech",
+  "transcribe",
+  "streamTranscribe",
+  "experimental_streamTranscribe",
+  "experimental_generateVideo",
+  "rerank",
+  "streamLanguageModelCall",
+  "ToolLoopAgent",
+  "Experimental_Agent",
+]
+
+export const aiProviderImportRestriction = {
+  patterns: [
+    {
+      group: [
+        "@ai-sdk/*",
+        "@openrouter/*",
+        "openai",
+        "openai/*",
+        "@anthropic-ai/*",
+        "anthropic",
+        "@langchain/openai",
+        "@langchain/anthropic",
+      ],
+      message: aiProviderMessage,
+    },
+  ],
+  paths: [{ name: "ai", importNames: aiModelCallingImports, message: aiProviderMessage }],
 }
