@@ -9,12 +9,18 @@ import {
   optimisticReplyCountUpdate,
   preserveBakedInAppData,
   registerStreamSocketHandlers,
+  toCachedStreamBootstrap,
   updateMessageEvent,
   updateMemoEmbedSummary,
   type CachedStreamBootstrap,
 } from "./stream-sync"
 import { streamKeys } from "@/hooks/use-streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
+import { labelKeys } from "@/hooks/use-labels"
+import { unsharedReferenceKeys } from "@/hooks/use-unshared-references"
+import { delegationKeys } from "@/hooks/use-stream-delegations"
+import { subagentKeys } from "@/hooks/use-subagent-run"
+import { agentOutcomeKeys } from "@/hooks/use-agent-outcomes"
 import { commandsApi } from "@/api"
 import { clearDecryptCache, getCachedDecryption } from "@/lib/crypto/decrypt-cache"
 import { applyStreamReadOrdinal } from "./unread-counters"
@@ -3376,5 +3382,324 @@ describe("registerStreamSocketHandlers — workspace isolation", () => {
       ],
       ws_b: rowsB,
     })
+  })
+})
+
+describe("toCachedStreamBootstrap — window floor", () => {
+  it("should keep windowFloor at 0 when an append page lands on a window that opened empty", () => {
+    const streamId = "stream_floor"
+    const opened = toCachedStreamBootstrap(makeBootstrap([], streamId))
+    const appendPage: StreamBootstrap = {
+      ...makeBootstrap(
+        [makeEvent({ id: "evt_50", streamId, sequence: "50" }), makeEvent({ id: "evt_60", streamId, sequence: "60" })],
+        streamId
+      ),
+      syncMode: "append",
+    }
+
+    expect({ opened: opened.windowFloor, appended: toCachedStreamBootstrap(appendPage, opened).windowFloor }).toEqual({
+      opened: "0",
+      appended: "0",
+    })
+  })
+})
+
+describe("applyStreamBootstrap — guarded merges", () => {
+  beforeEach(async () => {
+    await Promise.all([db.events.clear(), db.streams.clear(), db.streamReadState.clear(), db.unreadState.clear()])
+  })
+
+  it("should keep a socket event between the max bootstrap event and latestSequence when the bootstrap prunes its window", async () => {
+    const streamId = "stream_ceiling"
+    await db.events.put({
+      ...makeEvent({ id: "evt_socket", streamId, sequence: "160" }),
+      workspaceId: "ws_1",
+      _sequenceNum: 160,
+      _cachedAt: Date.now(),
+    })
+    const bootstrap = {
+      ...makeBootstrap(
+        [makeEvent({ id: "evt_A", streamId, sequence: "100" }), makeEvent({ id: "evt_B", streamId, sequence: "150" })],
+        streamId
+      ),
+      latestSequence: "200",
+    }
+
+    await applyStreamBootstrap("ws_1", streamId, bootstrap)
+
+    const ids = (await db.events.where("[workspaceId+streamId]").equals(["ws_1", streamId]).toArray()).map((e) => e.id)
+    expect(ids.sort()).toEqual(["evt_A", "evt_B", "evt_socket"])
+  })
+
+  it("should keep the cached stream row's lastMessagePreview when applyStreamBootstrap merges stream metadata", async () => {
+    const streamId = "stream_preview_kept"
+    const bootstrap = makeBootstrap([], streamId)
+    const lastMessagePreview = {
+      authorId: "user_2",
+      authorType: "user" as const,
+      content: "latest",
+      createdAt: "2026-07-01T00:00:00.000Z",
+    }
+    await db.streams.put({ ...bootstrap.stream, lastMessagePreview, _cachedAt: Date.now() } as never)
+
+    await applyStreamBootstrap("ws_1", streamId, bootstrap)
+
+    expect((await db.streams.get(["ws_1", streamId]))?.lastMessagePreview).toEqual(lastMessagePreview)
+  })
+
+  it("should mirror a preserved local frontier into the workspace bootstrap cache when queryClient is given", async () => {
+    const streamId = "stream_mirror"
+    const fetchStartedAt = Date.now() - 5000
+    const local = { lastReadEventId: "evt_50", lastReadSequence: "50", lastReadAt: "2026-01-01T00:00:05.000Z" }
+    await db.streamReadState.put({
+      id: `ws_1:${streamId}`,
+      workspaceId: "ws_1",
+      streamId,
+      ...local,
+      _cachedAt: Date.now() - 1000,
+    })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
+      streamReadState: {
+        [streamId]: { lastReadEventId: "evt_100", lastReadSequence: "100", lastReadAt: "2026-01-01T00:00:01.000Z" },
+      },
+    } as unknown as WorkspaceBootstrap)
+    const bootstrap = {
+      ...makeBootstrap([], streamId),
+      readState: { lastReadEventId: "evt_100", lastReadSequence: "100", lastReadAt: "2026-01-01T00:00:01.000Z" },
+    }
+
+    await applyStreamBootstrap("ws_1", streamId, bootstrap, { fetchStartedAt, queryClient })
+
+    expect(
+      queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.streamReadState?.[streamId]
+    ).toMatchObject(local)
+  })
+
+  it("should leave unread counters untouched when applyStreamBootstrap runs without fetchStartedAt", async () => {
+    const streamId = "stream_no_fetch_start"
+    await db.unreadState.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      unreadCounts: { [streamId]: 3 },
+      mentionCounts: {},
+      activityCounts: {},
+      unreadActivityCount: 0,
+      unreadActivities: [],
+      latestOrdinals: { [streamId]: 5 },
+      mutedStreamIds: [],
+      counterTouchedAt: {},
+      _cachedAt: Date.now(),
+    })
+
+    await applyStreamBootstrap("ws_1", streamId, { ...makeBootstrap([], streamId), unreadCount: 1, messageCount: 9 })
+
+    const state = await db.unreadState.get("ws_1")
+    expect({ unread: state?.unreadCounts[streamId], ordinal: state?.latestOrdinals?.[streamId] }).toEqual({
+      unread: 3,
+      ordinal: 5,
+    })
+  })
+})
+
+describe("registerStreamSocketHandlers — guarded live patches", () => {
+  const STREAM_ID = "stream_guarded"
+
+  function createTestSocket() {
+    const handlers = new Map<string, Set<(payload: unknown) => unknown>>()
+    const socket = {
+      on(event: string, handler: (payload: unknown) => unknown) {
+        const set = handlers.get(event) ?? new Set()
+        set.add(handler)
+        handlers.set(event, set)
+        return this
+      },
+      off(event: string, handler: (payload: unknown) => unknown) {
+        handlers.get(event)?.delete(handler)
+        return this
+      },
+    } as unknown as Socket
+    return {
+      socket,
+      async emit(event: string, payload: unknown) {
+        await Promise.all([...(handlers.get(event) ?? [])].map((handler) => handler(payload)))
+      },
+    }
+  }
+
+  beforeEach(async () => {
+    await Promise.all([db.events.clear(), db.streams.clear(), db.unreadState.clear()])
+  })
+
+  it("should keep replyCount when thread:updated arrives without replyCount", async () => {
+    await db.events.put({
+      ...makeEvent({ id: "evt_parent", streamId: STREAM_ID, sequence: "10" }),
+      payload: { messageId: "msg_parent", contentMarkdown: "parent", replyCount: 4, threadId: "stream_thread" },
+      workspaceId: "ws_1",
+      _sequenceNum: 10,
+      _cachedAt: Date.now(),
+    })
+    const summary = {
+      lastReplyAt: "2026-07-01T00:00:00.000Z",
+      participants: [{ id: "user_2", type: "user" as const }],
+      latestReply: { messageId: "msg_r1", actorId: "user_2", actorType: "user" as const, contentMarkdown: "edited" },
+    }
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", STREAM_ID, new QueryClient())
+
+    await emit("thread:updated", {
+      workspaceId: "ws_1",
+      streamId: STREAM_ID,
+      parentStreamId: STREAM_ID,
+      anchorId: "msg_parent",
+      threadId: "stream_thread",
+      threadSummary: summary,
+    })
+
+    expect((await db.events.get(["ws_1", "evt_parent"]))?.payload).toMatchObject({
+      replyCount: 4,
+      threadSummary: summary,
+    })
+    cleanup()
+  })
+
+  it("should drop the held activity row when reaction:removed lands", async () => {
+    const reactionActivity = {
+      id: "act_reaction",
+      workspaceId: "ws_1",
+      userId: "usr_1",
+      activityType: "reaction",
+      streamId: STREAM_ID,
+      messageId: "msg_reacted",
+      actorId: "usr_2",
+      actorType: "user",
+      context: {},
+      readAt: null,
+      createdAt: "2026-07-01T00:00:00.000Z",
+      isSelf: false,
+      emoji: ":fire:",
+    }
+    await db.unreadState.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      unreadCounts: {},
+      mentionCounts: {},
+      activityCounts: { [STREAM_ID]: 1 },
+      unreadActivityCount: 1,
+      unreadActivities: [reactionActivity as never],
+      latestOrdinals: {},
+      mutedStreamIds: [],
+      _cachedAt: Date.now(),
+    })
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", STREAM_ID, new QueryClient())
+
+    await emit("reaction:removed", {
+      workspaceId: "ws_1",
+      streamId: STREAM_ID,
+      messageId: "msg_reacted",
+      emoji: ":fire:",
+      userId: "usr_2",
+    })
+
+    await vi.waitFor(async () => {
+      expect((await db.unreadState.get("ws_1"))?.unreadActivities?.map((row) => row.id)).toEqual([])
+    })
+    cleanup()
+  })
+
+  function appendPayload(eventType: string) {
+    return {
+      workspaceId: "ws_1",
+      streamId: STREAM_ID,
+      event: makeEvent({ id: `event_${eventType}`, streamId: STREAM_ID, sequence: "20", eventType, payload: {} }),
+    }
+  }
+
+  const unsharedReference = {
+    messageId: "msg_edited",
+    streamId: STREAM_ID,
+    sourceMessageId: "msg_source",
+    flavor: "pointer",
+  }
+
+  it.each([
+    {
+      event: "memo:updated",
+      payload: {
+        workspaceId: "ws_1",
+        streamId: STREAM_ID,
+        memoId: "memo_1",
+        summary: {
+          memoId: "memo_1",
+          title: "t",
+          knowledgeType: "decision",
+          memoType: "conversation",
+          tags: [],
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      },
+      queryKey: labelKeys.messages("ws_1", "label_1"),
+    },
+    {
+      event: "message:edited",
+      payload: {
+        workspaceId: "ws_1",
+        streamId: STREAM_ID,
+        event: makeEvent({
+          id: "event_edit",
+          streamId: STREAM_ID,
+          sequence: "21",
+          eventType: "message_edited",
+          payload: { messageId: "msg_edited", contentJson: {}, contentMarkdown: "edited" },
+        }),
+      },
+      queryKey: unsharedReferenceKeys.list("ws_1"),
+    },
+    {
+      event: "pointer:invalidated",
+      payload: { workspaceId: "ws_1", targetStreamId: STREAM_ID, sourceMessageId: "msg_source" },
+      queryKey: unsharedReferenceKeys.list("ws_1"),
+    },
+    {
+      event: "stream:delegation_created",
+      payload: appendPayload("delegation:created"),
+      queryKey: delegationKeys.stream("ws_1", STREAM_ID),
+    },
+    {
+      event: "stream:delegation_status_changed",
+      payload: appendPayload("delegation:status_changed"),
+      queryKey: agentOutcomeKeys.all,
+    },
+    {
+      event: "stream:subagent_created",
+      payload: appendPayload("subagent:created"),
+      queryKey: subagentKeys.run("ws_1", "sub_1"),
+    },
+    {
+      event: "stream:subagent_status_changed",
+      payload: appendPayload("subagent:status_changed"),
+      queryKey: agentOutcomeKeys.all,
+    },
+    {
+      event: "stream:agent_follow_up_scheduled",
+      payload: appendPayload("agent_follow_up:scheduled"),
+      queryKey: agentOutcomeKeys.all,
+    },
+    {
+      event: "stream:agent_follow_up_cancelled",
+      payload: appendPayload("agent_follow_up:cancelled"),
+      queryKey: agentOutcomeKeys.all,
+    },
+  ])("should invalidate $queryKey when $event lands", async ({ event, payload, queryKey }) => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(queryKey, { references: [unsharedReference] })
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", STREAM_ID, queryClient)
+
+    await emit(event, payload)
+
+    await vi.waitFor(() => expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true))
+    cleanup()
   })
 })
