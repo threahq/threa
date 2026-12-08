@@ -3,6 +3,7 @@ import type { PoolClient } from "pg"
 import type { ModelCapabilities, ModelRegistry } from "@threahq/agent-runtime"
 import {
   AgentToolNames,
+  MemoryModes,
   PERSONA_ATTACHMENT_MAX_COUNT,
   type PersonaConfigPatch,
   type PersonaCustomConfig,
@@ -427,6 +428,26 @@ describe("PersonaConfigService.restoreRevision", () => {
   })
 })
 
+describe("PersonaConfigService.listVisible", () => {
+  afterEach(() => mock.restore())
+
+  it("should list code defaults for a persona when its stored override no longer validates", async () => {
+    spyOn(AgentConfigOverrideRepository, "listActiveByWorkspace").mockResolvedValue([
+      { agentId: ARIADNE_AGENT_ID, patch: { retiredField: true } } as any,
+    ])
+    spyOn(PersonaRepository, "listActiveCustoms").mockResolvedValue([])
+    const base = getVisibleBuiltInAgentConfig(ARIADNE_AGENT_ID)!
+
+    const list = await makeService().listVisible(WORKSPACE_ID)
+
+    expect(list.find((item) => item.id === ARIADNE_AGENT_ID)).toMatchObject({
+      name: base.name,
+      model: base.model,
+      isCustomized: true,
+    })
+  })
+})
+
 describe("PersonaConfigService draft lifecycle", () => {
   afterEach(() => mock.restore())
 
@@ -506,6 +527,20 @@ describe("PersonaConfigService draft lifecycle", () => {
       {},
       { workspaceId: WORKSPACE_ID, agentId: ARIADNE_AGENT_ID, createdBy: CALLER_ID, testStreamId: "stream_new" }
     )
+  })
+
+  it("should create the test scratchpad with memory off when no test stream is bound", async () => {
+    spyOn(PersonaConfigDraftRepository, "findByOwner").mockResolvedValue(null)
+    spyOn(PersonaConfigDraftRepository, "bindTestStream").mockResolvedValue()
+    const createScratchpad = mock(async (_params: { memoryMode?: string }) => ({ id: "stream_new" }))
+
+    await makeService({ getStreamById: mock(async () => null), createScratchpad }).ensureTestStream(
+      WORKSPACE_ID,
+      ARIADNE_AGENT_ID,
+      CALLER
+    )
+
+    expect(createScratchpad.mock.calls[0]![0].memoryMode).toBe(MemoryModes.OFF)
   })
 })
 
@@ -1036,6 +1071,21 @@ describe("PersonaConfigService.bindAttachment — cap and conflicts", () => {
     // gone), so bind must delete it to avoid a permanent orphan — race-safely, so
     // a file a message claimed in the meantime keeps its bytes (INV-20).
     expect(del).toHaveBeenCalledWith(WORKSPACE_ID, ATTACHMENT_ID)
+  })
+
+  it("should 409 and not delete the file when the attachment is already bound to a persona", async () => {
+    setupTransaction()
+    spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({ kind: "custom", row: customPersona() })
+    spyOn(PersonaAttachmentRepository, "insertBinding").mockRejectedValue(
+      Object.assign(new Error("duplicate key"), { code: "23505" })
+    )
+    const del = mock(async () => ({ deleted: true }))
+    const deps = makeBindDeps({ deleteIfUnbound: del })
+
+    await expect(
+      makeService(undefined, deps).bindAttachment(WORKSPACE_ID, "persona_custom_1", ADMIN, ATTACHMENT_ID)
+    ).rejects.toMatchObject({ status: 409, code: "PERSONA_ATTACHMENT_ALREADY_BOUND" })
+    expect(del).not.toHaveBeenCalled()
   })
 })
 
