@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { HarnessLink } from "@threahq/harness-client"
-import { REAP_AFTER_MS, reapArchivedWorktrees, type ReapDeps } from "./reap"
+import { OBSERVER_WARMUP_MS, REAP_AFTER_MS, reapArchivedWorktrees, type ReapDeps } from "./reap"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -183,6 +183,43 @@ describe("reapArchivedWorktrees", () => {
 
     expect(outcome.status).toBe("skipped occupied")
     expect(recorded).toEqual({ woundDown: [], killed: [], forgotten: [], awaited: [], retired: [] })
+  })
+
+  test("should refuse when the link's raw worktree canonicalizes to a pane cwd a stranger occupies", async () => {
+    const { deps, recorded } = makeDeps({
+      links: () => [link({ worktree: "/tmp/threa.feature" })],
+      canonicalPath: (path) => (path.startsWith("/tmp/") ? `/private${path}` : path),
+      panes: () => [
+        pane({
+          cwd: "/private/tmp/threa.feature",
+          startCommand:
+            "env THREA_RUNTIME_SESSION_ID=ccs-somebody-else claude --dangerously-load-development-channels server:threa-channel",
+        }),
+      ],
+    })
+
+    const [outcome] = await reapArchivedWorktrees(deps)
+
+    expect({ status: outcome?.status, recorded }).toEqual({
+      status: "skipped occupied",
+      recorded: { woundDown: [], killed: [], forgotten: [], awaited: [], retired: [] },
+    })
+  })
+
+  test("should skip an automatic pass when the observer has watched less than OBSERVER_WARMUP_MS", async () => {
+    const young = makeDeps({ observingSinceMs: NOW - OBSERVER_WARMUP_MS + 1_000 })
+    const warm = makeDeps({ observingSinceMs: NOW - OBSERVER_WARMUP_MS - 1_000 })
+
+    const [youngOutcome] = await reapArchivedWorktrees(young.deps)
+    const [warmOutcome] = await reapArchivedWorktrees(warm.deps)
+
+    expect({
+      young: { status: youngOutcome?.status, woundDown: young.recorded.woundDown },
+      warm: { status: warmOutcome?.status, woundDown: warm.recorded.woundDown },
+    }).toEqual({
+      young: { status: "skipped observer too young", woundDown: [] },
+      warm: { status: "reaped", woundDown: [WORKTREE] },
+    })
   })
 
   test("refuses a worktree where a paneless Claude is still running", async () => {
@@ -432,6 +469,31 @@ describe("profile teardown and wind-down policy", () => {
     await reapArchivedWorktrees(deps)
 
     expect(order).toEqual(["teardown:docker compose down", "kill", "windDown"])
+  })
+
+  test("should wind down with preserve none when another runtime kind's identity record claims the directory", async () => {
+    const policies: unknown[] = []
+    const { deps } = makeDeps({
+      profileFor: () => existingProfile({ preserve: "commit+push" }),
+      identities: () => [
+        {
+          runtimeSessionId: "pi-coexisting",
+          instanceId: "pi-coexisting",
+          worktree: WORKTREE,
+          runtimeKind: "pi-local",
+          mintedAt: "2026-07-27T09:00:00.000Z",
+          source: "mint",
+        },
+      ],
+      windDown: (_cwd, _log, policy) => {
+        policies.push(policy)
+        return { pushed: false, removed: false }
+      },
+    })
+
+    await reapArchivedWorktrees(deps)
+
+    expect(policies).toEqual([{ preserve: "none", reclaim: false }])
   })
 
   test("a failing teardown refuses the wind-down and leaves everything on disk", async () => {
