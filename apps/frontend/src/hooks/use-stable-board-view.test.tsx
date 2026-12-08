@@ -401,12 +401,41 @@ describe("useStableBoardView — hide & mute exclusions", () => {
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
   })
 
+  it("should show a hidden card again when its activity passes hiddenAt", () => {
+    mockLive(feed(post("a", 300), post("b", 200)))
+    const hideA = exclOf({ hidden: new Map([["a", 400]]) })
+    const { result, rerender } = renderHook(({ excl }) => useStableBoardView("ws_1", ALL, excl, undefined), {
+      initialProps: { excl: NO_EXCL },
+    })
+    rerender({ excl: hideA })
+    expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
+
+    act(() => mockLive(feed(post("a", 500), post("b", 200))))
+    rerender({ excl: hideA })
+    expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
+  })
+
   it("drops a muted stream's cards when mute is active", () => {
     mockLive(feed(streamPost("a", 300, "stream_x"), streamPost("b", 200, "stream_y")))
     const { result } = renderHook(() =>
       useStableBoardView("ws_1", ALL, exclOf({ muted: new Set(["stream_x"]) }), undefined)
     )
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
+  })
+
+  it("should commit archived cards in activity order when showArchived toggles on", () => {
+    const archived = { ...post("arch", 250), rootArchived: true } as CachedBoardPost
+    mockLive(feed(post("a", 300), archived, post("b", 200)))
+    const { result, rerender } = renderHook(({ filter }) => useStableBoardView("ws_1", filter, undefined, undefined), {
+      initialProps: { filter: filterOf() },
+    })
+    expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
+
+    rerender({ filter: filterOf({ showArchived: true }) })
+    expect({ posts: result.current.posts.map((p) => p.id), newCount: result.current.newCount }).toEqual({
+      posts: ["a", "arch", "b"],
+      newCount: 0,
+    })
   })
 
   it("drops a committed card the instant its root joins the archived index", () => {
