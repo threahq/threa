@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, useLocation } from "react-router-dom"
 import { createElement, type ReactNode } from "react"
 import type { JSONContent } from "@threahq/types"
 import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { useDraftComposer } from "./use-draft-composer"
-import { useStashComposer } from "./use-stash-composer"
+import { toast } from "sonner"
+import { RESTORE_REFUSAL_MESSAGE } from "@/lib/drafts/restore-refusal"
+import { planDraftRestore, useStashComposer } from "./use-stash-composer"
 import { upsertLoadedDraft, stashLoadedDraft } from "./use-draft-message"
 import { clearComposerTarget } from "./use-composer-target"
 import * as draftMessageModule from "./use-draft-message"
@@ -180,6 +182,29 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     // The owning host consumes it and checks the row out.
     renderHook(() => useRestoreHarness(), { wrapper: urlWrapper })
     await waitFor(async () => expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(bigId))
+  })
+
+  it("should keep ?stash= and toast the refusal when the deep-linked restore is refused", async () => {
+    const { bigId } = await seedStashAndAmbient()
+    vi.spyOn(draftMessageModule, "restoreStashedDraftToComposer").mockResolvedValue(false)
+    const toastError = vi.spyOn(toast, "error").mockImplementation(() => "")
+
+    function urlWrapper({ children }: { children: ReactNode }) {
+      return createElement(MemoryRouter, { initialEntries: [`/?stash=${bigId}`] }, children)
+    }
+
+    const { result } = renderHook(() => ({ harness: useRestoreHarness(), location: useLocation() }), {
+      wrapper: urlWrapper,
+    })
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+
+    expect({ search: result.current.location.search, toasts: toastError.mock.calls }).toEqual({
+      search: `?stash=${bigId}`,
+      toasts: [[RESTORE_REFUSAL_MESSAGE.missing]],
+    })
   })
 
   it("restores exactly once when two composers are mounted on the same scope", async () => {
@@ -503,5 +528,18 @@ describe("restoreDraftHere — re-plan on mid-restore drift", () => {
     expect((await db.drafts.get("draft_drift"))?.scope).toBe(aoConversationScope)
     expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_drift")
+  })
+})
+
+describe("planDraftRestore", () => {
+  it("should plan navigate when a branch-reply draft is restored into a host that can retarget", () => {
+    expect(
+      planDraftRestore({
+        hostScope: "stream:stream_s",
+        targetHost: "stream:stream_s",
+        draftScope: "board:branch-reply:conv_branch",
+        draftSource: { kind: "branch", conversationId: "conv_branch" },
+      })
+    ).toEqual({ action: "navigate", conversationId: "conv_branch" })
   })
 })

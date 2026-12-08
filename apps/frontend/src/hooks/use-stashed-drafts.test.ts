@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { stashLoadedDraft, restoreStashedDraftToComposer, upsertLoadedDraft } from "./use-draft-message"
 import type { JSONContent } from "@threahq/types"
 import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache } from "@/stores/draft-store"
 import { useStashedDrafts } from "./use-stashed-drafts"
+import * as draftComposerModule from "./use-draft-composer"
 
 const makeDoc = (text: string): JSONContent => ({
   type: "doc",
@@ -314,6 +315,47 @@ describe("useStashedDrafts — pile membership", () => {
     await waitFor(() => expect(result.current.drafts.map((d) => d.id).sort()).toEqual(["draft_conv", "draft_stream"]))
   })
 
+  it("should keep the pile scope-exact when the host stream is not cached", async () => {
+    await seedConversation("conv_pad", "stream_pad")
+    await db.drafts.bulkAdd([
+      draftRow({ id: "draft_pad", scope: "stream:stream_pad" }),
+      draftRow({ id: "draft_pad_conv", scope: "board:reply:conv_pad", clientUpdatedAt: 2000 }),
+    ])
+
+    const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_pad"))
+    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_pad"]))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_pad"])
+    unmount()
+  })
+
+  it("should offer an own-scope draft when it carries only context refs", async () => {
+    await seedStream("stream_s")
+    await db.drafts.bulkAdd([
+      draftRow({
+        id: "draft_refs_only",
+        scope: "stream:stream_s",
+        contentJson: EMPTY_DOC,
+        contextRefs: [
+          {
+            refKind: "thread",
+            conversationId: null,
+            streamId: "stream_src",
+            fromMessageId: null,
+            toMessageId: null,
+            status: "ready",
+            fingerprint: null,
+            errorMessage: null,
+          },
+        ],
+      } as Partial<CachedDraft> & { id: string; scope: string }),
+    ])
+
+    await expectPile("stream:stream_s", ["draft_refs_only"])
+  })
+
   it("holds membership while the picker is open, even as the home stream moves", async () => {
     await seedStream("stream_s")
     await seedStream("stream_other")
@@ -369,6 +411,32 @@ describe("navigate rows (openHref)", () => {
     await db.conversationMessages.clear()
     await db.streams.clear()
     await db.events.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("should give a conversation row an openHref when its own composer is mounted", async () => {
+    await seedStream("stream_s")
+    await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
+    await db.drafts.bulkAdd([draftRow({ id: "draft_conv", scope: "board:reply:conv_c" })])
+    vi.spyOn(draftComposerModule, "useMountedComposerScopes").mockReturnValue(new Set(["board:reply:conv_c"]))
+
+    const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
+    await waitFor(() => expect(result.current.originByDraftId.get("draft_conv")).toBeDefined())
+
+    const origin = result.current.originByDraftId.get("draft_conv")
+    expect({
+      openHref: origin?.openHref,
+      openConversationId: origin?.openConversationId,
+      openCarriesDraft: origin?.openCarriesDraft,
+    }).toEqual({
+      openHref: `/w/${pileWorkspaceId}/s/stream_s?panel=conv:conv_c&stash=draft_conv`,
+      openConversationId: "conv_c",
+      openCarriesDraft: true,
+    })
+    unmount()
   })
 
   it("gives a branch row a panel deep link to its PARENT conversation, with the stash param", async () => {
