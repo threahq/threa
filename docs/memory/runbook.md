@@ -38,7 +38,7 @@ Memory groups messages into conversations, and message search names the conversa
 docker compose -f docker-compose.memory.yml up --build
 ```
 
-This starts `pgvector/pgvector:pg17` on host port 5460 and the service on port 3030 with `USE_STUB_AI=true`, so no provider key is needed and no model is called. Stub AI makes each top-level message its own conversation and writes one memo per conversation. To run against real models, export `OPENROUTER_API_KEY` and `USE_STUB_AI=false` before `up`.
+This starts `pgvector/pgvector:pg17` on host port 5460 and the service on port 3030, both bound to 127.0.0.1, with `USE_STUB_AI=true`, so no provider key is needed and no model is called. Stub AI makes each top-level message its own conversation and writes one memo per conversation. To run against real models, export `OPENROUTER_API_KEY` and `USE_STUB_AI=false` before `up`. To reach the service from other machines, put a reverse proxy on the host in front of port 3030 rather than publishing the port: the service takes the client address from `X-Forwarded-For`, so a client that reaches it directly could pick its own address and dodge the per-address rate limits.
 
 Without Docker, against any Postgres with the `vector` extension available:
 
@@ -197,7 +197,7 @@ The vouch contract, for an identity integration. The Slack bridge is the one tha
 
 Cookies are named `__Host-mem_csrf` and `__Host-mem_connect_<grant id>`, one binding cookie per confirmed grant so one browser can finish several sign-ins, and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
 
-The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`, Railway's edge), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
+The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`: Railway's edge, Cloud Run's front end, or the reverse proxy in front of the compose stack), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
 
 Residual risk: someone can send a person their own code and link, and if that person signs in anyway, the sender's device gets the person's key. The confirm page showing the code and host is the only defence, as in every device grant (RFC 8628 §5.4).
 
