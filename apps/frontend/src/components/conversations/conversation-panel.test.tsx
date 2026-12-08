@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
@@ -45,6 +46,7 @@ import { panelIdsOf } from "@/lib/panel-tabs"
 import { resetAgentActivityStore } from "@/stores/agent-activity-store"
 import { UNREAD_MARKER_TOP_GAP_PX } from "@/hooks/use-scroll-to-message"
 import * as virtualizedScrollerModule from "@/components/timeline/virtualized-scroller"
+import { useFloatingComposerAnchor } from "@/components/composer/floating-composer-anchor"
 
 const WORKSPACE_ID = "ws_1"
 const CONVERSATION_ID = "conv_1"
@@ -236,6 +238,24 @@ function rowStartScrollTop(index: number, { rowHeight = 400 } = {}) {
 /** Landed `scrollTop` for row `index` centred in the viewport — a `?m=` link. */
 function rowCenterScrollTop(index: number, { rowHeight = 400, viewportHeight = 300 } = {}) {
   return index * rowHeight + rowHeight / 2 - viewportHeight / 2
+}
+
+const slotClaim: { mounts: number; setHeld: (held: boolean) => void } = { mounts: 0, setHeld: () => {} }
+
+function SlotClaimant() {
+  const [held, setHeld] = useState(false)
+  slotClaim.setHeld = setHeld
+  const anchor = useFloatingComposerAnchor()
+  const claim = anchor?.claim
+  const release = anchor?.release
+  useEffect(() => {
+    slotClaim.mounts++
+  }, [])
+  useEffect(() => {
+    if (held) claim?.("mobile-composer")
+    else release?.("mobile-composer")
+  }, [held, claim, release])
+  return <div data-testid="slot-claimant" />
 }
 
 function scroller(): HTMLElement {
@@ -485,6 +505,52 @@ describe("ConversationPanel", () => {
 
     await waitFor(() => expect(document.querySelector(".animate-pulse")).toBeTruthy())
     expect(screen.queryByText("Opening message body.")).toBeNull()
+  })
+
+  it("should reveal the rows without a divider when a spanned thread leg's read state can never resolve", async () => {
+    vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue({
+      workspaceId: WORKSPACE_ID,
+      readMessageIds: {},
+      unreadCounts: {},
+      _cachedAt: 0,
+    } as never)
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamReadStates").mockReturnValue([] as never)
+    mountPanel({ cached: asCached(makePost()) })
+
+    await waitFor(() => expect(document.querySelector(".animate-pulse")).toBeTruthy())
+    expect(await screen.findByText("Opening message body.", undefined, { timeout: 5000 })).toBeTruthy()
+  })
+
+  it("should give the reply composer the thread when a thread-anchored conversation has no replies yet", async () => {
+    let lastActiveStreamId: string | null | undefined
+    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+      lastActiveStreamId = props.lastActiveStreamId
+      return <></>
+    })
+    const post = makePost()
+    post.conversation = { ...post.conversation, streamId: "stream_thread", messageIds: ["msg_1"] }
+    post.openingMessage = makeMessage({ id: "msg_1", streamId: "stream_1" })
+    post.recentMessages = []
+    post.totalReplies = 0
+    mountPanel({ cached: asCached(post), getBoardMessages: async () => [] })
+
+    await screen.findByText("Opening message body.")
+    expect(lastActiveStreamId).toBe("stream_thread")
+  })
+
+  it("should keep the reply composer mounted when a mobile composer takes the floating slot", async () => {
+    slotClaim.mounts = 0
+    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation(() => <SlotClaimant />)
+    mountPanel({ cached: asCached(makePost()) })
+    await screen.findByText("Opening message body.")
+
+    act(() => slotClaim.setHeld(true))
+
+    const claimant = await screen.findByTestId("slot-claimant")
+    expect({ hidden: claimant.closest("div.hidden") !== null, mounts: slotClaim.mounts }).toEqual({
+      hidden: true,
+      mounts: 1,
+    })
   })
 
   it("opens the reply composer for a ?stash= deep link whose row belongs to its reply scope", async () => {
@@ -807,6 +873,40 @@ describe("ConversationPanel", () => {
 
       await waitFor(() => expect(screen.getByText("New")).toBeTruthy())
       expect(dividerIsRightBefore("msg_2", "msg_1")).toBe(true)
+    } finally {
+      restore()
+    }
+  })
+
+  it("should land a new ?m= in the same conversation after the reader has scrolled", async () => {
+    installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
+    const restore = installRowLayout()
+    try {
+      const { nav } = mountPanel(unreadFixture())
+      await screen.findByText("Reply two body.")
+      await waitFor(() => expect(scroller().scrollTop).toBe(rowStartScrollTop(1)))
+
+      const el = scroller()
+      await new Promise((r) => setTimeout(r, 200))
+      act(() => fireEvent.pointerDown(el))
+      el.scrollTop = 600
+      act(() => fireEvent.scroll(el))
+
+      act(() => nav.workIn(`conv:${CONVERSATION_ID}`))
+      act(() => nav.openMessage("msg_1"))
+      await waitFor(() => expect(el.scrollTop).toBe(rowCenterScrollTop(0)))
+    } finally {
+      restore()
+    }
+  })
+
+  it("should lift the settle mask when ?m= names a message outside the conversation", async () => {
+    const restore = installRowLayout()
+    try {
+      mountPanel({ cached: asCached(makePost()), highlightMessageId: "msg_elsewhere" })
+      await screen.findByText("Reply two body.")
+
+      await waitFor(() => expect(screen.queryByTestId("settle-mask")).toBeNull(), { timeout: 3000 })
     } finally {
       restore()
     }
