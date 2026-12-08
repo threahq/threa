@@ -40,9 +40,6 @@ test("a large text file opens a screen at a time, with its end and its widest li
   )
   await send.click()
   await posted
-  // A gallery opened on a message sent a moment ago is mounted afresh once as the message settles, which starts its
-  // scroll over. The reload opens the file from a settled timeline.
-  await page.reload()
 
   // The file tile, whose name starts with the filename: not the composer's "Remove server.log".
   await page.getByRole("button", { name: /^server\.log/ }).click({ timeout: 30_000 })

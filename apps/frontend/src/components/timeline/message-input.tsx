@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react"
+import { memo, useState, useCallback, useEffect, useMemo, useReducer, useRef, type ComponentProps } from "react"
 import { toast } from "sonner"
 import { useNavigate } from "react-router-dom"
 import { useStableCallback } from "@/hooks/use-stable-callback"
@@ -664,12 +664,21 @@ function MessageInputComponent({
   })
 
   const [sendsInFlight, setSendsInFlight] = useState(0)
+  // Bumped whenever a send takes or releases files; the claims live in a ref.
+  const [claimsVersion, bumpClaimsVersion] = useReducer((version: number) => version + 1, 0)
   const changeSendsInFlight = (delta: number) => {
     const line = sendLineRef.current
     line.inFlight += delta
     setSendsInFlight(line.inFlight)
+    bumpClaimsVersion()
     composer.setIsSending(line.inFlight > 0)
   }
+  // A send in flight owns its files: removing one would delete it under the send.
+  const trayAttachments = useMemo(
+    () =>
+      composer.pendingAttachments.filter((attachment) => !sendLineRef.current.claimedAttachmentIds.has(attachment.id)),
+    [composer.pendingAttachments, claimsVersion]
+  )
   // During a send, only typed text submits: the send ahead still holds its
   // uploads and the draft's context refs, which would otherwise count as a
   // payload for an empty editor. An armed reply stays held back, as before: the
@@ -1018,7 +1027,7 @@ function MessageInputComponent({
     audienceByStreamId,
     awaitSendWarning,
     onContentChange: composer.handleContentChange,
-    pendingAttachments: composer.pendingAttachments,
+    pendingAttachments: trayAttachments,
     onRemoveAttachment: composer.handleRemoveAttachment,
     onCancelAttachmentUpload: composer.handleCancelAttachmentUpload,
     contextRefs: composer.contextRefs,

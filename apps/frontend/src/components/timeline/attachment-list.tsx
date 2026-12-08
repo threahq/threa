@@ -1,4 +1,13 @@
-import React, { useState, useCallback, useMemo, useSyncExternalStore } from "react"
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { Download, FileText, File, Loader2, Pause, Play, Globe, RotateCcw, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -33,6 +42,11 @@ interface AttachmentListProps {
   className?: string
   /** Defer image URL hydration until coordinated reveal completes */
   deferHydration?: boolean
+  /**
+   * Hands the gallery to an `AttachmentGalleryHost` above this list instead of drawing it here. Only a message row's
+   * own list takes it; a list nested in the body (a shared message card) keeps its own gallery.
+   */
+  galleryHost?: SetHostedGallery | null
 }
 
 interface AttachmentItemProps {
@@ -494,19 +508,13 @@ export function AttachmentList({
   workspaceId,
   className,
   deferHydration = false,
-  additionalGalleryItems = [],
+  additionalGalleryItems = NO_GALLERY_ITEMS,
+  galleryHost,
 }: AttachmentListProps) {
   const attachmentContext = useAttachmentContext()
   const inlineImages = attachmentContext?.inlineImages
   const hoveredAttachmentId = attachmentContext?.hoveredAttachmentId ?? null
-  const { mediaAttachmentId, openMedia, closeMedia } = useMediaGallery()
-
-  const attachmentIds = useMemo(
-    () =>
-      new Set([...(attachments ?? []).map((a) => a.id), ...additionalGalleryItems.map((item) => item.attachmentId)]),
-    [attachments, additionalGalleryItems]
-  )
-  const selectedAttachmentId = mediaAttachmentId && attachmentIds.has(mediaAttachmentId) ? mediaAttachmentId : null
+  const { openMedia } = useMediaGallery()
 
   useSyncExternalStore(subscribeUploads, getUploadsVersion, getUploadsVersion)
   const pendingUploads = useMemo(
@@ -598,115 +606,35 @@ export function AttachmentList({
     [settledAttachments]
   )
 
-  // Build gallery items — images + completed videos. Image URLs are
-  // deterministic content URLs (no presign), so they're set synchronously;
-  // the gallery only loads the current item's full-resolution bytes, and the
-  // sidebar reuses the inline thumbnail variant straight from browser cache.
-  // Video playback keeps the lazy presigned URL (bytes stream straight from
-  // S3 with native Range support).
-  const selectedUrlKind: GalleryUrlKind = useMemo(() => {
-    if (!selectedAttachmentId) return null
-    if (videoAttachments.some((a) => a.id === selectedAttachmentId)) return "video"
-    const isDocument =
-      markdownAttachments.some((a) => a.id === selectedAttachmentId) ||
-      htmlAttachments.some((a) => a.id === selectedAttachmentId) ||
-      pdfAttachments.some((a) => a.id === selectedAttachmentId) ||
-      textAttachments.some((a) => a.id === selectedAttachmentId)
-    return isDocument ? "document" : null
-  }, [selectedAttachmentId, videoAttachments, markdownAttachments, htmlAttachments, pdfAttachments, textAttachments])
-
-  const galleryUrls = useGalleryAttachmentUrls(workspaceId, selectedAttachmentId, selectedUrlKind)
-
-  const galleryItems: GalleryItem[] = useMemo(() => {
-    const imageItems: GalleryItem[] = imageAttachments.map((a) => ({
-      type: "image" as const,
-      url: attachmentContentUrl(workspaceId, a.id),
-      thumbnailUrl: attachmentContentUrl(workspaceId, a.id, { variant: "thumbnail" }),
-      filename: a.filename,
-      attachmentId: a.id,
-    }))
-
-    const videoItems: GalleryItem[] = videoAttachments
-      .filter((a) => a.processingStatus === "completed" || a.processingStatus === "skipped")
-      .map((a) => {
-        const videoUrl = galleryUrls.get(a.id) ?? ""
-        // Skipped transcodes have no thumbnail object; the variant URL would
-        // fall through to raw video bytes, which an <img> can't render.
-        const thumbnailUrl =
-          a.processingStatus === "completed" ? attachmentContentUrl(workspaceId, a.id, { variant: "thumbnail" }) : ""
-        return {
-          type: "video" as const,
-          url: videoUrl,
-          thumbnailUrl,
-          filename: a.filename,
-          attachmentId: a.id,
-        }
-      })
-
-    const audioItems: GalleryItem[] = audioAttachments.map((a) => ({
-      type: "audio" as const,
-      url: audioContentUrl(workspaceId, a),
-      filename: a.filename,
-      attachmentId: a.id,
-      sizeBytes: a.sizeBytes,
-      audio: a.audio,
-    }))
-
-    const markdownItems: GalleryItem[] = markdownAttachments.map((a) => ({
-      type: "markdown" as const,
-      url: galleryUrls.get(a.id) ?? "",
-      filename: a.filename,
-      attachmentId: a.id,
-    }))
-
-    const htmlItems: GalleryItem[] = htmlAttachments.map((a) => ({
-      type: "html" as const,
-      url: galleryUrls.get(a.id) ?? "",
-      filename: a.filename,
-      attachmentId: a.id,
-    }))
-
-    const pdfItems: GalleryItem[] = pdfAttachments.map((a) => ({
-      type: "pdf" as const,
-      url: galleryUrls.get(a.id) ?? "",
-      filename: a.filename,
-      attachmentId: a.id,
-    }))
-
-    const textItems: GalleryItem[] = textAttachments.map((a) => ({
-      type: "text" as const,
-      url: galleryUrls.get(a.id) ?? "",
-      filename: a.filename,
-      attachmentId: a.id,
-    }))
-
-    return [
-      ...imageItems,
-      ...videoItems,
-      ...audioItems,
-      ...markdownItems,
-      ...htmlItems,
-      ...pdfItems,
-      ...textItems,
-      ...additionalGalleryItems,
+  const gallery = useMemo<AttachmentGalleryProps>(
+    () => ({
+      workspaceId,
+      images: imageAttachments,
+      videos: videoAttachments,
+      audio: audioAttachments,
+      markdown: markdownAttachments,
+      html: htmlAttachments,
+      pdfs: pdfAttachments,
+      texts: textAttachments,
+      additionalGalleryItems,
+    }),
+    [
+      workspaceId,
+      imageAttachments,
+      videoAttachments,
+      audioAttachments,
+      markdownAttachments,
+      htmlAttachments,
+      pdfAttachments,
+      textAttachments,
+      additionalGalleryItems,
     ]
-  }, [
-    workspaceId,
-    imageAttachments,
-    videoAttachments,
-    audioAttachments,
-    markdownAttachments,
-    htmlAttachments,
-    pdfAttachments,
-    textAttachments,
-    galleryUrls,
-    additionalGalleryItems,
-  ])
-
-  // Track selected item by ID — derived index stays correct even as galleryItems grows
-  const galleryIndex = selectedAttachmentId
-    ? galleryItems.findIndex((g) => g.attachmentId === selectedAttachmentId)
-    : -1
+  )
+  useLayoutEffect(() => {
+    if (!galleryHost) return
+    galleryHost(gallery)
+    return () => galleryHost(null)
+  }, [galleryHost, gallery])
 
   const handleImageClick = useCallback(
     (attachmentId: string) => {
@@ -841,14 +769,177 @@ export function AttachmentList({
         </div>
       )}
 
-      <MediaGallery
-        isOpen={selectedAttachmentId !== null && galleryIndex !== -1}
-        onClose={closeMedia}
-        items={galleryItems.length > 0 ? galleryItems : []}
-        initialIndex={Math.max(0, galleryIndex)}
-        workspaceId={workspaceId}
-        onItemChange={openMedia}
-      />
+      {!galleryHost && <AttachmentGallery {...gallery} />}
     </>
+  )
+}
+
+interface AttachmentGalleryProps {
+  workspaceId: string
+  images: AttachmentSummary[]
+  videos: AttachmentSummary[]
+  audio: AttachmentSummary[]
+  markdown: AttachmentSummary[]
+  html: AttachmentSummary[]
+  pdfs: AttachmentSummary[]
+  texts: AttachmentSummary[]
+  additionalGalleryItems: GalleryItem[]
+}
+
+type SetHostedGallery = (gallery: AttachmentGalleryProps | null) => void
+
+const NO_GALLERY_ITEMS: GalleryItem[] = []
+
+const AttachmentGalleryHostContext = createContext<SetHostedGallery | null>(null)
+
+/**
+ * Draws the gallery of the attachment list beneath it from above the rows that
+ * draw that list, so an open gallery, its fetched URLs and a playing video stay
+ * as they are when the row underneath is replaced: a message's pending row
+ * gives way to its sent row as the send lands.
+ */
+export function AttachmentGalleryHost({ children }: { children: ReactNode }) {
+  const [gallery, setGallery] = useState<AttachmentGalleryProps | null>(null)
+  return (
+    <AttachmentGalleryHostContext.Provider value={setGallery}>
+      {children}
+      {gallery && <AttachmentGallery {...gallery} />}
+    </AttachmentGalleryHostContext.Provider>
+  )
+}
+
+export function useAttachmentGalleryHost(): SetHostedGallery | null {
+  return useContext(AttachmentGalleryHostContext)
+}
+
+function AttachmentGallery({
+  workspaceId,
+  images,
+  videos,
+  audio,
+  markdown,
+  html,
+  pdfs,
+  texts,
+  additionalGalleryItems,
+}: AttachmentGalleryProps) {
+  const { mediaAttachmentId, openMedia, closeMedia } = useMediaGallery()
+  const galleryIds = useMemo(
+    () =>
+      new Set([
+        ...[images, videos, audio, markdown, html, pdfs, texts].flat().map((a) => a.id),
+        ...additionalGalleryItems.map((item) => item.attachmentId),
+      ]),
+    [images, videos, audio, markdown, html, pdfs, texts, additionalGalleryItems]
+  )
+  const selectedAttachmentId = mediaAttachmentId && galleryIds.has(mediaAttachmentId) ? mediaAttachmentId : null
+
+  const selectedUrlKind: GalleryUrlKind = useMemo(() => {
+    if (!selectedAttachmentId) return null
+    if (videos.some((a) => a.id === selectedAttachmentId)) return "video"
+    const isDocument =
+      markdown.some((a) => a.id === selectedAttachmentId) ||
+      html.some((a) => a.id === selectedAttachmentId) ||
+      pdfs.some((a) => a.id === selectedAttachmentId) ||
+      texts.some((a) => a.id === selectedAttachmentId)
+    return isDocument ? "document" : null
+  }, [selectedAttachmentId, videos, markdown, html, pdfs, texts])
+
+  const galleryUrls = useGalleryAttachmentUrls(workspaceId, selectedAttachmentId, selectedUrlKind)
+
+  // Image URLs are deterministic content URLs (no presign), so they're set
+  // synchronously; the gallery only loads the current item's full-resolution
+  // bytes, and the sidebar reuses the inline thumbnail variant straight from
+  // browser cache. Video playback keeps the lazy presigned URL (bytes stream
+  // straight from S3 with native Range support).
+  const galleryItems: GalleryItem[] = useMemo(() => {
+    const imageItems: GalleryItem[] = images.map((a) => ({
+      type: "image" as const,
+      url: attachmentContentUrl(workspaceId, a.id),
+      thumbnailUrl: attachmentContentUrl(workspaceId, a.id, { variant: "thumbnail" }),
+      filename: a.filename,
+      attachmentId: a.id,
+    }))
+
+    const videoItems: GalleryItem[] = videos
+      .filter((a) => a.processingStatus === "completed" || a.processingStatus === "skipped")
+      .map((a) => {
+        const videoUrl = galleryUrls.get(a.id) ?? ""
+        // Skipped transcodes have no thumbnail object; the variant URL would
+        // fall through to raw video bytes, which an <img> can't render.
+        const thumbnailUrl =
+          a.processingStatus === "completed" ? attachmentContentUrl(workspaceId, a.id, { variant: "thumbnail" }) : ""
+        return {
+          type: "video" as const,
+          url: videoUrl,
+          thumbnailUrl,
+          filename: a.filename,
+          attachmentId: a.id,
+        }
+      })
+
+    const audioItems: GalleryItem[] = audio.map((a) => ({
+      type: "audio" as const,
+      url: audioContentUrl(workspaceId, a),
+      filename: a.filename,
+      attachmentId: a.id,
+      sizeBytes: a.sizeBytes,
+      audio: a.audio,
+    }))
+
+    const markdownItems: GalleryItem[] = markdown.map((a) => ({
+      type: "markdown" as const,
+      url: galleryUrls.get(a.id) ?? "",
+      filename: a.filename,
+      attachmentId: a.id,
+    }))
+
+    const htmlItems: GalleryItem[] = html.map((a) => ({
+      type: "html" as const,
+      url: galleryUrls.get(a.id) ?? "",
+      filename: a.filename,
+      attachmentId: a.id,
+    }))
+
+    const pdfItems: GalleryItem[] = pdfs.map((a) => ({
+      type: "pdf" as const,
+      url: galleryUrls.get(a.id) ?? "",
+      filename: a.filename,
+      attachmentId: a.id,
+    }))
+
+    const textItems: GalleryItem[] = texts.map((a) => ({
+      type: "text" as const,
+      url: galleryUrls.get(a.id) ?? "",
+      filename: a.filename,
+      attachmentId: a.id,
+    }))
+
+    return [
+      ...imageItems,
+      ...videoItems,
+      ...audioItems,
+      ...markdownItems,
+      ...htmlItems,
+      ...pdfItems,
+      ...textItems,
+      ...additionalGalleryItems,
+    ]
+  }, [workspaceId, images, videos, audio, markdown, html, pdfs, texts, galleryUrls, additionalGalleryItems])
+
+  // Track selected item by ID — derived index stays correct even as galleryItems grows
+  const galleryIndex = selectedAttachmentId
+    ? galleryItems.findIndex((g) => g.attachmentId === selectedAttachmentId)
+    : -1
+
+  return (
+    <MediaGallery
+      isOpen={selectedAttachmentId !== null && galleryIndex !== -1}
+      onClose={closeMedia}
+      items={galleryItems}
+      initialIndex={Math.max(0, galleryIndex)}
+      workspaceId={workspaceId}
+      onItemChange={openMedia}
+    />
   )
 }

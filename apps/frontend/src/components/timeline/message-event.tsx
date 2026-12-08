@@ -65,7 +65,7 @@ import { useInputMode } from "@/hooks/use-input-mode"
 import { useConversationTitle } from "@/hooks/use-conversation-title"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useLongPress } from "@/hooks/use-long-press"
-import { AttachmentList } from "./attachment-list"
+import { AttachmentGalleryHost, AttachmentList, useAttachmentGalleryHost } from "./attachment-list"
 import { E2eAttachmentList } from "./e2e-attachment-list"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SealedSourceItem } from "@threahq/crypto"
@@ -617,6 +617,7 @@ function MessageLayout({
   const messageCollapse = useMessageCollapseSettings()
   const jumboEmoji = useJumboEmoji(payload.contentMarkdown)
   const runFold = useRunFoldBody(payload.messageId)
+  const galleryHost = useAttachmentGalleryHost()
   const messageBody = children ?? (
     <LinkPreviewProvider siteIcons={encryption !== undefined && !encryption.e2eEnabled}>
       <AttachmentProvider
@@ -659,6 +660,7 @@ function MessageLayout({
                             workspaceId={workspaceId}
                             additionalGalleryItems={imageItems}
                             deferHydration={deferSecondaryHydration}
+                            galleryHost={galleryHost}
                           />
                         )
                       )}
@@ -2175,13 +2177,14 @@ export function MessageEvent({
   // this branch — the send path seeds the decrypt cache with the plaintext.
   if (decrypted.status === "pending") return <DecryptingPlaceholder groupContinuation={groupContinuation} />
 
+  let row: ReactNode
   switch (status) {
     // Pending/failed/editing rows aren't selectable (they don't have a
     // canonical server-side messageId yet), so the timeline never enters
     // batch-target visuals on them. Don't thread `batch` through — it would
     // only suggest these rows participate in selection when they don't.
     case "pending":
-      return (
+      row = (
         <PendingMessageEvent
           event={event}
           payload={payload}
@@ -2194,8 +2197,9 @@ export function MessageEvent({
           isFirstMessage={isFirstMessage}
         />
       )
+      break
     case "failed":
-      return (
+      row = (
         <FailedMessageEvent
           event={event}
           payload={payload}
@@ -2207,8 +2211,9 @@ export function MessageEvent({
           isFirstMessage={isFirstMessage}
         />
       )
+      break
     case "editing":
-      return (
+      row = (
         <EditingMessageEvent
           event={event}
           payload={payload}
@@ -2219,8 +2224,9 @@ export function MessageEvent({
           isFirstMessage={isFirstMessage}
         />
       )
+      break
     default:
-      return (
+      row = (
         <SentMessageEvent
           event={event}
           payload={payload}
@@ -2244,4 +2250,5 @@ export function MessageEvent({
         />
       )
   }
+  return <AttachmentGalleryHost>{row}</AttachmentGalleryHost>
 }

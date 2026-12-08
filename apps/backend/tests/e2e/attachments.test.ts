@@ -302,6 +302,27 @@ describe("File Attachments E2E", () => {
       expect(status).toBe(403)
       expect(data.error).toContain("Cannot delete attached")
     })
+
+    test("should refuse a message carrying a deleted file with a 400 the sender won't retry", async () => {
+      const client = new TestClient()
+      await loginAs(client, testEmail("send-deleted"), "Send Deleted Test")
+      const workspace = await createWorkspace(client, `Send Deleted WS ${testRunId}`)
+      const stream = await createScratchpad(client, workspace.id)
+
+      const attachment = await uploadAttachment(client, workspace.id, {
+        content: "Removed before the send landed",
+        filename: "gone.txt",
+        mimeType: "text/plain",
+      })
+      await deleteAttachment(client, workspace.id, attachment.id)
+
+      const { status, data } = await client.post<{ code: string }>(`/api/workspaces/${workspace.id}/messages`, {
+        streamId: stream.id,
+        content: "with a file",
+        attachmentIds: [attachment.id],
+      })
+      expect({ status, code: data.code }).toEqual({ status: 400, code: "INVALID_ATTACHMENT_IDS" })
+    })
   })
 
   describe("Full Flow", () => {
