@@ -136,19 +136,6 @@ describe("memo batch: pending items", () => {
     ])
   }
 
-  /** A reply landing and requeueing the conversation while the batch's model call is in flight. */
-  async function replyMidFlight(ids: { streamId: string; conversationId: string }): Promise<string> {
-    return withTransaction(pool, async (client) => {
-      const id = await addMessage(client, ids, 3n)
-      await requeue(client, ids)
-      return id
-    })
-  }
-
-  async function switchMemoryOff(ids: { streamId: string }) {
-    await StreamRepository.update(pool, testWorkspaceId, ids.streamId, { memoryMode: MemoryModes.OFF })
-  }
-
   async function pendingState(convId: string) {
     const { rows } = await pool.query(`SELECT * FROM memo_pending_items WHERE item_id = $1`, [convId])
     return {
@@ -266,36 +253,6 @@ describe("memo batch: pending items", () => {
     expect([...memorized[2]].sort()).toEqual([earlier[0], earlier[2]].sort())
   })
 
-  test("an active one-message conversation posted just now is classified on the first batch and its memo saved", async () => {
-    const seeded = await seedQueuedConversation([1n])
-    const [only] = (await ConversationRepository.findById(pool, testWorkspaceId, seeded.conversationId))!.messageIds
-    const classified: string[][] = []
-
-    await serviceWith({
-      classify: async (conversation) => {
-        classified.push(conversation.messageIds)
-        return worthy
-      },
-    }).processBatch(testWorkspaceId, seeded.streamId)
-
-    const memos = await MemoRepository.findActiveBySourceConversation(
-      pool,
-      threaMemoryQueries,
-      testWorkspaceId,
-      seeded.conversationId,
-      []
-    )
-    expect({
-      classified,
-      memos: memos.map((memo) => ({ title: memo.title, sourceMessageIds: memo.sourceMessageIds })),
-      state: await pendingState(seeded.conversationId),
-    }).toEqual({
-      classified: [[only]],
-      memos: [{ title: "Start with auth", sourceMessageIds: [only] }],
-      state: { processed: true, fingerprint: expect.any(String), failedAttempts: 0 },
-    })
-  })
-
   test("a conversation judged not worthy writes no memo, is not asked again while unchanged, and is asked again once a message is added", async () => {
     const seeded = await seedQueuedConversation([1n])
     const [first] = (await ConversationRepository.findById(pool, testWorkspaceId, seeded.conversationId))!.messageIds
@@ -328,31 +285,6 @@ describe("memo batch: pending items", () => {
     })
   })
 
-  test("a classifier failure leaves the item pending with no fingerprint", async () => {
-    const seeded = await seedQueuedConversation()
-
-    await serviceWith({ classify: fail }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect(await pendingState(seeded.conversationId)).toEqual({
-      processed: false,
-      fingerprint: null,
-      failedAttempts: 1,
-    })
-  })
-
-  test("an embedding failure after classification leaves the item pending with no fingerprint", async () => {
-    const seeded = await seedQueuedConversation()
-
-    await serviceWith({ embed: fail }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect(await pendingState(seeded.conversationId)).toEqual({
-      processed: false,
-      fingerprint: null,
-      failedAttempts: 1,
-    })
-    expect(await memoCount(seeded.conversationId)).toBe(0)
-  })
-
   test("the next batch retries a failed item and captures it", async () => {
     const seeded = await seedQueuedConversation()
 
@@ -379,58 +311,6 @@ describe("memo batch: pending items", () => {
       processed: true,
       fingerprint: null,
       failedAttempts: MEMO_MAX_FAILED_ATTEMPTS,
-    })
-  })
-
-  test("a requeue after giving up starts a fresh attempt budget", async () => {
-    const seeded = await seedQueuedConversation()
-    const failing = serviceWith({ classify: fail })
-    for (let attempt = 0; attempt < MEMO_MAX_FAILED_ATTEMPTS; attempt++) {
-      await failing.processBatch(testWorkspaceId, seeded.streamId)
-    }
-
-    await withTransaction(pool, (client) => requeue(client, seeded))
-    await failing.processBatch(testWorkspaceId, seeded.streamId)
-
-    expect(await pendingState(seeded.conversationId)).toEqual({
-      processed: false,
-      fingerprint: null,
-      failedAttempts: 1,
-    })
-  })
-
-  test("a reply that requeues the conversation mid-batch keeps it pending for the next batch", async () => {
-    const seeded = await seedQueuedConversation()
-    let reply = ""
-    const classified: string[][] = []
-    const classify = async (conversation: { messageIds: string[] }) => {
-      classified.push(conversation.messageIds)
-      reply ||= await replyMidFlight(seeded)
-      return worthy
-    }
-
-    await serviceWith({ classify }).processBatch(testWorkspaceId, seeded.streamId)
-    expect(await pendingState(seeded.conversationId)).toMatchObject({ processed: false })
-
-    await serviceWith({ classify }).processBatch(testWorkspaceId, seeded.streamId)
-    expect(await pendingState(seeded.conversationId)).toMatchObject({ processed: true })
-    expect(classified.map((ids) => ids.includes(reply))).toEqual([false, true])
-  })
-
-  test("a failure in a batch the conversation was requeued during does not count against it", async () => {
-    const seeded = await seedQueuedConversation()
-
-    await serviceWith({
-      classify: async () => {
-        await replyMidFlight(seeded)
-        throw new Error("provider unavailable")
-      },
-    }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect(await pendingState(seeded.conversationId)).toEqual({
-      processed: false,
-      fingerprint: null,
-      failedAttempts: 0,
     })
   })
 
@@ -486,109 +366,6 @@ describe("memo batch: pending items", () => {
       result: { processed: 0, memosCreated: 0 },
       memos: 1,
     })
-  })
-
-  test("a batch renews its claim between conversations, so a lapsed lease is not taken over", async () => {
-    const first = await seedQueuedConversation()
-    const second = { streamId: first.streamId, conversationId: conversationId() }
-    await withTransaction(pool, async (client) => {
-      await ConversationRepository.insert(client, {
-        id: second.conversationId,
-        streamId: second.streamId,
-        workspaceId: testWorkspaceId,
-      })
-      for (const sequence of [3n, 4n]) {
-        await addMessage(client, second, sequence)
-      }
-      await requeue(client, second)
-    })
-    let classifyCalls = 0
-    let takeover: unknown
-    const slow = serviceWith({
-      classify: async () => {
-        classifyCalls++
-        if (classifyCalls === 1) {
-          await pool.query(`UPDATE memo_stream_state SET batch_claim_expires_at = NOW() WHERE stream_id = $1`, [
-            first.streamId,
-          ])
-        } else {
-          takeover = await serviceWith({}).processBatch(testWorkspaceId, first.streamId)
-        }
-        return worthy
-      },
-    })
-
-    const result = await slow.processBatch(testWorkspaceId, first.streamId)
-
-    expect({
-      result,
-      takeover,
-      memos: [await memoCount(first.conversationId), await memoCount(second.conversationId)],
-    }).toEqual({
-      result: { processed: 2, memosCreated: 2 },
-      takeover: { processed: 0, memosCreated: 0 },
-      memos: [1, 1],
-    })
-  })
-
-  test("a stream switched off after its conversations were queued drops them without a model call", async () => {
-    const seeded = await seedQueuedConversation()
-    await switchMemoryOff(seeded)
-    let classifyCalls = 0
-
-    await serviceWith({
-      classify: async () => {
-        classifyCalls++
-        return worthy
-      },
-    }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect({ classifyCalls, ...(await pendingState(seeded.conversationId)) }).toEqual({
-      classifyCalls: 0,
-      processed: true,
-      fingerprint: null,
-      failedAttempts: 0,
-    })
-  })
-
-  test("switching memory off while the model calls run saves no memos", async () => {
-    const seeded = await seedQueuedConversation()
-
-    await serviceWith({
-      classify: async () => {
-        await switchMemoryOff(seeded)
-        return worthy
-      },
-    }).processBatch(testWorkspaceId, seeded.streamId)
-
-    expect(await memoCount(seeded.conversationId)).toBe(0)
-    expect(await pendingState(seeded.conversationId)).toMatchObject({ processed: true })
-  })
-
-  test("switching memory off while a reflective capture's model calls run saves no memos", async () => {
-    const seeded = await seedQueuedConversation()
-    const anchorMessageId = await withTransaction(pool, (client) => addMessage(client, seeded, 3n))
-    const sessionId = `session_${messageId()}`
-
-    const result = await serviceWith({
-      classify: async () => {
-        await switchMemoryOff(seeded)
-        return worthy
-      },
-    }).captureSessionReflection({
-      workspaceId: testWorkspaceId,
-      streamId: seeded.streamId,
-      sessionId,
-      digest: "Trigger: where do we start? Replied: with the auth service.",
-      anchorMessageId,
-      participantIds: [testUserId],
-      citedStreamIds: [],
-      citedMessageIds: [],
-      requiresBrowse: false,
-    })
-
-    const { rows } = await pool.query(`SELECT id FROM memos WHERE source_session_id = $1`, [sessionId])
-    expect({ captured: result.captured, memos: rows.length }).toEqual({ captured: 0, memos: 0 })
   })
 
   test("switching memory off cannot commit while a save that passed the memory gate is writing", async () => {

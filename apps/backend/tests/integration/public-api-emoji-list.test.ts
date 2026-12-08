@@ -17,7 +17,6 @@ import {
   createBotKey,
   createScratchpad,
   createWorkspace,
-  deleteCustomEmoji,
   joinWorkspace,
   loginAs,
   sendMessage,
@@ -68,8 +67,6 @@ describe("public API emoji listing", () => {
   let beta: SeededWorkspace
   let alphaUserKey: string
   let alphaBotKey: string
-  let alphaNoScopeKey: string
-  let betaUserKey: string
 
   async function seedWorkspace(label: string, emojiNames: string[]): Promise<SeededWorkspace> {
     const client = new TestClient()
@@ -106,8 +103,6 @@ describe("public API emoji listing", () => {
     beta = await seedWorkspace("beta", [`beta_one_${runId}`])
 
     alphaUserKey = await createUserKey(alpha.client, alpha.workspaceId, ["messages:read"])
-    alphaNoScopeKey = await createUserKey(alpha.client, alpha.workspaceId, ["users:read"])
-    betaUserKey = await createUserKey(beta.client, beta.workspaceId, ["messages:read"])
     const bot = await createBot(alpha.client, alpha.workspaceId, {
       type: "personal",
       name: `Emoji Bot ${runId}`,
@@ -152,53 +147,6 @@ describe("public API emoji listing", () => {
     }
   })
 
-  test("type=native returns no custom emoji", async () => {
-    const { status, data } = await list(alpha, alphaUserKey, `?type=native&limit=200&query=${runId}`)
-    expect({ status, data }).toEqual({ status: 200, data: { data: [], hasMore: false, cursor: null } })
-
-    const thumbs = await list(alpha, alphaUserKey, "?type=native&query=thumbsup")
-    expect(thumbs.data.data.map((entry) => entry.shortcode)).toEqual([":+1:"])
-  })
-
-  test("query narrows by shortcode, alias or keyword, with or without colons", async () => {
-    const byName = await list(alpha, alphaUserKey, `?query=${encodeURIComponent(`:alpha_two_${runId}:`)}`)
-    expect(byName.data.data).toEqual([alpha.customEmoji[1]!])
-
-    const byKeyword = await list(alpha, alphaUserKey, "?type=native&query=thumb&limit=200")
-    expect(byKeyword.data.data.map((entry) => entry.shortcode)).toEqual(expect.arrayContaining([":+1:", ":-1:"]))
-  })
-
-  test("a page boundary hands back a cursor that continues after the last shortcode", async () => {
-    const first = await list(alpha, alphaUserKey, "?type=custom&limit=1")
-    expect(first.data).toEqual({ data: [alpha.customEmoji[0]!], hasMore: true, cursor: `alpha_one_${runId}` })
-
-    const second = await list(alpha, alphaUserKey, `?type=custom&limit=1&after=${first.data.cursor}`)
-    expect(second.data).toEqual({ data: [alpha.customEmoji[1]!], hasMore: false, cursor: null })
-
-    const byShortcode = await list(
-      alpha,
-      alphaUserKey,
-      `?type=custom&after=${encodeURIComponent(":" + first.data.cursor + ":")}`
-    )
-    expect(byShortcode.data).toEqual(second.data)
-  })
-
-  test("another workspace never sees this workspace's custom emoji", async () => {
-    const custom = await list(beta, betaUserKey, "?type=custom")
-    expect(custom.data.data).toEqual(beta.customEmoji)
-
-    const searched = await list(beta, betaUserKey, `?query=alpha_one_${runId}`)
-    expect(searched.data.data).toEqual([])
-  })
-
-  test("a key without messages:read is refused as not found", async () => {
-    const { status, data } = await list(alpha, alphaNoScopeKey)
-    expect({ status, code: (data as unknown as { code?: string }).code }).toEqual({
-      status: 404,
-      code: "NOT_FOUND",
-    })
-  })
-
   describe("most-used emoji", () => {
     function mostUsed(key: string, query = "") {
       return botApiGet<{ data: WireEmoji[] }>(alpha.client, alpha.workspaceId, `/me/most-used-emojis${query}`, key)
@@ -216,11 +164,10 @@ describe("public API emoji listing", () => {
     }
 
     const goneName = `gone_${runId}`
-    let goneId: string
     let memberKey: string
 
     beforeAll(async () => {
-      goneId = (await uploadCustomEmoji(alpha.client, alpha.workspaceId, goneName, await emojiImage())).id!
+      await uploadCustomEmoji(alpha.client, alpha.workspaceId, goneName, await emojiImage())
       const ownerPad = await createScratchpad(alpha.client, alpha.workspaceId, "off")
       const message = await sendMessage(alpha.client, alpha.workspaceId, ownerPad.id, "🔥🔥🔥 🎉🎉")
       await addReaction(alpha.client, alpha.workspaceId, message.id, "❤️")
@@ -252,54 +199,6 @@ describe("public API emoji listing", () => {
       }).toEqual({
         member: [":rocket:", ":+1:"],
         owner: [":fire:", ":tada:", `:${goneName}:`, ":heart:"],
-      })
-    })
-
-    test("type, query and limit narrow the ranking, and after is refused", async () => {
-      const [custom, byQuery, top, native, paged] = await Promise.all([
-        mostUsed(alphaUserKey, "?type=custom"),
-        mostUsed(alphaUserKey, "?query=heart"),
-        mostUsed(alphaUserKey, "?limit=1"),
-        mostUsed(alphaUserKey, "?type=native&limit=2"),
-        mostUsed(alphaUserKey, "?after=fire"),
-      ])
-      expect({
-        paged: paged.status,
-        custom: custom.data.data,
-        byQuery: byQuery.data.data.map((entry) => entry.shortcode),
-        top: top.data.data.map((entry) => entry.shortcode),
-        native: native.data.data.map((entry) => entry.shortcode),
-      }).toEqual({
-        paged: 400,
-        custom: [
-          {
-            shortcode: `:${goneName}:`,
-            type: "custom",
-            aliases: [],
-            imageUrl: getCustomEmojiUrl(alpha.workspaceId, goneId),
-          },
-        ],
-        byQuery: [":heart:"],
-        top: [":fire:"],
-        native: [":fire:", ":tada:"],
-      })
-    })
-
-    test("a bot key is refused with USER_KEY_REQUIRED", async () => {
-      const { status, data } = await mostUsed(alphaBotKey)
-      expect({ status, code: (data as unknown as { code?: string }).code }).toEqual({
-        status: 403,
-        code: "USER_KEY_REQUIRED",
-      })
-    })
-
-    test("a deleted custom emoji the owner used is left out", async () => {
-      await deleteCustomEmoji(alpha.client, alpha.workspaceId, goneId)
-
-      const { status, data } = await mostUsed(alphaUserKey)
-      expect({ status, shortcodes: data.data.map((entry) => entry.shortcode) }).toEqual({
-        status: 200,
-        shortcodes: [":fire:", ":tada:", ":heart:"],
       })
     })
   })

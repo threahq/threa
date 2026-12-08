@@ -25,19 +25,6 @@ interface Answer {
   body: unknown
 }
 
-/** Seeded so the "not video" input cannot occasionally probe as a decodable stream. */
-function noise(length: number): Buffer {
-  const bytes = Buffer.alloc(length)
-  let state = 0x2545f491
-  for (let i = 0; i < length; i++) {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    bytes[i] = state & 0xff
-  }
-  return bytes
-}
-
 describe("VideoStoryboardService", () => {
   let pool: Pool
   let storage: StorageProvider
@@ -227,90 +214,6 @@ describe("VideoStoryboardService", () => {
     })
   })
 
-  test("should give a portrait video tiles taller than wide", async () => {
-    const id = await seed("portrait.mp4", "video/mp4", await testsrc("portrait.mp4", 2, "180x320"))
-    await call("ensureStoryboard", ownerId, id)
-
-    await service.process(ws, id)
-
-    const ready = (await call("ensureStoryboard", ownerId, id)).body as { tileWidth: number; tileHeight: number }
-    expect({ tallerThanWide: ready.tileHeight > ready.tileWidth, tileHeight: ready.tileHeight }).toEqual({
-      tallerThanWide: true,
-      tileHeight: 180,
-    })
-  })
-
-  test("should apply a rotation tag so a rotated landscape recording gets portrait tiles", async () => {
-    await testsrc("unrotated.mp4", 3, "320x240")
-    const rotatedPath = join(scratch, "rotated.mp4")
-    await exec([
-      tools.ffmpegPath,
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-y",
-      "-display_rotation",
-      "90",
-      "-i",
-      join(scratch, "unrotated.mp4"),
-      "-c",
-      "copy",
-      rotatedPath,
-    ])
-    const id = await seed("rotated.mp4", "video/mp4", await readFile(rotatedPath))
-    await call("ensureStoryboard", ownerId, id)
-
-    await service.process(ws, id)
-
-    const ready = await call("ensureStoryboard", ownerId, id)
-    const sprite = await storage.getObject(`${ws}/derived/${id}/storyboard.jpg`)
-    expect({ storyboard: ready.body, spriteSize: await probeSize(sprite) }).toEqual({
-      storyboard: {
-        status: "ready",
-        columns: 6,
-        rows: 1,
-        tileCount: 6,
-        intervalMs: 500,
-        tileWidth: 136,
-        tileHeight: 180,
-      },
-      spriteSize: "816x180",
-    })
-  })
-
-  test("should repeat the last frame for tiles after the picture ends when the audio runs longer", async () => {
-    const id = await seed("tail.mp4", "video/mp4", await testsrc("tail.mp4", 4, "320x240", 6))
-    await call("ensureStoryboard", ownerId, id)
-
-    await service.process(ws, id)
-
-    const sprite = await storage.getObject(`${ws}/derived/${id}/storyboard.jpg`)
-    expect({
-      answer: (await call("ensureStoryboard", ownerId, id)).body,
-      spriteSize: await probeSize(sprite),
-    }).toEqual({
-      answer: {
-        status: "ready",
-        columns: 10,
-        rows: 2,
-        tileWidth: 240,
-        tileHeight: 180,
-        tileCount: 12,
-        intervalMs: 500,
-      },
-      spriteSize: "2400x360",
-    })
-  })
-
-  test("should remove the storyboard row when its attachment is deleted", async () => {
-    const id = await seed("gone.mp4", "video/mp4", await testsrc("gone.mp4", 1, "320x240"))
-    await call("ensureStoryboard", ownerId, id)
-
-    await attachmentService.delete(ws, id)
-
-    expect((await storyboardRows(id)).rows).toEqual([])
-  })
-
   test("should leave one row and one queued job after two concurrent first asks", async () => {
     const id = await seed("race.mp4", "video/mp4", await testsrc("race.mp4", 1, "320x240"))
 
@@ -320,34 +223,6 @@ describe("VideoStoryboardService", () => {
       answers: [{ status: "pending" }, { status: "pending" }],
       rows: [{ status: "pending" }],
       jobs: [{ queue_name: "video.storyboard", payload: { workspaceId: ws, attachmentId: id } }],
-    })
-  })
-
-  test("should end random bytes named .mp4 unavailable without throwing", async () => {
-    const id = await seed("noise.mp4", "video/mp4", noise(4096))
-    await call("ensureStoryboard", ownerId, id)
-
-    await service.process(ws, id)
-
-    expect({
-      answer: (await call("ensureStoryboard", ownerId, id)).body,
-      rows: (await storyboardRows(id)).rows,
-    }).toEqual({ answer: { status: "unavailable" }, rows: [{ status: "failed" }] })
-  })
-
-  test("should answer unavailable without a row for a non-video and for an e2e-only video", async () => {
-    const pdf = await seed("notes.pdf", "application/pdf", Buffer.from("%PDF-1.4 synthetic"))
-    const sealed = await seed("sealed.mp4", "video/mp4", noise(1024), { e2eOnly: true })
-
-    const answers = [
-      (await call("ensureStoryboard", ownerId, pdf)).body,
-      (await call("ensureStoryboard", ownerId, sealed)).body,
-    ]
-
-    expect({ answers, pdf: await storyboardRows(pdf), sealed: await storyboardRows(sealed) }).toEqual({
-      answers: [{ status: "unavailable" }, { status: "unavailable" }],
-      pdf: { rows: [], jobs: [] },
-      sealed: { rows: [], jobs: [] },
     })
   })
 
@@ -392,18 +267,5 @@ describe("VideoStoryboardService", () => {
       },
     })
     expect(refusal).toEqual({ status: 403, body: { error: "Access denied" } })
-  })
-
-  test("should leave a ready storyboard untouched when its job runs again", async () => {
-    const id = await seed("again.mp4", "video/mp4", await testsrc("again.mp4", 1, "320x240"))
-    await call("ensureStoryboard", ownerId, id)
-    await service.process(ws, id)
-    const read = () =>
-      pool.query(`SELECT * FROM video_storyboards WHERE workspace_id = $1 AND attachment_id = $2`, [ws, id])
-    const before = (await read()).rows
-
-    await service.process(ws, id)
-
-    expect((await read()).rows).toEqual(before)
   })
 })

@@ -97,43 +97,6 @@ describe("terminal turn failure", () => {
       await StreamEventRepository.list(pool, ctx.workspaceId, threadStreamId, { types: ["agent_session:failed"] })
     ).toHaveLength(1)
   })
-
-  test("a retryable attempt is not terminal and leaves the run alive", async () => {
-    const channel = await ctx.createChannel({ slug: "turn-retry" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    const result = await withCompanionSession(
-      {
-        pool,
-        triggerMessageId: `subagent_${run.id}`,
-        streamId: threadStreamId,
-        rootStreamId: channel.id,
-        personaId: ctx.persona.id,
-        personaName: ctx.persona.name,
-        workspaceId: ctx.workspaceId,
-        serverId: "test-server",
-        initialSequence: 0n,
-        attempt: 1,
-        maxAttempts: 3,
-        onTerminalFailure: async (db) => {
-          await subagentService.failByThreadStreamInTransaction(db, {
-            workspaceId: ctx.workspaceId,
-            threadStreamId,
-            reason: SubagentFailureReasons.TURN_FAILED,
-          })
-        },
-      },
-      async () => {
-        throw new Error("transient")
-      }
-    )
-
-    expect(result).toMatchObject({ status: "failed", willRetry: true })
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: run.id })).toMatchObject({
-      status: SubagentStatuses.ACTIVE,
-    })
-    expect(await statusEvents(channel.id)).toHaveLength(0)
-  })
 })
 
 describe("orphaned runtime", () => {

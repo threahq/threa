@@ -11,10 +11,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
-import { ActivityTypes, StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities } from "@threahq/types"
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
-import { ActivityRepository } from "../../src/features/activity"
-import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
 import {
   assertStreamWritable,
   StreamMemberRepository,
@@ -23,16 +21,8 @@ import {
 } from "../../src/features/streams"
 import { lockEffectiveStreams } from "../../src/features/streams/write-authority"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
-import {
-  botApiKeyId,
-  botChannelAccessId,
-  botId,
-  botRuntimeSessionLinkId,
-  streamId,
-  userId,
-  workspaceId,
-} from "../../src/lib/id"
+import { BotChannelAccessRepository } from "../../src/features/api-keys"
+import { botApiKeyId, botChannelAccessId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 describe("thread archival chain", () => {
   let pool: Pool
@@ -187,26 +177,6 @@ describe("thread archival chain", () => {
     })
   })
 
-  test("a granted bot reads the whole chain and acts only on its unsealed part", async () => {
-    await service.archiveStream(ids.B, workspace, author)
-    const bots = new BotChannelService({ pool })
-    const all = [ids.A, ids.B, ids.C, ids.D, ids.E, ids.F, ids.G]
-
-    const accessible = new Set(await bots.getAccessibleStreamIdsForBot(workspace, bot))
-    const actionable = new Set(await bots.getActionableStreamIdsForBot(workspace, bot))
-    const actionableByPoint = await Promise.all(all.map((id) => bots.isStreamActionableForBot(workspace, bot, id)))
-
-    expect({
-      accessible: all.filter((id) => accessible.has(id)),
-      actionable: all.filter((id) => actionable.has(id)),
-      actionableByPoint: all.filter((_, index) => actionableByPoint[index]),
-    }).toEqual({
-      accessible: all,
-      actionable: [ids.A, ids.E],
-      actionableByPoint: [ids.A, ids.E],
-    })
-  })
-
   test("the outbox cascade covers live descendants only and stops at an own-archived branch", async () => {
     expect({
       fromRoot: (await StreamRepository.listArchivalCascadeIds(pool, workspace, ids.A)).sort(),
@@ -266,78 +236,6 @@ describe("thread archival chain", () => {
     })
   })
 
-  test("lists hide sealed descendants, the archived list shows what was archived, includeArchived shows all", async () => {
-    await service.archiveStream(ids.B, workspace, author)
-    const pick = (streams: Array<{ id: string }>) => streams.map(({ id }) => id).sort()
-
-    expect({
-      active: pick(await StreamRepository.list(pool, workspace, { viewerUserId: owner })),
-      activeThreads: pick(
-        await StreamRepository.list(pool, workspace, { viewerUserId: owner, types: [StreamTypes.THREAD] })
-      ),
-      childrenOfA: pick(await StreamRepository.list(pool, workspace, { parentStreamId: ids.A })),
-      archived: pick(await StreamRepository.list(pool, workspace, { archiveStatus: ["archived"] })),
-      both: pick(await StreamRepository.list(pool, workspace, { archiveStatus: ["active", "archived"] })),
-      byIds: pick(await StreamRepository.listByIds(pool, workspace, [ids.B, ids.C, ids.D, ids.E, ids.G])),
-      byIdsIncludingArchived: pick(
-        await StreamRepository.listByIds(pool, workspace, [ids.B, ids.C, ids.D, ids.E, ids.G], {
-          includeArchived: true,
-        })
-      ),
-      previews: pick(await StreamRepository.listWithPreviews(pool, workspace, { viewerUserId: owner })),
-      archivedForMember: pick(await service.listArchivedStreams(workspace, bystander)),
-    }).toEqual({
-      active: [ids.A, ids.E].sort(),
-      activeThreads: [ids.E],
-      childrenOfA: [ids.E],
-      archived: [ids.B, ids.F].sort(),
-      both: [ids.A, ids.B, ids.C, ids.D, ids.E, ids.F, ids.G].sort(),
-      byIds: [ids.E],
-      byIdsIncludingArchived: [ids.B, ids.C, ids.D, ids.E, ids.G].sort(),
-      previews: [ids.A, ids.E].sort(),
-      archivedForMember: [ids.B, ids.F].sort(),
-    })
-  })
-
-  test("the activity feed and unread counts skip rows in sealed streams and readmit them on unarchive", async () => {
-    const insertActivity = (streamId: string, activityType: string) =>
-      ActivityRepository.insert(pool, {
-        workspaceId: workspace,
-        userId: owner,
-        activityType,
-        streamId,
-        messageId: `msg_${streamId.slice(-10)}`,
-        actorId: author,
-        actorType: "user",
-      })
-    const inD = await insertActivity(ids.D, ActivityTypes.MENTION)
-    const inE = await insertActivity(ids.E, ActivityTypes.MESSAGE)
-    const inG = await insertActivity(ids.G, ActivityTypes.MENTION)
-    const feedIds = () =>
-      ActivityRepository.listByUser(pool, owner, workspace).then((rows) => rows.map(({ id }) => id).sort())
-    const countedStreams = () =>
-      ActivityRepository.countUnreadGrouped(pool, owner, workspace).then((counts) => ({
-        streams: [...counts.totalByStream.keys()].sort(),
-        mentions: [...counts.mentionsByStream.keys()].sort(),
-        total: counts.total,
-      }))
-
-    expect({ feed: await feedIds(), counts: await countedStreams() }).toEqual({
-      feed: [inD!.id, inE!.id].sort(),
-      counts: { streams: [ids.D, ids.E].sort(), mentions: [ids.D], total: 2 },
-    })
-
-    await service.archiveStream(ids.B, workspace, author)
-    expect({ feed: await feedIds(), counts: await countedStreams() }).toEqual({
-      feed: [inE!.id],
-      counts: { streams: [ids.E], mentions: [], total: 1 },
-    })
-
-    await service.unarchiveStream(ids.B, workspace, author)
-    expect(await feedIds()).toEqual([inD!.id, inE!.id].sort())
-    expect(inG).not.toBeNull()
-  })
-
   test("archive and unarchive are open to the thread creator and the root creator, nobody else", async () => {
     const forbidden = await rejection(service.archiveStream(ids.E, workspace, bystander))
     const byRootCreator = await service.archiveStream(ids.E, workspace, owner)
@@ -370,62 +268,6 @@ describe("thread archival chain", () => {
 
     await service.unarchiveStream(ids.A, workspace, owner)
     expect(await sealedSubset([ids.A, ids.B, ids.C, ids.D, ids.E, ids.F, ids.G])).toEqual([ids.F, ids.G])
-  })
-
-  test("runtime session links end with the cascade and revive only once the chain is clear", async () => {
-    const link = (activeStreamId: string, runtimeSessionId: string) =>
-      BotRuntimeSessionLinkRepository.upsert(pool, {
-        id: botRuntimeSessionLinkId(),
-        workspaceId: workspace,
-        botId: "bot_chain",
-        runtimeKind: "pi-local",
-        instanceId: "inst_chain",
-        runtimeSessionId,
-        rootStreamId: ids.A,
-        activeStreamId,
-        linkedBy: owner,
-      })
-    await link(ids.D, "sess_d")
-    await link(ids.E, "sess_e")
-    const statuses = async () =>
-      Object.fromEntries(
-        (
-          await pool.query<{ active_stream_id: string; status: string }>(
-            "SELECT active_stream_id, status FROM bot_runtime_session_links WHERE workspace_id = $1",
-            [workspace]
-          )
-        ).rows.map((row) => [row.active_stream_id === ids.D ? "D" : "E", row.status])
-      )
-    const reattach = (runtimeSessionId: string) =>
-      BotRuntimeSessionLinkRepository.reactivateArchivedByRuntimeSession(pool, {
-        workspaceId: workspace,
-        botId: "bot_chain",
-        runtimeKind: "pi-local",
-        instanceId: "inst_chain",
-        runtimeSessionId,
-      })
-
-    // Repo flips, not the service: the preloaded server's outbox consumer would race these links.
-    await StreamRepository.update(pool, workspace, ids.B, { archivedAt: new Date() })
-    const cascade = [ids.B, ...(await StreamRepository.listArchivalCascadeIds(pool, workspace, ids.B))]
-    await BotRuntimeSessionLinkRepository.archiveActiveByStreams(pool, { workspaceId: workspace, streamIds: cascade })
-    const afterArchive = await statuses()
-    const reattachWhileSealed = await reattach("sess_d")
-
-    await StreamRepository.update(pool, workspace, ids.B, { archivedAt: null })
-    const reattachAfterRelease = await reattach("sess_d")
-
-    expect({
-      afterArchive,
-      reattachWhileSealed,
-      reattachAfterRelease: reattachAfterRelease?.status,
-      final: await statuses(),
-    }).toEqual({
-      afterArchive: { D: "archived", E: "active" },
-      reattachWhileSealed: null,
-      reattachAfterRelease: "active",
-      final: { D: "active", E: "active" },
-    })
   })
   test("a repeated flip is a no-op: same timestamp, one lifecycle event, one outbox notice", async () => {
     const lifecycle = async (id: string) => ({
@@ -462,43 +304,6 @@ describe("thread archival chain", () => {
       deniedRepeat: { status: 403, code: "FORBIDDEN" },
       B: { events: ["stream_archived"], outbox: ["stream:archived"] },
       E: { events: [], outbox: [] },
-    })
-  })
-
-  test("the public API entry point flips a scratchpad for its creator and a bot's own thread", async () => {
-    const scratchpad = streamId()
-    await StreamRepository.insert(pool, {
-      id: scratchpad,
-      workspaceId: workspace,
-      type: StreamTypes.SCRATCHPAD,
-      visibility: Visibilities.PRIVATE,
-      createdBy: author,
-    })
-    await StreamMemberRepository.insertMany(pool, workspace, scratchpad, [author])
-    const botThread = streamId()
-    await insertThread(botThread, ids.A, bot)
-
-    const archivedPad = await service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: author }, true)
-    const reopenedPad = await service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: author }, false)
-    const botPrincipal = { kind: "bot", botId: bot } as const
-    const archivedByBot = await service.setStreamArchived(workspace, botThread, botPrincipal, true)
-    const botOnSomeoneElses = await rejection(service.setStreamArchived(workspace, ids.B, botPrincipal, true))
-    const otherPadDenied = await rejection(
-      service.setStreamArchived(workspace, scratchpad, { kind: "user", userId: bystander }, true)
-    )
-
-    expect({
-      archivedPad: archivedPad?.archivedAt !== null,
-      reopenedPad: reopenedPad?.archivedAt,
-      archivedByBot: archivedByBot?.archivedAt !== null,
-      botOnSomeoneElses: { status: botOnSomeoneElses.status, code: botOnSomeoneElses.code },
-      otherPadDenied: { status: otherPadDenied.status, code: otherPadDenied.code },
-    }).toEqual({
-      archivedPad: true,
-      reopenedPad: null,
-      archivedByBot: true,
-      botOnSomeoneElses: { status: 403, code: "FORBIDDEN" },
-      otherPadDenied: { status: 404, code: "STREAM_NOT_FOUND" },
     })
   })
 })

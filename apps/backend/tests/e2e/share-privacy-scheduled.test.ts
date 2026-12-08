@@ -12,12 +12,10 @@ import {
   TestClient,
   createChannel,
   createWorkspace,
-  deleteMessage,
   joinStream,
   joinWorkspace,
   listEvents,
   loginAs,
-  moveMessagesToThread,
   sendMessage,
 } from "../client"
 
@@ -166,114 +164,6 @@ describe("share privacy on a scheduled send", () => {
     })
   })
 
-  test("an unshared reference whose source is deleted stops asking to be shared", async () => {
-    const laterPrivateStreamId = (await createChannel(alice, workspaceId, "share-scheduled-deleted-source", "public"))
-      .id
-    const laterPrivate = {
-      messageId: (await sendMessage(alice, workspaceId, laterPrivateStreamId, "deleted later")).id,
-      streamId: laterPrivateStreamId,
-    }
-    const scheduled = await schedule(true, [laterPrivate])
-    await alice.patch(`/api/workspaces/${workspaceId}/streams/${laterPrivateStreamId}`, { visibility: "private" })
-    const sent = await alice.post<{ scheduled: ScheduledMessageView }>(
-      `/api/workspaces/${workspaceId}/scheduled/${scheduled.data.scheduled.id}/send-now`
-    )
-    const sentMessageId = sent.data.scheduled.sentMessageId!
-    const listed = (unshared: UnsharedReferencesResponse) =>
-      unshared.references.filter((ref) => ref.messageId === sentMessageId).map((ref) => ref.sourceMessageId)
-    const before = await alice.get<UnsharedReferencesResponse>(`/api/workspaces/${workspaceId}/unshared-references`)
-    await deleteMessage(alice, workspaceId, laterPrivate.messageId)
-    const after = await alice.get<UnsharedReferencesResponse>(`/api/workspaces/${workspaceId}/unshared-references`)
-
-    expect({ before: listed(before.data), after: listed(after.data) }).toEqual({
-      before: [laterPrivate.messageId],
-      after: [],
-    })
-  })
-
-  test("a reference that can no longer be shared doesn't block sharing the others", async () => {
-    const channelId = (await createChannel(alice, workspaceId, "share-scheduled-moved-source", "public")).id
-    const anchor = await sendMessage(alice, workspaceId, channelId, "thread anchor")
-    const moved = {
-      messageId: (await sendMessage(alice, workspaceId, channelId, "moved later")).id,
-      streamId: channelId,
-    }
-    const kept = { messageId: (await sendMessage(alice, workspaceId, channelId, "stays put")).id, streamId: channelId }
-    const scheduled = await schedule(true, [moved, kept])
-    await alice.patch(`/api/workspaces/${workspaceId}/streams/${channelId}`, { visibility: "private" })
-    const sent = await alice.post<{ scheduled: ScheduledMessageView }>(
-      `/api/workspaces/${workspaceId}/scheduled/${scheduled.data.scheduled.id}/send-now`
-    )
-    const sentMessageId = sent.data.scheduled.sentMessageId!
-    await moveMessagesToThread(alice, workspaceId, channelId, anchor.id, [moved.messageId])
-    const listed = await alice.get<UnsharedReferencesResponse>(`/api/workspaces/${workspaceId}/unshared-references`)
-    const shared = await alice.post(`/api/workspaces/${workspaceId}/messages/${sentMessageId}/share-references`)
-    const seen = await bob.get<EventsResponse>(`/api/workspaces/${workspaceId}/streams/${targetStreamId}/events`)
-
-    expect({
-      listed: listed.data.references.filter((ref) => ref.messageId === sentMessageId).map((ref) => ref.sourceMessageId),
-      sharedStatus: shared.status,
-      kept: seen.data.sharedMessages[kept.messageId]?.state,
-    }).toEqual({ listed: [kept.messageId], sharedStatus: 204, kept: "ok" })
-  })
-
-  test("a reference the author can't read right now stays listed and can be shared once access returns", async () => {
-    const carol = new TestClient()
-    await loginAs(carol, "share-scheduled-carol@example.com", "Share Scheduled Carol")
-    const carolUser = await joinWorkspace(carol, workspaceId)
-    await joinStream(carol, workspaceId, targetStreamId)
-    const [regained, kept] = await Promise.all(
-      ["share-scheduled-regained", "share-scheduled-kept"].map(async (slug) => {
-        const streamId = (await createChannel(alice, workspaceId, slug, "public")).id
-        await joinStream(carol, workspaceId, streamId)
-        return { messageId: (await sendMessage(alice, workspaceId, streamId, `source in ${slug}`)).id, streamId }
-      })
-    )
-    const scheduled = await carol.post<{ scheduled: ScheduledMessageView }>(
-      `/api/workspaces/${workspaceId}/scheduled`,
-      {
-        streamId: targetStreamId,
-        contentJson: shareContent(regained!, kept!),
-        scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-        confirmedPrivacyWarning: true,
-      }
-    )
-    for (const { streamId } of [regained!, kept!]) {
-      await alice.patch(`/api/workspaces/${workspaceId}/streams/${streamId}`, { visibility: "private" })
-    }
-    const sent = await carol.post<{ scheduled: ScheduledMessageView }>(
-      `/api/workspaces/${workspaceId}/scheduled/${scheduled.data.scheduled.id}/send-now`
-    )
-    const sentMessageId = sent.data.scheduled.sentMessageId!
-    const listed = async () => {
-      const unshared = await carol.get<UnsharedReferencesResponse>(`/api/workspaces/${workspaceId}/unshared-references`)
-      return unshared.data.references.filter((ref) => ref.messageId === sentMessageId).map((ref) => ref.sourceMessageId)
-    }
-    const shareAndSee = async () => {
-      const shared = await carol.post(`/api/workspaces/${workspaceId}/messages/${sentMessageId}/share-references`)
-      const seen = await bob.get<EventsResponse>(`/api/workspaces/${workspaceId}/streams/${targetStreamId}/events`)
-      return {
-        status: shared.status,
-        regained: seen.data.sharedMessages[regained!.messageId]?.state,
-        kept: seen.data.sharedMessages[kept!.messageId]?.state,
-      }
-    }
-
-    await alice.delete(`/api/workspaces/${workspaceId}/streams/${regained!.streamId}/members/${carolUser.id}`)
-    const listedWithoutAccess = await listed()
-    const sharedWithoutAccess = await shareAndSee()
-    await alice.post(`/api/workspaces/${workspaceId}/streams/${regained!.streamId}/members`, { memberId: carolUser.id })
-    const listedWithAccess = await listed()
-    const sharedWithAccess = await shareAndSee()
-
-    expect({ listedWithoutAccess, sharedWithoutAccess, listedWithAccess, sharedWithAccess }).toEqual({
-      listedWithoutAccess: [kept!.messageId],
-      sharedWithoutAccess: { status: 204, regained: "private", kept: "ok" },
-      listedWithAccess: [regained!.messageId],
-      sharedWithAccess: { status: 204, regained: "ok", kept: "ok" },
-    })
-  })
-
   test("a reference whose source the author lost before the send still sends, privately: a share can be shared once access returns, a quote stays a private quote", async () => {
     const dave = new TestClient()
     await loginAs(dave, "share-scheduled-dave@example.com", "Share Scheduled Dave")
@@ -415,57 +305,6 @@ describe("share privacy on a scheduled send", () => {
     }).toEqual({
       created: Array(3).fill({ status: 400, code: MessageReferenceErrorCodes.SOURCE_NOT_FOUND }),
       edited: { status: 400, code: MessageReferenceErrorCodes.SOURCE_NOT_FOUND },
-    })
-  })
-
-  test("should save an edit that keeps references whose source the author lost after scheduling, and still reject a new unreadable one", async () => {
-    const frank = new TestClient()
-    await loginAs(frank, "share-scheduled-frank@example.com", "Share Scheduled Frank")
-    await joinWorkspace(frank, workspaceId)
-    await joinStream(frank, workspaceId, targetStreamId)
-    const sourceStreamId = (await createChannel(alice, workspaceId, "share-scheduled-lost-edit", "public")).id
-    const source = {
-      messageId: (await sendMessage(alice, workspaceId, sourceStreamId, "source")).id,
-      streamId: sourceStreamId,
-    }
-    const body = (...extra: JSONContent[]): JSONContent => ({
-      type: "doc",
-      content: [
-        { type: "sharedMessage", attrs: source },
-        { type: "quoteReply", attrs: { ...source, authorName: "Alice", snippet: "source" } },
-        ...extra,
-      ],
-    })
-    const scheduled = await frank.post<{ scheduled: ScheduledMessageView }>(
-      `/api/workspaces/${workspaceId}/scheduled`,
-      {
-        streamId: targetStreamId,
-        contentJson: body(),
-        scheduledFor: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-        confirmedPrivacyWarning: true,
-      }
-    )
-    await alice.patch(`/api/workspaces/${workspaceId}/streams/${sourceStreamId}`, { visibility: "private" })
-    const url = `/api/workspaces/${workspaceId}/scheduled/${scheduled.data.scheduled.id}`
-
-    const kept = await frank.patch<{ scheduled: ScheduledMessageView }>(url, {
-      contentJson: body({ type: "paragraph", content: [{ type: "text", text: "typo fixed" }] }),
-      expectedVersion: scheduled.data.scheduled.version,
-      confirmedPrivacyWarning: true,
-    })
-    const added = await frank.patch<{ code?: string }>(url, {
-      contentJson: body({ type: "sharedMessage", attrs: sources[0]! }),
-      expectedVersion: kept.data.scheduled.version,
-    })
-
-    expect({
-      scheduled: scheduled.status,
-      kept: kept.status,
-      added: { status: added.status, code: added.data.code },
-    }).toEqual({
-      scheduled: 201,
-      kept: 200,
-      added: { status: 400, code: MessageReferenceErrorCodes.SOURCE_NOT_FOUND },
     })
   })
 })

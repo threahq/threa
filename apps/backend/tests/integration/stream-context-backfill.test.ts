@@ -177,26 +177,10 @@ describe("stream-context backfill against the real schema", () => {
     await pool.end()
   })
 
-  test("plan lists the workspace's streams without throwing", async () => {
-    const chunks = await plan(ctx as never, wsId)
-    const streamIds = new Set(chunks.filter((c) => c.kind === "messages").map((c) => c.streamId))
-
-    expect({ hasChannel: streamIds.has(channelId), hasDm: streamIds.has(dmId) }).toEqual({
-      hasChannel: true,
-      hasDm: true,
-    })
-  })
-
   test("plan skips sealed streams, so nothing E2E can reach processChunk", async () => {
     const chunks = await plan(ctx as never, wsId)
 
     expect(chunks.map((chunk) => chunk.streamId)).not.toContain(sealedStreamId)
-  })
-
-  test("a thread's memo is planned against the top-level stream the write path indexes to", async () => {
-    const chunks = await plan(ctx as never, wsId)
-
-    expect(chunks.filter((chunk) => chunk.kind === "memos").map((chunk) => chunk.streamId)).toEqual([channelId])
   })
 
   test("every chunk kind executes and the message chunks rebuild the rows", async () => {

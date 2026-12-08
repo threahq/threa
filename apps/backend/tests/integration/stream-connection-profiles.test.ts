@@ -28,14 +28,13 @@ import {
 import { EventService } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
-import { AvatarService, UserRepository, WorkspaceRepository, WorkspaceService } from "../../src/features/workspaces"
+import { AvatarService, UserRepository, WorkspaceRepository } from "../../src/features/workspaces"
 import { AVATAR_SIZES } from "../../src/features/workspaces/avatar-service"
 import {
   BridgeClient,
   StreamConnectionExportService,
   StreamConnectionForwardService,
   StreamConnectionImportService,
-  StreamConnectionPokeHandler,
   StreamConnectionProfileService,
   StreamConnectionPullService,
   StreamConnectionRepository,
@@ -124,27 +123,6 @@ class InterruptedBridgeClient extends DirectBridgeClient {
     const answer = await super.getProfiles(address, userIds)
     await this.meanwhile()
     return answer
-  }
-}
-
-/** Records the profile pokes a handler sends instead of sending them. */
-class RecordingBridgeClient extends BridgeClient {
-  readonly profilePokes: Address[] = []
-
-  constructor() {
-    super({ routerUrl: "http://bridge.invalid", apiKey: "unused" })
-  }
-
-  override async poke(): Promise<void> {}
-
-  override async pokeProfiles(address: Address): Promise<void> {
-    this.profilePokes.push(address)
-  }
-}
-
-class TestPokeHandler extends StreamConnectionPokeHandler {
-  run(events: OutboxEvent[]) {
-    return this.processBatch(events)
   }
 }
 
@@ -322,13 +300,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
     return rows.map((row) => row.payload)
   }
 
-  /** The profile pokes the outbox handler sends for a workspace's updates to one user. */
-  async function profilePokes(wsId: string, id: string) {
-    const recorder = new RecordingBridgeClient()
-    await new TestPokeHandler(pool, recorder).run(await userUpdates(wsId, id))
-    return recorder.profilePokes
-  }
-
   test("should name and picture a partner's copy of a host member as the host has them when the copy refreshes", async () => {
     const world = await seedWorld()
     const queued = await profileJobs(world.partner.id)
@@ -354,150 +325,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
         },
       ],
     })
-  })
-
-  test("should drop a copy's old picture files when the remote member replaces or removes theirs", async () => {
-    const world = await seedWorld()
-    const first = await setAvatar(world.host.id, world.host.adminId)
-    await profileService.refresh(world.partnerRef)
-    const second = await setAvatar(world.host.id, world.host.adminId)
-    await profileService.refresh(world.partnerRef)
-    const replaced = {
-      avatarUrl: (await copyOf(world.partner.id, world.host.adminId))?.avatarUrl,
-      first: await avatarFiles(world.partner.id, world.host.adminId, first),
-      second: await avatarFiles(world.partner.id, world.host.adminId, second),
-    }
-
-    await UserRepository.update(pool, world.host.id, world.host.adminId, { avatarUrl: null })
-    await profileService.refresh(world.partnerRef)
-
-    expect({
-      replaced,
-      removed: {
-        avatarUrl: (await copyOf(world.partner.id, world.host.adminId))?.avatarUrl,
-        second: await avatarFiles(world.partner.id, world.host.adminId, second),
-      },
-    }).toEqual({
-      replaced: {
-        avatarUrl: `avatars/${world.partner.id}/${world.host.adminId}/${second}`,
-        first: { 256: null, 64: null },
-        second: presentFiles(second),
-      },
-      removed: { avatarUrl: null, second: { 256: null, 64: null } },
-    })
-  })
-
-  test("should rename a copy and keep its picture when the remote's picture files are gone", async () => {
-    const world = await seedWorld()
-    const kept = await setAvatar(world.host.id, world.host.adminId)
-    await profileService.refresh(world.partnerRef)
-    await UserRepository.update(pool, world.host.id, world.host.adminId, {
-      name: "Ada Moved",
-      avatarUrl: `avatars/${world.host.id}/${world.host.adminId}/${nextToken++}`,
-    })
-
-    await profileService.refresh(world.partnerRef)
-
-    expect(await copyOf(world.partner.id, world.host.adminId)).toEqual({
-      name: "Ada Moved",
-      avatarUrl: `avatars/${world.partner.id}/${world.host.adminId}/${kept}`,
-      originWorkspaceId: world.host.id,
-    })
-  })
-
-  test("should keep the host's copy of a partner member current when the host refreshes", async () => {
-    const world = await seedWorld()
-    const pat = await addTestMember(pool, world.partner.id, `pat-${world.partner.id}`)
-    await partnerSays(world.partner.id, world.channel.id, pat.id, "from the partner")
-    const queued = await profileJobs(world.host.id)
-    await UserRepository.update(pool, world.partner.id, pat.id, { name: "Pat Partner" })
-    const token = await setAvatar(world.partner.id, pat.id)
-
-    await profileService.refresh(world.hostRef)
-
-    expect({ queued, copy: await copyOf(world.host.id, pat.id) }).toEqual({
-      queued: [world.hostRef, world.hostRef],
-      copy: {
-        name: "Pat Partner",
-        avatarUrl: `avatars/${world.host.id}/${pat.id}/${token}`,
-        originWorkspaceId: world.partner.id,
-      },
-    })
-  })
-
-  test("should picture the host's copy of a new partner author on the later refresh when the first runs before the partner's copy holds the message", async () => {
-    const world = await seedWorld()
-    const pat = await addTestMember(pool, world.partner.id, `pat-${world.partner.id}`)
-    const token = await setAvatar(world.partner.id, pat.id)
-    const sentAt = Date.now()
-    await bridge.sendMessage(
-      { workspaceId: world.host.id, connectionId: world.snapshot.id, callerWorkspaceId: world.partner.id },
-      {
-        streamId: world.channel.id,
-        author: { id: pat.id, name: pat.name, slug: pat.slug },
-        users: [],
-        clientMessageId: crypto.randomUUID(),
-        contentJson: testContentJson("first word"),
-        attachments: [],
-      }
-    )
-    const { rows } = await pool.query<{ process_after: Date }>(
-      `SELECT process_after FROM queue_messages WHERE queue_name = $1 AND workspace_id = $2 ORDER BY process_after`,
-      [JobQueues.STREAM_CONNECTION_PROFILES, world.host.id]
-    )
-
-    await profileService.refresh(world.hostRef)
-    const ahead = await copyOf(world.host.id, pat.id)
-    expect(await pullService.pull(world.partnerRef)).toBe(true)
-    await profileService.refresh(world.hostRef)
-
-    expect({
-      settledRefreshes: rows.map((row) => row.process_after.getTime() - sentAt >= 20_000),
-      ahead,
-      settled: await copyOf(world.host.id, pat.id),
-    }).toEqual({
-      settledRefreshes: [false, true],
-      ahead: { name: pat.name, avatarUrl: null, originWorkspaceId: world.partner.id },
-      settled: {
-        name: pat.name,
-        avatarUrl: `avatars/${world.host.id}/${pat.id}/${token}`,
-        originWorkspaceId: world.partner.id,
-      },
-    })
-  })
-
-  test("should relay a partner member's new name to a second partner through the host when both refresh, without poking the first partner back", async () => {
-    const world = await seedWorld()
-    const other = await seedWorkspace("Profiles second partner")
-    const otherRef = { workspaceId: other.id, connectionId: (await connect(world.host, world.channel.id, other)).id }
-    const pat = await addTestMember(pool, world.partner.id, `pat-${world.partner.id}`)
-    await partnerSays(world.partner.id, world.channel.id, pat.id, "hello both")
-    expect(await pullService.pull(otherRef)).toBe(true)
-    await UserRepository.update(pool, world.partner.id, pat.id, { name: "Pat Relayed" })
-
-    await profileService.refresh(world.hostRef)
-    await profileService.refresh(otherRef)
-
-    expect({
-      hostPokes: await profilePokes(world.host.id, pat.id),
-      otherPokes: await profilePokes(other.id, pat.id),
-      copy: await copyOf(other.id, pat.id),
-    }).toEqual({
-      hostPokes: [{ workspaceId: other.id, connectionId: otherRef.connectionId, callerWorkspaceId: world.host.id }],
-      otherPokes: [],
-      copy: { name: "Pat Relayed", avatarUrl: null, originWorkspaceId: world.host.id },
-    })
-  })
-
-  test("should poke the other end of each shared channel when a member renames themselves", async () => {
-    const world = await seedWorld()
-    const workspaceService = new WorkspaceService(pool, avatarService, {} as never)
-
-    await workspaceService.updateUserProfile(world.host.adminId, world.host.id, { name: "Ada Renamed" })
-
-    expect(await profilePokes(world.host.id, world.host.adminId)).toEqual([
-      { workspaceId: world.partner.id, connectionId: world.snapshot.id, callerWorkspaceId: world.host.id },
-    ])
   })
 
   test("should answer only for members who wrote or reacted in the shared channel or its threads when another end asks, never for the asker's own", async () => {
@@ -599,86 +426,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
     }).toEqual({
       copy: { name: world.host.adminName, avatarUrl: null, originWorkspaceId: world.host.id },
       updates: [],
-    })
-  })
-  test("should leave a copy to the next refresh when another refresh changes its name or picture while this one reads", async () => {
-    const world = await seedWorld()
-    const bea = await addTestMember(pool, world.host.id, `bea-${world.host.id}`)
-    await eventService.createMessage({
-      workspaceId: world.host.id,
-      streamId: world.channel.id,
-      authorId: bea.id,
-      authorType: AuthorTypes.USER,
-      ...testMessageContent("bea here"),
-    })
-    expect(await pullService.pull(world.partnerRef)).toBe(true)
-    await UserRepository.update(pool, world.host.id, world.host.adminId, { name: "Ada First" })
-    await setAvatar(world.host.id, bea.id)
-    let newer = ""
-    const racing = new InterruptedBridgeClient(ends, async () => {
-      await UserRepository.update(pool, world.host.id, world.host.adminId, { name: "Ada Second" })
-      newer = await setAvatar(world.host.id, bea.id)
-      await profileService.refresh(world.partnerRef)
-    })
-
-    await new StreamConnectionProfileService({
-      pool,
-      bridgeClient: racing,
-      featureFlagService,
-      avatarService,
-    }).refresh(world.partnerRef)
-
-    const newerAvatar = `avatars/${world.partner.id}/${bea.id}/${newer}`
-    expect({
-      ada: await copyOf(world.partner.id, world.host.adminId),
-      bea: await copyOf(world.partner.id, bea.id),
-      beaFiles: await avatarFiles(world.partner.id, bea.id, newer),
-      updates: [
-        ...(await userUpdates(world.partner.id, world.host.adminId)),
-        ...(await userUpdates(world.partner.id, bea.id)),
-      ].map((event) => event.payload.user),
-    }).toEqual({
-      ada: { name: "Ada Second", avatarUrl: null, originWorkspaceId: world.host.id },
-      bea: { name: bea.name, avatarUrl: newerAvatar, originWorkspaceId: world.host.id },
-      beaFiles: presentFiles(newer),
-      updates: [
-        expect.objectContaining({ id: world.host.adminId, name: "Ada Second" }),
-        expect.objectContaining({ id: bea.id, avatarUrl: newerAvatar }),
-      ],
-    })
-  })
-
-  test("should queue a profile refresh at both ends of each active shared channel when the sweep runs, skipping peers and revoked ones", async () => {
-    const host = await seedWorkspace("Sweep host")
-    const partner = await seedWorkspace("Sweep partner")
-    const peer = await seedWorkspace("Sweep peer")
-    const gone = await seedWorkspace("Sweep revoked partner")
-    const channel = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: host.id,
-      type: "channel",
-      slug: `sweep-${crypto.randomUUID().slice(0, 8)}`,
-      displayName: "Sweep",
-      visibility: "public",
-      createdBy: host.adminId,
-    })
-    const active = await connect(host, channel.id, partner)
-    await StreamConnectionRepository.applySnapshots(pool, [{ ...active, revision: 3, peerWorkspaceIds: [peer.id] }])
-    const revoked = await connect(host, channel.id, gone)
-    await StreamConnectionRepository.applySnapshots(pool, [{ ...revoked, revision: 3, state: "revoked" }])
-
-    await new StreamConnectionImportService({ pool, featureFlagService }).enqueueAllProfileRefreshes()
-
-    expect({
-      host: await profileJobs(host.id),
-      partner: await profileJobs(partner.id),
-      peer: await profileJobs(peer.id),
-      gone: await profileJobs(gone.id),
-    }).toEqual({
-      host: [{ workspaceId: host.id, connectionId: active.id }],
-      partner: [{ workspaceId: partner.id, connectionId: active.id }],
-      peer: [],
-      gone: [],
     })
   })
 

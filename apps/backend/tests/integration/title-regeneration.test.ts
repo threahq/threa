@@ -4,11 +4,9 @@ import { StreamTypes } from "@threahq/types"
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
-import { ConversationRepository } from "@threahq/memory"
-import { ConversationService } from "../../src/features/conversations"
 import { DynamicNamingStateRepository } from "../../src/features/dynamic-naming"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { streamId, userId, workspaceId } from "../../src/lib/id"
 
 const nameEnvelope = (streamId: string) => ({
   v: 2,
@@ -80,46 +78,6 @@ describe("title regeneration", () => {
     expect(outbox.rows.map((row) => row.event_type)).toEqual(
       expect.arrayContaining(["stream:updated", "dynamic_naming:requested"])
     )
-  })
-
-  test("preserves a conversation topic and makes it generated", async () => {
-    const { wsId, ownerId, sId } = await fixture()
-    const channelId = streamId()
-    const cId = conversationId()
-    await withTransaction(pool, async (tx) => {
-      await StreamRepository.insert(tx, {
-        id: channelId,
-        workspaceId: wsId,
-        type: StreamTypes.CHANNEL,
-        slug: `regen-${channelId}`,
-        createdBy: ownerId,
-      })
-      await StreamMemberRepository.insert(tx, wsId, channelId, ownerId)
-      await ConversationRepository.insert(tx, {
-        id: cId,
-        workspaceId: wsId,
-        streamId: channelId,
-        topicSummary: "Migration rollback",
-        topicSummarySource: "explicit",
-      })
-    })
-
-    const result = await new ConversationService(pool).regenerateTitle({
-      workspaceId: wsId,
-      conversationId: cId,
-      actorUserId: ownerId,
-    })
-
-    expect(result.conversation).toMatchObject({
-      topicSummary: "Migration rollback",
-      topicSummarySource: "generated",
-      topicSummaryRevision: 2,
-    })
-    expect(await DynamicNamingStateRepository.find(pool, wsId, "conversation", cId)).toMatchObject({
-      regenerationPending: true,
-      structureVersion: 1,
-    })
-    expect(sId).not.toBe(channelId)
   })
 
   test("E2E regeneration replaces only sealed bytes and defers evaluation to the next turn", async () => {

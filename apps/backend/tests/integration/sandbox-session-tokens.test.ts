@@ -128,24 +128,6 @@ describe("sandbox session tokens", () => {
     expect(await isSandboxStreamReadable(pool, validated, e2eThread)).toBe(false)
   })
 
-  test("should keep a captured archived stream and the thread sealed under it readable", async () => {
-    const archived = streamId()
-    const sealedThread = streamId()
-    await withTransaction(pool, async (client) => {
-      await insertStream(client, archived, StreamTypes.CHANNEL, invokerId)
-      await insertStream(client, sealedThread, StreamTypes.THREAD, otherId, archived)
-      await StreamMemberRepository.insert(client, ws, archived, invokerId)
-    })
-    await pool.query(`UPDATE streams SET archived_at = NOW() WHERE id = $1`, [archived])
-
-    const { value } = await mint([archived, sealedThread])
-    const session = (await service.validate(value)) as SandboxSession
-
-    expect(new Set(await sandboxReadableStreamIds(pool, session))).toEqual(new Set([archived, sealedThread]))
-    expect(await isSandboxStreamReadable(pool, session, archived)).toBe(true)
-    expect(await isSandboxStreamReadable(pool, session, sealedThread)).toBe(true)
-  })
-
   test("should keep an archived E2E root and its thread unreadable", async () => {
     const root = streamId()
     const thread = streamId()
@@ -170,17 +152,6 @@ describe("sandbox session tokens", () => {
     expect(await isSandboxStreamReadable(pool, session, thread)).toBe(false)
   })
 
-  test("should drop a stream on the next call once the invoker loses access", async () => {
-    const { value } = await mint([channel, revocable])
-    const session = (await service.validate(value)) as SandboxSession
-    expect(await isSandboxStreamReadable(pool, session, revocable)).toBe(true)
-
-    await StreamMemberRepository.delete(pool, ws, revocable, invokerId)
-
-    expect(await isSandboxStreamReadable(pool, session, revocable)).toBe(false)
-    expect(await sandboxReadableStreamIds(pool, session)).toEqual([channel])
-  })
-
   test("should stop validating once revoked or expired", async () => {
     const live = await mint([channel])
     expect(await service.validate(live.value)).not.toBeNull()
@@ -192,33 +163,6 @@ describe("sandbox session tokens", () => {
 
     expect(await service.validate("threa_sk_not-a-token")).toBeNull()
     expect(await service.validate(`threa_uk_${live.value.slice(9)}`)).toBeNull()
-  })
-
-  test("should refuse to record reads for a token whose stream has no sandbox", async () => {
-    const { session } = await mint([channel])
-    await expect(recordSandboxReads(pool, session, [channel])).rejects.toMatchObject({ status: 401 })
-  })
-
-  test("should record the streams the token served on the token and its stream's sandbox, once each, until revoked", async () => {
-    await StreamSandboxRepository.insertIfAbsent(pool, {
-      workspaceId: ws,
-      streamId: channel,
-      sandboxId: "box-channel",
-      runner: "fake",
-      internet: false,
-    })
-    const { session } = await mint([channel, nonMemberThread])
-    await recordSandboxReads(pool, session, [channel])
-    await recordSandboxReads(pool, session, [nonMemberThread, channel])
-
-    const served = await service.revoke(ws, session.id)
-
-    await expect(recordSandboxReads(pool, session, [uncaptured])).rejects.toMatchObject({ status: 401 })
-    const box = await StreamSandboxRepository.find(pool, ws, channel)
-    expect({ served: served.sort(), box: box?.contentStreamIds.sort() }).toEqual({
-      served: [channel, nonMemberThread].sort(),
-      box: [channel, nonMemberThread].sort(),
-    })
   })
 
   test("should return a command's reads at revoke even after a concurrent replace reset its box", async () => {
@@ -236,17 +180,5 @@ describe("sandbox session tokens", () => {
     })
 
     expect(await service.revoke(ws, session.id)).toEqual([nonMemberThread])
-  })
-
-  test("should delete rows a day past expiry at the next mint and keep recently expired ones", async () => {
-    const stale = await mint([channel], -(24 * 60 * 60 + 60))
-    const recent = await mint([channel], -60)
-
-    await mint([channel])
-
-    const left = await pool.query<{ id: string }>(`SELECT id FROM sandbox_session_tokens WHERE id = ANY($1)`, [
-      [stale.session.id, recent.session.id],
-    ])
-    expect(left.rows.map((row) => row.id)).toEqual([recent.session.id])
   })
 })

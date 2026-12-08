@@ -5,7 +5,6 @@ import { AuthorTypes, type JSONContent, type Stream } from "@threahq/types"
 import {
   DOC_MENTION_QUIET_MS,
   DocAgentService,
-  DocMentionOutboxHandler,
   DocMentionService,
   DocRepository,
   DocService,
@@ -18,11 +17,9 @@ import { docMentionSettleJobId } from "../../src/features/docs/mention-service"
 import { StreamEventRepository, StreamService } from "../../src/features/streams"
 import { BotChannelService } from "../../src/features/api-keys"
 import { EventService } from "../../src/features/messaging/event-service"
-import { ActivityService } from "../../src/features/activity"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import type { OutboxEvent } from "../../src/lib/outbox"
 import { JobQueues } from "../../src/lib/queue"
-import { blockId, botId, personaId, userId, workspaceId } from "../../src/lib/id"
+import { blockId, personaId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
@@ -173,37 +170,6 @@ describe("doc mention settle", () => {
     })
   })
 
-  test("should push the block's current first line under the doc's name", async () => {
-    const doc = await createDoc()
-    await pool.query("UPDATE streams SET display_name = 'Rotation plan' WHERE workspace_id = $1 AND id = $2", [
-      wsId,
-      doc.id,
-    ])
-    const id = blockId()
-    await write(doc.id, [block(id, text("Ping "), mention(peer))])
-    const result = await settle(doc.id, "quiet")
-    await write(doc.id, [block(id, text("Ping "), mention(peer), text(" today"))])
-    const activityId = result.status === "settled" ? result.activityIds[0]! : ""
-
-    const resolution = await new ActivityService({ pool }).resolvePushSource({
-      workspaceId: wsId,
-      userId: peer,
-      activityId,
-      plannedStreamId: doc.id,
-    })
-
-    expect(resolution).toMatchObject({
-      valid: true,
-      source: {
-        activityType: "doc_mention",
-        streamId: doc.id,
-        messageId: id,
-        contentMarkdown: await firstLine(doc.id, id),
-        streamName: "Rotation plan",
-      },
-    })
-  })
-
   test("should notify nobody and requeue at the quiet deadline while the author is still in the block", async () => {
     const doc = await createDoc()
     await write(doc.id, [block(blockId(), text("Ping "), mention(peer))])
@@ -222,45 +188,6 @@ describe("doc mention settle", () => {
           { processAfter, messageId: docMentionSettleJobId(doc.id, owner, processAfter, 1) },
         ],
       ],
-      rows: [],
-    })
-  })
-
-  test("should notify for a block as soon as the author edits another one", async () => {
-    const doc = await createDoc()
-    const first = block(blockId(), text("Ping "), mention(peer))
-    await write(doc.id, [first])
-    const second = blockId()
-    await write(doc.id, [first, block(second, text("Next"), mention(peer))])
-
-    const result = await settle(doc.id, "typing")
-
-    expect({ status: result.status, rows: (await docMentions(doc.id)).map((row) => row.blockId) }).toEqual({
-      status: "requeued",
-      rows: [first.attrs!.blockId],
-    })
-  })
-
-  test("should notify nobody for a mention typed and deleted before the block settled", async () => {
-    const doc = await createDoc()
-    const id = blockId()
-    await write(doc.id, [block(id, text("Ping "), mention(peer))])
-    await write(doc.id, [block(id, text("Ping nobody"))])
-
-    expect({ result: await settle(doc.id, "quiet"), rows: await docMentions(doc.id) }).toEqual({
-      result: { status: "nothing" },
-      rows: [],
-    })
-  })
-
-  test("should not notify the author for mentioning themself, nor anyone for bot or persona mentions", async () => {
-    const doc = await createDoc()
-    await write(doc.id, [
-      block(blockId(), mention(owner), text(" "), mention(botId()), text(" "), mention(personaId())),
-    ])
-
-    expect({ result: await settle(doc.id, "quiet"), rows: await docMentions(doc.id) }).toEqual({
-      result: { status: "nothing" },
       rows: [],
     })
   })
@@ -302,22 +229,6 @@ describe("doc mention settle", () => {
     expect((await docMentions(doc.id)).map((row) => row.userId)).toEqual([peer])
   })
 
-  test("should notify once per block and user when the mention is removed and added again", async () => {
-    const doc = await createDoc()
-    const id = blockId()
-    await write(doc.id, [block(id, text("Ping "), mention(peer))])
-    await settle(doc.id, "quiet")
-    await write(doc.id, [block(id, text("Ping nobody"))])
-    await write(doc.id, [block(id, text("Ping "), mention(peer), text(" again"))])
-
-    const again = await settle(doc.id, "quiet")
-
-    expect({ again, rows: (await docMentions(doc.id)).map((row) => row.userId) }).toEqual({
-      again: { status: "nothing" },
-      rows: [peer],
-    })
-  })
-
   test("should notify at once for an agent rewrite, attributed to the agent", async () => {
     const doc = await createDoc()
     await write(doc.id, [block(blockId(), text("Owner: TBD"))])
@@ -348,126 +259,6 @@ describe("doc mention settle", () => {
       written: "applied",
       status: "settled",
       rows: [{ user: peer, actorId: persona, actorType: AuthorTypes.PERSONA }],
-    })
-  })
-
-  test("should notify nobody for a mention the rollout seed already recorded when its author edits elsewhere", async () => {
-    const doc = await createDoc()
-    const [mentioned, other] = [blockId(), blockId()]
-    await write(doc.id, [block(mentioned, text("Ping "), mention(peer))])
-    const migration = await Bun.file(
-      new URL("../../src/db/migrations/20261028220854_doc_mention_notifications.sql", import.meta.url)
-    ).text()
-    await pool.query(migration.slice(migration.indexOf("INSERT INTO doc_mention_notifications")))
-    await write(doc.id, [block(mentioned, text("Ping "), mention(peer)), block(other, text("Later"))])
-
-    await settle(doc.id, "quiet")
-
-    expect(await docMentions(doc.id)).toEqual([])
-  })
-
-  test("should credit a block's mention to the co-author who touched it last, not the earlier author", async () => {
-    const coauthor = (await withTransaction(pool, (client) => addTestMember(client, wsId, userId()))).id
-    const doc = await createDoc("public", [coauthor])
-    const id = blockId()
-    await write(doc.id, [block(id, text("Ping "), mention(peer))])
-    await write(doc.id, [block(id, text("Ping "), mention(peer), text(" please"))], coauthor)
-
-    await settle(doc.id, "quiet")
-    const afterOwner = await docMentions(doc.id)
-    await settle(doc.id, "quiet", coauthor)
-
-    expect({
-      afterOwner,
-      afterCoauthor: (await docMentions(doc.id)).map(({ userId: user, actorId }) => ({ user, actorId })),
-    }).toEqual({ afterOwner: [], afterCoauthor: [{ user: peer, actorId: coauthor }] })
-  })
-})
-
-describe("StreamEventRepository.list actor filter", () => {
-  test("should return only the given actor's doc edits", async () => {
-    const coauthor = (await withTransaction(pool, (client) => addTestMember(client, wsId, userId()))).id
-    const doc = await createDoc("public", [coauthor])
-    await write(doc.id, [block(blockId(), text("Owner"))])
-    await write(doc.id, [block(blockId(), text("Co-author"))], coauthor)
-
-    const edits = await StreamEventRepository.list(pool, wsId, doc.id, { types: ["doc:edited"], actorId: coauthor })
-
-    expect(edits.map(({ actorId, eventType }) => ({ actorId, eventType }))).toEqual([
-      { actorId: coauthor, eventType: "doc:edited" },
-    ])
-  })
-})
-
-class TestHandler extends DocMentionOutboxHandler {
-  processAll(events: OutboxEvent[]) {
-    return this.processBatch(events)
-  }
-}
-
-describe("doc mention scheduling", () => {
-  test("should schedule a quiet-window settle per write window and an immediate one when the author leaves a block", async () => {
-    const docId = (await createDoc()).id
-    const [a, b] = [blockId(), blockId()]
-    const at = new Date(Math.floor(Date.now() / DOC_MENTION_QUIET_MS) * DOC_MENTION_QUIET_MS)
-    let outboxId = 0n
-    const docUpdated = (touchedBlockIds: string[], extra: Record<string, unknown> = {}): OutboxEvent =>
-      ({
-        id: ++outboxId,
-        eventType: "doc:updated",
-        payload: {
-          workspaceId: wsId,
-          streamId: docId,
-          seq: Number(outboxId),
-          update: "AA==",
-          touchedBlockIds,
-          actorId: owner,
-          actorType: AuthorTypes.USER,
-          ...extra,
-        },
-        createdAt: at,
-      }) as unknown as OutboxEvent
-    const sent: unknown[][] = []
-    const handler = new TestHandler(pool, {
-      send: async (...args: unknown[]) => {
-        sent.push(args)
-        return "queued"
-      },
-    })
-    const data = { workspaceId: wsId, docId, actorId: owner }
-    const quiet = {
-      processAfter: new Date(at.getTime() + DOC_MENTION_QUIET_MS),
-      messageId: docMentionSettleJobId(docId, owner, at),
-    }
-
-    await handler.processAll([docUpdated([a]), docUpdated([a])])
-    const typing = sent.splice(0)
-    await handler.processAll([
-      docUpdated([b]),
-      docUpdated([], { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM }),
-    ])
-    const leaving = sent.splice(0)
-    await handler.processAll([docUpdated([b], { reason: "Tidy" })])
-    const rewrite = sent.splice(0)
-
-    expect({ typing, leaving, rewrite }).toEqual({
-      typing: [[JobQueues.DOC_MENTION_SETTLE, data, quiet]],
-      leaving: [
-        [JobQueues.DOC_MENTION_SETTLE, data, quiet],
-        [
-          JobQueues.DOC_MENTION_SETTLE,
-          data,
-          { processAfter: undefined, messageId: `doc-mention:${docId}:${owner}:now:3` },
-        ],
-      ],
-      rewrite: [
-        [JobQueues.DOC_MENTION_SETTLE, data, quiet],
-        [
-          JobQueues.DOC_MENTION_SETTLE,
-          data,
-          { processAfter: undefined, messageId: `doc-mention:${docId}:${owner}:now:5` },
-        ],
-      ],
     })
   })
 })

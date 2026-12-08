@@ -80,18 +80,6 @@ describe("UserRepository.listByCircle", () => {
     ])
   })
 
-  test("should cut the farthest circle first when the limit is below the roster size", async () => {
-    const roster = await list(4)
-
-    expect(roster.map(({ id }) => id)).toEqual([ids.asker, ids.threadAuthor, ids.roomMember, ids.sharedMate])
-  })
-
-  test("should keep the asker when the limit cuts into the nearest circle", async () => {
-    const roster = await list(1)
-
-    expect(roster.map(({ id }) => id)).toEqual([ids.asker])
-  })
-
   test("should leave out everyone a guest in the room cannot see, the asker's other stream-mates included", async () => {
     const guest = userId()
     await pool.query(

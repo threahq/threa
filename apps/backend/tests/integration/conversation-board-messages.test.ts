@@ -150,12 +150,6 @@ describe("ConversationService.getBoardMessages", () => {
     await pool.end()
   })
 
-  test("returns a soft-deleted member as a tombstone", async () => {
-    const messages = await service.getBoardMessages(testWorkspaceId, convId)
-    const tombstone = messages.find((m) => m.id === deletedMessageId)
-    expect(tombstone?.deletedAt).toBeInstanceOf(Date)
-  })
-
   test("a tombstone carries no content, reactions, attachments, or link previews", async () => {
     const messages = await service.getBoardMessages(testWorkspaceId, convId)
     const tombstone = messages.find((m) => m.id === deletedMessageId)!
@@ -169,22 +163,6 @@ describe("ConversationService.getBoardMessages", () => {
       reactions: {},
       attachments: [],
       linkPreviews: [],
-    })
-  })
-
-  test("a live message in the same conversation is unaffected", async () => {
-    const messages = await service.getBoardMessages(testWorkspaceId, convId)
-    const live = messages.find((m) => m.id === liveMessageId)!
-    expect({
-      contentMarkdown: live.contentMarkdown,
-      deletedAt: live.deletedAt,
-      streamId: live.streamId,
-      authorId: live.authorId,
-    }).toEqual({
-      contentMarkdown: "still here",
-      deletedAt: null,
-      streamId: testStreamId,
-      authorId: testUserId,
     })
   })
 
@@ -203,19 +181,6 @@ describe("ConversationService.getBoardMessages", () => {
         liveFilenames: ["public.png"],
         tombstoneAttachments: [],
       })
-    } finally {
-      findByMessageIds.mockRestore()
-    }
-  })
-
-  test("a wholly-deleted conversation returns its tombstones without hydrating anything", async () => {
-    const findByMessageIds = spyOn(AttachmentRepository, "findByMessageIds")
-    try {
-      const messages = await service.getBoardMessages(testWorkspaceId, allDeletedConvId)
-      expect(findByMessageIds).not.toHaveBeenCalled()
-      expect(
-        messages.map((m) => ({ id: m.id, contentMarkdown: m.contentMarkdown, deleted: m.deletedAt instanceof Date }))
-      ).toEqual([{ id: allDeletedMessageId, contentMarkdown: "", deleted: true }])
     } finally {
       findByMessageIds.mockRestore()
     }

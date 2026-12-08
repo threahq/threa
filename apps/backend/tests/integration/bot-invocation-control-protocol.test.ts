@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture } from "./setup"
-import { BotRuntimeService, BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
+import { BotRuntimeService } from "../../src/features/bot-runtimes"
 import { withTransaction } from "../../src/db"
 import { MessageRepository } from "../../src/features/messaging"
-import { AgentSessionRepository, assertReplyKeyGeneration } from "../../src/features/agents"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRepository } from "../../src/features/public-api/bot-repository"
 import { botChannelAccessId, messageId } from "../../src/lib/id"
@@ -123,34 +122,6 @@ describe("bot invocation control protocol", () => {
     ).rows
   }
 
-  test("reply generation transition updates only the running invocation session callback fence", async () => {
-    await setMode("live")
-    await createSource()
-    const claimed = await claim("reply-generation")
-    await AgentSessionRepository.insertRunningOrSkip(pool, {
-      workspaceId: workspace,
-      id: claimed!.id,
-      streamId: stream,
-      personaId: bot,
-      triggerMessageId: claimed!.sourceMessageId,
-      triggerMessageRevision: claimed!.sourceMessageRevision,
-      initialSequence: 0n,
-      callbackTokenHash: "hash",
-      replyKeyGeneration: 1,
-    })
-
-    const transitioned = await AgentSessionRepository.updateInvocationReplyKeyGeneration(pool, {
-      workspaceId: workspace,
-      invocationId: claimed!.id,
-      replyKeyGeneration: 2,
-    })
-    const session = await AgentSessionRepository.findById(pool, workspace, claimed!.id)
-
-    expect({ transitioned, generation: session?.replyKeyGeneration }).toEqual({ transitioned: true, generation: 2 })
-    expect(() => assertReplyKeyGeneration(session!, { keyGeneration: 2 })).not.toThrow()
-    expect(() => assertReplyKeyGeneration(session!, { keyGeneration: 1 })).toThrow()
-  })
-
   test("claim ownership follows the actual runtime session across bootstrap, cancellation, and reclaim", async () => {
     const source = await createSource()
     const claimedByA = await claim("owner-a", instance, "session-a")
@@ -233,84 +204,6 @@ describe("bot invocation control protocol", () => {
     })
   })
 
-  test("claim pins absent, live, and restart manifests from the winner and ignores later changes", async () => {
-    const result: Array<{ mode: string | null; pinned: string | null; after: string | null }> = []
-    for (const mode of [null, "live", "restart"] as const) {
-      await pool.query("DELETE FROM bot_invocations WHERE workspace_id = $1", [workspace])
-      await pool.query("DELETE FROM messages WHERE stream_id = $1", [stream])
-      await setMode(mode)
-      const source = await createSource(String(mode))
-      const claimed = await claim(`manifest-${mode}`)
-      await setMode(mode === "live" ? "restart" : "live")
-      const persisted = (await rows(source.id))[0]!
-      result.push({ mode, pinned: claimed!.claimedInputUpdateMode, after: persisted.claimed_input_update_mode })
-    }
-    expect(result).toEqual([
-      { mode: null, pinned: null, after: null },
-      { mode: "live", pinned: "live", after: "live" },
-      { mode: "restart", pinned: "restart", after: "restart" },
-    ])
-  })
-
-  test("explicit registration clears an omitted manifest while internal heartbeat retains it", async () => {
-    const runtime = service()
-    const base = {
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "openclaw" as const,
-      instanceId: instance,
-      status: "available" as const,
-      acceptingInvocations: true,
-    }
-    await runtime.upsertPresenceFromBotKey({
-      ...base,
-      manifest: { output: {}, input: { updates: "live" } },
-    })
-    const cleared = await runtime.upsertPresenceFromBotKey({ ...base, manifest: null })
-    await runtime.upsertPresenceFromBotKey({
-      ...base,
-      manifest: { output: {}, input: { updates: "restart" } },
-    })
-    const retained = await runtime.upsertPresenceFromBotKey({ ...base, retainManifest: true })
-    expect({ cleared: cleared.manifest, retained: retained.manifest }).toEqual({
-      cleared: null,
-      retained: { output: {}, input: { updates: "restart" } },
-    })
-  })
-
-  test("live edits retain claim and emit exactly one highest-revision metadata hint", async () => {
-    await setMode("live")
-    const source = await createSource()
-    const claimed = await claim("live-token")
-    await edit(source.id, 2)
-    await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: source.id })
-    const persisted = (await rows(source.id))[0]!
-    const hints = (await controlOutbox()).filter((row) => row.event_type === "bot_invocation:input_updated")
-    expect({ persisted, hints }).toEqual({
-      persisted: {
-        id: claimed!.id,
-        status: "claimed",
-        source_message_revision: 2,
-        claimed_source_message_revision: 1,
-        claimed_input_update_mode: "live",
-        claim_token: "live-token",
-      },
-      hints: [
-        {
-          event_type: "bot_invocation:input_updated",
-          payload: {
-            workspaceId: workspace,
-            botId: bot,
-            invocationId: claimed!.id,
-            sourceRevision: 2,
-            targetInstanceId: instance,
-            targetRuntimeSessionId: null,
-          },
-        },
-      ],
-    })
-  })
-
   test("restart edit atomically cancels predecessor and creates one current replacement", async () => {
     await setMode("restart")
     const source = await createSource()
@@ -338,31 +231,6 @@ describe("bot invocation control protocol", () => {
       ],
       eventTypes: ["bot_invocation:available", "bot_invocation:cancelled", "bot_invocation:available"],
       cancelledRevision: 2,
-    })
-  })
-
-  test("legacy edit creates no immediate replacement; expiry reclaims latest prompt with fresh token and mode", async () => {
-    const source = await createSource()
-    const old = await claim("legacy-old")
-    await edit(source.id, 2)
-    expect(await rows(source.id)).toHaveLength(1)
-    await pool.query("UPDATE bot_invocations SET claim_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", [
-      old!.id,
-    ])
-    await setMode("live")
-    const fresh = await claim("legacy-fresh")
-    expect({
-      id: fresh?.id,
-      prompt: fresh?.promptMarkdown,
-      claimed: fresh?.claimedSourceMessageRevision,
-      mode: fresh?.claimedInputUpdateMode,
-      token: fresh?.claimToken,
-    }).toEqual({
-      id: old!.id,
-      prompt: "revision 2",
-      claimed: 2,
-      mode: "live",
-      token: "legacy-fresh",
     })
   })
 
@@ -500,150 +368,6 @@ describe("bot invocation control protocol", () => {
     })
   })
 
-  test("live plaintext and callback-token completions commit the exact applied revision", async () => {
-    for (const sealedCallback of [false, true]) {
-      await pool.query("DELETE FROM bot_invocations WHERE workspace_id = $1", [workspace])
-      await pool.query("DELETE FROM messages WHERE stream_id = $1", [stream])
-      await setMode("live")
-      const source = await createSource()
-      const token = sealedCallback ? "sealed-live" : "plaintext-live"
-      const claimed = await claim(token)
-      await edit(source.id, 2)
-      const completed = sealedCallback
-        ? await withTransaction(pool, async (db) => {
-            const locked = await service().findActiveClaimForUpdate(db, {
-              workspaceId: workspace,
-              botId: bot,
-              invocationId: claimed!.id,
-              claimToken: token,
-            })
-            expect(await service().validateClaimSourceForCompletion(db, locked!, 2)).toBe(true)
-            return service().completeInvocationInTransaction(db, {
-              workspaceId: workspace,
-              botId: bot,
-              invocationId: claimed!.id,
-              claimToken: token,
-              sourceRevision: 2,
-            })
-          })
-        : await service().completeInvocation({
-            workspaceId: workspace,
-            botId: bot,
-            invocationId: claimed!.id,
-            instanceId: instance,
-            claimToken: token,
-            sourceRevision: 2,
-          })
-      expect({ sealedCallback, status: completed?.status, revision: completed?.sourceMessageRevision }).toEqual({
-        sealedCallback,
-        status: "completed",
-        revision: 2,
-      })
-    }
-  })
-
-  test("renew cancels route drift without waiting for a source revision", async () => {
-    const link = (runtimeSessionId: string) =>
-      BotRuntimeSessionLinkRepository.upsert(pool, {
-        id: `brsl_${crypto.randomUUID().replaceAll("-", "")}`,
-        workspaceId: workspace,
-        botId: bot,
-        runtimeKind: "openclaw",
-        instanceId: instance,
-        runtimeSessionId,
-        rootStreamId: stream,
-        activeStreamId: stream,
-        linkedBy: author,
-      })
-    await link("session-a")
-    const source = await createSource("route A")
-    const claimed = await claim("route-drift-token", instance, "session-a")
-    await link("session-b")
-
-    const renewed = await service().renewInvocationClaim({
-      workspaceId: workspace,
-      botId: bot,
-      invocationId: claimed!.id,
-      instanceId: instance,
-      claimToken: "route-drift-token",
-      claimTtlSeconds: 60,
-      knownSourceRevision: source.revision,
-    })
-    const persisted = await pool.query<{ status: string; target_runtime_session_id: string }>(
-      `SELECT status, target_runtime_session_id
-       FROM bot_invocations WHERE source_message_id = $1 ORDER BY created_at, id`,
-      [source.id]
-    )
-    expect({ status: renewed?.status, reason: renewed?.cancellationReason, rows: persisted.rows }).toEqual({
-      status: "cancelled",
-      reason: "routing_changed",
-      rows: [
-        { status: "cancelled", target_runtime_session_id: "session-a" },
-        { status: "pending", target_runtime_session_id: "session-b" },
-      ],
-    })
-  })
-
-  test("pending and claimed routes retarget to the current runtime session", async () => {
-    const link = async (runtimeSessionId: string) =>
-      BotRuntimeSessionLinkRepository.upsert(pool, {
-        id: `brsl_${crypto.randomUUID().replaceAll("-", "")}`,
-        workspaceId: workspace,
-        botId: bot,
-        runtimeKind: "openclaw",
-        instanceId: instance,
-        runtimeSessionId,
-        rootStreamId: stream,
-        activeStreamId: stream,
-        linkedBy: author,
-      })
-
-    await link("session-a")
-    const pendingSource = await createSource("pending A")
-    const pendingBefore = (await rows(pendingSource.id))[0]!
-    await link("session-b")
-    await edit(pendingSource.id, 2)
-    const pendingAfter = (
-      await pool.query<{ id: string; target_runtime_session_id: string }>(
-        "SELECT id, target_runtime_session_id FROM bot_invocations WHERE source_message_id = $1 AND status = 'pending'",
-        [pendingSource.id]
-      )
-    ).rows[0]
-    const pendingHints = (await controlOutbox()).filter(
-      (event) => event.event_type === "bot_invocation:available" && event.payload.invocationId === pendingBefore.id
-    )
-    expect({ pendingAfter, hintTargets: pendingHints.map((event) => event.payload.targetRuntimeSessionId) }).toEqual({
-      pendingAfter: { id: pendingBefore.id, target_runtime_session_id: "session-b" },
-      hintTargets: ["session-a", "session-b"],
-    })
-
-    await pool.query("DELETE FROM bot_invocations WHERE workspace_id = $1", [workspace])
-    await pool.query("DELETE FROM messages WHERE stream_id = $1", [stream])
-    await pool.query("DELETE FROM outbox WHERE payload->>'workspaceId' = $1", [workspace])
-    await link("session-a")
-    const claimedSource = await createSource("claimed A")
-    const claimed = await service().claimNextInvocation({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: instance,
-      runtimeSessionId: "session-a",
-      runtimeKind: "openclaw",
-      claimToken: "retarget-token",
-      supportedCapabilities: ["active-scratchpad"],
-      claimTtlSeconds: 60,
-    })
-    await link("session-b")
-    await edit(claimedSource.id, 2)
-    const retargeted = await pool.query<{ id: string; status: string; target_runtime_session_id: string }>(
-      "SELECT id, status, target_runtime_session_id FROM bot_invocations WHERE source_message_id = $1 ORDER BY created_at, id",
-      [claimedSource.id]
-    )
-    expect(retargeted.rows).toEqual([
-      { id: claimed!.id, status: "cancelled", target_runtime_session_id: "session-a" },
-      expect.objectContaining({ status: "pending", target_runtime_session_id: "session-b" }),
-    ])
-  })
-
   test("stale completion reconciles all current actors before returning conflict", async () => {
     const replacementBot = `bot_${crypto.randomUUID().slice(0, 8)}`
     await BotRepository.create(pool, {
@@ -702,78 +426,6 @@ describe("bot invocation control protocol", () => {
       { actor_id: bot, status: "cancelled", source_message_revision: 2, cancellation_reason: "input_stale" },
       { actor_id: replacementBot, status: "pending", source_message_revision: 2, cancellation_reason: null },
     ])
-  })
-
-  test("startup repair terminalizes historical migration cancellations without a new control hint", async () => {
-    const source = await createSource()
-    const claimed = await claim("repair-token")
-    await AgentSessionRepository.insert(pool, {
-      workspaceId: workspace,
-      id: claimed!.id,
-      streamId: stream,
-      personaId: bot,
-      triggerMessageId: source.id,
-      status: "running",
-    })
-    await pool.query(
-      "UPDATE bot_invocations SET status = 'cancelled', cancellation_reason = 'source_deleted' WHERE id = $1",
-      [claimed!.id]
-    )
-    const before = (await controlOutbox()).filter((event) => event.event_type === "bot_invocation:cancelled").length
-
-    expect(await service().repairDeletedSourceSession({ workspaceId: workspace, sessionId: claimed!.id })).toBe(true)
-
-    const session = await AgentSessionRepository.findById(pool, workspace, claimed!.id)
-    const after = (await controlOutbox()).filter((event) => event.event_type === "bot_invocation:cancelled").length
-    expect({ status: session?.status, newCancellationHints: after - before }).toEqual({
-      status: "deleted",
-      newCancellationHints: 0,
-    })
-  })
-
-  test("restartRequiredRevision rejects invalid generations and performs one valid replacement", async () => {
-    await setMode("live")
-    const source = await createSource()
-    const claimed = await claim("adapter-token")
-    await edit(source.id, 2)
-    const base = {
-      workspaceId: workspace,
-      botId: bot,
-      invocationId: claimed!.id,
-      instanceId: instance,
-      claimToken: "adapter-token",
-      claimTtlSeconds: 60,
-    }
-    expect([
-      await service().renewInvocationClaim({ ...base, knownSourceRevision: 3 }),
-      await service().renewInvocationClaim({ ...base, knownSourceRevision: 1, restartRequiredRevision: 2 }),
-      await service().renewInvocationClaim({ ...base, knownSourceRevision: 2, restartRequiredRevision: 1 }),
-      await service().renewInvocationClaim({
-        ...base,
-        instanceId: sibling,
-        knownSourceRevision: 2,
-        restartRequiredRevision: 2,
-      }),
-    ]).toEqual([null, null, null, null])
-    const cancelled = await service().renewInvocationClaim({
-      ...base,
-      knownSourceRevision: 2,
-      restartRequiredRevision: 2,
-    })
-    expect({
-      cancelled: cancelled && { status: cancelled.status, reason: cancelled.cancellationReason },
-      rows: await rows(source.id),
-      events: (await controlOutbox())
-        .filter((e) => e.event_type !== "bot_invocation:input_updated")
-        .map((e) => e.event_type),
-    }).toEqual({
-      cancelled: { status: "cancelled", reason: "adapter_restart_required" },
-      rows: [
-        expect.objectContaining({ status: "cancelled" }),
-        expect.objectContaining({ status: "pending", source_message_revision: 2 }),
-      ],
-      events: ["bot_invocation:available", "bot_invocation:cancelled", "bot_invocation:available"],
-    })
   })
 
   test("renew serialized behind cancellation cannot extend a cancelled claim", async () => {

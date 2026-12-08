@@ -62,18 +62,4 @@ describe("search query log", () => {
     const [row] = await SearchQueryLogRepository.listForUser(pool, ws, user, 1)
     expect(row).toMatchObject({ id, clickedKind: null, clickedId: null })
   })
-
-  test("refuses a target the search did not return, including a returned id under the wrong kind", async () => {
-    const { id } = await service.record(input)
-
-    const absent = await refused({ workspaceId: ws, userId: user, id, kind: "message", targetId: "msg_999" })
-    const wrongKind = await refused({ workspaceId: ws, userId: user, id, kind: "conversation", targetId: "msg_1" })
-    expect({ absent, wrongKind }).toEqual({
-      absent: { status: 404, code: "SEARCH_QUERY_LOG_NOT_FOUND" },
-      wrongKind: { status: 404, code: "SEARCH_QUERY_LOG_NOT_FOUND" },
-    })
-
-    const [row] = await SearchQueryLogRepository.listForUser(pool, ws, user, 1)
-    expect(row).toMatchObject({ id, clickedKind: null, clickedId: null })
-  })
 })

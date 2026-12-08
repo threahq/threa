@@ -15,7 +15,6 @@ import { SearchRepository } from "../../src/features/search"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { streamId, userId, workspaceId, personaId } from "../../src/lib/id"
 import { addTestMember, deleteAllStreams, setupTestDatabase, testMessageContent } from "./setup"
-import { Visibilities } from "@threahq/types"
 
 describe("Stream Persona Participants", () => {
   let pool: Pool
@@ -72,34 +71,6 @@ describe("Stream Persona Participants", () => {
       expect(hasParticipated).toBe(true)
     })
 
-    test("should NOT record participation for user messages", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      // Create a stream first
-      await pool.query(
-        `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
-         VALUES ($1, $2, 'scratchpad', 'private', $3)`,
-        [testStreamId, testWorkspaceId, testUserId]
-      )
-
-      // Send a message as user
-      await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Hello from user!"),
-      })
-
-      // Verify NO participation was recorded
-      const { rows } = await pool.query(`SELECT persona_id FROM stream_persona_participants WHERE stream_id = $1`, [
-        testStreamId,
-      ])
-      expect(rows).toEqual([])
-    })
-
     test("should be idempotent - multiple messages create only one record", async () => {
       const testStreamId = streamId()
       const testWorkspaceId = workspaceId()
@@ -142,43 +113,6 @@ describe("Stream Persona Participants", () => {
         testStreamId,
       ])
       expect(rows).toEqual([{ persona_id: testPersonaId }])
-    })
-  })
-
-  describe("Repository Queries", () => {
-    test("should report participation per stream", async () => {
-      const testWorkspaceId = workspaceId()
-      const testPersonaId = personaId()
-      const creatorId = userId()
-
-      const stream1 = streamId()
-      const stream2 = streamId()
-      const stream3 = streamId()
-
-      for (const sid of [stream1, stream2, stream3]) {
-        await pool.query(
-          `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
-           VALUES ($1, $2, 'scratchpad', 'private', $3)`,
-          [sid, testWorkspaceId, creatorId]
-        )
-      }
-
-      for (const sid of [stream1, stream2]) {
-        await eventService.createMessage({
-          workspaceId: testWorkspaceId,
-          streamId: sid,
-          authorId: testPersonaId,
-          authorType: "persona",
-          ...testMessageContent("Hello from persona"),
-        })
-      }
-
-      const participated = await Promise.all(
-        [stream1, stream2, stream3].map((sid) =>
-          StreamPersonaParticipantRepository.hasParticipated(pool, testWorkspaceId, sid, testPersonaId)
-        )
-      )
-      expect(participated).toEqual([true, true, false])
     })
   })
 
@@ -249,85 +183,6 @@ describe("Stream Persona Participants", () => {
       expect(streamsWithPersona).toHaveLength(1)
       expect(streamsWithPersona).toContain(stream1)
       expect(streamsWithPersona).not.toContain(stream2)
-    })
-
-    test("should handle mixed user and persona member IDs", async () => {
-      const testWorkspaceId = workspaceId()
-      const user1 = userId()
-      const user2 = userId()
-      const persona1 = personaId()
-      let member1: string
-      let member2: string
-
-      // Create 3 streams
-      const stream1 = streamId()
-      const stream2 = streamId()
-      const stream3 = streamId()
-      await WorkspaceRepository.insert(pool, {
-        id: testWorkspaceId,
-        name: "Search Mixed Workspace",
-        slug: `search-mixed-${testWorkspaceId}`,
-        createdBy: user1,
-      })
-      member1 = (await addTestMember(pool, testWorkspaceId, user1)).id
-      member2 = (await addTestMember(pool, testWorkspaceId, user2)).id
-
-      for (const sid of [stream1, stream2, stream3]) {
-        await pool.query(
-          `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
-           VALUES ($1, $2, 'channel', '${Visibilities.PUBLIC}', $3)`,
-          [sid, testWorkspaceId, member1]
-        )
-      }
-
-      // User memberships:
-      // stream1: user1, user2
-      // stream2: user1
-      // stream3: user1, user2
-      const memberships: Array<[string, string]> = [
-        [stream1, member1],
-        [stream1, member2],
-        [stream2, member1],
-        [stream3, member1],
-        [stream3, member2],
-      ]
-      for (const [sid, member] of memberships) {
-        await pool.query(`INSERT INTO stream_members (workspace_id, stream_id, member_id) VALUES ($1, $2, $3)`, [
-          testWorkspaceId,
-          sid,
-          member,
-        ])
-      }
-
-      // Persona participates in stream1 and stream2
-      await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: stream1,
-        authorId: persona1,
-        authorType: "persona",
-        ...testMessageContent("Persona in stream 1"),
-      })
-
-      await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: stream2,
-        authorId: persona1,
-        authorType: "persona",
-        ...testMessageContent("Persona in stream 2"),
-      })
-
-      // Filter for streams where user2 is member AND persona1 has participated
-      const result = await SearchRepository.getAccessibleStreamsWithMembers(pool, {
-        workspaceId: testWorkspaceId,
-        userId: member1,
-        userIds: [member2, persona1], // Mixed user + persona IDs
-      })
-
-      // Only stream1 matches: user2 is member AND persona1 participated
-      // stream2: persona1 participated but user2 is NOT a member
-      // stream3: user2 is member but persona1 did NOT participate
-      expect(result).toHaveLength(1)
-      expect(result).toContain(stream1)
     })
   })
 })

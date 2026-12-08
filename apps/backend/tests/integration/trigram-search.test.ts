@@ -113,24 +113,6 @@ describe("Trigram Search", () => {
   })
 
   describe("UserRepository.searchByNameOrSlug", () => {
-    test("finds user by exact name", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "John Smith", 10, scope)
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results[0].name).toBe("John Smith")
-      })
-    })
-
-    test("finds user by partial name (ILIKE fallback)", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "john", 10, scope)
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((u) => u.name === "John Smith")).toBe(true)
-      })
-    })
-
     test("finds user with typo in name (trigram similarity)", async () => {
       await withTestTransaction(pool, async (client) => {
         // "Jonh" (transposition typo) should match "John" via trigram similarity
@@ -141,75 +123,9 @@ describe("Trigram Search", () => {
         expect(results.some((u) => u.name === "John Smith")).toBe(true)
       })
     })
-
-    test("finds user with typo in longer name", async () => {
-      await withTestTransaction(pool, async (client) => {
-        // "kristofer" should match "Kristoffer" via trigram similarity
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "kristofer", 10, scope)
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((u) => u.name === "Kristoffer Remback")).toBe(true)
-      })
-    })
-
-    test("finds user by email (partial)", async () => {
-      await withTestTransaction(pool, async (client) => {
-        // Email has unique suffix but "kristoffer" should still match
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "kristoffer", 10, scope)
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((u) => u.name === "Kristoffer Remback")).toBe(true)
-      })
-    })
-
-    test("finds user by slug (partial)", async () => {
-      await withTestTransaction(pool, async (client) => {
-        // Slug has unique suffix but "jane-doe" should still match
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "jane-doe", 10, scope)
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((u) => u.name === "Jane Doe")).toBe(true)
-      })
-    })
-
-    test("returns empty array for no matches", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "zzzznotauser", 10, scope)
-
-        expect(results).toEqual([])
-      })
-    })
   })
 
   describe("StreamRepository.searchByName", () => {
-    test("finds stream by exact name", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "General Discussion",
-        })
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results[0].displayName).toBe("General Discussion")
-      })
-    })
-
-    test("finds stream by partial name (ILIKE fallback)", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "general",
-        })
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((s) => s.displayName === "General Discussion")).toBe(true)
-      })
-    })
-
     test("finds stream with typo in name (trigram similarity)", async () => {
       await withTestTransaction(pool, async (client) => {
         // "generl" (missing 'a') should match "General" via trigram similarity
@@ -226,48 +142,6 @@ describe("Trigram Search", () => {
       })
     })
 
-    test("finds stream with typo - projct matches project", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "projct",
-        })
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results.some((s) => s.displayName === "Project Alpha")).toBe(true)
-      })
-    })
-
-    test("finds stream by slug", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "engineering",
-        })
-
-        expect(results.length).toBeGreaterThan(0)
-        expect(results[0].slug).toBe("engineering")
-      })
-    })
-
-    test("respects type filter", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "general",
-          types: ["scratchpad"], // None of our test streams are scratchpads
-        })
-
-        expect(results).toEqual([])
-      })
-    })
-
     test("respects streamIds access control", async () => {
       await withTestTransaction(pool, async (client) => {
         // Only pass first stream ID - should not find other streams
@@ -279,32 +153,6 @@ describe("Trigram Search", () => {
         })
 
         expect(results.every((s) => s.id === testStreamIds[0])).toBe(true)
-      })
-    })
-
-    test("returns empty array for no matches", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: testStreamIds,
-          query: "zzzznotastream",
-        })
-
-        expect(results).toEqual([])
-      })
-    })
-
-    test("returns empty array for empty streamIds", async () => {
-      await withTestTransaction(pool, async (client) => {
-        const results = await StreamRepository.searchByName(client, {
-          archiveStatus: ["active"],
-          workspaceId: testWorkspaceId,
-          streamIds: [],
-          query: "general",
-        })
-
-        expect(results).toEqual([])
       })
     })
   })

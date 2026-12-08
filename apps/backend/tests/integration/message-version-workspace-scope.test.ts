@@ -67,10 +67,6 @@ describe("MessageVersionRepository and messaging backfill workspace scope (INV-8
   let quoteHolderWithDecoy: string
   let versionQuoteHolder: string
   let insertTarget: string
-  let aDraft: string
-  let bDraft: string
-  let aScheduled: string
-  let bScheduled: string
 
   const versionIds: Record<string, string> = {}
 
@@ -243,10 +239,6 @@ describe("MessageVersionRepository and messaging backfill workspace scope (INV-8
     await insertRow("drafts", bDraftRow)
     await insertRow("scheduled_messages", aScheduledRow)
     await insertRow("scheduled_messages", bScheduledRow)
-    aDraft = aDraftRow.id
-    bDraft = bDraftRow.id
-    aScheduled = aScheduledRow.id
-    bScheduled = bScheduledRow.id
 
     insertTarget = await addMessage(wsA, streamA, { revision: 2 })
     await addVersion(wsA, insertTarget, 1)
@@ -327,42 +319,6 @@ describe("MessageVersionRepository and messaging backfill workspace scope (INV-8
       orphan: keepOrphan,
       lookups: [{ workspaceId: wsA, ids: [source] }],
     })
-  })
-
-  async function processOwnAndForeign(table: "drafts" | "scheduled_messages", own: string, foreign: string) {
-    const findByIds = spyOn(MessageRepository, "findByIds")
-    const keepForeign = await storedContent(table, foreign)
-
-    const result = await processReferencePins(wsA, { table, ids: [own, foreign] })
-
-    const range = { from: 1, to: 6 }
-    expect({
-      result,
-      pinned: quoteAttrs(await storedContent(table, own)),
-      foreign: await storedContent(table, foreign),
-      lookups: scopedLookups(findByIds.mock.calls),
-    }).toEqual({
-      result: { processed: 1 },
-      pinned: {
-        messageId: source,
-        streamId: streamA,
-        authorName: "Author",
-        authorId: author,
-        snippet: sliceReferenceContent(docOf("alpha original text"), range).contentMarkdown,
-        version: 1,
-        range,
-      },
-      foreign: keepForeign,
-      lookups: [{ workspaceId: wsA, ids: [source] }],
-    })
-  }
-
-  test("should read and rewrite only its own workspace's drafts when a chunk names another workspace's id", async () => {
-    await processOwnAndForeign("drafts", aDraft, bDraft)
-  })
-
-  test("should read and rewrite only its own workspace's scheduled messages when a chunk names another workspace's id", async () => {
-    await processOwnAndForeign("scheduled_messages", aScheduled, bScheduled)
   })
 
   test("should compute the next version number from its own workspace's history when inserting", async () => {

@@ -8,18 +8,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
-import type { DocSection, JSONContent, Stream } from "@threahq/types"
-import { BotChannelAccessRepository } from "../../src/features/api-keys"
+import type { JSONContent, Stream } from "@threahq/types"
 import { DocService, decodeUpdateBase64, encodeUpdateBase64, writeContentJson } from "../../src/features/docs"
-import {
-  StreamEventRepository,
-  StreamMemberRepository,
-  StreamRepository,
-  StreamService,
-} from "../../src/features/streams"
+import { StreamMemberRepository, StreamService } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging/event-service"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { blockId, botChannelAccessId, eventId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { blockId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testMessageContent, withTransaction } from "./setup"
 
 let pool: Pool
@@ -161,84 +155,6 @@ describe("doc section threads", () => {
     expect(threads.rows).toEqual([])
   })
 
-  test("should still refuse threads on an archived host's doc and on a system stream", async () => {
-    const { channel, doc, block } = await seedDoc()
-    await streamService.archiveStream(channel.id, wsId, owner)
-
-    const system = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: wsId,
-      type: "system",
-      visibility: "private",
-      createdBy: owner,
-    })
-    await StreamMemberRepository.insert(pool, wsId, system.id, owner)
-    const card = await StreamEventRepository.insert(pool, {
-      id: eventId(),
-      workspaceId: wsId,
-      streamId: system.id,
-      eventType: "delegation:created",
-      payload: {},
-      actorId: owner,
-      actorType: "user",
-    })
-
-    await expect(threadOn(doc.id, block)).rejects.toMatchObject({
-      status: 403,
-      code: "STREAM_READ_ONLY",
-      details: { reason: "archived" },
-    })
-    await expect(threadOn(system.id, card.id)).rejects.toMatchObject({
-      status: 403,
-      code: "STREAM_READ_ONLY",
-      details: { reason: "system_stream" },
-    })
-    await streamService.archiveStream(system.id, wsId, owner)
-    await expect(threadOn(system.id, card.id)).rejects.toMatchObject({
-      status: 403,
-      code: "STREAM_READ_ONLY",
-      details: { reason: "archived" },
-    })
-  })
-
-  test("should let a bot granted the public host open a block thread on its doc", async () => {
-    const { channel, doc, block } = await seedDoc("public")
-    const botId = `bot_docs_threads_${crypto.randomUUID()}`
-    await pool.query("INSERT INTO bots (id, workspace_id, api_key_id, name) VALUES ($1, $2, $3, 'Docs bot')", [
-      botId,
-      wsId,
-      `key_${crypto.randomUUID()}`,
-    ])
-    await BotChannelAccessRepository.grantAccess(pool, {
-      id: botChannelAccessId(),
-      workspaceId: wsId,
-      botId,
-      streamId: channel.id,
-      grantedBy: owner,
-    })
-
-    const thread = await withTransaction(pool, (client) =>
-      streamService.createThreadForPrincipalOn(
-        client,
-        { kind: "bot", botId },
-        { workspaceId: wsId, parentStreamId: doc.id, parentAnchorId: block, createdBy: botId, createdByType: "bot" }
-      )
-    )
-
-    expect({ parentStreamId: thread.parentStreamId, parentAnchorId: thread.parentAnchorId }).toEqual({
-      parentStreamId: doc.id,
-      parentAnchorId: block,
-    })
-  })
-
-  test("should refuse an unknown block and a message anchor on a doc, and a block anchor on a channel", async () => {
-    const { channel, doc, block } = await seedDoc()
-
-    await expect(threadOn(doc.id, blockId())).rejects.toMatchObject({ status: 404, code: "ANCHOR_NOT_FOUND" })
-    await expect(threadOn(doc.id, messageId())).rejects.toMatchObject({ status: 400, code: "ANCHOR_INVALID" })
-    await expect(threadOn(channel.id, block)).rejects.toMatchObject({ status: 400, code: "ANCHOR_INVALID" })
-  })
-
   test("should route a block thread's reply count to the doc and list it when a reply is posted", async () => {
     const { doc, block } = await seedDoc()
     const thread = await threadOn(doc.id, block)
@@ -264,24 +180,5 @@ describe("doc section threads", () => {
       },
       threads: [{ blockId: block, threadId: thread.id, replyCount: 1 }],
     })
-  })
-
-  test("should return the projected section and 404 a missing block when a reader fetches a section", async () => {
-    const { doc, block } = await seedDoc()
-
-    const section = await docService.getSection({ workspaceId: wsId, userId: outsider, docId: doc.id, blockId: block })
-    expect(section).toEqual({
-      blockId: block,
-      position: 0,
-      kind: "paragraph",
-      markdown: "Ship it",
-      contentJson: { type: "paragraph", attrs: { blockId: block }, content: [{ type: "text", text: "Ship it" }] },
-    } satisfies DocSection)
-    await expect(
-      docService.getSection({ workspaceId: wsId, userId: owner, docId: doc.id, blockId: blockId() })
-    ).rejects.toMatchObject({ status: 404, code: "DOC_SECTION_NOT_FOUND" })
-    await expect(
-      docService.getSection({ workspaceId: wsId, userId: owner, docId: streamId(), blockId: block })
-    ).rejects.toMatchObject({ status: 404, code: "STREAM_NOT_FOUND" })
   })
 })

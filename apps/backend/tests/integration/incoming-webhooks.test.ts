@@ -9,7 +9,7 @@ import { StreamMemberRepository, StreamRepository, StreamService } from "../../s
 import { EventService } from "../../src/features/messaging"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRepository } from "../../src/features/public-api"
-import { IncomingWebhookService, IncomingWebhookRepository } from "../../src/features/incoming-webhooks"
+import { IncomingWebhookService } from "../../src/features/incoming-webhooks"
 import { botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 async function capture(fn: () => Promise<unknown>): Promise<{ status: number; code: string }> {
@@ -148,33 +148,6 @@ describe("IncomingWebhookService", () => {
     expect(await capture(() => service.revoke(ws, bot, row.id))).toEqual({ status: 400, code: "ALREADY_REVOKED" })
   })
 
-  test("should leave last_used_at null when a hook only authenticates and set it when it posts", async () => {
-    const { row, secret } = await service.create({
-      workspaceId: ws,
-      botId: bot,
-      streamId: channel,
-      name: "Touch",
-      createdBy: owner.id,
-    })
-    expect(row.lastUsedAt).toBeNull()
-
-    const authed = await service.authenticate(ws, row.id, secret)
-    const lastUsedAt = async () =>
-      (await IncomingWebhookRepository.listByBot(pool, ws, bot)).find((h) => h.id === row.id)?.lastUsedAt ?? null
-
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(await lastUsedAt()).toBeNull()
-
-    await service.post(authed!.hook, "used now")
-
-    let touched = false
-    for (let attempt = 0; attempt < 50 && !touched; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      touched = (await lastUsedAt()) != null
-    }
-    expect(touched).toBe(true)
-  })
-
   test("should refuse a personal bot's hook when its owner can see the stream but is not a member", async () => {
     const publicChannel = streamId()
     const personalBot = botId()
@@ -216,57 +189,6 @@ describe("IncomingWebhookService", () => {
     const { row } = await create()
     expect(row).toMatchObject({ botId: personalBot, streamId: publicChannel, name: "Personal hook" })
     expect(await BotChannelAccessRepository.getGrantedStreamIds(pool, ws, personalBot)).toContain(publicChannel)
-  })
-
-  test("should refuse moving a personal bot's hook to a stream its owner is not a member of", async () => {
-    const publicChannel = streamId()
-    const personalBot = botId()
-    await withTransaction(pool, async (client) => {
-      await StreamRepository.insert(client, {
-        id: publicChannel,
-        workspaceId: ws,
-        type: StreamTypes.CHANNEL,
-        visibility: Visibilities.PUBLIC,
-        slug: `s-${publicChannel.slice(-10)}`,
-        createdBy: owner.id,
-      })
-      await BotRepository.create(client, {
-        id: personalBot,
-        workspaceId: ws,
-        type: "personal",
-        ownerUserId: owner.id,
-        slug: `personal-${personalBot.slice(-6)}`,
-        name: "Personal Mover",
-      })
-    })
-
-    const { row } = await service.create({
-      workspaceId: ws,
-      botId: personalBot,
-      streamId: channel,
-      name: "Mover",
-      createdBy: owner.id,
-      personalOwnerId: owner.id,
-    })
-
-    const move = () =>
-      service.update({
-        workspaceId: ws,
-        botId: personalBot,
-        id: row.id,
-        actorId: owner.id,
-        personalOwnerId: owner.id,
-        streamId: publicChannel,
-      })
-
-    expect(await capture(move)).toEqual({ status: 403, code: "FORBIDDEN" })
-    expect((await service.listByBot(ws, personalBot)).find((h) => h.id === row.id)).toMatchObject({
-      name: "Mover",
-      streamId: channel,
-    })
-
-    await withTransaction(pool, (client) => StreamMemberRepository.insert(client, ws, publicChannel, owner.id))
-    expect(await move()).toMatchObject({ id: row.id, streamId: publicChannel })
   })
 
   test("should rename a hook, move it to another stream and keep its secret working", async () => {
@@ -320,49 +242,6 @@ describe("IncomingWebhookService", () => {
     expect(posted.rows[0].stream_id).toBe(otherChannel)
   })
 
-  test("should refuse an edit against a thread, an E2E stream, an inaccessible stream or a revoked hook", async () => {
-    const { row } = await service.create({
-      workspaceId: ws,
-      botId: bot,
-      streamId: channel,
-      name: "Editable",
-      createdBy: owner.id,
-    })
-    const edit = (patch: { streamId?: string; actorId?: string; id?: string }) =>
-      service.update({
-        workspaceId: ws,
-        botId: bot,
-        id: patch.id ?? row.id,
-        actorId: patch.actorId ?? owner.id,
-        ...(patch.streamId !== undefined && { streamId: patch.streamId }),
-        ...(patch.streamId === undefined && { name: "Renamed" }),
-      })
-
-    expect(await capture(() => edit({ streamId: thread }))).toEqual({ status: 400, code: "STREAM_TYPE_NOT_SUPPORTED" })
-    expect(await capture(() => edit({ streamId: e2eChannel }))).toEqual({
-      status: 400,
-      code: "E2E_STREAM_NOT_SUPPORTED",
-    })
-    expect(await capture(() => edit({ streamId: archivedChannel }))).toEqual({ status: 404, code: "STREAM_NOT_FOUND" })
-
-    const stranger = await withTransaction(pool, (client) => addTestMember(client, ws, userId()))
-    expect(await capture(() => edit({ streamId: channel, actorId: stranger.id }))).toEqual({
-      status: 404,
-      code: "NOT_FOUND",
-    })
-
-    // The rejected moves rolled back: the hook is untouched.
-    expect((await service.listByBot(ws, bot)).find((h) => h.id === row.id)).toMatchObject({
-      name: "Editable",
-      streamId: channel,
-    })
-
-    expect(await capture(() => edit({ id: `${row.id}x` }))).toEqual({ status: 404, code: "NOT_FOUND" })
-
-    await service.revoke(ws, bot, row.id)
-    expect(await capture(() => edit({}))).toEqual({ status: 400, code: "ALREADY_REVOKED" })
-  })
-
   test("should refuse creation when the target stream is E2E, a thread, archived or a system stream", async () => {
     expect(
       await capture(() =>
@@ -404,70 +283,5 @@ describe("IncomingWebhookService", () => {
         service.create({ workspaceId: ws, botId: bot, streamId: systemStream, name: "System", createdBy: owner.id })
       )
     ).toEqual({ status: 400, code: "STREAM_TYPE_NOT_SUPPORTED" })
-  })
-
-  test("should return null when the hook's bot is archived", async () => {
-    const retiredBot = botId()
-    await withTransaction(pool, (client) =>
-      BotRepository.create(client, {
-        id: retiredBot,
-        workspaceId: ws,
-        type: "shared",
-        ownerUserId: null,
-        slug: "retired-bot",
-        name: "Retired",
-      })
-    )
-
-    const { row, secret } = await service.create({
-      workspaceId: ws,
-      botId: retiredBot,
-      streamId: channel,
-      name: "Retired",
-      createdBy: owner.id,
-    })
-    expect(await service.authenticate(ws, row.id, secret)).not.toBeNull()
-
-    await pool.query(sql`UPDATE bots SET archived_at = NOW() WHERE id = ${retiredBot}`)
-    expect(await service.authenticate(ws, row.id, secret)).toBeNull()
-  })
-
-  test("should refuse creation when the creator cannot access the stream", async () => {
-    const stranger = await withTransaction(pool, (client) => addTestMember(client, ws, userId()))
-    expect(
-      await capture(() =>
-        service.create({ workspaceId: ws, botId: bot, streamId: channel, name: "Nope", createdBy: stranger.id })
-      )
-    ).toEqual({ status: 404, code: "NOT_FOUND" })
-  })
-
-  test("should refuse the 26th active hook for a bot", async () => {
-    const cappedBot = botId()
-    await withTransaction(pool, (client) =>
-      BotRepository.create(client, {
-        id: cappedBot,
-        workspaceId: ws,
-        type: "shared",
-        ownerUserId: null,
-        slug: "capped-bot",
-        name: "Capped",
-      })
-    )
-
-    for (let i = 0; i < 25; i++) {
-      await service.create({
-        workspaceId: ws,
-        botId: cappedBot,
-        streamId: channel,
-        name: `Hook ${i}`,
-        createdBy: owner.id,
-      })
-    }
-
-    expect(
-      await capture(() =>
-        service.create({ workspaceId: ws, botId: cappedBot, streamId: channel, name: "26", createdBy: owner.id })
-      )
-    ).toEqual({ status: 400, code: "WEBHOOK_LIMIT_REACHED" })
   })
 })

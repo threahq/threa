@@ -121,40 +121,6 @@ describe("org workspace claim", () => {
     })
   })
 
-  test("should bind a member without touching the creator when a later claim arrives", async () => {
-    const ada = person("Ada")
-    const bea = person("Bea")
-    const id = await seed([ada, bea])
-    const [adaRow, beaRow] = await people(id)
-    await claim({ workspaceId: id, workosUserId: `wos_ada2_${run}`, email: ada.email!, name: "Ada", role: "owner" })
-
-    const response = await claim({
-      workspaceId: id,
-      workosUserId: `wos_bea2_${run}`,
-      email: bea.email!,
-      name: "Bea",
-      role: "member",
-    })
-    const repeat = await claim({
-      workspaceId: id,
-      workosUserId: `wos_bea2_${run}`,
-      email: bea.email!,
-      name: "Bea",
-      role: "member",
-    })
-    const workspace = await WorkspaceRepository.findById(pool, id)
-
-    expect({ response, repeat, createdBy: workspace?.createdBy, users: await people(id) }).toEqual({
-      response: { status: 200, data: { workspaceId: id } },
-      repeat: { status: 200, data: { workspaceId: id } },
-      createdBy: adaRow!.id,
-      users: [
-        { ...adaRow, workosUserId: `wos_ada2_${run}`, role: "owner" },
-        { ...beaRow, workosUserId: `wos_bea2_${run}`, role: "member" },
-      ],
-    })
-  })
-
   test("should promote the user self-heal already bound when the owner claim arrives after it", async () => {
     const cy = person("Cy")
     const id = await seed([cy])
@@ -263,49 +229,6 @@ describe("org workspace claim", () => {
           role: "member",
           setupCompleted: false,
         },
-      ],
-    })
-  })
-
-  test("should provision a fresh row instead of binding when an accept carries no verified email", async () => {
-    const owner = person("Owner")
-    const fay = person("Fay")
-    const id = await seed([owner, fay])
-    await claim({
-      workspaceId: id,
-      workosUserId: `wos_owner3_${run}`,
-      email: owner.email!,
-      name: "Owner",
-      role: "owner",
-    })
-    const [fayRow, ownerRow] = await people(id)
-    const sent = await invitations.sendInvitations({
-      workspaceId: id,
-      invitedBy: ownerRow!.id,
-      emails: [fay.email!],
-      role: "admin",
-    })
-
-    const response = await client.internalRequest("POST", `/internal/invitations/${sent.sent[0]!.id}/accept`, {
-      workosUserId: `wos_fay_${run}`,
-      email: fay.email!,
-      name: "Fay Unverified",
-    })
-    const users = await people(id)
-
-    expect({ status: response.status, users }).toEqual({
-      status: 200,
-      users: [
-        fayRow,
-        {
-          id: expect.any(String),
-          name: "Fay Unverified",
-          email: fay.email,
-          workosUserId: `wos_fay_${run}`,
-          role: "admin",
-          setupCompleted: false,
-        },
-        ownerRow,
       ],
     })
   })

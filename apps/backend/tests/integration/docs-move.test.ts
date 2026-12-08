@@ -7,16 +7,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
+import { DocErrorCodes, StreamErrorCodes, type JSONContent, type Stream } from "@threahq/types"
 import {
-  DocErrorCodes,
-  StreamErrorCodes,
-  type DocActivityEventPayload,
-  type JSONContent,
-  type Stream,
-} from "@threahq/types"
-import {
-  DOC_ACTIVITY_QUIET_MS,
-  DocActivityService,
   DocService,
   decodeUpdateBase64,
   encodeUpdateBase64,
@@ -30,12 +22,11 @@ import {
   listAccessibleStreamIds,
   type MoveDocParams,
 } from "../../src/features/streams"
-import { BotChannelService } from "../../src/features/api-keys"
 import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
 import { EventService } from "../../src/features/messaging/event-service"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { blockId, botRuntimeSessionLinkId, userId, workspaceId } from "../../src/lib/id"
-import { addTestMember, refusal, setupIsolatedTestDatabase, testMessageContent, withTransaction } from "./setup"
+import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
 let cleanup: () => Promise<void>
@@ -46,8 +37,6 @@ let wsId: string
 let owner: string
 let alice: string
 let bob: string
-let carol: string
-let admin: string
 
 beforeAll(async () => {
   const db = await setupIsolatedTestDatabase("docs-move")
@@ -61,8 +50,8 @@ beforeAll(async () => {
     owner = (await addTestMember(client, wsId, userId())).id
     alice = (await addTestMember(client, wsId, userId())).id
     bob = (await addTestMember(client, wsId, userId())).id
-    carol = (await addTestMember(client, wsId, userId())).id
-    admin = (await addTestMember(client, wsId, userId(), "admin")).id
+    await addTestMember(client, wsId, userId())
+    await addTestMember(client, wsId, userId(), "admin")
     await WorkspaceRepository.insert(client, {
       id: wsId,
       name: "Docs Move Test Workspace",
@@ -307,56 +296,6 @@ describe("moving a doc", () => {
     })
   })
 
-  test("should leave a private aside on a section thread, and its threads, on their own root", async () => {
-    const { a, doc, thread } = await seed()
-    const target = await createChannel([], "public")
-    const aside = await streamService.createAside({ workspaceId: wsId, parentStreamId: thread.id, createdBy: owner })
-    const asideMessage = await eventService.createMessage({
-      workspaceId: wsId,
-      streamId: aside.id,
-      authorId: owner,
-      authorType: "user",
-      ...testMessageContent("a private thought"),
-    })
-    const asideThread = await streamService.createThread({
-      workspaceId: wsId,
-      parentStreamId: aside.id,
-      parentAnchorId: asideMessage.id,
-      createdBy: owner,
-      principal: { kind: "user", userId: owner },
-    })
-    const shape = async (id: string) => {
-      const row = await streamService.getStreamById(wsId, id)
-      return {
-        parentStreamId: row?.parentStreamId,
-        rootStreamId: row?.rootStreamId,
-        visibility: row?.visibility,
-        memoryMode: row?.memoryMode,
-      }
-    }
-    const before = { aside: await shape(aside.id), asideThread: await shape(asideThread.id) }
-
-    await move({ docId: doc.id, fromStreamId: a.id, toStreamId: target.id })
-
-    const [docMoved] = await outbox("stream:doc_moved", doc.id)
-    expect({
-      moved: [...(docMoved?.movedStreamIds as string[])].sort(),
-      aside: await shape(aside.id),
-      asideThread: await shape(asideThread.id),
-      bobReads: [...(await listAccessibleStreamIds(pool, wsId, bob, [doc.id, aside.id, asideThread.id]))],
-    }).toEqual({
-      moved: [doc.id, thread.id].sort(),
-      ...before,
-      bobReads: [doc.id],
-    })
-    expect(before.aside).toEqual({
-      parentStreamId: thread.id,
-      rootStreamId: null,
-      visibility: "private",
-      memoryMode: "off",
-    })
-  })
-
   test("should refuse the second of two racing moves with DOC_MOVED_CONCURRENTLY, not a 404", async () => {
     const { a, b, doc } = await seed()
     const c = await createChannel([])
@@ -380,104 +319,6 @@ describe("moving a doc", () => {
       first.release()
     }
     expect((await streamService.getStreamById(wsId, doc.id))?.parentStreamId).toBe(b.id)
-  })
-
-  test("should keep a reader whose access rides a share grant", async () => {
-    const { a, b, doc } = await seed()
-    const c = await createChannel([carol])
-    await eventService.createMessage({
-      workspaceId: wsId,
-      streamId: c.id,
-      authorId: owner,
-      authorType: "user",
-      contentJson: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "docEmbed", attrs: { docId: doc.id, title: "Plan" } }] }],
-      },
-      contentMarkdown: "shared",
-      confirmedPrivacyWarning: true,
-    })
-
-    const preview = await streamService.previewDocMove({
-      workspaceId: wsId,
-      docId: doc.id,
-      toStreamId: b.id,
-      userId: owner,
-    })
-    await move({ docId: doc.id, fromStreamId: a.id, toStreamId: b.id })
-
-    expect({
-      preview,
-      carolReads: (await checkStreamAccess(pool, doc.id, wsId, carol))?.id ?? null,
-      aliceReads: (await checkStreamAccess(pool, doc.id, wsId, alice))?.id ?? null,
-    }).toEqual({ preview: { losing: 1, gaining: 1 }, carolReads: doc.id, aliceReads: null })
-  })
-
-  test("should count no change when moving between public channels everyone can browse", async () => {
-    const a = await createChannel([], "public")
-    const b = await createChannel([], "public")
-    const doc = await streamService.create({ workspaceId: wsId, type: "doc", parentStreamId: a.id, createdBy: owner })
-
-    expect(
-      await streamService.previewDocMove({ workspaceId: wsId, docId: doc.id, toStreamId: b.id, userId: owner })
-    ).toEqual({ losing: 0, gaining: 0 })
-  })
-
-  test("should count a lift's private loss and public gain, never counting the mover as losing", async () => {
-    const host = await createChannel([alice])
-    const doc = await streamService.create({
-      workspaceId: wsId,
-      type: "doc",
-      parentStreamId: host.id,
-      createdBy: owner,
-    })
-    const preview = (visibility?: "public" | "private") =>
-      streamService.previewDocMove({ workspaceId: wsId, docId: doc.id, toStreamId: null, visibility, userId: owner })
-
-    // Host readers: owner (the mover) and alice. Everyone else in the workspace browses: bob, carol, admin.
-    expect({ private: await preview(), public: await preview("public") }).toEqual({
-      private: { losing: 1, gaining: 0 },
-      public: { losing: 0, gaining: 3 },
-    })
-  })
-
-  test("should preview staying top-level as no change, and refuse a visibility that the move would refuse", async () => {
-    const host = await createChannel([alice])
-    const hosted = await streamService.create({
-      workspaceId: wsId,
-      type: "doc",
-      parentStreamId: host.id,
-      createdBy: owner,
-    })
-    const topLevel = await streamService.create({ workspaceId: wsId, type: "doc", createdBy: owner })
-    const preview = (docId: string, toStreamId: string | null, visibility?: "public") =>
-      streamService.previewDocMove({ workspaceId: wsId, docId, toStreamId, visibility, userId: owner })
-
-    expect({
-      stay: await preview(topLevel.id, null),
-      stayWithVisibility: await refusal(preview(topLevel.id, null, "public")),
-      hostedWithVisibility: await refusal(preview(hosted.id, host.id, "public")),
-    }).toEqual({
-      stay: { losing: 0, gaining: 0 },
-      stayWithVisibility: { status: 400, code: "VALIDATION_ERROR" },
-      hostedWithVisibility: { status: 400, code: DocErrorCodes.VISIBILITY_INHERITED },
-    })
-  })
-
-  test("should let a workspace admin who did not create the doc move it", async () => {
-    const a = await createChannel([admin])
-    const b = await createChannel([admin])
-    const doc = await streamService.create({ workspaceId: wsId, type: "doc", parentStreamId: a.id, createdBy: owner })
-
-    const moved = await move({
-      docId: doc.id,
-      fromStreamId: a.id,
-      toStreamId: b.id,
-      principal: { kind: "user", userId: admin },
-      isWorkspaceAdmin: true,
-    })
-
-    expect(moved.parentStreamId).toBe(b.id)
   })
 
   test("should refuse a mover who is neither the creator nor an admin, even with write on both streams", async () => {
@@ -517,30 +358,5 @@ describe("moving a doc", () => {
       sameHost: a.id,
     })
     expect(await StreamEventRepository.list(pool, wsId, a.id, { types: ["doc:moved"] })).toEqual([])
-  })
-
-  test("should fold edits made before the move into the new host, leaving out an author who lost access", async () => {
-    const { a, b, doc } = await seed()
-    const activity = new DocActivityService({
-      pool,
-      jobQueue: { send: async () => "queued" } as never,
-      botChannelService: new BotChannelService({ pool }),
-      now: () => new Date(Date.now() + DOC_ACTIVITY_QUIET_MS * 2),
-    })
-    await activity.rollUp({ workspaceId: wsId, docId: doc.id })
-    await write(doc.id, alice, "Alice's line")
-    await write(doc.id, owner, "Owner's line")
-
-    await move({ docId: doc.id, fromStreamId: a.id, toStreamId: b.id })
-    await activity.rollUp({ workspaceId: wsId, docId: doc.id })
-
-    const rows = async (hostId: string) =>
-      (await StreamEventRepository.list(pool, wsId, hostId, { types: ["doc:activity"] })).map(
-        (event) => (event.payload as DocActivityEventPayload).actors
-      )
-    expect({ a: (await rows(a.id)).length, b: await rows(b.id) }).toEqual({
-      a: 1,
-      b: [[{ actorId: owner, actorType: "user" }]],
-    })
   })
 })

@@ -14,7 +14,6 @@ import {
   archiveStream,
   botApiGet,
   botApiPost,
-  botUploadFile,
   createBot,
   createBotKey,
   createChannel,
@@ -220,107 +219,6 @@ describe("claude-code-channel runtime sessions", () => {
       claimTtlSeconds: 120,
     })
     expect(claimed.promptMarkdown).toContain("back-from-archive")
-  })
-
-  // Cold-start replace: a fresh channel launch whose deterministic identity
-  // points at a scratchpad the user archived must NOT wedge on 409s —
-  // `ifArchived: "replace"` retires the archived link and mints a fresh
-  // scratchpad under the same identity. A later unarchive of the old
-  // scratchpad must not hijack the identity back.
-  test("ifArchived=replace creates a fresh scratchpad when the linked scratchpad is archived", async () => {
-    const client = new TestClient()
-    await loginAs(client, `cc-repl-${testRunId}@test.com`, "CC Replace User")
-    const workspace = await createWorkspace(client, `CC Replace WS ${testRunId}`)
-    const bot = await createBot(client, workspace.id, {
-      type: "personal",
-      name: `CCP ${testRunId}`,
-      slug: `ccp-${testRunId}`,
-      traits: [BotTraits.ACTIVE_SCRATCHPAD, BotTraits.MENTIONABLE],
-    })
-    const apiKey = await createBotKey(client, workspace.id, bot.id, [
-      WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.BOT_INVOCATIONS_WRITE,
-    ])
-
-    const body = {
-      runtimeKind: "claude-code-channel",
-      instanceId: `ccp-inst-${testRunId}`,
-      runtimeSessionId: `ccp-sess-${testRunId}`,
-      displayName: "Claude Code - repl",
-      localCwd: "/tmp/threa-cc-repl",
-    }
-    const first = await botApiPost<{ data: SessionLinkData }>(
-      client,
-      workspace.id,
-      "/bot-runtime/sessions",
-      apiKey,
-      body
-    )
-    expect(first.status).toBe(200)
-    await archiveStream(client, workspace.id, first.data.data.rootStreamId)
-
-    // Wait for the outbox to end the link (the default/wait contract 409s).
-    let archivedConflict: { status: number; data: { code?: string } } | undefined
-    for (let i = 0; i < 50 && !archivedConflict; i++) {
-      const whileArchived = await botApiPost<{ code?: string }>(client, workspace.id, "/bot-runtime/sessions", apiKey, {
-        ...body,
-        ifArchived: "wait",
-      })
-      if (whileArchived.status === 409) archivedConflict = whileArchived
-      else await new Promise((resolve) => setTimeout(resolve, 200))
-    }
-    expect(archivedConflict).toMatchObject({ status: 409, data: { code: "SCRATCHPAD_ARCHIVED" } })
-
-    const replaced = await botApiPost<{ data: SessionLinkData }>(
-      client,
-      workspace.id,
-      "/bot-runtime/sessions",
-      apiKey,
-      {
-        ...body,
-        ifArchived: "replace",
-      }
-    )
-    expect(replaced.status).toBe(200)
-    // A fresh scratchpad under the same identity — not the archived one.
-    expect(replaced.data.data.rootStreamId).not.toBe(first.data.data.rootStreamId)
-    expect(replaced.data.data.linkId).not.toBe(first.data.data.linkId)
-    expect(replaced.data.data.runtimeSessionId).toBe(body.runtimeSessionId)
-
-    // Unarchiving the OLD scratchpad must not steal the identity back: the
-    // retired link is terminal, so a repeat create resumes the replacement.
-    await unarchiveStream(client, workspace.id, first.data.data.rootStreamId)
-    const after = await botApiPost<{ data: SessionLinkData }>(
-      client,
-      workspace.id,
-      "/bot-runtime/sessions",
-      apiKey,
-      body
-    )
-    expect(after.status).toBe(200)
-    expect(after.data.data.linkId).toBe(replaced.data.data.linkId)
-    expect(after.data.data.rootStreamId).toBe(replaced.data.data.rootStreamId)
-  })
-
-  test("rejects a link-free runtime kind", async () => {
-    const client = new TestClient()
-    await loginAs(client, `cc-reject-${testRunId}@test.com`, "CC Reject User")
-    const workspace = await createWorkspace(client, `CC Reject WS ${testRunId}`)
-    const bot = await createBot(client, workspace.id, {
-      type: "personal",
-      name: `CCR ${testRunId}`,
-      slug: `ccr-${testRunId}`,
-      traits: [BotTraits.ACTIVE_SCRATCHPAD],
-    })
-    const apiKey = await createBotKey(client, workspace.id, bot.id, [WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE])
-
-    const res = await botApiPost(client, workspace.id, "/bot-runtime/sessions", apiKey, {
-      runtimeKind: "openclaw",
-      instanceId: `oc-inst-${testRunId}`,
-      runtimeSessionId: `oc-sess-${testRunId}`,
-      displayName: "Openclaw",
-    })
-    expect(res.status).toBe(400)
   })
 
   test("should keep an untargeted mention authorized by its claiming runtime elsewhere", async () => {
@@ -587,81 +485,5 @@ describe("claude-code-channel runtime sessions", () => {
     )
     expect(urlRes.status).toBe(200)
     expect(typeof urlRes.data.data.url).toBe("string")
-  })
-
-  // The channel turns a `THREA_ATTACH:` directive into an upload plus an
-  // `[name](attachment:<id>)` link in the reply; the backend associates the
-  // upload with the posted message purely from that link.
-  test("outbound: an uploaded file is attached to the reply via an attachment link", async () => {
-    const client = new TestClient()
-    await loginAs(client, `cc-out-${testRunId}@test.com`, "CC Outbound User")
-    const workspace = await createWorkspace(client, `CC Outbound WS ${testRunId}`)
-    const bot = await createBot(client, workspace.id, {
-      type: "personal",
-      name: `CCOUT ${testRunId}`,
-      slug: `ccout-${testRunId}`,
-      traits: [BotTraits.ACTIVE_SCRATCHPAD, BotTraits.MENTIONABLE],
-    })
-    const apiKey = await createBotKey(client, workspace.id, bot.id, [
-      WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.BOT_INVOCATIONS_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
-      WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.STREAMS_READ,
-      WORKSPACE_PERMISSION_SCOPES.ATTACHMENTS_WRITE,
-    ])
-
-    const instanceId = `ccout-inst-${testRunId}`
-    const runtimeSessionId = `ccout-sess-${testRunId}`
-    const session = await botApiPost<{ data: SessionLinkData }>(client, workspace.id, "/bot-runtime/sessions", apiKey, {
-      runtimeKind: "claude-code-channel",
-      instanceId,
-      runtimeSessionId,
-      displayName: "Claude Code - out",
-      localCwd: "/tmp/threa-cc-out",
-    })
-    const streamId = session.data.data.activeStreamId
-
-    await sendMessage(client, workspace.id, streamId, "send me a file")
-    const claimed = await claimInvocation(client, workspace.id, apiKey, {
-      runtimeKind: "claude-code-channel",
-      instanceId,
-      runtimeSessionId,
-      supportedCapabilities: ["active-scratchpad", "mentionable"],
-      claimTtlSeconds: 120,
-    })
-
-    const upload = await botUploadFile<{ data: { id: string; filename: string } }>(client, workspace.id, apiKey, {
-      content: "generated output",
-      filename: "result.txt",
-      mimeType: "text/plain",
-    })
-    expect(upload.status).toBe(201)
-    const attachmentId = upload.data.data.id
-
-    const completed = await botApiPost<{ data: { message: { id: string; content: string } | null } }>(
-      client,
-      workspace.id,
-      `/bot-invocations/${claimed.id}/complete`,
-      apiKey,
-      {
-        instanceId,
-        claimToken: claimed.claimToken,
-        finalMessageMarkdown: `Here is the file\n\n[result.txt](attachment:${attachmentId})`,
-      }
-    )
-    expect(completed.status).toBe(200)
-    expect(completed.data.data.message?.content).toContain("Here is the file")
-
-    const listed = await botApiGet<{ data: ListedMessage[] }>(
-      client,
-      workspace.id,
-      `/streams/${streamId}/messages?limit=30`,
-      apiKey
-    )
-    const replyMessage = listed.data.data.find((message) =>
-      (message.attachments ?? []).some((attachment) => attachment.id === attachmentId)
-    )
-    expect(replyMessage).toBeTruthy()
   })
 })

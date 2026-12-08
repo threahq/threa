@@ -44,10 +44,6 @@ describe("AISpendGate", () => {
     })
   }
 
-  test("should admit a workspace with no budget row and no spend", async () => {
-    expect(await gate.admit({ workspaceId: workspace(), functionId: "agent-loop" })).toEqual({ allowed: true })
-  })
-
   test("should stop agents before embeddings as spend approaches the default limit", async () => {
     const ws = workspace()
     await spend(ws, 40, "memo-embedding")

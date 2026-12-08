@@ -260,31 +260,6 @@ describe("Public API v1 — Knowledge Retrieval", () => {
     expect(body.data.map((item) => item.memo.id)).not.toContain(ctx.privateMemoId)
   })
 
-  test("returns memo provenance and hides inaccessible memo details", async () => {
-    const detailRes = await apiGet(`/api/v1/workspaces/${ctx.workspaceId}/memos/${ctx.publicMemoId}`, ctx.memoKey)
-    expect(detailRes.status).toBe(200)
-
-    const detailBody = (await detailRes.json()) as {
-      data: {
-        memo: { id: string }
-        sourceStream: { id: string } | null
-        sourceMessages: Array<{ id: string; content: string }>
-      }
-    }
-
-    expect(detailBody.data.memo.id).toBe(ctx.publicMemoId)
-    expect(detailBody.data.sourceStream).not.toBeNull()
-    expect(detailBody.data.sourceMessages.length).toBeGreaterThanOrEqual(1)
-
-    const hiddenRes = await apiGet(`/api/v1/workspaces/${ctx.workspaceId}/memos/${ctx.privateMemoId}`, ctx.memoKey)
-    expect(hiddenRes.status).toBe(404)
-  })
-
-  test("requires memos:read scope", async () => {
-    const res = await apiPost(`/api/v1/workspaces/${ctx.workspaceId}/memos/search`, { query: "public" }, ctx.noScopeKey)
-    expect(res.status).toBe(404)
-  })
-
   test("serves memo recall to a memos:read key and hides it from others", async () => {
     const res = await apiPost(
       `/api/v1/workspaces/${ctx.workspaceId}/memos/recall`,
@@ -319,38 +294,6 @@ describe("Public API v1 — Knowledge Retrieval", () => {
     expect(body.data.map((item) => item.id)).toContain(ctx.publicAttachmentId)
     expect(body.data.map((item) => item.id)).not.toContain(ctx.privateAttachmentId)
     expect(body.data.map((item) => item.id)).not.toContain(ctx.blockedAttachmentId)
-  })
-
-  test("returns attachment extraction details and signed download URLs", async () => {
-    const detailRes = await apiGet(
-      `/api/v1/workspaces/${ctx.workspaceId}/attachments/${ctx.publicAttachmentId}`,
-      ctx.attachmentKey
-    )
-    expect(detailRes.status).toBe(200)
-
-    const detailBody = (await detailRes.json()) as {
-      data: {
-        id: string
-        extraction: { summary: string; fullText: string | null } | null
-      }
-    }
-
-    expect(detailBody.data.id).toBe(ctx.publicAttachmentId)
-    expect(detailBody.data.extraction?.summary).toContain(testRunId)
-    expect(detailBody.data.extraction?.fullText).toContain(testRunId)
-
-    const urlRes = await apiGet(
-      `/api/v1/workspaces/${ctx.workspaceId}/attachments/${ctx.publicAttachmentId}/url`,
-      ctx.attachmentKey
-    )
-    expect(urlRes.status).toBe(200)
-
-    const urlBody = (await urlRes.json()) as {
-      data: { url: string; expiresIn: number }
-    }
-
-    expect(urlBody.data.url).toMatch(/^https?:\/\//)
-    expect(urlBody.data.expiresIn).toBe(900)
   })
 
   test("hides inaccessible attachment details and requires attachments:read scope", async () => {

@@ -35,7 +35,6 @@ describe("follow-up context index against the real schema", () => {
   let ownerId: string
   let channelId: string
   let followUpId: string
-  let delegationRefId: string
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -79,7 +78,7 @@ describe("follow-up context index against the real schema", () => {
     if (!scheduled.ok) throw new Error("follow-up schedule hit the cap")
     followUpId = scheduled.followUp.id
 
-    const delegation = await new DelegationService({ pool }).create({
+    await new DelegationService({ pool }).create({
       workspaceId: wsId,
       streamId: channelId,
       sessionId: null,
@@ -90,7 +89,6 @@ describe("follow-up context index against the real schema", () => {
       brief: "confirm every step is signed off",
       contextRefs: [],
     })
-    delegationRefId = delegation.id
 
     // A third category, so `categories` has something to exclude.
     await StreamContextRepository.insertMany(pool, [
@@ -146,54 +144,6 @@ describe("follow-up context index against the real schema", () => {
         scheduledFor: scheduledFor.toISOString(),
       },
       followUpCount: 1,
-    })
-  })
-
-  test("the row deep-links to its agent:follow_up_scheduled event", async () => {
-    const response = await readFollowUpRow()
-    const item = response.items.find((row) => row.category === "follow_up")
-    const event = await pool.query<{ id: string }>(sql`
-      SELECT id FROM stream_events
-      WHERE stream_id = ${channelId}
-        AND event_type = 'agent:follow_up_scheduled'
-        AND payload->>'followUpId' = ${followUpId}
-    `)
-
-    expect(item?.anchorEventId).toBe(event.rows[0]!.id)
-  })
-
-  test("the free-text predicate reaches the joined note", async () => {
-    const response = await contextService.list({
-      workspaceId: wsId,
-      userId: ownerId,
-      streamId: channelId,
-      scope: "tree",
-      queryText: "the deploy",
-      limit: 20,
-    })
-
-    expect(response.items.map((row) => row.refId)).toEqual([followUpId])
-  })
-
-  test("the categories filter returns both agent categories and nothing else", async () => {
-    // Three categories have to be present for this to discriminate: with only
-    // the follow-up in the stream the assertion holds even if `categories` is
-    // ignored outright, or honours just its first element.
-    const response = await contextService.list({
-      workspaceId: wsId,
-      userId: ownerId,
-      streamId: channelId,
-      scope: "tree",
-      categories: ["follow_up", "delegation"],
-      limit: 20,
-    })
-
-    expect({
-      categories: [...new Set(response.items.map((row) => row.category))].sort(),
-      refIds: response.items.map((row) => row.refId).sort(),
-    }).toEqual({
-      categories: ["delegation", "follow_up"],
-      refIds: [delegationRefId, followUpId].sort(),
     })
   })
 

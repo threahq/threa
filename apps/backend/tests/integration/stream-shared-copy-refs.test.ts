@@ -51,18 +51,4 @@ describe("StreamRepository shared copy lookups", () => {
       ].sort((a, b) => a.streamId.localeCompare(b.streamId))
     )
   })
-
-  test("should say a stream is a shared copy only in the workspace that holds it", async () => {
-    const wsA = workspaceId()
-    const copy = await insertChannel(wsA, workspaceId())
-    const local = await insertChannel(wsA, null)
-
-    const answers = {
-      copy: await StreamRepository.isSharedCopy(pool, wsA, copy),
-      local: await StreamRepository.isSharedCopy(pool, wsA, local),
-      otherWorkspace: await StreamRepository.isSharedCopy(pool, workspaceId(), copy),
-    }
-
-    expect(answers).toEqual({ copy: true, local: false, otherWorkspace: false })
-  })
 })

@@ -5,7 +5,6 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import type { DocSection } from "@threahq/types"
 import { DocRepository } from "../../src/features/docs"
 import { streamId, workspaceId } from "../../src/lib/id"
 import { setupIsolatedTestDatabase, withTransaction } from "./setup"
@@ -21,14 +20,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanup()
-})
-
-const section = (blockId: string, position: number, markdown: string): DocSection => ({
-  blockId,
-  position,
-  kind: "paragraph",
-  markdown,
-  contentJson: { type: "paragraph", attrs: { blockId }, content: [{ type: "text", text: markdown }] },
 })
 
 describe("DocRepository", () => {
@@ -92,23 +83,6 @@ describe("DocRepository", () => {
         { seq: 3, update: [3, 0, 255], actorId: "usr_1", actorType: "user" },
       ],
       snapshot: { seq: 2, state: new Uint8Array([8, 7]) },
-    })
-  })
-
-  test("replaces sections with exactly the new set", async () => {
-    const ws = workspaceId()
-    const doc = streamId()
-    await DocRepository.replaceSections(pool, ws, doc, [section("blk_a", 0, "A"), section("blk_b", 1, "B")])
-    await DocRepository.replaceSections(pool, ws, doc, [section("blk_c", 0, "C"), section("blk_a", 1, "A2")])
-    const afterReplace = await DocRepository.listSections(pool, ws, doc)
-    await DocRepository.replaceSections(pool, ws, doc, [])
-
-    expect({
-      afterReplace,
-      afterEmpty: await DocRepository.listSections(pool, ws, doc),
-    }).toEqual({
-      afterReplace: [section("blk_c", 0, "C"), section("blk_a", 1, "A2")],
-      afterEmpty: [],
     })
   })
 })

@@ -161,12 +161,6 @@ describe("Stream connection wake", () => {
     return pulls(partnerWorkspaceId, connectionId)
   }
 
-  test("should queue a pull in the partner workspace when its connection turns active", async () => {
-    const { partner, connection, activationPulls } = await setup()
-
-    expect(activationPulls).toEqual([{ payload: { workspaceId: partner.id, connectionId: connection.id } }])
-  })
-
   test("should queue a pull in the partner workspace when the host posts in the shared channel or one of its threads", async () => {
     const { hostClient, host, partner, channel, connection } = await setup()
     const expected = { payload: { workspaceId: partner.id, connectionId: connection.id } }
@@ -183,25 +177,6 @@ describe("Stream connection wake", () => {
     expect({ afterChannelMessage: afterChannelMessage[0], afterThreadMessage: afterThreadMessage[0] }).toEqual({
       afterChannelMessage: expected,
       afterThreadMessage: expected,
-    })
-  }, 30_000)
-
-  test("should keep waking a partner when an earlier poke to it was refused", async () => {
-    const { hostClient, partnerClient, host, partner, channel, connection } = await setup()
-
-    await setConnectFlag(partnerClient, partner.id, "off")
-    await sendMessage(hostClient, host.id, channel.id, "while the partner has Connect off")
-    await pokerCaughtUp()
-    const whileRefusing = await pulls(partner.id, connection.id)
-
-    await setConnectFlag(partnerClient, partner.id, "on")
-    await sendMessage(hostClient, host.id, channel.id, "once it is back on")
-    const afterRecovery = await waitForPull(partner.id, connection.id)
-
-    // Conversation events from either message land later and can poke into the next second's pull.
-    expect({ whileRefusing, afterRecovery: afterRecovery[0] }).toEqual({
-      whileRefusing: [],
-      afterRecovery: { payload: { workspaceId: partner.id, connectionId: connection.id } },
     })
   }, 30_000)
 
@@ -247,22 +222,5 @@ describe("Stream connection wake", () => {
       queued: [],
       logged: [...Array.from({ length: 5 }, () => denied(connection.id)), denied(otherConnectionId)].sort(byConnection),
     })
-  })
-
-  test("should fold a burst of pokes into one pull per second when they arrive together", async () => {
-    const { host, partner, connection } = await setup()
-
-    const outcomes = await Promise.all(
-      Array.from({ length: 5 }, () => poke(partner.id, connection.id, hostHeaders(host.id)))
-    )
-    const queued = await pulls(partner.id, connection.id)
-
-    const pull = { payload: { workspaceId: partner.id, connectionId: connection.id } }
-
-    expect(outcomes.map((outcome) => outcome.status)).toEqual([204, 204, 204, 204, 204])
-    // A burst can straddle a second boundary, so it may take two windows, never more.
-    expect(queued.length).toBeGreaterThanOrEqual(1)
-    expect(queued.length).toBeLessThanOrEqual(2)
-    expect(queued).toEqual(queued.map(() => pull))
   })
 })

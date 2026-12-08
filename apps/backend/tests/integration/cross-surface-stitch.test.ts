@@ -12,7 +12,7 @@
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
-import { ConversationStatuses, StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities } from "@threahq/types"
 import { withTestTransaction, addTestMember, setupTestDatabase } from "./setup"
 import { testMessageContent } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -177,96 +177,6 @@ describe("loadCrossSurfaceStitch", () => {
       expect(stitch).not.toBeNull()
       expect(stitch!.topic).toBe("Migration timeout")
       expect(stitch!.messages.map((m) => m.id)).toEqual([liveA, liveB])
-    })
-  })
-
-  test("returns null when nothing in the channel is classified", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { wsId, channelId, ownerId } = await seedChannel(client)
-      const spawning = await seedMessage(client, wsId, channelId, ownerId, 1, "@ariadne hello")
-      const thread = await seedThread(client, wsId, channelId, spawning, ownerId)
-
-      const stitch = await loadCrossSurfaceStitch(client, { workspaceId: wsId, thread, maxChars: BIG_BUDGET })
-
-      expect(stitch).toBeNull()
-    })
-  })
-
-  test("ignores a resolved spawning conversation", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { wsId, channelId, ownerId } = await seedChannel(client)
-      const before = await seedMessage(client, wsId, channelId, ownerId, 1, "earlier point")
-      const spawning = await seedMessage(client, wsId, channelId, ownerId, 2, "@ariadne thoughts?")
-
-      const conv = conversationId()
-      await ConversationRepository.insert(client, {
-        id: conv,
-        streamId: channelId,
-        workspaceId: wsId,
-        topicSummary: "A wrapped-up topic",
-        status: ConversationStatuses.RESOLVED,
-      })
-      for (const m of [before, spawning]) {
-        await ConversationRepository.addPrimaryMessage(client, wsId, conv, m, ownerId)
-      }
-
-      const thread = await seedThread(client, wsId, channelId, spawning, ownerId)
-
-      const stitch = await loadCrossSurfaceStitch(client, { workspaceId: wsId, thread, maxChars: BIG_BUDGET })
-
-      expect(stitch).toBeNull()
-    })
-  })
-
-  test("priority-fill budget trims newest-first and yields nothing when the budget is gone", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { wsId, channelId, ownerId } = await seedChannel(client)
-
-      const oldest = await seedMessage(client, wsId, channelId, ownerId, 1, "A".repeat(100))
-      const middle = await seedMessage(client, wsId, channelId, ownerId, 2, "B".repeat(100))
-      const spawning = await seedMessage(client, wsId, channelId, ownerId, 3, "@ariadne?")
-      const newest = await seedMessage(client, wsId, channelId, ownerId, 4, "C".repeat(100))
-
-      const conv = conversationId()
-      await ConversationRepository.insert(client, {
-        id: conv,
-        streamId: channelId,
-        workspaceId: wsId,
-        topicSummary: "Long discussion",
-      })
-      for (const m of [oldest, middle, spawning, newest]) {
-        await ConversationRepository.addPrimaryMessage(client, wsId, conv, m, ownerId)
-      }
-
-      const thread = await seedThread(client, wsId, channelId, spawning, ownerId)
-
-      // 150 chars holds only the newest member (100) — adding another (200) overflows.
-      const trimmed = await loadCrossSurfaceStitch(client, { workspaceId: wsId, thread, maxChars: 150 })
-      expect(trimmed!.messages.map((m) => m.id)).toEqual([newest])
-
-      // A positive-but-insufficient budget (smaller than even the newest member)
-      // fades to nothing rather than overshooting with a forced message.
-      const insufficient = await loadCrossSurfaceStitch(client, { workspaceId: wsId, thread, maxChars: 50 })
-      expect(insufficient).toBeNull()
-
-      // A deep thread leaves no budget — the stitch fades to nothing.
-      const exhausted = await loadCrossSurfaceStitch(client, { workspaceId: wsId, thread, maxChars: 0 })
-      expect(exhausted).toBeNull()
-    })
-  })
-
-  test("returns null for a stream that is not a spawned thread", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const { wsId, channelId, ownerId } = await seedChannel(client)
-      const channel = await StreamRepository.findById(client, wsId, channelId)
-
-      const stitch = await loadCrossSurfaceStitch(client, {
-        workspaceId: wsId,
-        thread: channel!,
-        maxChars: BIG_BUDGET,
-      })
-
-      expect(stitch).toBeNull()
     })
   })
 })

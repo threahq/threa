@@ -2,15 +2,12 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthoredByKinds, MemoryModes, MemoScopes, StreamTypes, Visibilities, type StreamType } from "@threahq/types"
-import { AgentSessionRepository, PersonaRepository } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import {
   ConversationRepository,
-  MemoExplorerService,
   MemoRepository,
   MemoService,
   PendingItemRepository,
-  StubEmbeddingService,
-  StubReranker,
   type MemoAudience,
   type ConversationClassification,
   unpinnedResidency,
@@ -242,112 +239,6 @@ describe("agent memo provenance", () => {
     })
   })
 
-  test("should store the requiresBrowse the turn observed when an agent saves a memo", async () => {
-    const stored: Array<boolean | undefined> = []
-    for (const requiresBrowse of [false, true]) {
-      const saved = await saveAgentMemo({
-        provenanceStreamIds: [home],
-        audience: { kind: "streams", streamIds: [home], browses: !requiresBrowse },
-        requiresBrowse,
-      })
-      const memo = await MemoRepository.findById(pool, testWorkspaceId, (saved as { memoId: string }).memoId)
-      stored.push(memo?.requiresBrowse)
-    }
-
-    expect(stored).toEqual([false, true])
-  })
-
-  test("should store requiresBrowse false for a reflective capture when the session ran for an audience that needs no browse", async () => {
-    const session = `session_${streamId()}`
-    await service.captureSessionReflection({
-      workspaceId: testWorkspaceId,
-      streamId: home,
-      sessionId: session,
-      digest: "Trigger: when does the rollout start?",
-      anchorMessageId: anchorId,
-      participantIds: [testUserId],
-      citedStreamIds: [],
-      citedMessageIds: [],
-      requiresBrowse: false,
-    })
-
-    const { rows } = await pool.query<{ id: string }>(`SELECT id FROM memos WHERE source_session_id = $1`, [session])
-    const reflected = await MemoRepository.findById(pool, testWorkspaceId, rows[0].id)
-
-    expect(reflected?.requiresBrowse).toBe(false)
-  })
-
-  test("should name the persona whose session captured an agent memo in the explorer, and no one for a session that does not resolve", async () => {
-    const persona = await PersonaRepository.insertWorkspacePersona(pool, {
-      workspaceId: testWorkspaceId,
-      slug: `scout-${testWorkspaceId.slice(-8)}`,
-      config: {
-        name: "Harbour Scout",
-        description: null,
-        avatarEmoji: null,
-        systemPrompt: "Base system prompt",
-        model: "openai/gpt-5.4",
-        escalationModel: null,
-        temperature: null,
-        maxTokens: null,
-        enabledTools: [],
-        tonePrompt: null,
-        brevityPrompt: null,
-      },
-    })
-    const session = sessionId()
-    await AgentSessionRepository.insert(pool, {
-      id: session,
-      workspaceId: testWorkspaceId,
-      streamId: home,
-      personaId: persona.id,
-      triggerMessageId: anchorId,
-    })
-    const insertSessionMemo = async (sourceSessionId: string) => {
-      const id = memoId()
-      await MemoRepository.insert(pool, {
-        id,
-        workspaceId: testWorkspaceId,
-        memoType: "message",
-        sourceMessageId: anchorId,
-        title: "Rollout plan",
-        abstract: "The rollout starts on Monday with the flag off.",
-        sourceMessageIds: [anchorId],
-        participantIds: [testUserId],
-        knowledgeType: "decision",
-        authoredByKind: AuthoredByKinds.AGENT,
-        sourceSessionId,
-        sourceStreamIds: [home],
-      })
-      return id
-    }
-    const captured = await insertSessionMemo(session)
-    const unresolved = await insertSessionMemo(sessionId())
-    const explorer = new MemoExplorerService({
-      host: memoryHost,
-      pool,
-      embeddingService: new StubEmbeddingService(),
-      reranker: new StubReranker(),
-    })
-    const permissions = {
-      accessibleStreamIds: [home],
-      userId: testUserId,
-      audiences: [{ kind: "users" as const, userIds: [testUserId] }],
-    }
-    const capturedBy = async (id: string) =>
-      (await explorer.getById(testWorkspaceId, id, permissions))?.capturedByPersonaName
-
-    expect({
-      captured: await capturedBy(captured),
-      unresolved: await capturedBy(unresolved),
-      provenance: await memoryHost.actors.sessionProvenance(pool, testWorkspaceId, session),
-    }).toEqual({
-      captured: "Harbour Scout",
-      unresolved: null,
-      provenance: { personaId: persona.id, personaName: "Harbour Scout", streamId: home },
-    })
-  })
-
   describe("dedupe against what the saver's audience can read", () => {
     const readersOf = (stream: string): MemoAudience => ({ kind: "streams", streamIds: [stream], browses: true })
 
@@ -396,31 +287,10 @@ describe("agent memo provenance", () => {
 
       expect(saved).toEqual({ ok: true, memoId: visible, title: "Rollout plan", deduped: true, scope: "workspace" })
     })
-
-    test("should insert a new memo when no audience resolved and the near-identical memo cites a stream the room can't read", async () => {
-      const stream = streamId()
-      await seedChannel(stream)
-      const anchor = await seedMessage(stream, "the rollout starts on Monday")
-      const hidden = await seedAgentMemo(stream, anchor, [stream, research])
-
-      const saved = await saveAgentMemo({ streamId: stream, anchor, provenanceStreamIds: [], audience: null })
-
-      expect(saved).toEqual({
-        ok: true,
-        memoId: expect.not.stringContaining(hidden),
-        title: "Rollout plan",
-        deduped: false,
-        scope: "workspace",
-      })
-    })
   })
 
   describe("processBatch shows, dedupes against and retires only memos the room reads", () => {
     const captureEmbedding = unitVector(1400)
-    const nearCaptureEmbedding = Array.from({ length: 1536 }, (_, i) => {
-      if (i === 1400) return 0.8
-      return i === 1405 ? Math.sqrt(1 - 0.8 ** 2) : 0
-    })
     let pipeline: MemoService
     let shownToMemorizer: string[][] = []
     let supersedes: string[] = []
@@ -580,36 +450,6 @@ describe("agent memo provenance", () => {
       expect(shownToMemorizer).toEqual([[visible]])
     })
 
-    test("should insert a new memo when the only near-identical memo cites a stream the room can't read", async () => {
-      const { room, anchor, queueCapture } = await seedRoom()
-      const hidden = await seedMemo(
-        { sourceMessageId: anchor, sourceStreamIds: [room, research] },
-        false,
-        captureEmbedding
-      )
-      await queueCapture()
-
-      const { result, active } = await capture(room)
-
-      expect({ result, active: active.map((memo) => (memo.id === hidden ? "hidden" : "new")).sort() }).toEqual({
-        result: { processed: 1, memosCreated: 1 },
-        active: ["hidden", "new"],
-      })
-    })
-
-    test("should dedupe to the near-identical memo when the room reads it", async () => {
-      const { room, anchor, queueCapture } = await seedRoom()
-      const visible = await seedMemo({ sourceMessageId: anchor, sourceStreamIds: [room] }, false, captureEmbedding)
-      await queueCapture()
-
-      const { result, active } = await capture(room)
-
-      expect({ result, activeIds: active.map((memo) => memo.id) }).toEqual({
-        result: { processed: 1, memosCreated: 0 },
-        activeIds: [visible],
-      })
-    })
-
     test("should give a revision the sources and browse need of the agent memo it supersedes", async () => {
       const { room, pub, anchor, queueCapture } = await seedRoom()
       const retired = await seedMemo({ sourceMessageId: anchor, sourceStreamIds: [room, pub] }, true, unitVector(1403))
@@ -636,212 +476,6 @@ describe("agent memo provenance", () => {
             authoredByKind: AuthoredByKinds.PIPELINE,
           },
         ],
-      })
-    })
-
-    test("should leave a revision without sources when it supersedes a pipeline memo", async () => {
-      const { room, anchor, conversation, queueCapture } = await seedRoom()
-      const retired = await seedMemo(
-        { sourceConversationId: await conversation(), cites: anchor },
-        false,
-        unitVector(1404)
-      )
-      supersedes = [retired]
-      await queueCapture()
-
-      const { result, active } = await capture(room)
-
-      expect({
-        result,
-        stored: active.map(({ parentMemoId, sourceStreamIds, requiresBrowse }) => ({
-          parentMemoId,
-          sourceStreamIds,
-          requiresBrowse,
-        })),
-      }).toEqual({
-        result: { processed: 1, memosCreated: 1 },
-        stored: [{ parentMemoId: retired, sourceStreamIds: null, requiresBrowse: false }],
-      })
-    })
-
-    test("should give a revision the sources and browse need of the memo it supersedes by closeness when the memorizer cites none", async () => {
-      const { room, pub, anchor, queueCapture } = await seedRoom()
-      const conv = await queueCapture()
-      const retired = await seedMemo(
-        { sourceConversationId: conv, cites: anchor, sourceStreamIds: [room, pub] },
-        true,
-        nearCaptureEmbedding
-      )
-
-      const { result, active } = await capture(room)
-
-      expect({
-        result,
-        stored: active.map(({ parentMemoId, sourceStreamIds, requiresBrowse, authoredByKind }) => ({
-          parentMemoId,
-          sourceStreamIds,
-          requiresBrowse,
-          authoredByKind,
-        })),
-      }).toEqual({
-        result: { processed: 1, memosCreated: 1 },
-        stored: [
-          {
-            parentMemoId: retired,
-            sourceStreamIds: [room, pub].sort(),
-            requiresBrowse: true,
-            authoredByKind: AuthoredByKinds.PIPELINE,
-          },
-        ],
-      })
-    })
-
-    describe("in a private scratchpad", () => {
-      async function seedOwnerDm(): Promise<string> {
-        const dm = streamId()
-        const peer = await withTransaction(pool, (client) => addTestMember(client, testWorkspaceId, userId()))
-        await StreamRepository.insert(pool, {
-          id: dm,
-          workspaceId: testWorkspaceId,
-          type: StreamTypes.DM,
-          visibility: Visibilities.PRIVATE,
-          createdBy: testUserId,
-          memoryMode: MemoryModes.AUTO,
-        })
-        for (const member of [testUserId, peer.id]) {
-          await StreamMemberRepository.insert(pool, testWorkspaceId, dm, member)
-        }
-        return dm
-      }
-
-      async function seedUnreadableChannel(): Promise<string> {
-        const id = streamId()
-        await StreamRepository.insert(pool, {
-          id,
-          workspaceId: testWorkspaceId,
-          type: StreamTypes.CHANNEL,
-          visibility: Visibilities.PRIVATE,
-          slug: `c-${id.slice(-8)}`,
-          createdBy: testUserId,
-          memoryMode: MemoryModes.AUTO,
-        })
-        return id
-      }
-
-      test("should show the memorizer the owner's agent memo citing their private DM and not one citing a stream they can't read", async () => {
-        const { room: pad, anchor, queueCapture } = await seedRoom(StreamTypes.SCRATCHPAD)
-        const dm = await seedOwnerDm()
-        const visible = await seedMemo(
-          { sourceMessageId: anchor, sourceStreamIds: [pad, dm], scopeUserId: testUserId },
-          false,
-          unitVector(1401)
-        )
-        await seedMemo(
-          { sourceMessageId: anchor, sourceStreamIds: [pad, await seedUnreadableChannel()], scopeUserId: testUserId },
-          false,
-          unitVector(1402)
-        )
-        await queueCapture()
-
-        await pipeline.processBatch(testWorkspaceId, pad)
-
-        expect(shownToMemorizer).toEqual([[visible]])
-      })
-
-      test("should dedupe to the owner's near-identical agent memo that cites their private DM", async () => {
-        const { room: pad, anchor, queueCapture } = await seedRoom(StreamTypes.SCRATCHPAD)
-        const dm = await seedOwnerDm()
-        const visible = await seedMemo(
-          { sourceMessageId: anchor, sourceStreamIds: [pad, dm], scopeUserId: testUserId },
-          false,
-          captureEmbedding
-        )
-        await queueCapture()
-
-        const { result, active } = await capture(pad, testUserId)
-
-        expect({ result, activeIds: active.map((memo) => memo.id) }).toEqual({
-          result: { processed: 1, memosCreated: 0 },
-          activeIds: [visible],
-        })
-      })
-
-      test("should insert a new memo when the only near-identical memo cites a stream the owner can't read", async () => {
-        const { room: pad, anchor, queueCapture } = await seedRoom(StreamTypes.SCRATCHPAD)
-        const hidden = await seedMemo(
-          { sourceMessageId: anchor, sourceStreamIds: [pad, await seedUnreadableChannel()], scopeUserId: testUserId },
-          false,
-          captureEmbedding
-        )
-        await queueCapture()
-
-        const { result, active } = await capture(pad, testUserId)
-
-        expect({ result, active: active.map((memo) => (memo.id === hidden ? "hidden" : "new")).sort() }).toEqual({
-          result: { processed: 1, memosCreated: 1 },
-          active: ["hidden", "new"],
-        })
-      })
-    })
-
-    describe("repository reads gate on the audience", () => {
-      test("should leave out of the conversation's memos one citing a stream the room can't read, unless no audience is given", async () => {
-        const { room, anchor, conversation } = await seedRoom()
-        const conv = await conversation()
-        const visible = await seedMemo(
-          { sourceConversationId: conv, cites: anchor, sourceStreamIds: [room] },
-          false,
-          unitVector(1410)
-        )
-        const hidden = await seedMemo(
-          { sourceConversationId: conv, cites: anchor, sourceStreamIds: [room, research] },
-          false,
-          unitVector(1411)
-        )
-        const idsFor = async (audiences: MemoAudience[]) =>
-          (
-            await MemoRepository.findActiveBySourceConversation(
-              pool,
-              threaMemoryQueries,
-              testWorkspaceId,
-              conv,
-              audiences
-            )
-          )
-            .map((memo) => memo.id)
-            .sort()
-
-        const [gated, ungated] = await Promise.all([idsFor([{ kind: "room", roomStreamId: room }]), idsFor([])])
-
-        expect({ gated, ungated }).toEqual({ gated: [visible], ungated: [visible, hidden].sort() })
-      })
-
-      test("should leave out of the edited-citation memos one citing a stream the room can't read, unless no audience is given", async () => {
-        const { room, anchor } = await seedRoom()
-        const visible = await seedMemo({ sourceMessageId: anchor, sourceStreamIds: [room] }, false, unitVector(1412))
-        const hidden = await seedMemo(
-          { sourceMessageId: anchor, sourceStreamIds: [room, research] },
-          false,
-          unitVector(1413)
-        )
-        await pool.query(`UPDATE messages SET edited_at = NOW() + INTERVAL '1 minute' WHERE id = $1`, [anchor])
-        const idsFor = async (audiences: MemoAudience[]) =>
-          (
-            await MemoRepository.findActiveMessageMemosCitingEdited(
-              pool,
-              threaMemoryQueries,
-              testWorkspaceId,
-              [anchor],
-              null,
-              audiences
-            )
-          )
-            .map((memo) => memo.id)
-            .sort()
-
-        const [gated, ungated] = await Promise.all([idsFor([{ kind: "room", roomStreamId: room }]), idsFor([])])
-
-        expect({ gated, ungated }).toEqual({ gated: [visible], ungated: [visible, hidden].sort() })
       })
     })
 

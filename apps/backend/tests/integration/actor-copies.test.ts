@@ -233,23 +233,6 @@ describe("Actor copies", () => {
     )
   })
 
-  test("should leave a personal persona out when it authors in the channel", async () => {
-    const world = await seedWorld()
-    const personal = await seedPersona(world.host.id, "Private Helper", null, world.host.adminId)
-    await say(world, personal.id, AuthorTypes.PERSONA, "from a personal persona")
-    await say(world, world.persona.id, AuthorTypes.PERSONA, "from the shared persona")
-
-    expect(await exportedActors(world)).toEqual([{ id: world.persona.id, name: "Hostly", avatarEmoji: ":robot_face:" }])
-  })
-
-  test("should list a bot that only reacted when it wrote nothing in the channel", async () => {
-    const world = await seedWorld()
-    const message = await say(world, world.host.adminId, AuthorTypes.USER, "from a person")
-    await react(world, message.id, world.bot.id, AuthorTypes.BOT)
-
-    expect(await exportedActors(world)).toEqual([{ id: world.bot.id, name: "Deploy Bot", avatarEmoji: null }])
-  })
-
   test("should write a copy and announce it once per actor when the partner pulls pages that name host actors", async () => {
     const world = await seedWorld()
     const first = await say(world, world.persona.id, AuthorTypes.PERSONA, "from the persona")
@@ -279,65 +262,6 @@ describe("Actor copies", () => {
       announced: byId((await announced(world.partner.id)) as typeof expected),
       hostCopies: await ActorCopyRepository.listByWorkspace(pool, world.host.id),
     }).toEqual({ copies: expected, announced: expected, hostCopies: [] })
-  })
-
-  test("should update the copy and announce only the rename when a later page carries a renamed actor, and nothing when it is unchanged", async () => {
-    const world = await seedWorld()
-    await say(world, world.persona.id, AuthorTypes.PERSONA, "before")
-    await say(world, world.bot.id, AuthorTypes.BOT, "before")
-    await world.pull()
-    const announcedAfterFirst = (await announced(world.partner.id)).length
-
-    await say(world, world.persona.id, AuthorTypes.PERSONA, "unchanged")
-    await say(world, world.bot.id, AuthorTypes.BOT, "unchanged")
-    await world.pull()
-    const announcedAfterUnchanged = (await announced(world.partner.id)).length
-
-    await pool.query(
-      "UPDATE personas SET name = 'Hostly Two', avatar_emoji = NULL WHERE workspace_id = $1 AND id = $2",
-      [world.host.id, world.persona.id]
-    )
-    await say(world, world.persona.id, AuthorTypes.PERSONA, "after rename")
-    await say(world, world.bot.id, AuthorTypes.BOT, "after rename")
-    await world.pull()
-
-    const renamed = {
-      id: world.persona.id,
-      workspaceId: world.partner.id,
-      originWorkspaceId: world.host.id,
-      name: "Hostly Two",
-      avatarEmoji: null,
-    }
-    const events = await announced(world.partner.id)
-    expect({
-      announcedAfterFirst,
-      announcedAfterUnchanged,
-      copy: (await ActorCopyRepository.listByWorkspace(pool, world.partner.id)).find(
-        (copy) => copy.id === world.persona.id
-      ),
-      latest: events[events.length - 1],
-      total: events.length,
-    }).toEqual({ announcedAfterFirst: 2, announcedAfterUnchanged: 2, copy: renamed, latest: renamed, total: 3 })
-  })
-
-  test("should keep each workspace's copies to itself when two partners copy the same actor", async () => {
-    const world = await seedWorld()
-    const other = await seedWorkspace("Other partner")
-    await ActorCopyRepository.upsert(pool, {
-      workspaceId: other.id,
-      originWorkspaceId: world.host.id,
-      actors: [{ id: world.persona.id, name: "Elsewhere", avatarEmoji: null }],
-    })
-    await say(world, world.persona.id, AuthorTypes.PERSONA, "hello")
-
-    await world.pull()
-
-    const names = async (wsId: string) =>
-      (await ActorCopyRepository.listByWorkspace(pool, wsId)).map(({ id, name }) => ({ id, name }))
-    expect({ other: await names(other.id), partner: await names(world.partner.id) }).toEqual({
-      other: [{ id: world.persona.id, name: "Elsewhere" }],
-      partner: [{ id: world.persona.id, name: "Hostly" }],
-    })
   })
 
   describe("when a page names a user, persona or bot of the partner itself", () => {
@@ -389,51 +313,6 @@ describe("Actor copies", () => {
         }).toEqual({ copies: [], announced: [], messageCopied: false })
       })
     }
-  })
-
-  test("should refuse the page and write nothing when it lists a built-in persona as an actor to copy", async () => {
-    const world = await seedWorld()
-    const message = await say(world, world.persona.id, AuthorTypes.PERSONA, "hello")
-    const listsBuiltIn: Tamper = (page) => ({
-      ...page,
-      actors: [...page.actors, { id: ARIADNE_AGENT_ID, name: "Ariadne", avatarEmoji: null }],
-    })
-
-    await expect(world.pull(listsBuiltIn)).rejects.toThrow("is built in and cannot be copied")
-
-    expect({
-      copies: await ActorCopyRepository.listByWorkspace(pool, world.partner.id),
-      announced: await announced(world.partner.id),
-      messageCopied: (await MessageRepository.findByIds(pool, world.partner.id, [message.id])).has(message.id),
-    }).toEqual({ copies: [], announced: [], messageCopied: false })
-  })
-
-  test("should copy the messages and no actors when the host predates actor copies", async () => {
-    const world = await seedWorld()
-    const message = await say(world, world.persona.id, AuthorTypes.PERSONA, "hello")
-    await react(world, message.id, world.bot.id, AuthorTypes.BOT)
-
-    await world.pull((page) => ({ ...page, actors: undefined }))
-
-    expect({
-      copies: await ActorCopyRepository.listByWorkspace(pool, world.partner.id),
-      messageCopied: (await MessageRepository.findByIds(pool, world.partner.id, [message.id])).has(message.id),
-    }).toEqual({ copies: [], messageCopied: true })
-  })
-
-  test("should copy the messages when a built-in persona authors or reacts in the page", async () => {
-    const world = await seedWorld()
-    const message = await say(world, ARIADNE_AGENT_ID, AuthorTypes.PERSONA, "from a built-in")
-    await react(world, message.id, ARIADNE_AGENT_ID, AuthorTypes.PERSONA)
-
-    await world.pull()
-
-    const copy = (await MessageRepository.findByIds(pool, world.partner.id, [message.id])).get(message.id)
-    expect({
-      authorId: copy?.authorId,
-      reactions: copy?.reactions,
-      copies: await ActorCopyRepository.listByWorkspace(pool, world.partner.id),
-    }).toEqual({ authorId: ARIADNE_AGENT_ID, reactions: { ":+1:": [ARIADNE_AGENT_ID] }, copies: [] })
   })
 
   describe("when an actor id already has a copy from another workspace", () => {

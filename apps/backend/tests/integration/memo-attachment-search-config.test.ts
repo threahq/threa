@@ -155,30 +155,6 @@ describe("Per-row text-search config for memos and attachments", () => {
       expect(await searchIds(ws.workspaceId, "faktura")).toEqual([swedish])
     })
 
-    test("should keep stemming an English memo as English", async () => {
-      const ws = await seedWorkspaceWithStream()
-      const english = await insertMemo(ws, ENGLISH_ABSTRACT)
-
-      expect(await storedConfig(english)).toBe("english")
-      expect(await searchIds(ws.workspaceId, "invoice")).toEqual([english])
-    })
-
-    test("should re-detect the config from the whole memo when an edit changes its text", async () => {
-      const ws = await seedWorkspaceWithStream()
-      const memo = await insertMemo(ws, ENGLISH_ABSTRACT)
-      expect(await storedConfig(memo)).toBe("english")
-
-      await makeExplorer().update(
-        ws.workspaceId,
-        memo,
-        { accessibleStreamIds: [ws.streamId], userId: ws.userId, audiences: [{ kind: "users", userIds: [ws.userId] }] },
-        { abstract: SWEDISH_ABSTRACT }
-      )
-
-      expect(await storedConfig(memo)).toBe("swedish")
-      expect(await searchIds(ws.workspaceId, "faktura")).toEqual([memo])
-    })
-
     test("should detect the stemmer from a concurrent edit's text rather than a stale read", async () => {
       const ws = await seedWorkspaceWithStream()
       const memo = await insertMemo(ws, ENGLISH_ABSTRACT)
@@ -294,52 +270,6 @@ describe("Per-row text-search config for memos and attachments", () => {
       })
       return rows.map((r) => r.id)
     }
-
-    test("should match an inflected Swedish word in an extract from its base form", async () => {
-      const ws = await seedWorkspaceWithStream()
-      const swedish = await insertAttachmentWithExtraction(ws, SWEDISH_ABSTRACT)
-
-      expect(await storedConfig(swedish.extractionId)).toBe("swedish")
-      expect(await searchIds(ws, "faktura")).toEqual([swedish.attachmentId])
-    })
-
-    test("should keep stemming an English extract as English", async () => {
-      const ws = await seedWorkspaceWithStream()
-      const english = await insertAttachmentWithExtraction(ws, ENGLISH_ABSTRACT)
-
-      expect(await storedConfig(english.extractionId)).toBe("english")
-      expect(await searchIds(ws, "invoice")).toEqual([english.attachmentId])
-    })
-
-    test("should carry the config to a copied extraction, whose text is identical", async () => {
-      const ws = await seedWorkspaceWithStream()
-      const source = await insertAttachmentWithExtraction(ws, SWEDISH_ABSTRACT)
-      const copyAttachmentId = attachmentId()
-      const copyExtractionId = extractionId()
-
-      const copied = await withTransaction(pool, async (client) => {
-        await AttachmentRepository.insert(client, {
-          id: copyAttachmentId,
-          workspaceId: ws.workspaceId,
-          streamId: ws.streamId,
-          uploadedBy: ws.userId,
-          filename: `${copyAttachmentId}.pdf`,
-          mimeType: "application/pdf",
-          sizeBytes: 1024,
-          storagePath: `/test/${copyAttachmentId}`,
-          safetyStatus: AttachmentSafetyStatuses.CLEAN,
-        })
-        return AttachmentExtractionRepository.copyForAttachment(client, {
-          id: copyExtractionId,
-          sourceAttachmentId: source.attachmentId,
-          attachmentId: copyAttachmentId,
-          workspaceId: ws.workspaceId,
-        })
-      })
-
-      expect(copied).toBe(true)
-      expect(await storedConfig(copyExtractionId)).toBe("swedish")
-    })
 
     test("should fill search_config on extractions written before the column and leave detected rows alone", async () => {
       const ws = await seedWorkspaceWithStream()

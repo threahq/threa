@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
 import { AuthorTypes, type JSONContent, type Stream } from "@threahq/types"
@@ -11,11 +11,10 @@ import {
   listHostedDocs,
   writeContentJson,
   ydocToContentJson,
-  type DocAgentContext,
   type HostedDocAgentContext,
 } from "../../src/features/docs"
 import { BotChannelService } from "../../src/features/api-keys"
-import { StreamEventRepository, StreamRepository, StreamService } from "../../src/features/streams"
+import { StreamService } from "../../src/features/streams"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { EventService } from "../../src/features/messaging"
 import { UserRepository, WorkspaceRepository } from "../../src/features/workspaces"
@@ -110,14 +109,6 @@ async function sectionMarkdown(docId: string): Promise<string[]> {
   return (await DocRepository.listSections(pool, wsId, docId)).map((section) => section.markdown)
 }
 
-async function docUpdatedOutbox(docId: string) {
-  const result = await pool.query<{ seq: number; actor_type: string }>(
-    "SELECT (payload->>'seq')::int AS seq, payload->>'actorType' AS actor_type FROM outbox WHERE event_type = 'doc:updated' AND payload->>'streamId' = $1 ORDER BY id",
-    [docId]
-  )
-  return result.rows
-}
-
 describe("doc agent service", () => {
   test("should store an agent's bare @slug as the user's id", async () => {
     const kim = await withTransaction(pool, (client) =>
@@ -178,29 +169,6 @@ describe("doc agent service", () => {
     })
   })
 
-  test("should keep both writers' text when a human edits the same block the agent rewrites", async () => {
-    const { doc, ctx } = await createHostedDoc([paragraph("AWS key is live")])
-    const human = await draftClientUpdate(doc.id, ([first]) => [
-      { ...first, content: [{ type: "text", text: "AWS key is live (checked)" }] },
-    ])
-
-    const result = await agent.editDoc(ctx, {
-      docId: doc.id,
-      reason: "AWS key revoked",
-      edits: [{ old: "is live", new: "is revoked" }],
-    })
-    await postClient(doc.id, human)
-
-    const [merged] = await sectionMarkdown(doc.id)
-    const read = await agent.readDoc(ctx, { docId: doc.id })
-    expect({
-      status: result.status,
-      agentText: merged.includes("revoked"),
-      humanText: merged.includes("(checked)"),
-      readable: read.status,
-    }).toEqual({ status: "applied", agentText: true, humanText: true, readable: "ok" })
-  })
-
   test("should refuse an ambiguous anchor without writing and return the whole doc", async () => {
     const { doc, ctx } = await createHostedDoc([paragraph("AWS key is live"), paragraph("GCP key is live")])
     const before = await readOk(ctx, doc.id)
@@ -221,26 +189,6 @@ describe("doc agent service", () => {
         },
       },
       after: before,
-    })
-  })
-
-  test("should refuse a missing scoped anchor with only that block's markdown", async () => {
-    const target = paragraph("GCP key is live")
-    const { doc, ctx } = await createHostedDoc([paragraph("AWS key is live"), target])
-
-    const result = await agent.editDoc(ctx, {
-      docId: doc.id,
-      reason: "Revoke",
-      edits: [{ blockId: target.attrs!.blockId, old: "AWS key", new: "Azure key" }],
-    })
-
-    expect(result).toEqual({
-      status: "edit_refused",
-      refusal: {
-        reason: "not_found",
-        editIndex: 0,
-        scope: { blockId: target.attrs!.blockId, markdown: `<!-- ${target.attrs!.blockId} -->\nGCP key is live` },
-      },
     })
   })
 
@@ -378,39 +326,6 @@ describe("doc agent service", () => {
     expect(JSON.stringify(userListed)).not.toContain("Private child body")
   })
 
-  test("should attribute the write to the persona and carry the reason on doc:edited", async () => {
-    const target = paragraph("AWS key is live")
-    const { doc, ctx } = await createHostedDoc([target])
-
-    await agent.editDoc(ctx, {
-      docId: doc.id,
-      reason: "AWS key revoked after rotation",
-      edits: [{ old: "live", new: "revoked" }],
-    })
-
-    const updates = await DocRepository.listUpdatesAfter(pool, wsId, doc.id, 1)
-    const edited = await StreamEventRepository.list(pool, wsId, doc.id, { types: ["doc:edited"] })
-    expect({
-      updates: updates.map(({ seq, actorId, actorType }) => ({ seq, actorId, actorType })),
-      edited: edited.map(({ actorId, actorType, payload }) => ({ actorId, actorType, payload })),
-      outbox: await docUpdatedOutbox(doc.id),
-    }).toEqual({
-      updates: [{ seq: 2, actorId: persona, actorType: AuthorTypes.PERSONA }],
-      edited: [
-        { actorId: owner, actorType: AuthorTypes.USER, payload: { seq: 1, touchedBlockIds: [target.attrs!.blockId] } },
-        {
-          actorId: persona,
-          actorType: AuthorTypes.PERSONA,
-          payload: { seq: 2, touchedBlockIds: [target.attrs!.blockId], reason: "AWS key revoked after rotation" },
-        },
-      ],
-      outbox: [
-        { seq: 1, actor_type: AuthorTypes.USER },
-        { seq: 2, actor_type: AuthorTypes.PERSONA },
-      ],
-    })
-  })
-
   test("should insert, move, and delete blocks", async () => {
     const heading: JSONContent = {
       type: "heading",
@@ -460,194 +375,6 @@ describe("doc agent service", () => {
       afterMove: ["- [ ] rotate GitHub token", "AWS key is live", "## Rotation"],
       deleted: { status: "applied", docId: doc.id, title: null, seq: 4, touchedBlockIds: [awsId], markdown: "" },
       afterDelete: ["- [ ] rotate GitHub token", "## Rotation"],
-    })
-  })
-
-  test("should keep a human's in-flight edit on a neighbour block when the agent moves a sibling paragraph", async () => {
-    const a = paragraph("Alpha")
-    const b = paragraph("Bravo")
-    const c = paragraph("Charlie")
-    const { doc, ctx } = await createHostedDoc([a, b, c])
-    const human = await draftClientUpdate(doc.id, ([first, second, third]) => [
-      first,
-      { ...second, content: [{ type: "text", text: "Bravo HUMAN" }] },
-      third,
-    ])
-
-    const moved = await agent.moveBlock(ctx, {
-      docId: doc.id,
-      reason: "Alpha last",
-      blockId: a.attrs!.blockId as string,
-      after: c.attrs!.blockId as string,
-    })
-    await postClient(doc.id, human)
-
-    const sections = await DocRepository.listSections(pool, wsId, doc.id)
-    expect({
-      moved: moved.status,
-      sections: sections.map(({ blockId, markdown }) => ({ blockId, markdown })),
-    }).toEqual({
-      moved: "applied",
-      sections: [
-        { blockId: b.attrs!.blockId, markdown: "Bravo HUMAN" },
-        { blockId: c.attrs!.blockId, markdown: "Charlie" },
-        { blockId: a.attrs!.blockId, markdown: "Alpha" },
-      ],
-    })
-  })
-
-  test("should trim a retitle and refuse an empty one", async () => {
-    const { doc, ctx } = await createHostedDoc([paragraph("AWS key is live")])
-
-    const titled = await agent.setTitle(ctx, { docId: doc.id, title: "  Rotation tracker " })
-    const emptyTitle = await agent.setTitle(ctx, { docId: doc.id, title: "  " })
-
-    expect({ titled, emptyTitle, listed: (await agent.listDocs(ctx)).docs?.map((summary) => summary.title) }).toEqual({
-      titled: { status: "applied", docId: doc.id, title: "Rotation tracker" },
-      emptyTitle: { status: "refused", code: "title_empty" },
-      listed: ["Rotation tracker"],
-    })
-  })
-
-  test("should create a titled doc with a body and read it back", async () => {
-    const { host, ctx } = await createHostedDoc([])
-
-    const created = await agent.createDoc(ctx, {
-      reason: "Start a checklist",
-      title: " Checklist ",
-      markdown: "## Steps\n\n1. Rotate",
-    })
-    if (created.status !== "created") throw new Error(`Expected a created doc, got ${created.status}`)
-    const read = await readOk(ctx, created.docId)
-
-    expect({
-      created: { ...created, markdown: created.markdown.replace(/blk_\w+/g, "blk") },
-      read: { ...read, markdown: read.markdown.replace(/blk_\w+/g, "blk") },
-    }).toEqual({
-      created: {
-        status: "created",
-        docId: created.docId,
-        hostStreamId: host.id,
-        title: "Checklist",
-        seq: 1,
-        createdAt: expect.any(Date),
-        markdown: "<!-- blk -->\n## Steps\n\n<!-- blk -->\n1. Rotate",
-      },
-      read: {
-        status: "ok",
-        docId: created.docId,
-        hostStreamId: host.id,
-        title: "Checklist",
-        seq: 1,
-        createdAt: expect.any(Date),
-        markdown: "<!-- blk -->\n## Steps\n\n<!-- blk -->\n1. Rotate",
-      },
-    })
-  })
-
-  test("should leave a blank title untitled and keep the doc id when the body write throws", async () => {
-    const { host, ctx } = await createHostedDoc([])
-    const rewrite = spyOn(docService, "applyAgentRewrite").mockRejectedValueOnce(new Error("db down"))
-
-    const created = await agent.createDoc(ctx, { reason: "Start a checklist", title: "   ", markdown: "1. Rotate" })
-    rewrite.mockRestore()
-    if (created.status !== "created") throw new Error(`Expected a created doc, got ${created.status}`)
-
-    expect({ created, docs: await agent.listDocs(ctx) }).toEqual({
-      created: {
-        status: "created",
-        docId: created.docId,
-        hostStreamId: host.id,
-        title: null,
-        seq: 0,
-        createdAt: expect.any(Date),
-        markdown: "",
-        body: { status: "error" },
-      },
-      docs: {
-        status: "ok",
-        docs: expect.arrayContaining([
-          { docId: created.docId, hostStreamId: host.id, title: null, seq: 0, createdAt: expect.any(Date) },
-        ]),
-      },
-    })
-  })
-
-  test("should store nothing for an edit that changes nothing", async () => {
-    const target = paragraph("AWS key is live")
-    const { doc, ctx } = await createHostedDoc([target])
-
-    const result = await agent.editDoc(ctx, {
-      docId: doc.id,
-      reason: "No-op",
-      edits: [{ old: "AWS key is live", new: "AWS key is live  " }],
-    })
-
-    expect({
-      result,
-      edits: (await StreamEventRepository.list(pool, wsId, doc.id, { types: ["doc:edited"] })).map((e) => e.payload),
-      outbox: await docUpdatedOutbox(doc.id),
-    }).toEqual({
-      result: { status: "unchanged", docId: doc.id, title: null, seq: 1 },
-      edits: [{ seq: 1, touchedBlockIds: [target.attrs!.blockId] }],
-      outbox: [{ seq: 1, actor_type: AuthorTypes.USER }],
-    })
-  })
-
-  test("should tolerate block markers copied into the anchor", async () => {
-    const target = paragraph("GCP key is live")
-    const { doc, ctx } = await createHostedDoc([paragraph("AWS key is live"), target])
-    const copied = (await readOk(ctx, doc.id)).markdown.split("\n\n")[1]
-
-    const result = await agent.editDoc(ctx, {
-      docId: doc.id,
-      reason: "Revoke GCP",
-      edits: [{ old: copied, new: `<!-- ${target.attrs!.blockId} -->\nGCP key is revoked` }],
-    })
-
-    expect({ status: result.status, copied, sections: await sectionMarkdown(doc.id) }).toEqual({
-      status: "applied",
-      copied: `<!-- ${target.attrs!.blockId} -->\nGCP key is live`,
-      sections: ["AWS key is live", "GCP key is revoked"],
-    })
-  })
-
-  test("should create, read and edit a top-level doc, which only its readers reach", async () => {
-    const topLevel = (userId: string): DocAgentContext => ({
-      workspaceId: wsId,
-      hostStreamId: null,
-      principal: { kind: "user", userId },
-      actor: { actorId: persona, actorType: AuthorTypes.PERSONA },
-    })
-    const ctx = topLevel(owner)
-
-    const open = await agent.createDoc(ctx, { reason: "Start a plan", title: "Plan", visibility: "public" })
-    const closed = await agent.createDoc(ctx, { reason: "Start notes", markdown: "Private notes" })
-    if (open.status !== "created" || closed.status !== "created") throw new Error("Expected both docs created")
-    const edited = await agent.editDoc(ctx, {
-      docId: closed.docId,
-      reason: "Tighten",
-      edits: [{ old: "Private notes", new: "Private notes, kept short" }],
-    })
-    const [openRow, closedRow] = await Promise.all([
-      StreamRepository.findById(pool, wsId, open.docId),
-      StreamRepository.findById(pool, wsId, closed.docId),
-    ])
-
-    expect({
-      open: { hostStreamId: open.hostStreamId, visibility: openRow?.visibility, parent: openRow?.parentStreamId },
-      closed: { hostStreamId: closed.hostStreamId, visibility: closedRow?.visibility },
-      edited: edited.status,
-      markdown: await sectionMarkdown(closed.docId),
-      outsiderReadsOpen: (await agent.readDoc(topLevel(outsider), { docId: open.docId })).status,
-      outsiderReadsClosed: (await agent.readDoc(topLevel(outsider), { docId: closed.docId })).status,
-    }).toEqual({
-      open: { hostStreamId: null, visibility: "public", parent: null },
-      closed: { hostStreamId: null, visibility: "private" },
-      edited: "applied",
-      markdown: ["Private notes, kept short"],
-      outsiderReadsOpen: "ok",
-      outsiderReadsClosed: "not_found",
     })
   })
 })

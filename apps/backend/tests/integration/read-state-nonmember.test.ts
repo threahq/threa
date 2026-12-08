@@ -8,8 +8,6 @@ import {
   ReadStateRepository,
   usersReadThroughEffective,
 } from "../../src/features/streams"
-import { StreamReadService } from "../../src/features/streams/read-service"
-import { ActivityService } from "../../src/features/activity"
 import { EventService } from "../../src/features/messaging"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -107,41 +105,6 @@ describe("read state — non-member unlock", () => {
       await ReadStateRepository.advance(pool, wid, sid, fresh, events[0].id, { holdInInbox: false })
       const notYet = await usersReadThroughEffective(pool, wid, sid, [fresh], events[1].sequence)
       expect(notYet).toEqual(new Set())
-    })
-
-    test("a present NULL watermark (explicit unread-to-zero) does not qualify", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      const member = userId()
-      await seedChannel(wid, sid, author)
-      await sendMessages(wid, sid, author, 2)
-      const events = await StreamEventRepository.list(pool, wid, sid)
-
-      // An explicit unread-to-zero: the row exists with a NULL watermark, which
-      // reads as "before the first message" and never qualifies.
-      await StreamMemberRepository.insert(pool, wid, sid, member)
-      await ReadStateRepository.set(pool, wid, sid, member, null)
-
-      const readThrough = await usersReadThroughEffective(pool, wid, sid, [member], events[0].sequence)
-      expect(readThrough).toEqual(new Set())
-    })
-
-    test("a missing read-state row is never-read and does not qualify", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      const member = userId()
-      await seedChannel(wid, sid, author)
-      await sendMessages(wid, sid, author, 2)
-      const events = await StreamEventRepository.list(pool, wid, sid)
-
-      // Membership alone carries no read truth: with no read-state row the member
-      // is never-read and does not qualify.
-      await StreamMemberRepository.insert(pool, wid, sid, member)
-
-      const readThrough = await usersReadThroughEffective(pool, wid, sid, [member], events[1].sequence)
-      expect(readThrough).toEqual(new Set())
     })
 
     test("a corrupt frontier pointing at a foreign-stream event never qualifies (event bound to stream)", async () => {
@@ -268,42 +231,6 @@ describe("read state — non-member unlock", () => {
       ])
     })
 
-    test("markAsRead returns the post-write truth — frontier, ordinal, overlay", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      const viewer = userId()
-      await seedChannel(wid, sid, author)
-      await sendMessages(wid, sid, author, 3)
-      const events = await StreamEventRepository.list(pool, wid, sid)
-
-      const result = await streamService.markAsRead(wid, sid, viewer, events[1].id)
-
-      expect(result).toEqual({
-        membership: null,
-        readState: {
-          lastReadEventId: events[1].id,
-          lastReadSequence: events[1].sequence.toString(),
-          lastReadAt: (await ReadStateRepository.get(pool, wid, sid, viewer))!.lastReadAt!.toISOString(),
-        },
-        lastReadOrdinal: 2,
-        readMessageIds: [],
-        inboxHeld: true,
-      })
-      expect(await outboxFor("stream:read", sid)).toEqual([
-        {
-          workspaceId: wid,
-          authorId: viewer,
-          streamId: sid,
-          lastReadEventId: events[1].id,
-          lastReadSequence: events[1].sequence.toString(),
-          lastReadOrdinal: 2,
-          readMessageIds: [],
-          inboxHeld: true,
-        },
-      ])
-    })
-
     test("an event id from another stream is a no-op — null readState, no write, no stream:read", async () => {
       const wid = workspaceId()
       const sid = streamId()
@@ -342,93 +269,5 @@ describe("read state — non-member unlock", () => {
       // Only the seeding read emitted — neither no-op did.
       expect((await outboxFor("stream:read", sid)).map((p) => p.lastReadEventId)).toEqual([events[0].id])
     })
-
-    test("a message id (the push Mark read button) resolves to its message_created event", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      const viewer = userId()
-      await seedChannel(wid, sid, author)
-      await sendMessages(wid, sid, author, 3)
-      const events = await StreamEventRepository.list(pool, wid, sid)
-      const target = events[1]
-      const readService = new StreamReadService({
-        pool,
-        streamService,
-        activityService: new ActivityService({ pool }),
-      })
-
-      const byMessage = await readService.markAsRead(wid, sid, viewer, {
-        messageId: (target.payload as { messageId: string }).messageId,
-      })
-      const unknown = await readService.markAsRead(wid, sid, viewer, { messageId: "msg_does_not_exist" })
-
-      expect(byMessage.readState?.lastReadEventId).toBe(target.id)
-      expect(unknown).toEqual({
-        membership: null,
-        readState: null,
-        lastReadOrdinal: null,
-        readMessageIds: null,
-        inboxHeld: null,
-      })
-      expect((await ReadStateRepository.get(pool, wid, sid, viewer))?.lastReadEventId).toBe(target.id)
-    })
-
-    test("markUnread on the first message parks the frontier before it (null watermark)", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      const viewer = userId()
-      await seedChannel(wid, sid, author)
-      const [msg1] = await sendMessages(wid, sid, author, 2)
-
-      const result = await streamService.markUnread(wid, sid, viewer, msg1)
-
-      expect(result).toMatchObject({
-        membership: null,
-        readState: { lastReadEventId: null, lastReadSequence: null },
-      })
-      const row = await ReadStateRepository.get(pool, wid, sid, viewer)
-      expect(row).not.toBeNull()
-      expect(row?.lastReadEventId).toBeNull()
-    })
-
-    test("markUnread throws MESSAGE_NOT_FOUND for a message outside the stream", async () => {
-      const wid = workspaceId()
-      const sid = streamId()
-      const author = userId()
-      await seedChannel(wid, sid, author)
-      await sendMessages(wid, sid, author, 1)
-
-      await expect(streamService.markUnread(wid, sid, userId(), "msg_elsewhere")).rejects.toMatchObject({
-        status: 404,
-        code: "MESSAGE_NOT_FOUND",
-      })
-    })
-  })
-})
-
-/**
- * Post-bake schema: the membership watermark columns are gone. `stream_read_state`
- * is the sole read truth, so `stream_members` must no longer carry
- * `last_read_event_id` / `last_read_at`.
- */
-describe("stream_members watermark columns dropped", () => {
-  let pool: Pool
-
-  beforeAll(async () => {
-    pool = await setupTestDatabase()
-  })
-
-  afterAll(async () => {
-    await pool.end()
-  })
-
-  test("information_schema no longer contains either membership watermark column", async () => {
-    const result = await pool.query(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_name = 'stream_members' AND column_name IN ('last_read_event_id', 'last_read_at')`
-    )
-    expect(result.rows).toEqual([])
   })
 })

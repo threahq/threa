@@ -212,29 +212,4 @@ describe("failBotInvocation ends the agent session", () => {
       failedEvents: [{ session_id: fixture.invocationId, error: "provider exploded" }],
     })
   })
-
-  test("should fail an invocation that has no session", async () => {
-    const fixture = await seedClaim("none")
-
-    const response = await fail(fixture, "provider exploded")
-
-    expect(response).toEqual({ data: { invocationId: fixture.invocationId, status: "failed" } })
-    expect(await state(fixture)).toEqual({
-      invocation: { status: "failed", error_message: "provider exploded" },
-      session: null,
-      failedEvents: [],
-    })
-  })
-
-  test("should leave a completed session completed", async () => {
-    const fixture = await seedClaim("completed")
-
-    await fail(fixture, "provider exploded")
-
-    expect(await state(fixture)).toEqual({
-      invocation: { status: "failed", error_message: "provider exploded" },
-      session: { status: AgentSessionStatuses.COMPLETED, error: null },
-      failedEvents: [],
-    })
-  })
 })

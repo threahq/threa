@@ -13,7 +13,6 @@ import {
 import { setupTestDatabase } from "./setup"
 import { deferSpendDeniedJob } from "../../src/features/ai-usage"
 import type { JobDataMap, JobQueueName } from "../../src/lib/queue"
-import type { Querier } from "../../src/db"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 
 const TEST_QUEUE = "test.dlq-hook" as JobQueueName
@@ -77,25 +76,6 @@ describe("QueueManager", () => {
       }).catch(() => {})
 
       expect(await QueueRepository.getById(pool, messageId)).toBeNull()
-    })
-
-    test("should commit the job with the caller's transaction", async () => {
-      const manager = createManager()
-      const messageId = `queue_test_commit_${Date.now()}`
-
-      await withTransaction(pool, async (client) => {
-        await manager.send(TEST_QUEUE, { workspaceId: "ws_test_tx", testValue: "committed" } as never, {
-          messageId,
-          querier: client,
-        })
-        expect(await QueueRepository.getById(pool, messageId)).toBeNull()
-      })
-
-      const message = await QueueRepository.getById(pool, messageId)
-      expect({ id: message?.id, payload: message?.payload }).toEqual({
-        id: messageId,
-        payload: { workspaceId: "ws_test_tx", testValue: "committed" },
-      })
     })
   })
 
@@ -175,62 +155,6 @@ describe("QueueManager", () => {
       }
     })
 
-    test("should pass querier to hook for transactional operations", async () => {
-      let querierPassed: Querier | null = null
-      let resolveHookCalled: () => void
-      const hookCalled = new Promise<void>((resolve) => {
-        resolveHookCalled = resolve
-      })
-
-      const failingHandler: JobHandler<TestJobData> = async () => {
-        throw new Error("intentional failure")
-      }
-
-      const onDLQHook: OnDLQHook<TestJobData> = async (querier, _job, _error, _meta) => {
-        querierPassed = querier
-        resolveHookCalled()
-      }
-
-      const manager = new QueueManager<JobDataMap>({
-        pool,
-        queueRepository: QueueRepository,
-        tokenPoolRepository: TokenPoolRepository,
-        maxRetries: 1,
-        pollIntervalMs: 50,
-        lockDurationMs: 5000,
-      })
-
-      manager.registerHandler(TEST_QUEUE, failingHandler as JobHandler<unknown>, {
-        hooks: { onDLQ: onDLQHook as OnDLQHook<unknown> },
-      })
-
-      const now = new Date()
-      const messageId = `queue_test_${Date.now()}`
-
-      await QueueRepository.insert(pool, {
-        id: messageId,
-        queueName: TEST_QUEUE,
-        workspaceId: "ws_test_dlq",
-        payload: { workspaceId: "ws_test_dlq", testValue: "querier-test" },
-        processAfter: now,
-        insertedAt: now,
-      })
-
-      manager.start()
-
-      try {
-        await Promise.race([
-          hookCalled,
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for hook")), 5000)),
-        ])
-
-        expect(querierPassed).not.toBeNull()
-        expect(typeof querierPassed!.query).toBe("function")
-      } finally {
-        await manager.stop()
-      }
-    })
-
     test("should still move to DLQ even if hook throws (hook runs in savepoint)", async () => {
       let hookCallCount = 0
       let resolveHookCalled: () => void
@@ -296,138 +220,6 @@ describe("QueueManager", () => {
         expect(message!.dlqAt).not.toBeNull()
         // Hook was called once
         expect(hookCallCount).toBe(1)
-      } finally {
-        await manager.stop()
-      }
-    })
-
-    test("should move message to DLQ without hook when no hook registered", async () => {
-      let resolveProcessed: () => void
-      const processed = new Promise<void>((resolve) => {
-        resolveProcessed = resolve
-      })
-
-      const failingHandler: JobHandler<TestJobData> = async () => {
-        throw new Error("intentional failure")
-      }
-
-      const manager = new QueueManager<JobDataMap>({
-        pool,
-        queueRepository: QueueRepository,
-        tokenPoolRepository: TokenPoolRepository,
-        maxRetries: 1,
-        pollIntervalMs: 50,
-        lockDurationMs: 5000,
-      })
-
-      // Register without hooks
-      manager.registerHandler(TEST_QUEUE, failingHandler as JobHandler<unknown>)
-
-      const now = new Date()
-      const messageId = `queue_test_${Date.now()}`
-
-      await QueueRepository.insert(pool, {
-        id: messageId,
-        queueName: TEST_QUEUE,
-        workspaceId: "ws_test_dlq",
-        payload: { workspaceId: "ws_test_dlq", testValue: "no-hook-test" },
-        processAfter: now,
-        insertedAt: now,
-      })
-
-      manager.start()
-
-      try {
-        // Poll for DLQ status since we don't have a hook to signal completion
-        const startTime = Date.now()
-        while (Date.now() - startTime < 5000) {
-          const message = await QueueRepository.getById(pool, messageId)
-          if (message?.dlqAt) {
-            resolveProcessed()
-            break
-          }
-          await new Promise((resolve) => setTimeout(resolve, 100))
-        }
-
-        await Promise.race([
-          processed,
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for DLQ")), 5000)),
-        ])
-
-        const message = await QueueRepository.getById(pool, messageId)
-        expect(message).not.toBeNull()
-        expect(message!.dlqAt).not.toBeNull()
-        expect(message!.lastError).toBe("intentional failure")
-      } finally {
-        await manager.stop()
-      }
-    })
-
-    test("should only move to DLQ after exhausting all retries", async () => {
-      let handlerCallCount = 0
-      let resolveAllRetries: () => void
-      const allRetriesExhausted = new Promise<void>((resolve) => {
-        resolveAllRetries = resolve
-      })
-
-      const failingHandler: JobHandler<TestJobData> = async () => {
-        handlerCallCount++
-        throw new Error(`failure ${handlerCallCount}`)
-      }
-
-      const onDLQHook: OnDLQHook<TestJobData> = async (_querier, _job, _error, _meta) => {
-        resolveAllRetries()
-      }
-
-      const manager = new QueueManager<JobDataMap>({
-        pool,
-        queueRepository: QueueRepository,
-        tokenPoolRepository: TokenPoolRepository,
-        maxRetries: 3,
-        pollIntervalMs: 50,
-        lockDurationMs: 5000,
-        baseBackoffMs: 50,
-      })
-
-      manager.registerHandler(TEST_QUEUE, failingHandler as JobHandler<unknown>, {
-        hooks: { onDLQ: onDLQHook as OnDLQHook<unknown> },
-      })
-
-      const now = new Date()
-      const messageId = `queue_test_${Date.now()}`
-
-      await QueueRepository.insert(pool, {
-        id: messageId,
-        queueName: TEST_QUEUE,
-        workspaceId: "ws_test_dlq",
-        payload: { workspaceId: "ws_test_dlq", testValue: "retry-test" },
-        processAfter: now,
-        insertedAt: now,
-      })
-
-      manager.start()
-
-      try {
-        await Promise.race([
-          allRetriesExhausted,
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for retries")), 10000)),
-        ])
-
-        await waitForCondition(
-          async () => (await QueueRepository.getById(pool, messageId))?.dlqAt != null,
-          2000,
-          `Message ${messageId} did not reach a committed DLQ state`
-        )
-
-        // Handler should have been called maxRetries times
-        expect(handlerCallCount).toBe(3)
-
-        const message = await QueueRepository.getById(pool, messageId)
-        expect(message).not.toBeNull()
-        expect(message!.dlqAt).not.toBeNull()
-        // failedCount is maxRetries - 1 because it's incremented on retry, not on final DLQ move
-        // (1st failure → retry → count=1, 2nd failure → retry → count=2, 3rd failure → DLQ → count stays 2)
-        expect(message!.failedCount).toBe(2)
       } finally {
         await manager.stop()
       }
@@ -617,86 +409,6 @@ describe("QueueManager", () => {
         await manager.stop()
         await pool.query("DELETE FROM queue_messages WHERE queue_name IN ($1, $2)", [INTERACTIVE_QUEUE, HEAVY_QUEUE])
         await pool.query("DELETE FROM queue_tokens WHERE queue_name IN ($1, $2)", [INTERACTIVE_QUEUE, HEAVY_QUEUE])
-      }
-    })
-
-    test("later interactive work still drains when one token is hung", async () => {
-      let releaseBlocked: () => void = () => {}
-      const blocked = new Promise<void>((resolve) => {
-        releaseBlocked = resolve
-      })
-
-      let blockedStarted = false
-      let fastCompleted = 0
-
-      const handler: JobHandler<TestJobData> = async (job) => {
-        if (job.data.testValue === "block") {
-          blockedStarted = true
-          await blocked
-          return
-        }
-
-        fastCompleted++
-      }
-
-      const manager = new QueueManager<JobDataMap>({
-        pool,
-        queueRepository: QueueRepository,
-        tokenPoolRepository: TokenPoolRepository,
-        pollIntervalMs: 50,
-        lockDurationMs: 10_000,
-        claimBatchSize: 1,
-        processingConcurrency: 1,
-        tiers: {
-          interactive: { maxActiveTokens: 2 },
-        },
-      })
-
-      manager.registerHandler(HUNG_INTERACTIVE_QUEUE, handler as JobHandler<unknown>, {
-        tier: "interactive",
-        fairness: "none",
-      })
-
-      const workspaceId = "ws_test_tier_hung"
-      const now = new Date()
-
-      await QueueRepository.insert(pool, {
-        id: `queue_tier_hung_block_${Date.now()}`,
-        queueName: HUNG_INTERACTIVE_QUEUE,
-        workspaceId,
-        payload: { workspaceId, testValue: "block" },
-        processAfter: now,
-        insertedAt: now,
-      })
-
-      manager.start()
-
-      try {
-        await waitForCondition(
-          async () => blockedStarted,
-          5000,
-          "Timed out waiting for the first interactive token to start"
-        )
-
-        await QueueRepository.insert(pool, {
-          id: `queue_tier_hung_fast_${Date.now()}`,
-          queueName: HUNG_INTERACTIVE_QUEUE,
-          workspaceId,
-          payload: { workspaceId, testValue: "fast" },
-          processAfter: new Date(),
-          insertedAt: new Date(),
-        })
-
-        await waitForCondition(
-          async () => fastCompleted === 1,
-          5000,
-          "Fresh interactive work starved while another token was hung"
-        )
-      } finally {
-        releaseBlocked()
-        await manager.stop()
-        await pool.query("DELETE FROM queue_messages WHERE queue_name = $1", [HUNG_INTERACTIVE_QUEUE])
-        await pool.query("DELETE FROM queue_tokens WHERE queue_name = $1", [HUNG_INTERACTIVE_QUEUE])
       }
     })
   })

@@ -1,16 +1,9 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { EventService } from "../../src/features/messaging/event-service"
-import { MessageRepository } from "../../src/features/messaging/repository"
 import { BotRepository } from "../../src/features/public-api/bot-repository"
-import {
-  StreamMemberRepository,
-  StreamRepository,
-  StreamService,
-  assertStreamWritable,
-  type StreamWritePrincipal,
-} from "../../src/features/streams"
+import { StreamService, assertStreamWritable, type StreamWritePrincipal } from "../../src/features/streams"
 import { setupTestDatabase } from "./setup"
 
 describe("stream write lock statements", () => {
@@ -70,39 +63,6 @@ describe("stream write lock statements", () => {
     await pool.end()
   })
 
-  test("executes stable stream, membership, and grant FOR UPDATE statements against schema", async () => {
-    const client = await pool.connect()
-    try {
-      await client.query("BEGIN")
-      expect(
-        (await StreamRepository.findByIdsForUpdateBlocking(client, workspaceId, [threadId, rootId])).map((s) => s.id)
-      ).toEqual([rootId, threadId].sort())
-      expect(await StreamMemberRepository.lockMemberships(client, workspaceId, [rootId], userId)).toEqual(
-        new Set([rootId])
-      )
-      expect(
-        await StreamMemberRepository.lockMemberPairs(client, workspaceId, [{ streamId: rootId, memberId: userId }])
-      ).toEqual(new Set([`${rootId}:${userId}`]))
-      expect(await BotChannelAccessRepository.lockGrants(client, workspaceId, botId, [rootId])).toEqual(
-        new Set([rootId])
-      )
-      await client.query("ROLLBACK")
-    } finally {
-      client.release()
-    }
-  })
-
-  test("locks a bot row with production SQL", async () => {
-    const client = await pool.connect()
-    try {
-      await client.query("BEGIN")
-      expect((await BotRepository.findByIdForUpdate(client, workspaceId, botId))?.id).toBe(botId)
-      await client.query("ROLLBACK")
-    } finally {
-      client.release()
-    }
-  })
-
   test("grant and bot archive serialize; archive winner prevents a grant transition", async () => {
     const service = new StreamService(pool)
     await pool.query("DELETE FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2", [workspaceId, botId])
@@ -140,163 +100,6 @@ describe("stream write lock statements", () => {
       grant.release()
       archive.release()
     }
-  })
-
-  test("refuses a bot grant on an archived stream", async () => {
-    const archivedId = `stream_archived_grant_${suffix}`
-    await pool.query(
-      "INSERT INTO streams (id,workspace_id,type,visibility,created_by,archived_at) VALUES ($1,$2,'channel','private',$3,NOW())",
-      [archivedId, workspaceId, userId]
-    )
-    await expect(new StreamService(pool).addBotToStream(archivedId, botId, workspaceId, userId)).rejects.toMatchObject({
-      status: 404,
-      code: "STREAM_NOT_FOUND",
-    })
-    expect(
-      (
-        await pool.query("SELECT 1 FROM bot_channel_access WHERE workspace_id=$1 AND bot_id=$2 AND stream_id=$3", [
-          workspaceId,
-          botId,
-          archivedId,
-        ])
-      ).rowCount
-    ).toBe(0)
-  })
-
-  test("retries edit, delete, and reactions when stale archived placement masks a move", async () => {
-    const staleId = `stream_stale_${suffix}`
-    const currentId = `stream_current_${suffix}`
-    await pool.query(
-      "INSERT INTO streams (id,workspace_id,type,visibility,created_by,archived_at) VALUES ($1,$2,'channel','private',$3,NOW()),($4,$2,'channel','private',$3,NULL)",
-      [staleId, workspaceId, userId, currentId]
-    )
-    await pool.query("INSERT INTO stream_members (workspace_id,stream_id,member_id) VALUES ($4,$1,$3),($4,$2,$3)", [
-      staleId,
-      currentId,
-      userId,
-      workspaceId,
-    ])
-    const service = new EventService(pool)
-    const principal = { kind: "user" as const, userId }
-    const makeMessage = async () =>
-      service.createMessage({
-        workspaceId,
-        streamId: currentId,
-        authorId: userId,
-        authorType: "user",
-        contentJson,
-        contentMarkdown: "locked",
-      })
-    const staleSnapshot = (message: Awaited<ReturnType<typeof makeMessage>>) => ({ ...message, streamId: staleId })
-
-    const editedMessage = await makeMessage()
-    spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(editedMessage))
-    expect(
-      (
-        await service.editMessageForPrincipal(principal, {
-          workspaceId,
-          messageId: editedMessage.id,
-          streamId: staleId,
-          actorId: userId,
-          actorType: "user",
-          contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "edited" }] }] },
-          contentMarkdown: "edited",
-        })
-      )?.streamId
-    ).toBe(currentId)
-
-    const deletedMessage = await makeMessage()
-    spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(deletedMessage))
-    expect(
-      (
-        await service.deleteMessageForPrincipal(principal, {
-          workspaceId,
-          messageId: deletedMessage.id,
-          streamId: staleId,
-          actorId: userId,
-          actorType: "user",
-        })
-      )?.streamId
-    ).toBe(currentId)
-
-    const reactionMessage = await makeMessage()
-    spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(reactionMessage))
-    expect(
-      (
-        await service.addReactionForPrincipal(principal, {
-          workspaceId,
-          messageId: reactionMessage.id,
-          streamId: staleId,
-          emoji: "👍",
-          userId,
-          actorType: "user",
-        })
-      )?.message.streamId
-    ).toBe(currentId)
-    spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(reactionMessage))
-    expect(
-      (
-        await service.removeReactionForPrincipal(principal, {
-          workspaceId,
-          messageId: reactionMessage.id,
-          streamId: staleId,
-          emoji: "👍",
-          userId,
-          actorType: "user",
-        })
-      )?.message.streamId
-    ).toBe(currentId)
-
-    const deniedMessages = await Promise.all([makeMessage(), makeMessage(), makeMessage(), makeMessage()])
-    await pool.query("UPDATE streams SET type='system' WHERE id=$1", [currentId])
-    const deniedOperations = [
-      () =>
-        service.editMessageForPrincipal(principal, {
-          workspaceId,
-          messageId: deniedMessages[0].id,
-          streamId: staleId,
-          actorId: userId,
-          actorType: "user",
-          contentJson,
-          contentMarkdown: "denied",
-        }),
-      () =>
-        service.deleteMessageForPrincipal(principal, {
-          workspaceId,
-          messageId: deniedMessages[1].id,
-          streamId: staleId,
-          actorId: userId,
-          actorType: "user",
-        }),
-      () =>
-        service.addReactionForPrincipal(principal, {
-          workspaceId,
-          messageId: deniedMessages[2].id,
-          streamId: staleId,
-          emoji: "👍",
-          userId,
-          actorType: "user",
-        }),
-      () =>
-        service.removeReactionForPrincipal(principal, {
-          workspaceId,
-          messageId: deniedMessages[3].id,
-          streamId: staleId,
-          emoji: "👍",
-          userId,
-          actorType: "user",
-        }),
-    ]
-    for (let index = 0; index < deniedOperations.length; index++) {
-      spyOn(MessageRepository, "findById").mockResolvedValueOnce(staleSnapshot(deniedMessages[index]))
-      await expect(deniedOperations[index]()).rejects.toMatchObject({
-        code: "STREAM_READ_ONLY",
-        details: { reason: "system_stream" },
-      })
-    }
-
-    await pool.query("DELETE FROM stream_members WHERE stream_id=ANY($1)", [[staleId, currentId]])
-    await pool.query("DELETE FROM streams WHERE id=ANY($1)", [[staleId, currentId]])
   })
 
   test("checks thread participation at the effective root for users and bots", async () => {

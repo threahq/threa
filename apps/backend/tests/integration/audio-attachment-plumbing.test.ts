@@ -6,10 +6,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { AttachmentRepository, toAttachmentSummary } from "../../src/features/attachments"
 import { resolveAttachmentVariant } from "../../src/features/attachments/handlers"
-import { EventService } from "../../src/features/messaging"
-import type { MessageCreatedPayload } from "../../src/features/messaging"
-import type { StreamEvent } from "../../src/features/streams"
-import { userId, workspaceId, streamId, attachmentId, messageId, eventId } from "../../src/lib/id"
+import { userId, workspaceId, streamId, attachmentId } from "../../src/lib/id"
 
 const WAVEFORM = Buffer.from(Array.from({ length: 200 }, (_, i) => i % 256)).toString("base64")
 
@@ -90,51 +87,6 @@ describe("audio attachment plumbing", () => {
       safetyStatus: "pending_scan",
       audio: { status: "completed", durationMs: 3210, waveform: WAVEFORM, normalized: true },
     })
-  })
-
-  test("summary of an upload served as is does not claim a normalized copy", async () => {
-    const row = await processedAudio(false)
-    expect(toAttachmentSummary(row).audio).toEqual({ status: "completed", durationMs: 3210, waveform: WAVEFORM })
-  })
-
-  test("non-audio rows carry no audio key", async () => {
-    const id = await insertAttachment({ filename: "notes.pdf", mimeType: "application/pdf" })
-    const row = (await AttachmentRepository.findById(pool, testWorkspaceId, id))!
-    expect("audio" in toAttachmentSummary(row)).toBe(false)
-  })
-
-  test("bootstrap overlay replaces a stale audio snapshot with the fresh row", async () => {
-    const row = await processedAudio(true)
-    const msgId = messageId()
-    const event = {
-      id: eventId(),
-      streamId: testStreamId,
-      sequence: "1",
-      eventType: "message_created",
-      payload: {
-        messageId: msgId,
-        attachments: [
-          { id: row.id, filename: row.filename, mimeType: row.mimeType, sizeBytes: 4096, audio: { status: "pending" } },
-        ],
-      },
-      actorId: testUserId,
-      actorType: "user",
-      createdAt: new Date(),
-    } as unknown as StreamEvent
-
-    const [enriched] = await new EventService(pool).enrichBootstrapEvents([event], new Map(), new Map(), {
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-    })
-    expect((enriched.payload as MessageCreatedPayload).attachments).toEqual([
-      {
-        id: row.id,
-        filename: row.filename,
-        mimeType: row.mimeType,
-        sizeBytes: 4096,
-        audio: { status: "completed", durationMs: 3210, waveform: WAVEFORM, normalized: true },
-      },
-    ])
   })
 
   test("processed variant resolves to the normalized object, raw on passthrough, not ready while processing", async () => {

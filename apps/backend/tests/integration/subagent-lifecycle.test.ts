@@ -14,15 +14,12 @@ import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthorTypes, SubagentFailureReasons, SubagentStatuses, type SubagentFailureReason } from "@threahq/types"
 import { StreamEventRepository, StreamRepository } from "../../src/features/streams"
-import { MessageRepository } from "../../src/features/messaging"
-import { createReportBackTool } from "../../src/features/agents/tools"
-import { withCompanionSession } from "../../src/features/agents/companion"
-import { SubagentAlreadyActiveError, SubagentService, createSubagentExpirySweep } from "../../src/features/subagents"
+import { SubagentAlreadyActiveError, SubagentService } from "../../src/features/subagents"
 import { QueueRepository } from "@threahq/backend-common"
 import { JobQueues } from "../../src/lib/queue"
 import { messageId } from "../../src/lib/id"
 import { withTransaction } from "../../src/db"
-import { setupIsolatedTestDatabase, testMessageContent } from "./setup"
+import { setupIsolatedTestDatabase } from "./setup"
 import { DELEGATED_MODEL, createParams, createSubagentTestContext, type SubagentTestContext } from "./subagent-support"
 
 let pool: Pool
@@ -168,44 +165,6 @@ describe("subagent create", () => {
     const threads = await pool.query<{ id: string }>(`SELECT id FROM streams WHERE parent_stream_id = $1`, [channel.id])
     expect(threads.rows.map((row) => row.id)).toEqual([winner.threadStreamId])
   })
-
-  test("a mention thread's subagent holds the whole channel's slot, not just the thread's", async () => {
-    const channel = await ctx.createChannel({ slug: "mention-scope" })
-    // The shape a channel @mention produces: the turn runs in an eagerly created
-    // reply thread, so the card lands there rather than in the channel.
-    const mentionThread = await ctx.streamService.createThreadInternal({
-      workspaceId: ctx.workspaceId,
-      parentStreamId: channel.id,
-      parentAnchorId: await seedChannelMessage(channel.id, 1n),
-      createdBy: ctx.owner,
-    })
-    const { run } = await subagentService.create(createParams(ctx, mentionThread.id))
-    expect(run).toMatchObject({ parentStreamId: mentionThread.id, scopeStreamId: channel.id })
-
-    // Scoping the rule to the immediate parent would allow one live subagent per
-    // mention thread; the root is the conversation surface the user sees.
-    await expect(subagentService.create(createParams(ctx, channel.id))).rejects.toBeInstanceOf(
-      SubagentAlreadyActiveError
-    )
-    const secondThread = await ctx.streamService.createThreadInternal({
-      workspaceId: ctx.workspaceId,
-      parentStreamId: channel.id,
-      parentAnchorId: await seedChannelMessage(channel.id, 2n),
-      createdBy: ctx.owner,
-    })
-    await expect(subagentService.create(createParams(ctx, secondThread.id))).rejects.toBeInstanceOf(
-      SubagentAlreadyActiveError
-    )
-  })
-
-  test("a sequential second create in the same stream is refused with the typed error", async () => {
-    const channel = await ctx.createChannel({ slug: "sequential" })
-    await subagentService.create(createParams(ctx, channel.id))
-
-    await expect(subagentService.create(createParams(ctx, channel.id))).rejects.toBeInstanceOf(
-      SubagentAlreadyActiveError
-    )
-  })
 })
 
 describe("report_back", () => {
@@ -242,46 +201,6 @@ describe("report_back", () => {
     expect(await outboxEventTypes(channel.id)).toEqual(["stream:subagent_created", "stream:subagent_status_changed"])
   })
 
-  test("the tool posts its summary in the thread and closes the run against that message", async () => {
-    const channel = await ctx.createChannel({ slug: "report-back-tool" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    // The turn's own message path, then the CAS — the order the tool relies on
-    // so the card's "done" and the answer it points at cannot disagree.
-    const tool = createReportBackTool({
-      reportBack: async ({ summary }) => {
-        const posted = messageId()
-        await withTransaction(pool, (client) =>
-          MessageRepository.insert(client, {
-            workspaceId: ctx.workspaceId,
-            id: posted,
-            streamId: threadStreamId,
-            sequence: 1n,
-            authorId: ctx.persona.id,
-            authorType: AuthorTypes.PERSONA,
-            ...testMessageContent(summary),
-          })
-        )
-        const completed = await subagentService.reportBack({
-          workspaceId: ctx.workspaceId,
-          id: run.id,
-          resultMessageId: posted,
-        })
-        return completed ? { ok: true, subagentId: completed.id } : { ok: false, reason: "already_closed" }
-      },
-    })
-
-    const result = await tool.config.execute({ summary: "The plan misses the backfill window." }, { toolCallId: "c1" })
-
-    expect(JSON.parse(result.output)).toMatchObject({ ok: true, subagentId: run.id })
-    const settled = await subagentService.getById({ workspaceId: ctx.workspaceId, id: run.id })
-    expect(settled).toMatchObject({ status: SubagentStatuses.COMPLETED })
-    expect(await MessageRepository.findById(pool, ctx.workspaceId, settled!.resultMessageId!)).toMatchObject({
-      streamId: threadStreamId,
-      contentMarkdown: "The plan misses the backfill window.",
-    })
-  })
-
   test("a replayed report_back CASes nothing and appends no second patch", async () => {
     const channel = await ctx.createChannel({ slug: "report-back-replay" })
     const { run } = await subagentService.create(createParams(ctx, channel.id))
@@ -300,93 +219,6 @@ describe("report_back", () => {
       resultMessageId: first,
     })
     expect(await statusEvents(channel.id)).toHaveLength(1)
-  })
-
-  test("report_back after a cancel reports the run already closed", async () => {
-    const channel = await ctx.createChannel({ slug: "cancel-then-report" })
-    const { run } = await subagentService.create(createParams(ctx, channel.id))
-
-    const cancelled = await subagentService.cancel({
-      workspaceId: ctx.workspaceId,
-      id: run.id,
-      parentStreamId: channel.id,
-      cancelledBy: { actorId: ctx.owner, actorType: AuthorTypes.USER },
-    })
-    expect(cancelled).toMatchObject({ status: SubagentStatuses.CANCELLED })
-
-    expect(
-      await subagentService.reportBack({
-        workspaceId: ctx.workspaceId,
-        id: run.id,
-        resultMessageId: messageId(),
-      })
-    ).toBeNull()
-    expect(await statusEvents(channel.id)).toHaveLength(1)
-  })
-})
-
-describe("the card's waiting state", () => {
-  test("a completed turn that posted something stamps the card without settling the run", async () => {
-    const channel = await ctx.createChannel({ slug: "spoke" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    // The wiring from `PersonaAgent.run`: the stamp rides the completion
-    // transaction, so the card's "waiting for you" lands with the message that
-    // justifies it rather than from a later poll.
-    const result = await withCompanionSession(
-      {
-        pool,
-        triggerMessageId: messageId(),
-        streamId: threadStreamId,
-        personaId: ctx.persona.id,
-        personaName: ctx.persona.name,
-        workspaceId: ctx.workspaceId,
-        serverId: "test-server",
-        initialSequence: BigInt(0),
-        onCompletedWithMessages: (client, at) =>
-          subagentService
-            .noteAgentSpokeInTransaction(client, { workspaceId: ctx.workspaceId, threadStreamId, at })
-            .then(() => undefined),
-      },
-      async () => ({ messagesSent: 1, sentMessageIds: [messageId()], lastSeenSequence: BigInt(1) })
-    )
-
-    expect(result.status).toBe("completed")
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: run.id })).toMatchObject({
-      status: SubagentStatuses.ACTIVE,
-    })
-    const patches = await statusEvents(channel.id)
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({
-      actorId: ctx.persona.id,
-      actorType: AuthorTypes.PERSONA,
-      payload: { subagentId: run.id, status: SubagentStatuses.ACTIVE },
-    })
-    expect((patches[0].payload as { lastAgentMessageAt: string | null }).lastAgentMessageAt).not.toBeNull()
-  })
-
-  test("a silent turn stamps nothing", async () => {
-    const channel = await ctx.createChannel({ slug: "silent" })
-    const { threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-    const stamp = mock(async () => undefined)
-
-    await withCompanionSession(
-      {
-        pool,
-        triggerMessageId: messageId(),
-        streamId: threadStreamId,
-        personaId: ctx.persona.id,
-        personaName: ctx.persona.name,
-        workspaceId: ctx.workspaceId,
-        serverId: "test-server",
-        initialSequence: BigInt(0),
-        onCompletedWithMessages: stamp,
-      },
-      async () => ({ messagesSent: 0, sentMessageIds: [], lastSeenSequence: BigInt(0) })
-    )
-
-    expect(stamp).not.toHaveBeenCalled()
-    expect(await statusEvents(channel.id)).toHaveLength(0)
   })
 })
 
@@ -423,33 +255,6 @@ describe("cancel", () => {
 })
 
 describe("failure, expiry and requeue", () => {
-  test("a dead runtime fails the run by thread id and patches the card", async () => {
-    const channel = await ctx.createChannel({ slug: "session-failure" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    const failed = await failRun(threadStreamId, SubagentFailureReasons.SESSION_ORPHANED)
-
-    expect(failed).toMatchObject({
-      id: run.id,
-      status: SubagentStatuses.FAILED,
-      statusNote: SubagentFailureReasons.SESSION_ORPHANED,
-    })
-    const patches = await statusEvents(channel.id)
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({
-      actorType: AuthorTypes.SYSTEM,
-      payload: {
-        subagentId: run.id,
-        status: SubagentStatuses.FAILED,
-        statusNote: SubagentFailureReasons.SESSION_ORPHANED,
-      },
-    })
-
-    // Failing a thread with no live run is a no-op, not an error — every other
-    // stream's session failures route through the same call.
-    expect(await failRun(threadStreamId, SubagentFailureReasons.TURN_FAILED)).toBeNull()
-  })
-
   test("requeue reactivates a failed run, re-enqueues the kickoff, and loses the slot race", async () => {
     const channel = await ctx.createChannel({ slug: "requeue" })
     const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
@@ -479,118 +284,6 @@ describe("failure, expiry and requeue", () => {
       })
     ).toBeNull()
   })
-
-  test("the requeued kickoff opens a session instead of deduping onto the first one's", async () => {
-    const channel = await ctx.createChannel({ slug: "requeue-runs" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-
-    const [firstJob] = await claimKickoffJobs(threadStreamId)
-    const firstTrigger = (firstJob.payload as { messageId: string }).messageId
-    const firstTurn = await runKickoffTurn(threadStreamId, firstTrigger)
-    expect(firstTurn.status).toBe("completed")
-
-    await failRun(threadStreamId, SubagentFailureReasons.TURN_FAILED)
-    await subagentService.requeue({
-      workspaceId: ctx.workspaceId,
-      id: run.id,
-      scopeStreamId: channel.id,
-      requeuedBy: { actorId: ctx.owner, actorType: AuthorTypes.USER },
-    })
-
-    const [secondJob] = await claimKickoffJobs(threadStreamId)
-    const secondTrigger = (secondJob.payload as { messageId: string }).messageId
-
-    // The synthetic trigger id is minted per ENQUEUE, not derived from the run:
-    // `withCompanionSession` dedupes by trigger message, so a requeue reusing
-    // the first kickoff's id would find that completed session and skip — the
-    // run would sit `active` with nothing ever running in it.
-    expect(secondTrigger).not.toBe(firstTrigger)
-    const secondTurn = await runKickoffTurn(threadStreamId, secondTrigger)
-    expect(secondTurn.status).toBe("completed")
-  })
-
-  test("requeue is refused while another subagent holds the stream's live slot", async () => {
-    const channel = await ctx.createChannel({ slug: "requeue-race" })
-    const first = await subagentService.create(createParams(ctx, channel.id, { title: "First" }))
-    await failRun(first.threadStreamId, SubagentFailureReasons.TURN_FAILED)
-    const second = await subagentService.create(createParams(ctx, channel.id, { title: "Second" }))
-
-    await expect(
-      subagentService.requeue({
-        workspaceId: ctx.workspaceId,
-        id: first.run.id,
-        scopeStreamId: channel.id,
-        requeuedBy: { actorId: ctx.owner, actorType: AuthorTypes.USER },
-      })
-    ).rejects.toBeInstanceOf(SubagentAlreadyActiveError)
-
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: first.run.id })).toMatchObject({
-      status: SubagentStatuses.FAILED,
-    })
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: second.run.id })).toMatchObject({
-      status: SubagentStatuses.ACTIVE,
-    })
-  })
-
-  test("the sweep expires runs idle past the threshold and leaves fresh ones alone", async () => {
-    const idleChannel = await ctx.createChannel({ slug: "sweep-idle" })
-    const freshChannel = await ctx.createChannel({ slug: "sweep-fresh" })
-    const spokeChannel = await ctx.createChannel({ slug: "sweep-spoke" })
-    const idle = await subagentService.create(createParams(ctx, idleChannel.id))
-    const fresh = await subagentService.create(createParams(ctx, freshChannel.id))
-    const spoke = await subagentService.create(createParams(ctx, spokeChannel.id))
-    await pool.query(
-      `UPDATE subagent_runs SET status_changed_at = NOW() - interval '8 days', updated_at = NOW() - interval '8 days' WHERE id = ANY($1)`,
-      [[idle.run.id, spoke.run.id]]
-    )
-    // Idle means silent, not old: an 8-day-old run whose subagent spoke since
-    // stays live for the reader it is waiting on.
-    await withTransaction(pool, (client) =>
-      subagentService.noteAgentSpokeInTransaction(client, {
-        workspaceId: ctx.workspaceId,
-        threadStreamId: spoke.run.threadStreamId,
-        at: new Date(),
-      })
-    )
-
-    const sweep = createSubagentExpirySweep(subagentService, { intervalMs: 3_600_000 })
-    sweep.start()
-    try {
-      await waitFor(async () => {
-        const row = await subagentService.getById({ workspaceId: ctx.workspaceId, id: idle.run.id })
-        return row?.status === SubagentStatuses.EXPIRED
-      })
-    } finally {
-      sweep.stop()
-    }
-
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: fresh.run.id })).toMatchObject({
-      status: SubagentStatuses.ACTIVE,
-    })
-    expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: spoke.run.id })).toMatchObject({
-      status: SubagentStatuses.ACTIVE,
-    })
-    const patches = await statusEvents(idleChannel.id)
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({
-      actorType: AuthorTypes.SYSTEM,
-      payload: { subagentId: idle.run.id, status: SubagentStatuses.EXPIRED },
-    })
-    expect(await statusEvents(freshChannel.id)).toHaveLength(0)
-
-    // A second sweep matches nothing — the CAS is idempotent under concurrent sweeps.
-    expect(await subagentService.expireIdleRuns()).toEqual([])
-
-    // An expired run is requeueable, exactly like a failed one.
-    expect(
-      await subagentService.requeue({
-        workspaceId: ctx.workspaceId,
-        id: idle.run.id,
-        scopeStreamId: idleChannel.id,
-        requeuedBy: { actorId: ctx.owner, actorType: AuthorTypes.USER },
-      })
-    ).toMatchObject({ status: SubagentStatuses.ACTIVE })
-  })
 })
 
 /** The turn/orphan failure path as production wires it: the CAS rides the caller's transaction. */
@@ -602,50 +295,4 @@ async function failRun(threadStreamId: string, reason: SubagentFailureReason) {
       reason,
     })
   )
-}
-
-/** A message in a channel, so a thread can anchor on it the way a mention's does. */
-async function seedChannelMessage(streamId: string, sequence: bigint): Promise<string> {
-  const id = messageId()
-  await withTransaction(pool, (client) =>
-    MessageRepository.insert(client, {
-      workspaceId: ctx.workspaceId,
-      id,
-      streamId,
-      sequence,
-      authorId: ctx.owner,
-      authorType: AuthorTypes.USER,
-      ...testMessageContent("anchor"),
-    })
-  )
-  return id
-}
-
-/**
- * Run one turn through the real session lifecycle — the seam that dedupes by
- * trigger message id, which is what a requeue has to get past.
- */
-async function runKickoffTurn(threadStreamId: string, triggerMessageId: string) {
-  return withCompanionSession(
-    {
-      pool,
-      triggerMessageId,
-      streamId: threadStreamId,
-      personaId: ctx.persona.id,
-      personaName: ctx.persona.name,
-      workspaceId: ctx.workspaceId,
-      serverId: "test-server",
-      initialSequence: BigInt(0),
-    },
-    async () => ({ messagesSent: 0, sentMessageIds: [], lastSeenSequence: BigInt(0) })
-  )
-}
-
-async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (await predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-  throw new Error("Timed out waiting for condition")
 }

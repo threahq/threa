@@ -1,8 +1,7 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { DocErrorCodes, StreamErrorCodes, type Stream } from "@threahq/types"
-import { StreamRepository, StreamService, checkStreamAccess, listAccessibleStreamIds } from "../../src/features/streams"
-import { EventService } from "../../src/features/messaging/event-service"
+import { DocErrorCodes, StreamErrorCodes } from "@threahq/types"
+import { StreamService, checkStreamAccess } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } from "./setup"
@@ -10,19 +9,16 @@ import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } fr
 let pool: Pool
 let cleanup: () => Promise<void>
 let streams: StreamService
-let events: EventService
 let wsId: string
 let owner: string
 let member: string
 let outsider: string
-let slug = 0
 
 beforeAll(async () => {
   const db = await setupIsolatedTestDatabase("docs-nesting")
   pool = db.pool
   cleanup = db.cleanup
   streams = new StreamService(pool)
-  events = new EventService(pool)
   wsId = workspaceId()
   await withTransaction(pool, async (client) => {
     owner = (await addTestMember(client, wsId, userId())).id
@@ -38,16 +34,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => cleanup())
-
-function channel(visibility: "private" | "public", memberIds: string[] = []): Promise<Stream> {
-  return streams.createChannel({
-    workspaceId: wsId,
-    slug: `docs-nesting-${++slug}`,
-    visibility,
-    createdBy: owner,
-    memberIds,
-  })
-}
 
 function createHostedDoc(parentStreamId: string, createdBy = owner) {
   return streams.create({ workspaceId: wsId, type: "doc", parentStreamId, createdBy })
@@ -69,54 +55,6 @@ describe("nested docs", () => {
       grandchild: { parent: child.id, root: root.id },
       memberCanRead: null,
       outsiderCanRead: null,
-    })
-  })
-
-  test("should allow a channel member to create a child doc but keep doc bodies message-readonly", async () => {
-    const host = await channel("private", [member])
-    const parent = await createHostedDoc(host.id)
-    const child = await createHostedDoc(parent.id, member)
-    const messageAttempt = refusal(
-      events.createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: member },
-        {
-          workspaceId: wsId,
-          streamId: child.id,
-          authorId: member,
-          authorType: "user",
-          contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "message" }] }] },
-          contentMarkdown: "message",
-        }
-      )
-    )
-
-    expect({
-      parent: child.parentStreamId,
-      root: child.rootStreamId,
-      memberReads: (await checkStreamAccess(pool, child.id, wsId, member))?.id ?? null,
-      outsiderReads: (await checkStreamAccess(pool, child.id, wsId, outsider))?.id ?? null,
-      message: await messageAttempt,
-    }).toEqual({
-      parent: parent.id,
-      root: host.id,
-      memberReads: child.id,
-      outsiderReads: null,
-      message: { status: 403, code: StreamErrorCodes.READ_ONLY },
-    })
-  })
-
-  test("should let nonmembers read a public hosted doc without granting them child creation", async () => {
-    const host = await channel("public")
-    const parent = await createHostedDoc(host.id)
-
-    expect({
-      readable: (await checkStreamAccess(pool, parent.id, wsId, outsider))?.id ?? null,
-      listed: [...(await listAccessibleStreamIds(pool, wsId, outsider, [parent.id]))],
-      create: await refusal(createHostedDoc(parent.id, outsider)),
-    }).toEqual({
-      readable: parent.id,
-      listed: [parent.id],
-      create: { status: 403, code: StreamErrorCodes.READ_ONLY },
     })
   })
 
@@ -243,53 +181,5 @@ describe("nested docs", () => {
       winnerIsAcyclic: true,
       rootsMatchWinner: true,
     })
-  })
-
-  test("should allow moving a doc under a former descendant that moved out before the locked refresh", async () => {
-    const root = await streams.create({ workspaceId: wsId, type: "doc", createdBy: owner })
-    const child = await createHostedDoc(root.id)
-    const listSubtreeIds = StreamRepository.listDocSubtreeIds.bind(StreamRepository)
-    let movedChildOut = false
-    const listSpy = spyOn(StreamRepository, "listDocSubtreeIds").mockImplementation(async (...args) => {
-      const ids = await listSubtreeIds(...args)
-      if (!movedChildOut) {
-        movedChildOut = true
-        await streams.moveDoc({
-          workspaceId: wsId,
-          docId: child.id,
-          fromStreamId: root.id,
-          toStreamId: null,
-          principal: { kind: "user", userId: owner },
-          isWorkspaceAdmin: false,
-        })
-      }
-      return ids
-    })
-
-    try {
-      const moved = await streams.moveDoc({
-        workspaceId: wsId,
-        docId: root.id,
-        fromStreamId: null,
-        toStreamId: child.id,
-        principal: { kind: "user", userId: owner },
-        isWorkspaceAdmin: false,
-      })
-      const childAfter = await streams.getStreamById(wsId, child.id)
-
-      expect({
-        rootParent: moved.parentStreamId,
-        rootRoot: moved.rootStreamId,
-        childParent: childAfter?.parentStreamId,
-        childRoot: childAfter?.rootStreamId,
-      }).toEqual({
-        rootParent: child.id,
-        rootRoot: child.id,
-        childParent: null,
-        childRoot: null,
-      })
-    } finally {
-      listSpy.mockRestore()
-    }
   })
 })

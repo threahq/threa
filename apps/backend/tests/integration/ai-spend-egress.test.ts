@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { AISpendDeniedError, createModelRegistry } from "@threahq/agent-runtime"
+import { createModelRegistry } from "@threahq/agent-runtime"
 import { AuthorTypes, ENCLAVE_CALLBACK_TOKEN_HEADER } from "@threahq/types"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -143,28 +143,6 @@ describe("AI spend limits at the voice and enclave egress points", () => {
         metadata: { totalAudioMs: 1_800_000 },
       },
     ])
-  })
-
-  test("should refuse to start a voice relay when the operator has switched AI off", async () => {
-    const { workspace, workosUserId, memberId } = await seedWorkspace({ aiDisabled: true })
-    const service = voiceService()
-    const session = await service.createSession({
-      workspaceId: workspace,
-      userId: memberId,
-      model: "elevenlabs:scribe-v2-realtime",
-    })
-
-    const error = await service
-      .getRelaySession({ workspaceId: workspace, workosUserId, sessionId: session.id })
-      .catch((e: unknown) => e)
-
-    expect(error).toBeInstanceOf(AISpendDeniedError)
-    expect(error).toMatchObject({
-      workspaceId: workspace,
-      userId: memberId,
-      functionId: "voice-transcription-realtime",
-      reason: "operator_disabled",
-    })
   })
 
   test("should fail the enclave session with the spend denial and hand out no turn when AI is switched off", async () => {

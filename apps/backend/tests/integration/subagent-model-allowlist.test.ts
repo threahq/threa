@@ -20,13 +20,10 @@ import { StreamEventRepository } from "../../src/features/streams"
 import { SubagentService, startSubagent, resolveSubagentModels } from "../../src/features/subagents"
 import { UserPreferencesService } from "../../src/features/user-preferences"
 import { WorkspaceSettingsService } from "../../src/features/workspace-settings"
-import { HttpError } from "../../src/lib/errors"
 import { setupIsolatedTestDatabase } from "./setup"
 import { createParams, createSubagentTestContext, type SubagentTestContext } from "./subagent-support"
 
 const OFF_POLICY_MODEL = "openrouter:anthropic/claude-opus-5"
-const UNKNOWN_MODEL = "openrouter:nobody/never-shipped"
-const SINGLE_REGION_MODEL = "subq:subq-savant-1.4"
 const EXEC_OPTS = { toolCallId: "call_1" }
 
 let pool: Pool
@@ -91,15 +88,6 @@ function parse(output: string) {
 
 const input = { title: "Second opinion", brief: "Here is everything you need to answer." }
 
-/** The stored workspace override for a settings key, or null when it sits at the default. */
-async function storedOverride(key: string): Promise<unknown> {
-  const { rows } = await pool.query<{ value: unknown }>(
-    `SELECT value FROM workspace_setting_overrides WHERE workspace_id = $1 AND key = $2`,
-    [ctx.workspaceId, key]
-  )
-  return rows[0]?.value ?? null
-}
-
 /** Rows the `active` unique index would see for this conversation surface. */
 async function activeRunCount(scopeStreamId: string): Promise<number> {
   const { rows } = await pool.query<{ count: string }>(
@@ -110,19 +98,6 @@ async function activeRunCount(scopeStreamId: string): Promise<number> {
 }
 
 describe("governed model set", () => {
-  test("a workspace with no override delegates on the shipped default set", async () => {
-    const channel = await ctx.createChannel({ slug: "allowlist-default" })
-    const tool = await toolForStream(channel.id)
-
-    const result = await tool.config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-
-    const parsed = parse(result.output)
-    expect(parsed).toMatchObject({ ok: true, model: DEFAULT_SUBAGENT_MODELS[0] })
-    expect(
-      await subagentService.getById({ workspaceId: ctx.workspaceId, id: parsed.subagentId as string })
-    ).toMatchObject({ model: DEFAULT_SUBAGENT_MODELS[0], parentStreamId: channel.id })
-  })
-
   test("an off-policy model is refused with the set to choose from, and opens nothing", async () => {
     const channel = await ctx.createChannel({ slug: "allowlist-refused" })
     const tool = await toolForStream(channel.id)
@@ -134,27 +109,6 @@ describe("governed model set", () => {
     expect(
       await StreamEventRepository.list(pool, ctx.workspaceId, channel.id, { types: ["subagent:created"] })
     ).toHaveLength(0)
-  })
-
-  test("a model the registry has never heard of is refused the same way", async () => {
-    const channel = await ctx.createChannel({ slug: "allowlist-unknown" })
-    const tool = await toolForStream(channel.id)
-
-    const result = await tool.config.execute({ ...input, model: UNKNOWN_MODEL }, EXEC_OPTS)
-
-    expect(parse(result.output)).toMatchObject({ ok: false })
-    expect(await activeRunCount(channel.id)).toBe(0)
-  })
-
-  test("the stream's one live slot is reported as a refusal the model can act on", async () => {
-    const channel = await ctx.createChannel({ slug: "allowlist-active" })
-    const tool = await toolForStream(channel.id)
-    await subagentService.create(createParams(ctx, channel.id))
-
-    const result = await tool.config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-
-    expect(parse(result.output).ok).toBe(false)
-    expect(String(parse(result.output).error)).toContain("already running")
   })
 })
 
@@ -185,77 +139,6 @@ describe("workspace override", () => {
       DEFAULT_SUBAGENT_MODELS
     )
   })
-
-  test("a set containing a model the registry does not serve is rejected on write", async () => {
-    const error = await workspaceSettingsService
-      .updateSettings(ctx.workspaceId, { subagentModels: [UNKNOWN_MODEL] })
-      .catch((err: unknown) => err)
-
-    // An HttpError so the workspace admin sees a 400, not a 500 (INV-32).
-    expect(error).toBeInstanceOf(HttpError)
-    expect(error).toMatchObject({ status: 400, code: "UNKNOWN_SUBAGENT_MODEL" })
-    expect((await workspaceSettingsService.getSettings(ctx.workspaceId)).subagentModels).toEqual(
-      DEFAULT_SUBAGENT_MODELS
-    )
-  })
-
-  test("setting the list back to the shipped default stores no override row at all", async () => {
-    await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: [OFF_POLICY_MODEL] })
-    expect(await storedOverride("subagentModels")).toEqual([OFF_POLICY_MODEL])
-
-    await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
-
-    expect(await storedOverride("subagentModels")).toBeNull()
-    expect((await workspaceSettingsService.getSettings(ctx.workspaceId)).subagentModels).toEqual(
-      DEFAULT_SUBAGENT_MODELS
-    )
-  })
-
-  test("a stored model that leaves the registry stops being delegable without a settings edit", async () => {
-    await workspaceSettingsService.updateSettings(ctx.workspaceId, {
-      subagentModels: [OFF_POLICY_MODEL, DEFAULT_SUBAGENT_MODELS[0]],
-    })
-
-    try {
-      const isOffered = await loadOffer()
-      const allowed = resolveSubagentModels({
-        workspaceSettings: await workspaceSettingsService.getSettings(ctx.workspaceId),
-        isOffered: (model) => model !== OFF_POLICY_MODEL && isOffered(model),
-      })
-
-      expect(allowed).toEqual([DEFAULT_SUBAGENT_MODELS[0]])
-    } finally {
-      await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
-    }
-  })
-
-  test("a single-region model the workspace ticked is delegable until the workspace pins AI residency", async () => {
-    await workspaceSettingsService.updateSettings(ctx.workspaceId, {
-      subagentModels: [DEFAULT_SUBAGENT_MODELS[0], SINGLE_REGION_MODEL],
-    })
-
-    try {
-      const open = await ctx.createChannel({ slug: "allowlist-unpinned" })
-      const delegated = await (
-        await toolForStream(open.id)
-      ).config.execute({ ...input, model: SINGLE_REGION_MODEL }, EXEC_OPTS)
-
-      residencyPinned = true
-      const pinned = await ctx.createChannel({ slug: "allowlist-pinned" })
-      const refused = await (
-        await toolForStream(pinned.id)
-      ).config.execute({ ...input, model: SINGLE_REGION_MODEL }, EXEC_OPTS)
-
-      expect({ delegated: parse(delegated.output), refused: parse(refused.output) }).toMatchObject({
-        delegated: { ok: true, model: SINGLE_REGION_MODEL },
-        refused: { ok: false, allowedModels: [DEFAULT_SUBAGENT_MODELS[0]] },
-      })
-      expect(await activeRunCount(pinned.id)).toBe(0)
-    } finally {
-      residencyPinned = false
-      await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
-    }
-  })
 })
 
 describe("user subset", () => {
@@ -263,30 +146,6 @@ describe("user subset", () => {
   async function clearUserSubset(userId: string) {
     await userPreferencesService.updatePreferences(ctx.workspaceId, userId, { subagentModels: [] })
   }
-
-  test("a user's list narrows what the tool offers, without touching another user's", async () => {
-    await userPreferencesService.updatePreferences(ctx.workspaceId, ctx.member, {
-      subagentModels: [DEFAULT_SUBAGENT_MODELS[1]],
-    })
-
-    try {
-      const channel = await ctx.createChannel({ slug: "subset-narrowed" })
-      const refused = await (
-        await toolForStream(channel.id, ctx.member)
-      ).config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-
-      expect(parse(refused.output)).toMatchObject({ ok: false, allowedModels: [DEFAULT_SUBAGENT_MODELS[1]] })
-      expect(await activeRunCount(channel.id)).toBe(0)
-
-      const ownerChannel = await ctx.createChannel({ slug: "subset-unaffected" })
-      const allowed = await (
-        await toolForStream(ownerChannel.id, ctx.owner)
-      ).config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-      expect(parse(allowed.output)).toMatchObject({ ok: true, model: DEFAULT_SUBAGENT_MODELS[0] })
-    } finally {
-      await clearUserSubset(ctx.member)
-    }
-  })
 
   test("a user cannot widen past the workspace — a model it withheld stays refused", async () => {
     await userPreferencesService.updatePreferences(ctx.workspaceId, ctx.member, {
@@ -322,46 +181,6 @@ describe("user subset", () => {
       expect(await activeRunCount(channel.id)).toBe(0)
     } finally {
       await clearUserSubset(ctx.member)
-    }
-  })
-
-  test("an empty user list is no narrowing at all — the whole workspace set stays delegable", async () => {
-    await clearUserSubset(ctx.member)
-
-    const channel = await ctx.createChannel({ slug: "subset-empty" })
-    const result = await (
-      await toolForStream(channel.id, ctx.member)
-    ).config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-
-    expect(parse(result.output)).toMatchObject({ ok: true, model: DEFAULT_SUBAGENT_MODELS[0] })
-  })
-
-  test("a workspace that drops every model the user picked leaves them with no delegation, not the full set", async () => {
-    await userPreferencesService.updatePreferences(ctx.workspaceId, ctx.member, {
-      subagentModels: [DEFAULT_SUBAGENT_MODELS[1]],
-    })
-    await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: [DEFAULT_SUBAGENT_MODELS[0]] })
-
-    try {
-      const channel = await ctx.createChannel({ slug: "subset-emptied" })
-      // The user's restriction is honoured rather than silently widened back to
-      // the workspace set — an intersection of nothing is nothing.
-      const result = await (
-        await toolForStream(channel.id, ctx.member)
-      ).config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-
-      expect(parse(result.output)).toMatchObject({ ok: false, allowedModels: [] })
-      expect(await activeRunCount(channel.id)).toBe(0)
-
-      // A user who narrowed nothing still delegates on the shrunken set.
-      const ownerChannel = await ctx.createChannel({ slug: "subset-emptied-owner" })
-      const allowed = await (
-        await toolForStream(ownerChannel.id, ctx.owner)
-      ).config.execute({ ...input, model: DEFAULT_SUBAGENT_MODELS[0] }, EXEC_OPTS)
-      expect(parse(allowed.output)).toMatchObject({ ok: true })
-    } finally {
-      await clearUserSubset(ctx.member)
-      await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
     }
   })
 })

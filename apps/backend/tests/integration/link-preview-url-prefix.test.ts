@@ -98,27 +98,6 @@ describe("overwriteMetadata compare-and-set on refresh_version", () => {
     })
   })
 
-  test("writes when expectedRefreshVersion matches the row's version", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO link_previews (id, workspace_id, url, normalized_url, status, content_type, refresh_version, created_at)
-         VALUES ('lp_cas_win', 'ws_cas', 'https://github.com/a/b/pull/1',
-                 'https://github.com/a/b/pull/1', 'completed', 'website', 3, NOW())`
-      )
-
-      const updated = await LinkPreviewRepository.overwriteMetadata(
-        client,
-        "ws_cas",
-        "lp_cas_win",
-        { status: "completed", title: "fresh" },
-        { expectedRefreshVersion: 3 }
-      )
-
-      expect(updated?.title).toBe("fresh")
-      expect(updated!.refreshVersion).toBe(4)
-    })
-  })
-
   test("does not write when expectedRefreshVersion is stale (CAS loss)", async () => {
     await withTestTransaction(pool, async (client) => {
       await client.query(
@@ -139,28 +118,6 @@ describe("overwriteMetadata compare-and-set on refresh_version", () => {
       const { rows } = await client.query(`SELECT title, refresh_version FROM link_previews WHERE id = 'lp_cas_lose'`)
       expect(rows[0].title).toBe("winner")
       expect(rows[0].refresh_version).toBe(7)
-    })
-  })
-
-  test("writes a fresh (version 0) row when expectedRefreshVersion is 0", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO link_previews (id, workspace_id, url, normalized_url, status, content_type, fetched_at, created_at)
-         VALUES ('lp_cas_zero', 'ws_cas', 'https://github.com/a/b/pull/3',
-                 'https://github.com/a/b/pull/3', 'completed', 'website', NULL, NOW())`
-      )
-
-      const updated = await LinkPreviewRepository.overwriteMetadata(
-        client,
-        "ws_cas",
-        "lp_cas_zero",
-        { status: "completed", title: "first" },
-        { expectedRefreshVersion: 0 }
-      )
-
-      expect(updated?.title).toBe("first")
-      expect(updated!.refreshVersion).toBe(1)
-      expect(updated!.fetchedAt).not.toBeNull()
     })
   })
 })

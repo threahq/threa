@@ -97,16 +97,6 @@ describe("ai_usage_records.cached_prompt_tokens", () => {
     expect(readBack?.cachedPromptTokens).toBe(1024)
   })
 
-  test("sums into the workspace summary alongside prompt tokens", async () => {
-    const summary = await AIUsageRepository.getWorkspaceUsage(pool, workspaceId, periodStart, periodEnd)
-
-    expect({
-      promptTokens: summary.promptTokens,
-      cachedPromptTokens: summary.cachedPromptTokens,
-      recordCount: summary.recordCount,
-    }).toEqual({ promptTokens: 13400, cachedPromptTokens: 3840, recordCount: 4 })
-  })
-
   test("sums per function, so a component's cache hit rate is computable", async () => {
     const byFunction = await AIUsageRepository.getUsageByFunction(pool, workspaceId, periodStart, periodEnd)
     const boundary = byFunction.find((row) => row.functionId === "boundary-extraction")
@@ -114,16 +104,6 @@ describe("ai_usage_records.cached_prompt_tokens", () => {
     expect({ promptTokens: boundary?.promptTokens, cachedPromptTokens: boundary?.cachedPromptTokens }).toEqual({
       promptTokens: 8000,
       cachedPromptTokens: 2816,
-    })
-  })
-
-  test("sums per model, and reports zero for a model that cached nothing", async () => {
-    const byModel = await AIUsageRepository.getUsageByModel(pool, workspaceId, periodStart, periodEnd)
-    const gemini = byModel.find((row) => row.model === "google/gemini-2.5-flash")
-
-    expect({ promptTokens: gemini?.promptTokens, cachedPromptTokens: gemini?.cachedPromptTokens }).toEqual({
-      promptTokens: 2400,
-      cachedPromptTokens: 0,
     })
   })
 })

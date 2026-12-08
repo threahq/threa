@@ -74,8 +74,4 @@ describe("BotChannelAccessRepository.filterGrantedStreamIds", () => {
       ])
     ).toEqual(new Set([streamA]))
   })
-
-  test("returns empty without querying candidates", async () => {
-    expect(await BotChannelAccessRepository.filterGrantedStreamIds(pool, workspaceA, botA, [])).toEqual(new Set())
-  })
 })

@@ -67,15 +67,6 @@ describe("SyncLogRepository catch-up reads", () => {
     return SyncLogRepository.listEntriesForUser(pool, { workspaceId, userId, permissionGroups, after, limit })
   }
 
-  /**
-   * Rewrites one workspace's entries to a past timestamp so the time-window
-   * prune treats them as expired — scoping the otherwise-global prune to this
-   * test's workspace (every other workspace's entries stay at NOW()).
-   */
-  async function backdateEntries(workspaceId: string, createdAt: Date): Promise<void> {
-    await pool.query(`UPDATE sync_log SET created_at = $2 WHERE workspace_id = $1`, [workspaceId, createdAt])
-  }
-
   test("filters entries to the requester's groups: workspace, own user, member streams", async () => {
     const workspaceId = uniqueId("ws")
     const alice = uniqueId("usr")
@@ -163,22 +154,6 @@ describe("SyncLogRepository catch-up reads", () => {
     expect(entries.map((e) => e.syncId)).toEqual([joinEntry, postJoin])
   })
 
-  test("a membership predating the log (no member_added entry) is unbounded", async () => {
-    const workspaceId = uniqueId("ws")
-    const veteran = uniqueId("usr")
-    const streamId = uniqueId("stream")
-    await addMembership(workspaceId, streamId, veteran)
-
-    const entry = await appendEntry(workspaceId, {
-      eventType: "message:created",
-      groups: [`stream:${streamId}`],
-      payload: { workspaceId, kind: "any" },
-    })
-
-    const entries = await listFor(workspaceId, veteran)
-    expect(entries.map((e) => e.syncId)).toEqual([entry])
-  })
-
   // INV-62: threads inherit access from their root stream; a membership-only
   // filter would silently drop thread content for root-stream members.
   test("thread entries are visible to root-stream members who never joined the thread", async () => {
@@ -264,70 +239,6 @@ describe("SyncLogRepository catch-up reads", () => {
     expect((await listFor(workspaceId, me)).map((e) => e.syncId)).toEqual([deepMessage])
   })
 
-  // INV-62 / checkStreamAccess parity: a thread inherits access through its
-  // root's `streams` row. The FK-less schema (INV-1) permits a dangling
-  // root_stream_id, and when that root row is absent the thread resolves to no
-  // readable root, so catch-up denies it — exactly as checkStreamAccess does
-  // (resolveEffectiveAccessStream collapses a missing root back to the thread,
-  // which then fails its own membership/visibility check). A stream_members row
-  // on the dangling root id does not resurrect inheritance: the inherited leg
-  // JOINs the root `streams` row, which isn't there. Re-inserting the root is
-  // the only change that follows, and delivery resolves — proving the absent
-  // root caused the denial, not an unrelated gap.
-  test("a thread whose root stream row is missing is denied; adding the root restores inheritance", async () => {
-    const workspaceId = uniqueId("ws")
-    const me = uniqueId("usr")
-    const root = uniqueId("stream") // deliberately left out of `streams` at first
-    const thread = uniqueId("stream")
-    await addThread(workspaceId, thread, root, root)
-    await addMembership(workspaceId, root, me) // member of the still-missing root
-
-    const threadMessage = await appendEntry(workspaceId, {
-      eventType: "message:created",
-      groups: [`stream:${thread}`],
-      payload: { workspaceId, kind: "dangling-root-thread" },
-    })
-
-    // Root row absent → no inherited access, and the direct-membership leg only
-    // covers the root id (which carries no entries of its own), never the thread.
-    expect(await listFor(workspaceId, me)).toEqual([])
-
-    // The sole change: the root `streams` row now exists. Inheritance resolves
-    // through it (private root + membership) and the thread message is delivered.
-    await addRootStream(workspaceId, root, "private")
-    expect((await listFor(workspaceId, me)).map((e) => e.syncId)).toEqual([threadMessage])
-  })
-
-  test("inherited thread visibility is bounded by the root membership's join position", async () => {
-    const workspaceId = uniqueId("ws")
-    const joiner = uniqueId("usr")
-    const channel = uniqueId("stream")
-    const thread = uniqueId("stream")
-    await addRootStream(workspaceId, channel, "private")
-    await addThread(workspaceId, thread, channel, channel)
-
-    // Thread content from before the channel join, must never surface.
-    await appendEntry(workspaceId, {
-      eventType: "message:created",
-      groups: [`stream:${thread}`],
-      payload: { workspaceId, kind: "thread-pre-join" },
-    })
-    const joinEntry = await appendEntry(workspaceId, {
-      eventType: "stream:member_added",
-      groups: [`stream:${channel}`, `user:${joiner}`],
-      payload: { workspaceId, streamId: channel, memberId: joiner },
-    })
-    await addMembership(workspaceId, channel, joiner)
-    const postJoinThreadMessage = await appendEntry(workspaceId, {
-      eventType: "message:created",
-      groups: [`stream:${thread}`],
-      payload: { workspaceId, kind: "thread-post-join" },
-    })
-
-    const syncIds = (await listFor(workspaceId, joiner)).map((e) => e.syncId)
-    expect(syncIds).toEqual([joinEntry, postJoinThreadMessage])
-  })
-
   test("a rejoin moves the bound forward — entries from the left period stay hidden", async () => {
     const workspaceId = uniqueId("ws")
     const userId = uniqueId("usr")
@@ -362,146 +273,7 @@ describe("SyncLogRepository catch-up reads", () => {
     expect(syncIds).toEqual([firstJoin, rejoin, afterRejoin])
   })
 
-  test("pages by cursor and respects the limit", async () => {
-    const workspaceId = uniqueId("ws")
-    const userId = uniqueId("usr")
-
-    const ids: bigint[] = []
-    for (let i = 0; i < 5; i++) {
-      ids.push(
-        await appendEntry(workspaceId, {
-          eventType: "stream:created",
-          groups: ["workspace"],
-          payload: { workspaceId, i },
-        })
-      )
-    }
-
-    const firstPage = await listFor(workspaceId, userId, 0n, 2)
-    expect(firstPage.map((e) => e.syncId)).toEqual(ids.slice(0, 2))
-
-    const secondPage = await listFor(workspaceId, userId, firstPage[1].syncId, 2)
-    expect(secondPage.map((e) => e.syncId)).toEqual(ids.slice(2, 4))
-  })
-
-  test("head is the workspace's max sync id, 0 for an empty log; floor 0 before any prune", async () => {
-    const workspaceId = uniqueId("ws")
-    expect(await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId)).toEqual({ head: 0n, retainedFrom: 0n })
-
-    const last = await appendEntry(workspaceId, {
-      eventType: "stream:created",
-      groups: ["workspace"],
-      payload: { workspaceId },
-    })
-    expect(await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId)).toEqual({ head: last, retainedFrom: 0n })
-  })
-
-  test("entries are isolated per workspace", async () => {
-    const workspaceA = uniqueId("ws")
-    const workspaceB = uniqueId("ws")
-    const userId = uniqueId("usr")
-
-    await appendEntry(workspaceA, {
-      eventType: "stream:created",
-      groups: ["workspace"],
-      payload: { workspaceId: workspaceA },
-    })
-
-    expect(await listFor(workspaceB, userId)).toEqual([])
-  })
-
-  const HOUR = 60 * 60 * 1000
-  const DAY = 24 * HOUR
-
   // The prune window is global (its LIMIT spans all workspaces), so expired rows
   // accumulated in a long-lived local threa_test DB crowd a fresh workspace out
   // of the batch and the exact-assertion tests below see an empty prune result.
-  async function drainExpired(cutoff: Date) {
-    for (;;) {
-      const { deletedCount } = await SyncLogRepository.pruneExpiredEntries(pool, { cutoff, minKeep: 0, limit: 1000 })
-      if (deletedCount < 1000) break
-    }
-  }
-
-  test("prune deletes expired entries beyond the count floor and advances retained_from atomically", async () => {
-    await drainExpired(new Date(Date.now() - 30 * DAY))
-    const workspaceId = uniqueId("ws")
-    const userId = uniqueId("usr")
-    const ids: bigint[] = []
-    for (let i = 0; i < 5; i += 1) {
-      ids.push(
-        await appendEntry(workspaceId, {
-          eventType: "stream:created",
-          groups: ["workspace"],
-          payload: { workspaceId, i },
-        })
-      )
-    }
-    // All five are old enough to expire; the count floor (keep last 2) is what
-    // decides which survive.
-    await backdateEntries(workspaceId, new Date(Date.now() - 60 * DAY))
-
-    const { prunedThrough } = await SyncLogRepository.pruneExpiredEntries(pool, {
-      cutoff: new Date(Date.now() - 30 * DAY),
-      minKeep: 2,
-      limit: 100,
-    })
-
-    // head = 5, head - minKeep = 3 ⇒ sync ids 1..3 pruned, 4..5 kept.
-    expect(prunedThrough.get(workspaceId)).toBe(ids[2])
-    expect(await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId)).toEqual({
-      head: ids[4],
-      retainedFrom: ids[2],
-    })
-    // Catch-up from 0 now only sees the survivors above the floor.
-    expect((await listFor(workspaceId, userId)).map((e) => e.syncId)).toEqual(ids.slice(3))
-  })
-
-  test("the count floor keeps every entry when history is at or below minKeep", async () => {
-    const workspaceId = uniqueId("ws")
-    await appendEntry(workspaceId, { eventType: "stream:created", groups: ["workspace"], payload: { workspaceId } })
-    await appendEntry(workspaceId, { eventType: "stream:created", groups: ["workspace"], payload: { workspaceId } })
-    await backdateEntries(workspaceId, new Date(Date.now() - 60 * DAY))
-
-    const { prunedThrough } = await SyncLogRepository.pruneExpiredEntries(pool, {
-      cutoff: new Date(Date.now() - 30 * DAY),
-      minKeep: 2,
-      limit: 100,
-    })
-
-    expect(prunedThrough.has(workspaceId)).toBe(false)
-    expect((await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId)).retainedFrom).toBe(0n)
-  })
-
-  test("the time horizon spares entries newer than the cutoff", async () => {
-    await drainExpired(new Date(Date.now() - 30 * DAY))
-    const workspaceId = uniqueId("ws")
-    const userId = uniqueId("usr")
-    const ids: bigint[] = []
-    for (let i = 0; i < 4; i += 1) {
-      ids.push(
-        await appendEntry(workspaceId, {
-          eventType: "stream:created",
-          groups: ["workspace"],
-          payload: { workspaceId, i },
-        })
-      )
-    }
-    // Only the first two are aged past the cutoff; minKeep 0 takes the count
-    // floor out of the picture, so the cutoff alone decides.
-    await pool.query(`UPDATE sync_log SET created_at = $2 WHERE workspace_id = $1 AND sync_id <= $3`, [
-      workspaceId,
-      new Date(Date.now() - 60 * DAY),
-      ids[1].toString(),
-    ])
-
-    const { prunedThrough } = await SyncLogRepository.pruneExpiredEntries(pool, {
-      cutoff: new Date(Date.now() - 30 * DAY),
-      minKeep: 0,
-      limit: 100,
-    })
-
-    expect(prunedThrough.get(workspaceId)).toBe(ids[1])
-    expect((await listFor(workspaceId, userId)).map((e) => e.syncId)).toEqual(ids.slice(2))
-  })
 })

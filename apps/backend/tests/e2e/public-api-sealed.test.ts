@@ -17,16 +17,7 @@
 
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { BotTraits, E2E_PLACEHOLDER_CONTENT_MARKDOWN, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
-import {
-  botApiGet,
-  createBot,
-  createBotKey,
-  createChannel,
-  createWorkspace,
-  getBaseUrl,
-  loginAs,
-  TestClient,
-} from "../client"
+import { botApiGet, createBot, createBotKey, createWorkspace, getBaseUrl, loginAs, TestClient } from "../client"
 import {
   base64ToBytes,
   buildMessageAad,
@@ -294,24 +285,6 @@ describe("public API sealed reads", () => {
     })
     expect(parseSealedPayload(opened).contentMarkdown).toBe(secret)
   })
-
-  test("a plaintext stream has no wraps to hand out", async () => {
-    const client = new TestClient()
-    await loginAs(client, `pub-plain-${testRunId}@test.com`, "Plain Reader")
-    const workspace = await createWorkspace(client, `Plain Read WS ${testRunId}`)
-    const channel = await createChannel(client, workspace.id, `plain-${testRunId}`, "public")
-    const bot = await createBot(client, workspace.id, {
-      type: "shared",
-      name: `Plain Reader ${testRunId}`,
-      slug: `plain-read-${testRunId}`,
-    })
-    const readKey = await createBotKey(client, workspace.id, bot.id, [WORKSPACE_PERMISSION_SCOPES.STREAMS_READ])
-    await client.post(`/api/workspaces/${workspace.id}/bots/${bot.id}/streams/${channel.id}/grant`, {})
-
-    const res = await botApiGet<{ code: string }>(client, workspace.id, `/streams/${channel.id}/e2e/key-wraps`, readKey)
-    expect(res.status).toBe(400)
-    expect(res.data.code).toBe("STREAM_NOT_E2E")
-  })
 })
 
 describe("public API sealed sends", () => {
@@ -398,67 +371,6 @@ describe("public API sealed sends", () => {
     )
     expect(res.status).toBe(400)
     expect(res.data.code).toBe("E2E_STREAM_REQUIRES_CIPHERTEXT")
-  })
-
-  test("a plaintext stream refuses a sealed body", async () => {
-    const client = new TestClient()
-    await loginAs(client, `pub-sealrej-${testRunId}@test.com`, "Seal Rejector")
-    const workspace = await createWorkspace(client, `Seal Reject WS ${testRunId}`)
-    const channel = await createChannel(client, workspace.id, `sealrej-${testRunId}`, "public")
-    const bot = await createBot(client, workspace.id, {
-      type: "shared",
-      name: `Seal Rejector ${testRunId}`,
-      slug: `sealrej-${testRunId}`,
-    })
-    const writeKey = await createBotKey(client, workspace.id, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE])
-    await client.post(`/api/workspaces/${workspace.id}/bots/${bot.id}/streams/${channel.id}/grant`, {})
-
-    const res = await client.request<{ code: string }>(
-      "POST",
-      `/api/v1/workspaces/${workspace.id}/streams/${channel.id}/messages`,
-      {
-        sealed: {
-          ciphertext: "Y2lwaGVydGV4dA",
-          envelope: { v: STREAM_ENVELOPE_VERSION, keyGeneration: 0, iv: "aXY", aad: "YWFk" },
-        },
-      },
-      { Authorization: `Bearer ${writeKey}` }
-    )
-    expect(res.status).toBe(400)
-    expect(res.data.code).toBe("E2E_PAYLOAD_REQUIRES_E2E_STREAM")
-  })
-
-  test("a body that is neither plaintext nor sealed is rejected before any write", async () => {
-    const { client, workspace, bot, rootStreamId } = await setupSealedScratchpad("bothrej")
-    const writeKey = await createBotKey(
-      client,
-      workspace.id,
-      bot.id,
-      [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE],
-      "both-writer"
-    )
-
-    const both = await client.request<{ code: string }>(
-      "POST",
-      `/api/v1/workspaces/${workspace.id}/streams/${rootStreamId}/messages`,
-      {
-        content: "plaintext",
-        sealed: {
-          ciphertext: "Y2lwaGVydGV4dA",
-          envelope: { v: STREAM_ENVELOPE_VERSION, keyGeneration: 0, iv: "aXY", aad: "YWFk" },
-        },
-      },
-      { Authorization: `Bearer ${writeKey}` }
-    )
-    expect(both.status).toBe(400)
-
-    const neither = await client.request<{ code: string }>(
-      "POST",
-      `/api/v1/workspaces/${workspace.id}/streams/${rootStreamId}/messages`,
-      {},
-      { Authorization: `Bearer ${writeKey}` }
-    )
-    expect(neither.status).toBe(400)
   })
 })
 

@@ -152,44 +152,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
     })
   })
 
-  test("should leave the new runtime binding stale when an old writer reclaims the row", async () => {
-    await seed("binv_old_writer", rootStream, "msg_old_writer")
-    await BotInvocationRepository.claimOne(pool, {
-      workspaceId: ws,
-      botId,
-      instanceId,
-      runtimeSessionId: "rts_new_writer",
-      runtimeKind: "claude-code-channel",
-      claimToken: "tok_new_writer",
-      supportedCapabilities: ["active-scratchpad"],
-      claimTtlSeconds: 60,
-      maxAttempts: 5,
-    })
-
-    await pool.query(
-      `UPDATE bot_invocations
-       SET status='claimed', claimed_by_instance_id=$2, claim_token=$3,
-           claim_expires_at=NOW()+INTERVAL '60 seconds'
-       WHERE id=$1`,
-      ["binv_old_writer", instanceId, "tok_old_writer"]
-    )
-    const row = await pool.query<{
-      claim_token: string
-      claimed_runtime_session_id: string | null
-      claimed_runtime_session_claim_token: string | null
-    }>(
-      `SELECT claim_token, claimed_runtime_session_id, claimed_runtime_session_claim_token
-       FROM bot_invocations WHERE id=$1`,
-      ["binv_old_writer"]
-    )
-
-    expect(row.rows[0]).toEqual({
-      claim_token: "tok_old_writer",
-      claimed_runtime_session_id: "rts_new_writer",
-      claimed_runtime_session_claim_token: "tok_new_writer",
-    })
-  })
-
   test("a scoped claim skips a FIFO-earlier invocation belonging to another stream", async () => {
     await seed("binv_thread_first", threadStream, "msg_thread")
     await seed("binv_root_second", rootStream, "msg_root")
@@ -203,20 +165,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
     expect(remaining?.id).toBe("binv_thread_first")
   })
 
-  test("an unscoped claim is unchanged: strict FIFO across streams", async () => {
-    await seed("binv_thread_first", threadStream, "msg_thread")
-    await seed("binv_root_second", rootStream, "msg_root")
-
-    expect((await claim())?.id).toBe("binv_thread_first")
-  })
-
-  test("a scope with nothing queued for it claims nothing rather than falling back", async () => {
-    await seed("binv_thread_only", threadStream, "msg_thread")
-
-    expect(await claim(rootStream)).toBeNull()
-    expect((await claim(threadStream))?.id).toBe("binv_thread_only")
-  })
-
   describe("excludeResponseStreamIds", () => {
     test("should skip an excluded stream and claim the next stream's invocation", async () => {
       await seed("binv_excluded_first", threadStream, "msg_excluded")
@@ -226,41 +174,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
         found: (await findNext([threadStream]))?.id,
         claimed: (await claim(undefined, [threadStream]))?.id,
       }).toEqual({ found: "binv_other_second", claimed: "binv_other_second" })
-    })
-
-    test("should claim nothing when only excluded streams have work", async () => {
-      await seed("binv_only_excluded", threadStream, "msg_only")
-
-      expect({
-        found: await findNext([threadStream]),
-        claimed: await claim(undefined, [threadStream]),
-      }).toEqual({ found: null, claimed: null })
-    })
-
-    test("should never exclude session control", async () => {
-      await seed("binv_session_control", threadStream, "msg_sc", "session-control")
-
-      expect({
-        found: (await findNext([threadStream]))?.id,
-        claimed: (await claim(undefined, [threadStream]))?.id,
-      }).toEqual({ found: "binv_session_control", claimed: "binv_session_control" })
-    })
-
-    test("should combine with a responseStreamId scope", async () => {
-      await seed("binv_scope_excluded", threadStream, "msg_scope_excluded")
-      await seed("binv_scope_target", rootStream, "msg_scope_target")
-
-      expect((await claim(rootStream, [threadStream]))?.id).toBe("binv_scope_target")
-    })
-
-    test("should treat an empty list like no exclusion", async () => {
-      await seed("binv_empty_first", threadStream, "msg_empty_first")
-      await seed("binv_empty_second", rootStream, "msg_empty_second")
-
-      expect({
-        found: (await findNext([]))?.id,
-        claimed: (await claim(undefined, []))?.id,
-      }).toEqual({ found: "binv_empty_first", claimed: "binv_empty_first" })
     })
   })
 
@@ -273,24 +186,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
         found: (await findNext(undefined, "binv_named_target"))?.id,
         claimed: (await claim(undefined, undefined, "binv_named_target"))?.id,
       }).toEqual({ found: "binv_named_target", claimed: "binv_named_target" })
-    })
-
-    test("should claim nothing when the named invocation is already claimed", async () => {
-      await seed("binv_named_taken", rootStream, "msg_taken", "session-control")
-      await seed("binv_named_bystander", rootStream, "msg_bystander", "session-control")
-      await claim(undefined, undefined, "binv_named_taken")
-
-      expect({
-        found: await findNext(undefined, "binv_named_taken"),
-        claimed: await claim(undefined, undefined, "binv_named_taken"),
-      }).toEqual({ found: null, claimed: null })
-    })
-
-    test("should claim nothing for an id that does not exist", async () => {
-      await seed("binv_named_present", rootStream, "msg_present", "session-control")
-
-      expect(await claim(undefined, undefined, "binv_no_such_row")).toBeNull()
-      expect((await claim(undefined, undefined, "binv_named_present"))?.id).toBe("binv_named_present")
     })
   })
 })

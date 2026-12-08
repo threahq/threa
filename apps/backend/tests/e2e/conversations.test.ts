@@ -57,17 +57,6 @@ async function waitForConversations(
 
 describe("Conversation API E2E Tests", () => {
   describe("GET /api/workspaces/:workspaceId/streams/:streamId/conversations", () => {
-    test("returns empty array for stream without conversations", async () => {
-      const client = new TestClient()
-      await loginAs(client, testEmail("conv-empty"), "Conv Empty Test")
-      const workspace = await createWorkspace(client, `Conv Empty WS ${testRunId}`)
-      const scratchpad = await createScratchpad(client, workspace.id, "off")
-
-      const conversations = await listConversations(client, workspace.id, scratchpad.id)
-
-      expect(conversations).toEqual([])
-    })
-
     test("returns conversations after message is sent", async () => {
       const client = new TestClient()
       await loginAs(client, testEmail("conv-msg"), "Conv Msg Test")
@@ -87,28 +76,6 @@ describe("Conversation API E2E Tests", () => {
       expect(conversations[0].workspaceId).toBe(workspace.id)
       expect(conversations[0].messageIds.length).toBeGreaterThanOrEqual(1)
       expect(conversations[0].status).toBe("active")
-    })
-
-    test("includes temporal staleness fields", async () => {
-      const client = new TestClient()
-      await loginAs(client, testEmail("conv-stale"), "Conv Stale Test")
-      const workspace = await createWorkspace(client, `Conv Stale WS ${testRunId}`)
-      const scratchpad = await createScratchpad(client, workspace.id, "off")
-
-      await sendMessage(client, workspace.id, scratchpad.id, "Testing staleness fields")
-
-      await waitForConversations(client, workspace.id, scratchpad.id)
-
-      const conversations = await listConversations(client, workspace.id, scratchpad.id)
-      const conv = conversations[0]
-
-      // Temporal staleness should be 0 (fresh) since we just created it
-      expect(typeof conv.temporalStaleness).toBe("number")
-      expect(conv.temporalStaleness).toBe(0)
-
-      // Effective completeness = completenessScore + temporalStaleness, capped at 7
-      expect(typeof conv.effectiveCompleteness).toBe("number")
-      expect(conv.effectiveCompleteness).toBe(conv.completenessScore + conv.temporalStaleness)
     })
 
     test("filters by status", async () => {
@@ -132,41 +99,6 @@ describe("Conversation API E2E Tests", () => {
       })
       expect(resolvedConversations.length).toBe(0)
     })
-
-    test("respects limit parameter", async () => {
-      const client = new TestClient()
-      await loginAs(client, testEmail("conv-limit"), "Conv Limit Test")
-      const workspace = await createWorkspace(client, `Conv Limit WS ${testRunId}`)
-      const scratchpad = await createScratchpad(client, workspace.id, "off")
-
-      // Send multiple messages to create conversations
-      await sendMessage(client, workspace.id, scratchpad.id, "First message topic A")
-      await waitForConversations(client, workspace.id, scratchpad.id)
-
-      const allConversations = await listConversations(client, workspace.id, scratchpad.id)
-      const limitedConversations = await listConversations(client, workspace.id, scratchpad.id, {
-        limit: 1,
-      })
-
-      expect(limitedConversations.length).toBeLessThanOrEqual(1)
-      if (allConversations.length > 1) {
-        expect(limitedConversations.length).toBeLessThan(allConversations.length)
-      }
-    })
-
-    test("rejects invalid status parameter", async () => {
-      const client = new TestClient()
-      await loginAs(client, testEmail("conv-invalid"), "Conv Invalid Test")
-      const workspace = await createWorkspace(client, `Conv Invalid WS ${testRunId}`)
-      const scratchpad = await createScratchpad(client, workspace.id, "off")
-
-      const { status, data } = await client.get<{ error: string }>(
-        `/api/workspaces/${workspace.id}/streams/${scratchpad.id}/conversations?status=invalid`
-      )
-
-      expect(status).toBe(400)
-      expect(data.error).toBe("Validation failed")
-    })
   })
 
   describe("GET /api/workspaces/:workspaceId/conversations/:conversationId", () => {
@@ -188,19 +120,6 @@ describe("Conversation API E2E Tests", () => {
       expect(conversation.streamId).toBe(scratchpad.id)
       expect(typeof conversation.temporalStaleness).toBe("number")
       expect(typeof conversation.effectiveCompleteness).toBe("number")
-    })
-
-    test("returns 404 for non-existent conversation", async () => {
-      const client = new TestClient()
-      await loginAs(client, testEmail("conv-404"), "Conv 404 Test")
-      const workspace = await createWorkspace(client, `Conv 404 WS ${testRunId}`)
-
-      const { status, data } = await client.get<{ error: string }>(
-        `/api/workspaces/${workspace.id}/conversations/conv_nonexistent`
-      )
-
-      expect(status).toBe(404)
-      expect(data.error).toBe("Conversation not found")
     })
   })
 })

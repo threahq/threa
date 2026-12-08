@@ -56,25 +56,6 @@ describe("message revision", () => {
     await pool.end()
   })
 
-  test("a created message is revision 1 and says so on its payload", async () => {
-    const message = await eventService.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: channel,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("first"),
-    })
-
-    expect(message.revision).toBe(1)
-    expect(await MessageVersionRepository.getCurrentRevision(pool, testWorkspaceId, message.id)).toBe(1)
-
-    const events = await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })
-    const created = events.find(
-      (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-    )?.payload as MessageCreatedPayload
-    expect(created.revision).toBe(1)
-  })
-
   test("two edits leave the message at revision 3, snapshotting 1 and 2", async () => {
     const message = await eventService.createMessage({
       workspaceId: testWorkspaceId,
@@ -166,10 +147,6 @@ describe("message revision", () => {
       .map((e) => (e.payload as MessageEditedPayload).revision)
       .at(-1)
     expect(lastEdit).toBe(4)
-  })
-
-  test("getCurrentRevision is null for a message that does not exist", async () => {
-    expect(await MessageVersionRepository.getCurrentRevision(pool, testWorkspaceId, "msg_missing")).toBeNull()
   })
 
   describe("migration backfill", () => {

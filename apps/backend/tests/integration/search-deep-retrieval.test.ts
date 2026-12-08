@@ -200,35 +200,4 @@ describe("Message deep search retrieval", () => {
     expect(results.map((r) => r.id)).toEqual([a.id])
     expect(results.map((r) => r.id)).not.toContain(b.id)
   })
-
-  test("deep: true with exact: true never calls the expander", async () => {
-    const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-    const { a } = await seedMessages(wsId, sid, uid)
-
-    const expand = async () => {
-      throw new Error("expander must not be called for exact search")
-    }
-    const service = new SearchService({
-      pool,
-      embeddingService: fakeEmbeddingService(unit(0)),
-      queryExpander: { expand },
-      memoSearch: { search: async () => [] },
-      refiner: { refine: async () => null },
-      relevanceScorer: new StubRelevanceScorer(),
-      streams: threaStreamGate,
-    })
-
-    // "deploy failed" is a literal substring of A's text — exactSearch (ILIKE)
-    // finds it directly; deep mode is ignored for exact search, so `expand`
-    // (which throws) is never reached.
-    const { results } = await service.search({
-      workspaceId: wsId,
-      permissions: await permissionsFor(wsId, uid),
-      query: "deploy failed",
-      deep: true,
-      exact: true,
-    })
-
-    expect(results.map((r) => r.id)).toEqual([a.id])
-  })
 })

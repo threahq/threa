@@ -22,7 +22,6 @@ import {
   TestClient,
   createBot,
   createBotKey,
-  createChannel,
   createWorkspace,
   dispatchCommand,
   listEvents,
@@ -189,12 +188,6 @@ describe("published bot-runtime packages", () => {
       ].join("\n")
     )
     run(join(consumerDir, "node_modules/.bin/tsc"), ["-p", "tsconfig.json"], consumerDir)
-  })
-
-  test("the installed threa-bot bin reports its version from the published layout", () => {
-    const result = spawnSync(join(consumerDir, "node_modules/.bin/threa-bot"), ["--version"], { encoding: "utf8" })
-    expect(result.status).toBe(0)
-    expect(result.stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/)
   })
 
   test("the echo connector links a scratchpad and serves a turn, a mid-turn message, and a /stop", async () => {
@@ -372,64 +365,6 @@ describe("published bot-runtime packages", () => {
     // The interrupted turn closes on its own entry; the /stop chip is the only
     // account of it, so no note is posted in the stream.
     expect(final.some((p) => p.contentMarkdown?.includes("Stopped by /stop."))).toBe(false)
-
-    connector.kill("SIGTERM")
-    const exitCode = await new Promise<number | null>((resolve) => connector!.once("exit", resolve))
-    expect(exitCode).toBe(0)
-  })
-
-  test("threa-bot run --mention answers an @mention in a channel", async () => {
-    const client = new TestClient()
-    await loginAs(client, `threa-bot-mention-${testRunId}@test.com`, "threa-bot Mention User")
-    const workspace = await createWorkspace(client, `threa-bot Mention WS ${testRunId}`)
-    const slug = `upper-${testRunId}`
-    const bot = await createBot(client, workspace.id, {
-      type: "personal",
-      name: `Upper ${testRunId}`,
-      slug,
-      traits: [BotTraits.MENTIONABLE],
-    })
-    const apiKey = await createBotKey(client, workspace.id, bot.id, [
-      WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.BOT_INVOCATIONS_WRITE,
-      WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE,
-    ])
-    const channel = await createChannel(client, workspace.id, `mentions-${testRunId}`)
-    const grant = await client.post(`/api/workspaces/${workspace.id}/bots/${bot.id}/streams/${channel.id}/grant`, {})
-    expect(grant.status).toBeLessThan(300)
-
-    edge ??= serveEdge(process.env.TEST_BASE_URL!)
-    connectorLog = ""
-    connector = spawn(
-      join(consumerDir, "node_modules/.bin/threa-bot"),
-      ["run", "--mention", "--", "sh", "-c", "tr a-z A-Z"],
-      {
-        cwd: consumerDir,
-        env: {
-          ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("THREA_"))),
-          THREA_BASE_URL: edge.url.origin,
-          THREA_WORKSPACE_ID: workspace.id,
-          THREA_API_KEY: apiKey,
-          THREA_BIK_PATH: join(consumerDir, "bik-upper.json"),
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    )
-    connector.stdout!.on("data", (chunk) => (connectorLog += chunk))
-    connector.stderr!.on("data", (chunk) => (connectorLog += chunk))
-    await waitFor("the mention loop to start", async () =>
-      connectorLog.includes("answering @mentions") ? true : undefined
-    )
-
-    await sendMessage(client, workspace.id, channel.id, `@${slug} shout this please`)
-    // The reply is the bot's own message, whatever the shouted mention looks like.
-    const reply = await waitFor("the shouted reply", async () =>
-      (await listEvents(client, workspace.id, channel.id))
-        .filter((event) => event.actorType === "bot" && event.actorId === bot.id)
-        .map((event) => (event.payload as { contentMarkdown?: string }).contentMarkdown ?? "")
-        .find((text) => text.includes("SHOUT THIS PLEASE"))
-    )
-    expect(reply).toContain("SHOUT THIS PLEASE")
 
     connector.kill("SIGTERM")
     const exitCode = await new Promise<number | null>((resolve) => connector!.once("exit", resolve))

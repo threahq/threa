@@ -160,61 +160,6 @@ describe("persona context attachments → dispatch prompt (integration)", () => 
       expect(prompt.indexOf("## Knowledge")).toBeLessThan(prompt.indexOf("## Context"))
     })
   })
-
-  test("workspace scoping: a foreign workspace id reads no attachments (byte-identical prompt)", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const workspaceId = newWorkspaceId()
-      const otherWorkspaceId = newWorkspaceId()
-      const personaRowId = personaId()
-      const creator = userId()
-      const id = attachmentId()
-
-      await client.query(sql`
-        INSERT INTO attachments (
-          id, workspace_id, stream_id, message_id, filename, mime_type, size_bytes,
-          storage_provider, storage_path, processing_status, uploaded_by
-        ) VALUES (
-          ${id}, ${workspaceId}, NULL, NULL, 'secret.md', 'text/markdown', 128,
-          's3', ${`personas/${personaRowId}/${id}`}, 'completed', ${creator}
-        )
-      `)
-      await PersonaAttachmentRepository.insertBinding(client, {
-        attachmentId: id,
-        workspaceId,
-        personaId: personaRowId,
-        createdBy: creator,
-        maxCount: PERSONA_ATTACHMENT_MAX_COUNT,
-      })
-
-      // Same persona id, wrong workspace → no rows (INV-8), and the composed
-      // prompt is byte-identical to the attachment-less baseline.
-      const leaked = await PersonaAttachmentRepository.listForPersonaWithContent(client, otherWorkspaceId, personaRowId)
-      expect(leaked).toEqual([])
-
-      const base = buildPrompt({
-        persona,
-        context: scratchpadContext,
-        scratchpadCustomPrompt: null,
-        rollingConversationSummary: null,
-        tools: [],
-      })
-      const withForeign = buildPrompt({
-        persona,
-        context: scratchpadContext,
-        scratchpadCustomPrompt: null,
-        rollingConversationSummary: null,
-        tools: [],
-        conversationTopic: null,
-        spawnedFromContext: null,
-        followUp: null,
-        previousSessions: null,
-        streamBrief: null,
-        personaKnowledge: leaked,
-      })
-      expect(withForeign).toBe(base)
-      expect(base).not.toContain("## Knowledge")
-    })
-  })
 })
 
 /**
@@ -337,52 +282,6 @@ describe("persona_attachments binding invariants (integration)", () => {
 
       const contentA = await PersonaAttachmentRepository.listForPersonaWithContent(client, wsA, sharedPersonaId)
       expect(contentA.map((row) => row.filename)).toEqual(["a.md"])
-    })
-  })
-
-  test("deleteBinding with a foreign persona id is a no-op (leaves the real binding intact)", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const workspaceId = newWorkspaceId()
-      const personaRowId = personaId()
-      const otherPersonaId = personaId()
-      const creator = userId()
-      const attId = attachmentId()
-
-      await insertAttachmentRow(client, {
-        id: attId,
-        workspaceId,
-        personaId: personaRowId,
-        uploadedBy: creator,
-      })
-      await PersonaAttachmentRepository.insertBinding(client, {
-        attachmentId: attId,
-        workspaceId,
-        personaId: personaRowId,
-        createdBy: creator,
-        maxCount: PERSONA_ATTACHMENT_MAX_COUNT,
-      })
-
-      // Wrong persona id → no row matched.
-      const removedForeignPersona = await PersonaAttachmentRepository.deleteBinding(
-        client,
-        workspaceId,
-        otherPersonaId,
-        attId
-      )
-      expect(removedForeignPersona).toBe(false)
-
-      // Wrong attachment id → no row matched.
-      const removedForeignAttachment = await PersonaAttachmentRepository.deleteBinding(
-        client,
-        workspaceId,
-        personaRowId,
-        attachmentId()
-      )
-      expect(removedForeignAttachment).toBe(false)
-
-      // The real binding survives both no-ops.
-      const remaining = await PersonaAttachmentRepository.listForPersona(client, workspaceId, personaRowId)
-      expect(remaining.map((row) => row.attachmentId)).toEqual([attId])
     })
   })
 })

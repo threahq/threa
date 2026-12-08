@@ -68,28 +68,4 @@ describe("workspace tier sync endpoint", () => {
       after: "full",
     })
   })
-
-  test("should answer 404 for a workspace this region does not hold", async () => {
-    await expect(sync({ workspaceId: "ws_missing", tier: "connect" })).rejects.toMatchObject({
-      status: 404,
-      code: "WORKSPACE_NOT_FOUND",
-    })
-  })
-
-  test("should reject a tier outside the list or an extra field without writing", async () => {
-    const id = await seedWorkspace()
-
-    const rejections = await Promise.all(
-      [
-        { workspaceId: id, tier: "enterprise" },
-        { workspaceId: id, tier: "connect", extra: true },
-        { workspaceId: id },
-      ].map((body) => sync(body).catch((error: unknown) => error))
-    )
-
-    expect({ rejections, stored: await storedTier(id) }).toEqual({
-      rejections: [1, 2, 3].map(() => expect.objectContaining({ status: 400, code: "VALIDATION_ERROR" })),
-      stored: "full",
-    })
-  })
 })

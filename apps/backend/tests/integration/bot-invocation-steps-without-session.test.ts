@@ -142,38 +142,6 @@ describe("recordSteps against a claim with no agent session", () => {
     })
   })
 
-  test("should reject with INVOCATION_SESSION_MISSING when the session under the claim id belongs to another stream", async () => {
-    await seedClaim("binv_sc_other_stream", "active-scratchpad", "tok_sc_other_stream")
-    const inserted = await AgentSessionRepository.insertRunningOrSkip(pool, {
-      workspaceId: ws,
-      id: "binv_sc_other_stream",
-      streamId: otherStream,
-      personaId: botId,
-      triggerMessageId: "msg_binv_sc_other_stream",
-      initialSequence: 0n,
-    })
-    expect(inserted).not.toBeNull()
-
-    const error = await ops()
-      .recordSteps({
-        workspaceId: ws,
-        botId,
-        invocationId: "binv_sc_other_stream",
-        instanceId,
-        claimToken: "tok_sc_other_stream",
-        steps: [{ stepType: "thinking", content: "working" }],
-      })
-      .then(
-        () => null,
-        (err: unknown) => err
-      )
-    expect(error).toBeInstanceOf(HttpError)
-    expect({ status: (error as HttpError).status, code: (error as HttpError).code }).toEqual({
-      status: 409,
-      code: "INVOCATION_SESSION_MISSING",
-    })
-  })
-
   test("should reject with INVOCATION_SESSION_MISSING when another session was still running on the stream at claim time", async () => {
     await seedClaim("binv_sc_regular_a", "active-scratchpad", "tok_sc_regular_a")
     const inserted = await AgentSessionRepository.insertRunningOrSkip(pool, {

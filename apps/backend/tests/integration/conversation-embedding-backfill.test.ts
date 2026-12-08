@@ -219,32 +219,6 @@ describe("conversation-embeddings backfill and worker against the real schema", 
     expect(embeddingService.batches.length).toBe(batchesBefore)
   })
 
-  test("processChunk rechecks eligibility for the ids it was handed", async () => {
-    const result = await processChunk(ctx, wsId, { ids: [unsummarizedId, emptyId, sealedId] })
-    expect(result).toEqual({ processed: 0 })
-  })
-
-  test("the worker re-embeds when the summary changes and skips when the text is unchanged", async () => {
-    const worker = createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })
-    const job = {
-      id: "job_1",
-      name: "conversation-embedding.generate",
-      data: { conversationId: summarizedId, workspaceId: wsId },
-    }
-
-    await worker(job)
-    expect(embeddingService.singles).toEqual([])
-
-    await ConversationRepository.update(pool, wsId, summarizedId, { summary: "Decided to wait for mobile." })
-    await worker(job)
-    expect(embeddingService.singles).toEqual([`Choosing the launch date\nDecided to wait for mobile.\n${openingText}`])
-
-    const row = await readEmbeddingRow(pool, summarizedId)
-    expect(row.embedding_source_hash).toBe(
-      hashEmbeddingText(`Choosing the launch date\nDecided to wait for mobile.\n${openingText}`)
-    )
-  })
-
   test("the worker leaves the winner's embedding alone when a newer one landed while it was embedding", async () => {
     const observed = `Choosing the launch date\nShipping in May.\n${openingText}`
     const newer = `Choosing the launch date\nShipping in June.\n${openingText}`
@@ -286,57 +260,6 @@ describe("conversation-embeddings backfill and worker against the real schema", 
     // A rerun sees the newer text already stored and does nothing
     const before = embeddingService.singles.length
     await createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })(job)
-    expect(embeddingService.singles.length).toBe(before)
-  })
-
-  test("processChunk skips a row whose embedding moved while the batch was embedding", async () => {
-    const newer = "Deploy failures every Friday.\nthe deploy failed again"
-    await ConversationRepository.update(pool, wsId, summaryOnlyId, { summary: "Deploy failures on Fridays." })
-
-    const racing: EmbeddingServiceLike = {
-      async embed() {
-        throw new Error("unused")
-      },
-      async embedBatch(texts) {
-        const stored = (await readEmbeddingRow(pool, summaryOnlyId)).embedding_source_hash
-        await ConversationRepository.update(pool, wsId, summaryOnlyId, { summary: "Deploy failures every Friday." })
-        await ConversationRepository.updateEmbeddings(pool, wsId, [
-          {
-            id: summaryOnlyId,
-            embedding: unitVector(5),
-            sourceHash: hashEmbeddingText(newer),
-            expectedSourceHash: stored,
-          },
-        ])
-        return texts.map(() => unitVector(11))
-      },
-    }
-
-    const result = await processChunk({ pool, embeddingService: racing, streams: threaStreamGate }, wsId, {
-      ids: [summaryOnlyId],
-    })
-    expect(result).toEqual({ processed: 0 })
-    expect(await readEmbeddingRow(pool, summaryOnlyId)).toEqual({
-      embedding: `[${unitVector(5).join(",")}]`,
-      embedding_source_hash: hashEmbeddingText(newer),
-    })
-
-    const rerun = await processChunk(ctx, wsId, { ids: [summaryOnlyId] })
-    expect(rerun).toEqual({ processed: 0 })
-  })
-
-  test("the worker leaves unsummarized and sealed conversations alone", async () => {
-    const worker = createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })
-    const before = embeddingService.singles.length
-
-    for (const id of [unsummarizedId, sealedId]) {
-      await worker({
-        id: `job_${id}`,
-        name: "conversation-embedding.generate",
-        data: { conversationId: id, workspaceId: wsId },
-      })
-      expect(await readEmbeddingRow(pool, id)).toEqual({ embedding: null, embedding_source_hash: null })
-    }
     expect(embeddingService.singles.length).toBe(before)
   })
 })

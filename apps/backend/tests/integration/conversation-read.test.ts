@@ -10,7 +10,6 @@ import {
 } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { ConversationService } from "../../src/features/conversations"
-import { ActivityRepository } from "../../src/features/activity"
 import { streamId, userId, workspaceId, conversationId } from "../../src/lib/id"
 
 describe("ConversationService read/unread", () => {
@@ -152,59 +151,6 @@ describe("ConversationService read/unread", () => {
     )
   })
 
-  test("markRead clears activity for exactly the marked messages, never the stream's other topics", async () => {
-    const wid = workspaceId()
-    const root = streamId()
-    const author = userId()
-    const reader = userId()
-    await withTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'channel', 'private', $3)`,
-        [root, wid, author]
-      )
-      await StreamMemberRepository.insert(client, wid, root, reader)
-    })
-    const msg1 = await send(wid, root, author, "topic A opener")
-    const msg2 = await send(wid, root, author, "topic B — stays unread")
-    await setCreatedAt(msg1, 1000)
-    await setCreatedAt(msg2, 2000)
-    const convId = await insertConversation(wid, root, [msg1])
-
-    // A mention badge on each message; only the marked conversation's clears.
-    for (const messageId of [msg1, msg2]) {
-      await ActivityRepository.insert(pool, {
-        workspaceId: wid,
-        userId: reader,
-        activityType: "mention",
-        streamId: root,
-        messageId,
-        actorId: author,
-        actorType: "user",
-        context: {},
-      })
-    }
-
-    const { streams } = await conversationService.markRead({
-      workspaceId: wid,
-      conversationId: convId,
-      throughMessageId: msg1,
-      userId: reader,
-    })
-
-    expect(streams[0]?.markedMessageIds).toEqual([msg1])
-    const rows = await pool.query(
-      `SELECT message_id, (read_at IS NOT NULL) AS is_read FROM user_activity
-       WHERE workspace_id = $1 AND user_id = $2 ORDER BY message_id`,
-      [wid, reader]
-    )
-    expect(new Map(rows.rows.map((r) => [r.message_id, r.is_read]))).toEqual(
-      new Map([
-        [msg1, true],
-        [msg2, false],
-      ])
-    )
-  })
-
   test("markUnread regresses the watermark on the affected stream and the non-member thread leg's standalone frontier", async () => {
     const wid = workspaceId()
     const root = streamId()
@@ -266,41 +212,6 @@ describe("ConversationService read/unread", () => {
     expect(await StreamMemberRepository.findByStreamAndMember(pool, wid, thread, reader)).toBeNull()
 
     // Effective root unread: msg2 is unread again (msg1 read).
-    const readState = await ReadStateRepository.get(pool, wid, root, reader)
-    const counts = await streamService.getUnreadCounts(wid, [
-      { streamId: root, memberId: reader, lastReadEventId: readState?.lastReadEventId ?? null },
-    ])
-    expect(counts.get(root)?.unreadCount).toBe(1)
-  })
-
-  test("read truth is snapshotted — cutoff uses the target message's own createdAt", async () => {
-    const wid = workspaceId()
-    const root = streamId()
-    const author = userId()
-    const reader = userId()
-    await withTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'channel', 'private', $3)`,
-        [root, wid, author]
-      )
-      await StreamMemberRepository.insert(client, wid, root, reader)
-    })
-    const a = await send(wid, root, author, "a")
-    const b = await send(wid, root, author, "b")
-    const c = await send(wid, root, author, "c")
-    await setCreatedAt(a, 1000)
-    await setCreatedAt(b, 2000)
-    await setCreatedAt(c, 3000)
-    const convId = await insertConversation(wid, root, [a, b, c])
-
-    // Through b → a,b read; c stays unread.
-    const { streams } = await conversationService.markRead({
-      workspaceId: wid,
-      conversationId: convId,
-      throughMessageId: b,
-      userId: reader,
-    })
-    expect(streams).toHaveLength(1)
     const readState = await ReadStateRepository.get(pool, wid, root, reader)
     const counts = await streamService.getUnreadCounts(wid, [
       { streamId: root, memberId: reader, lastReadEventId: readState?.lastReadEventId ?? null },

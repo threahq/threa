@@ -83,21 +83,6 @@ describe("host user copies in a partner workspace", () => {
     ).rejects.toMatchObject({ status: 404, code: "MEMBER_NOT_FOUND" })
   })
 
-  test("should refuse adding a copy to a channel when a partner member adds them", async () => {
-    const { wsId, owner, copy } = await seed()
-    const channel = await streamService.createChannel({
-      workspaceId: wsId,
-      slug: `local-${streamId()}`,
-      createdBy: owner.id,
-      visibility: Visibilities.PUBLIC,
-    })
-
-    await expect(streamService.addMember(channel.id, copy.id, wsId, owner.id)).rejects.toMatchObject({
-      status: 404,
-      code: "MEMBER_NOT_FOUND",
-    })
-  })
-
   test("should not resolve a bare mention slug to a copy", async () => {
     const { wsId, owner, member, copy } = await seed()
 

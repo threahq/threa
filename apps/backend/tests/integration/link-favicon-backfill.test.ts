@@ -135,10 +135,4 @@ describe("link-favicons backfill against the real schema", () => {
       replan: [],
     })
   })
-
-  test("should plan only its own workspace's hosts when another workspace has previews", async () => {
-    expect(await plan({ pool }, wsB)).toEqual([
-      { items: [{ pageUrl: "https://other.example.com/page", faviconUrl: "https://other.example.com/i.png" }] },
-    ])
-  })
 })

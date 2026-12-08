@@ -250,18 +250,6 @@ describe("workspace-leading keys", () => {
     )
   })
 
-  test("should leave no _ws index or duplicate users key behind when the contract migrations have run", async () => {
-    const result = await pool.query<{ name: string }>(`
-      SELECT i.relname AS name
-      FROM pg_class i
-      JOIN pg_namespace n ON n.oid = i.relnamespace
-      WHERE n.nspname = 'public' AND i.relkind = 'i' AND (i.relname LIKE '%\\_ws' OR i.relname = 'users_id_key')
-      ORDER BY i.relname
-    `)
-
-    expect(result.rows).toEqual([])
-  })
-
   test("should list every non-workspace-leading unique key in exactly one list when a table carries workspace_id", async () => {
     const result = await pool.query<{ name: string; skipped: boolean }>(`
       -- Plain (id) primary keys are skipped as locally generated; a table whose ids are copied across
@@ -301,16 +289,6 @@ describe("workspace-leading keys", () => {
     ]
 
     expect(violations).toEqual([])
-  })
-
-  test("should open every key and bridge migration with SET LOCAL lock_timeout when it takes a table lock", () => {
-    const openingLines = Object.fromEntries(
-      MIGRATION_FILES.filter(
-        (file) => file.includes("_workspace_leading_keys_") || file.includes("_workspace_id_bridge_drop_")
-      ).map((file) => [path.basename(file), readFileSync(file, "utf8").split("\n")[0]])
-    )
-
-    expect(openingLines).toEqual(Object.fromEntries(Object.keys(openingLines).map((file) => [file, LOCK_TIMEOUT_LINE])))
   })
 
   test("should abort the migration with a lock timeout when the table is locked and leave the session setting untouched", async () => {

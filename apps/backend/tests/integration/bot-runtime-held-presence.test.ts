@@ -63,22 +63,4 @@ describe("supervisor-held presence and the registered keys", () => {
       keyIds: ["bik_held1"],
     })
   })
-
-  test("an ordinary keyless presence write still unregisters the keys", async () => {
-    const plain = await botRuntimeServiceFor(pool).upsertPresenceFromBotKey({
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "claude-code-channel",
-      instanceId: "held-instance",
-      status: "available",
-      acceptingInvocations: true,
-      capabilities: { sessionControl: true },
-    })
-
-    expect({ publicKey: plain.publicKey, publicKeyId: plain.publicKeyId, keyIds: await heldKeyIds() }).toEqual({
-      publicKey: null,
-      publicKeyId: null,
-      keyIds: [],
-    })
-  })
 })

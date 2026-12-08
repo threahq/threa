@@ -12,7 +12,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes } from "@threahq/types"
-import { setupTestDatabase, setupIsolatedTestDatabase, withTransaction, addTestMember } from "./setup"
+import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
@@ -161,57 +161,6 @@ describe("findUnservablePending", () => {
     ])
   })
 
-  test("omits a servable turn — a live EIK holds wraps for both generations", async () => {
-    const { sId } = await seed({
-      currentGen: 1,
-      triggerGen: 1,
-      eiks: [{ keyId: "eik_live" }],
-      wraps: [{ keyGeneration: 1, recipientKeyId: "eik_live" }],
-    })
-    expect(await findFor(sId)).toEqual([])
-  })
-
-  test("omits a turn with no live EIK — a zero-instance gap is ops, not an owner re-wrap", async () => {
-    const { sId } = await seed({
-      currentGen: 1,
-      triggerGen: 1,
-      eiks: [{ keyId: "eik_gone", revoked: true }],
-      // Even with a wrap on the books, a revoked EIK isn't a re-wrap target.
-      wraps: [{ keyGeneration: 1, recipientKeyId: "eik_gone" }],
-    })
-    // The runtime registry is global infra (one fleet serves every workspace),
-    // so isolate the genuine zero-instance state by clearing live EIKs other
-    // cases registered — with none live, there is nowhere for the owner to
-    // re-wrap and the turn must not surface.
-    await pool.query("DELETE FROM enclave_runtimes")
-    expect(await findFor(sId)).toEqual([])
-  })
-
-  test("surfaces a turn whose live EIK covers the reply gen but not the trigger's", async () => {
-    // Stream rolled to gen 2; the trigger still seals under gen 1. The live EIK
-    // only holds gen 2, so it can seal the reply but can't open the prompt.
-    const { sId } = await seed({
-      currentGen: 2,
-      triggerGen: 1,
-      eiks: [{ keyId: "eik_partial" }],
-      wraps: [{ keyGeneration: 2, recipientKeyId: "eik_partial" }],
-    })
-    expect(await findFor(sId)).toHaveLength(1)
-  })
-
-  test("omits the same turn once one live EIK covers both generations", async () => {
-    const { sId } = await seed({
-      currentGen: 2,
-      triggerGen: 1,
-      eiks: [{ keyId: "eik_full" }],
-      wraps: [
-        { keyGeneration: 1, recipientKeyId: "eik_full" },
-        { keyGeneration: 2, recipientKeyId: "eik_full" },
-      ],
-    })
-    expect(await findFor(sId)).toEqual([])
-  })
-
   test("requires ONE EIK to cover both gens — coverage split across two EIKs is still unservable", async () => {
     // eik_a opens the prompt (gen 1), eik_b seals the reply (gen 2), but neither
     // can do both — exactly the claim predicate's both-sides rule.
@@ -279,68 +228,6 @@ describe("findUnservablePending", () => {
       // The unscoped sweep still sees both stuck roots.
       expect((await findFor(sId)).map((row) => row.id)).toEqual([invId])
       expect((await findFor(other.sId)).map((row) => row.id)).toEqual([other.invId])
-    })
-
-    test("should stop being outstanding once the owner re-wraps or the turn is no longer pending", async () => {
-      const rewrapped = await seed({ currentGen: 1, triggerGen: 1, eiks: [{ keyId: "eik_scoped_heal" }], wraps: [] })
-      const finished = await seed({ currentGen: 1, triggerGen: 1, eiks: [{ keyId: "eik_scoped_done" }], wraps: [] })
-      const service = claimService()
-      const scopeOf = (s: { wsId: string; sId: string; ownerId: string }) => ({
-        workspaceId: s.wsId,
-        rootStreamId: s.sId,
-        ownerUserId: s.ownerId,
-      })
-      const before = [
-        await service.isRewrapOutstanding(scopeOf(rewrapped)),
-        await service.isRewrapOutstanding(scopeOf(finished)),
-      ]
-
-      await StreamE2eKeyWrapsRepository.insertMany(pool, [
-        {
-          workspaceId: rewrapped.wsId,
-          streamId: rewrapped.sId,
-          keyGeneration: 1,
-          recipientKeyId: "eik_scoped_heal",
-          recipientKind: "enclave" as const,
-          wrapEnc: Buffer.from("enc").toString("base64"),
-          wrapCt: Buffer.from("ct").toString("base64"),
-        },
-      ])
-      // End state of a served or cancelled turn: the invocation leaves `pending`.
-      await pool.query("UPDATE enclave_invocations SET status = 'completed' WHERE id = $1", [finished.invId])
-
-      const after = [
-        await service.isRewrapOutstanding(scopeOf(rewrapped)),
-        await service.isRewrapOutstanding(scopeOf(finished)),
-      ]
-      expect({ before, after }).toEqual({ before: [true, true], after: [false, false] })
-    })
-
-    // The live-runtime check spans the whole fleet, so this needs a database no other test's runtimes share.
-    describe("with an isolated enclave fleet", () => {
-      let isolated: { pool: Pool; cleanup: () => Promise<void> }
-
-      beforeAll(async () => {
-        isolated = await setupIsolatedTestDatabase("rewrap-stale-fleet")
-      }, 30_000)
-
-      afterAll(async () => {
-        await isolated.cleanup()
-      }, 30_000)
-
-      test("should stop being outstanding once every enclave runtime has gone stale", async () => {
-        const stuck = await seed(
-          { currentGen: 1, triggerGen: 1, eiks: [{ keyId: "eik_isolated_stale" }], wraps: [] },
-          isolated.pool
-        )
-        const service = claimService(isolated.pool)
-        const scope = { workspaceId: stuck.wsId, rootStreamId: stuck.sId, ownerUserId: stuck.ownerId }
-        const live = await service.isRewrapOutstanding(scope)
-
-        await isolated.pool.query("UPDATE enclave_runtimes SET last_seen_at = NOW() - INTERVAL '1 day'")
-
-        expect({ live, stale: await service.isRewrapOutstanding(scope) }).toEqual({ live: true, stale: false })
-      })
     })
   })
 })

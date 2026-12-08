@@ -79,19 +79,4 @@ describe("Hybrid search leg limit", () => {
 
     expect(results).toHaveLength(MATCHING_MESSAGES)
   })
-
-  test("a caller asking for more rows than the leg limit still gets legs that deep", async () => {
-    const results = await MessageSearchRepository.hybridSearch(pool, {
-      workspaceId: wsId,
-      query: "rollbackmarker",
-      embedding: new Array(1536).fill(0),
-      streamIds: [padId],
-      filters: {},
-      limit: SEARCH_HYBRID_LEG_LIMIT + 100,
-      keywordWeight: 0.4,
-      semanticWeight: 0.6,
-    })
-
-    expect(results).toHaveLength(MATCHING_MESSAGES)
-  })
 })

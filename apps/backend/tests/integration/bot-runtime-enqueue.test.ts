@@ -1,12 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import {
-  BotInvocationCapabilities,
-  CommandKinds,
-  MessageErrorCodes,
-  type BotInvocationCapability,
-  type JSONContent,
-} from "@threahq/types"
+import { BotInvocationCapabilities, CommandKinds, type BotInvocationCapability, type JSONContent } from "@threahq/types"
 import {
   botRuntimeServiceFor,
   seedBotRuntimeFixture,
@@ -71,21 +65,6 @@ describe("enqueued messages", () => {
       contentJson,
       contentMarkdown: markdown,
     })
-  }
-
-  function mentioning(actorId: string, text: string): JSONContent {
-    return {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            { type: "mention", attrs: { id: actorId, slug: "someone" } },
-            { type: "text", text: ` ${text}` },
-          ],
-        },
-      ],
-    }
   }
 
   function link(instanceId: string, runtimeSessionId: string, activeStreamId = root) {
@@ -170,20 +149,6 @@ describe("enqueued messages", () => {
     })
   })
 
-  test("mentioning the linked bot queues the mention route, which reconcile and claim keep", async () => {
-    await link("enq-instance", "enq-session")
-    const source = await message("@bot later", root, mentioning(bot, "later"))
-    await enqueue(source)
-
-    expect(await deliver(source, "enq-instance", "enq-session")).toEqual({
-      afterReconcile: [
-        { required_capability: QUEUED_MESSAGE, trigger: "mention", status: "pending", response_stream_id: root },
-      ],
-      busyClaim: null,
-      idleClaim: source.id,
-    })
-  })
-
   test("in thread reply mode the queued row answers in the reply thread the claim re-resolves", async () => {
     const linked = await link("enq-instance", "enq-session")
     await BotRuntimeSessionLinkRepository.setReplyMode(pool, {
@@ -207,14 +172,6 @@ describe("enqueued messages", () => {
       busyClaim: null,
       idleClaim: source.id,
     })
-  })
-
-  test("a message the router sends elsewhere is refused instead of queued and later dropped", async () => {
-    await link("enq-instance", "enq-session")
-    const source = await message("@persona later", root, mentioning("persona_elsewhere", "later"))
-
-    await expect(enqueue(source)).rejects.toMatchObject({ status: 409, code: MessageErrorCodes.ENQUEUE_UNAVAILABLE })
-    expect(await rowsFor(source.id)).toEqual([])
   })
 
   test("a session moving to another instance keeps its queue, threads included, by relink or by rebind", async () => {

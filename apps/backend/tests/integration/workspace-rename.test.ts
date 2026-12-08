@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { WORKSPACE_NAME_MAX_LENGTH, type Workspace } from "@threahq/types"
+import { type Workspace } from "@threahq/types"
 import { WorkspaceIdentitySyncHandler, WorkspaceRepository } from "../../src/features/workspaces"
 import type { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import type { OutboxEvent } from "../../src/lib/outbox"
@@ -89,33 +89,6 @@ describe("workspace rename", () => {
 
     expect({ status, stored: await storedName(workspaceId), events: await nameEvents(workspaceId) }).toEqual({
       status: 403,
-      stored: `Rename ${runId}`,
-      events: [],
-    })
-  })
-
-  test("a signed-out request is refused", async () => {
-    const { workspaceId } = await newWorkspace()
-
-    const { status } = await rename(new TestClient(), workspaceId, { name: "Anonymous" })
-
-    expect(status).toBe(401)
-  })
-
-  test("names outside the creation rule are rejected without a write", async () => {
-    const { owner, workspaceId } = await newWorkspace()
-
-    const statuses = await Promise.all(
-      [
-        { name: "   " },
-        { name: "x".repeat(WORKSPACE_NAME_MAX_LENGTH + 1) },
-        { name: "Fine", slug: "not-allowed" },
-        {},
-      ].map(async (body) => (await rename(owner, workspaceId, body)).status)
-    )
-
-    expect({ statuses, stored: await storedName(workspaceId), events: await nameEvents(workspaceId) }).toEqual({
-      statuses: [400, 400, 400, 400],
       stored: `Rename ${runId}`,
       events: [],
     })

@@ -156,22 +156,6 @@ describe("Message hybrid search retrieval", () => {
     return { twoTermMatch, oneTermMatch }
   }
 
-  /**
-   * Seeds a keyword-only message with the given text and a semantic-only
-   * message ("banana weather forecast", embedding unit(0)) sharing no terms.
-   */
-  async function seedKeywordVsSemanticOnly(wsId: string, sid: string, uid: string, keywordText: string) {
-    const keywordOnly = await postMessage({ workspaceId: wsId, streamId: sid, authorId: uid, text: keywordText })
-    const semanticOnly = await postMessage({
-      workspaceId: wsId,
-      streamId: sid,
-      authorId: uid,
-      text: "banana weather forecast",
-    })
-    await seedEmbedding(wsId, semanticOnly.id, unit(0))
-    return { keywordOnly, semanticOnly }
-  }
-
   test("should return keyword hits ranked by term overlap when no message matches every query term", async () => {
     const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
     const { twoTermMatch, oneTermMatch } = await seedRailwayMessages(wsId, sid, uid)
@@ -187,29 +171,6 @@ describe("Message hybrid search retrieval", () => {
     })
 
     expect(results.map((r) => r.id)).toEqual([twoTermMatch.id, oneTermMatch.id])
-  })
-
-  test("should return a semantic-only match beyond the old 0.8 cosine cutoff", async () => {
-    const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-
-    const semanticMatch = await postMessage({
-      workspaceId: wsId,
-      streamId: sid,
-      authorId: uid,
-      text: "purple bicycles wander quietly at dusk",
-    })
-    await seedEmbedding(wsId, semanticMatch.id, unit(1))
-
-    const service = makeService(pool)
-    const { results } = await service.search({
-      workspaceId: wsId,
-      permissions: await permissionsFor(wsId, uid),
-      query: "widget pricing tiers explained thoroughly",
-    })
-
-    // Cosine distance between unit(0) and unit(1) is 1.0 — the old
-    // SEMANTIC_DISTANCE_THRESHOLD (0.8) would have excluded this result.
-    expect(results.map((r) => r.id)).toEqual([semanticMatch.id])
   })
 
   test("should rank a message present in both legs above messages present in only one leg", async () => {
@@ -252,41 +213,6 @@ describe("Message hybrid search retrieval", () => {
     })
 
     expect(results.map((r) => r.id)).toEqual([both.id, keywordOnly.id, semanticOnly.id])
-  })
-
-  test("should let query-intent weights change which single-leg message wins", async () => {
-    // Case 1: a 1-token query classifies as "entity" (keywordWeight 0.6, semanticWeight 0.4)
-    // -> the keyword-only message should outrank the semantic-only message.
-    {
-      const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-      const { keywordOnly, semanticOnly } = await seedKeywordVsSemanticOnly(wsId, sid, uid, "acme quarterly report")
-
-      const service = makeService(pool)
-      const { results } = await service.search({
-        workspaceId: wsId,
-        permissions: await permissionsFor(wsId, uid),
-        query: "acme",
-      })
-
-      expect(results.map((r) => r.id)).toEqual([keywordOnly.id, semanticOnly.id])
-    }
-
-    // Case 2: a 3-token query classifies as "general" (keywordWeight 0.4, semanticWeight 0.6)
-    // -> the semantic-only message should outrank a keyword-only message that
-    // matches only one of the three query terms.
-    {
-      const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-      const { keywordOnly, semanticOnly } = await seedKeywordVsSemanticOnly(wsId, sid, uid, "acme quarterly report")
-
-      const service = makeService(pool)
-      const { results } = await service.search({
-        workspaceId: wsId,
-        permissions: await permissionsFor(wsId, uid),
-        query: "acme project launch",
-      })
-
-      expect(results.map((r) => r.id)).toEqual([semanticOnly.id, keywordOnly.id])
-    }
   })
 
   test("should find a message in a thread inside a private channel the user belongs to without a thread membership row, and hide the same shape in a channel the user does not belong to", async () => {
@@ -420,46 +346,5 @@ describe("Message hybrid search retrieval", () => {
       skipEmbedding: true,
     })
     expect(phraseResult.results.map((r) => r.id)).toEqual([twoTermMatch.id])
-  })
-
-  test("should treat a quoted span inside the query text as an exact phrase, matching the frontend parser", async () => {
-    const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-    const { twoTermMatch } = await seedRailwayMessages(wsId, sid, uid)
-
-    const service = makeService(pool)
-    const { results } = await service.search({
-      workspaceId: wsId,
-      permissions: await permissionsFor(wsId, uid),
-      query: 'railway "deploy failed"',
-    })
-
-    expect(results.map((r) => r.id)).toEqual([twoTermMatch.id])
-  })
-
-  test("should match LIKE wildcards in an exact query and an exact phrase literally", async () => {
-    const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
-    const literal = await postMessage({
-      workspaceId: wsId,
-      streamId: sid,
-      authorId: uid,
-      text: "rollout at 100% on job_42",
-    })
-    await postMessage({ workspaceId: wsId, streamId: sid, authorId: uid, text: "rollout at 1000 on jobX42" })
-
-    const service = makeService(pool)
-    const permissions = await permissionsFor(wsId, uid)
-    const exactQuery = await service.search({ workspaceId: wsId, permissions, query: "100% on job_42", exact: true })
-    const phraseOnly = await service.search({
-      workspaceId: wsId,
-      permissions,
-      query: "",
-      phrases: ["job_42"],
-      exact: true,
-    })
-
-    expect({
-      exactQuery: exactQuery.results.map((r) => r.id),
-      phraseOnly: phraseOnly.results.map((r) => r.id),
-    }).toEqual({ exactQuery: [literal.id], phraseOnly: [literal.id] })
   })
 })

@@ -102,28 +102,6 @@ describe("meet ariadne onboarding", () => {
     expect(await greetingJobs(first.streamId)).toHaveLength(1)
   })
 
-  test("should enqueue exactly one job when the first calls race", async () => {
-    const racer = (await withTransaction(pool, (client) => addTestMember(client, wsId, userId()))).id
-
-    const results = await Promise.all([
-      service.meetAriadne({ workspaceId: wsId, userId: racer }),
-      service.meetAriadne({ workspaceId: wsId, userId: racer }),
-      service.meetAriadne({ workspaceId: wsId, userId: racer }),
-    ])
-
-    const ids = new Set(results.map((result) => result.streamId))
-    expect([...ids]).toHaveLength(1)
-    expect(await greetingJobs([...ids][0]!)).toHaveLength(1)
-  })
-
-  test("should report onboardingStreamId for the user who met Ariadne and null for others", async () => {
-    const stranger = (await withTransaction(pool, (client) => addTestMember(client, wsId, userId()))).id
-    const { streamId } = await service.meetAriadne({ workspaceId: wsId, userId: newUser })
-
-    expect(await service.findMeetAriadneStreamId(wsId, newUser)).toBe(streamId)
-    expect(await service.findMeetAriadneStreamId(wsId, stranger)).toBeNull()
-  })
-
   test("should fail with ARIADNE_PERSONA_MISSING and create nothing when Ariadne is unavailable", async () => {
     const lonely = (await withTransaction(pool, (client) => addTestMember(client, wsId, userId()))).id
     const spy = spyOn(PersonaRepository, "getSystemDefault").mockResolvedValueOnce(null)

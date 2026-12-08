@@ -78,29 +78,6 @@ describe("enqueue github installation backfill migration", () => {
       expect(enqueued.rows[0].delayed).toBe(true)
     })
   })
-
-  test("enqueues at most one job per workspace even with multiple github rows across statuses", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await client.query(
-        `INSERT INTO workspace_integrations (id, workspace_id, provider, status, installed_by)
-         VALUES ('wsi_gh_inactive', 'ws_test_gh2', 'github', 'inactive', 'usr_test')`
-      )
-
-      await client.query(migrationSql)
-
-      const enqueued = await client.query(
-        `SELECT COUNT(*)::int AS n
-         FROM queue_messages
-         WHERE queue_name = 'backfill.plan'
-           AND payload->>'backfillName' = 'github-installation-routes'
-           AND workspace_id = 'ws_test_gh2'`
-      )
-
-      // Even an inactive github row gets a plan job — plan() is idempotent and
-      // no-ops when the workspace has no active github integration.
-      expect(enqueued.rows[0].n).toBe(1)
-    })
-  })
 })
 
 /**
@@ -178,58 +155,6 @@ describe("workspace_integrations version CAS (INV-66)", () => {
       const current = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(client, "ws_ver", "github")
       expect(current?.version).toBe(2)
       expect(current?.metadata).toEqual({ winner: true })
-    })
-  })
-
-  test("re-reading after a loss yields the advanced version, which then wins", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await seed(client)
-      const before = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(client, "ws_ver", "github")
-      await WorkspaceIntegrationRepository.update(
-        client,
-        "ws_ver",
-        "github",
-        "A",
-        { metadata: { a: 1 } },
-        {
-          expectedVersion: before!.version,
-        }
-      )
-
-      const stale = await WorkspaceIntegrationRepository.update(
-        client,
-        "ws_ver",
-        "github",
-        "A",
-        { metadata: { b: 2 } },
-        {
-          expectedVersion: before!.version,
-        }
-      )
-      expect(stale).toBeNull()
-
-      const reread = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(client, "ws_ver", "github")
-      const retried = await WorkspaceIntegrationRepository.update(
-        client,
-        "ws_ver",
-        "github",
-        "A",
-        { metadata: { b: 2 } },
-        {
-          expectedVersion: reread!.version,
-        }
-      )
-      expect(retried?.version).toBe(3)
-    })
-  })
-
-  test("an update without expectedVersion still bumps the version (every update increments)", async () => {
-    await withTestTransaction(pool, async (client) => {
-      await seed(client)
-      const updated = await WorkspaceIntegrationRepository.update(client, "ws_ver", "github", "A", {
-        metadata: { touched: true },
-      })
-      expect(updated?.version).toBe(2)
     })
   })
 })

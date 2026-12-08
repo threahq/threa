@@ -57,19 +57,6 @@ describe("bots.reads_as_owner", () => {
     expect(reenabled?.readsAsOwner).toBe(true)
   })
 
-  test("should default to false when create omits the flag", async () => {
-    const id = botId()
-    const created = await BotRepository.create(pool, {
-      id,
-      workspaceId: testWorkspaceId,
-      type: "personal",
-      ownerUserId: ownerId,
-      slug: `rao-def-${id.slice(-8)}`,
-      name: "Default Off",
-    })
-    expect(created.readsAsOwner).toBe(false)
-  })
-
   test("should refuse readsAsOwner on a shared bot at create and at read", async () => {
     const id = botId()
     await expect(

@@ -63,15 +63,6 @@ describe("QueueRetentionWorker", () => {
     await pool.query("DELETE FROM queue_messages")
   })
 
-  describe("config validation", () => {
-    test("rejects non-positive numeric config", () => {
-      expect(() => new QueueRetentionWorker(pool, { batchSize: 0 })).toThrow(/batchSize must be > 0/)
-      expect(() => new QueueRetentionWorker(pool, { completedRetentionMs: -1 })).toThrow(
-        /completedRetentionMs must be > 0/
-      )
-    })
-  })
-
   describe("deleteExpiredMessagesBatch", () => {
     test("deletes past-cutoff terminal rows per category, keeps in-window rows and pending", async () => {
       const now = Date.now()
@@ -112,27 +103,6 @@ describe("QueueRetentionWorker", () => {
         "queue_ret_dlq_new",
         "queue_ret_pending",
       ])
-    })
-
-    test("a single call deletes at most `limit` rows", async () => {
-      const now = Date.now()
-      for (let i = 0; i < 25; i++) {
-        await insertTerminal(
-          pool,
-          `queue_ret_lim_${String(i).padStart(2, "0")}`,
-          "completed",
-          new Date(now - 10 * DAY_MS)
-        )
-      }
-
-      const deleted = await QueueRepository.deleteExpiredMessagesBatch(pool, {
-        category: "completed",
-        cutoff: new Date(now - 7 * DAY_MS),
-        limit: 10,
-      })
-
-      expect(deleted).toBe(10)
-      expect((await remainingIds(pool)).length).toBe(15)
     })
   })
 

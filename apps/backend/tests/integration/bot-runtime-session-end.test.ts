@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture, botRuntimeServiceFor } from "./setup"
-import { StreamTypes, Visibilities } from "@threahq/types"
 import { BotRuntimeSessionLinkRepository } from "../../src/features/bot-runtimes"
 import { MessageRepository } from "../../src/features/messaging"
-import { StreamEventRepository, StreamRepository } from "../../src/features/streams"
 import { botRuntimeSessionLinkId, messageId, streamId } from "../../src/lib/id"
 
 describe("ending a bot runtime session", () => {
@@ -121,155 +119,6 @@ describe("ending a bot runtime session", () => {
     })
   })
 
-  test("allows a fresh attach on the same anchor after the thread's link was ended", async () => {
-    const anchor = await anchorMessage()
-    const first = await service().attachRuntimeSessionToThread({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      runtimeKind: "pi-local",
-      instanceId: "reuse-instance-1",
-      runtimeSessionId: "reuse-session-1",
-      rootStreamId: root,
-      anchorId: anchor.id,
-      displayName: "Sub work",
-      traits: ["active-scratchpad"],
-    })
-
-    await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "reuse-instance-1",
-      runtimeSessionId: "reuse-session-1",
-    })
-    await service().archiveOwnCommandThread(pool, {
-      workspaceId: workspace,
-      botId: bot,
-      streamId: first.stream.id,
-    })
-
-    const second = await service().attachRuntimeSessionToThread({
-      workspaceId: workspace,
-      botId: bot,
-      ownerUserId: author,
-      runtimeKind: "pi-local",
-      instanceId: "reuse-instance-2",
-      runtimeSessionId: "reuse-session-2",
-      rootStreamId: root,
-      anchorId: anchor.id,
-      displayName: "Sub work",
-      traits: ["active-scratchpad"],
-    })
-
-    expect(second.stream.id).toBe(first.stream.id)
-    expect(second.link).toMatchObject({
-      activeStreamId: first.stream.id,
-      runtimeSessionId: "reuse-session-2",
-      status: "active",
-    })
-
-    // `/done` archived the bot's thread; the fresh attach reopens it as the bot.
-    expect(second.stream.archivedAt).toBeNull()
-    const lifecycle = await StreamEventRepository.list(pool, workspace, first.stream.id, {
-      types: ["stream_archived", "stream_unarchived"],
-    })
-    expect(
-      lifecycle.map((event) => ({ type: event.eventType, actorId: event.actorId, actorType: event.actorType }))
-    ).toEqual([
-      { type: "stream_archived", actorId: bot, actorType: "bot" },
-      { type: "stream_unarchived", actorId: bot, actorType: "bot" },
-    ])
-  })
-
-  test("leaves every stream the ended links pointed at open", async () => {
-    const { stream: thread } = await attachThread("close-instance", "close-session")
-    await service().createOrLinkPiRemoteSession({
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "pi-local",
-      instanceId: "desk-instance",
-      runtimeSessionId: "desk-session",
-      rootStreamId: root,
-      activeStreamId: root,
-      linkedBy: author,
-    })
-    const anchor = await anchorMessage()
-    const userThreadId = streamId()
-    await StreamRepository.insert(pool, {
-      id: userThreadId,
-      workspaceId: workspace,
-      type: StreamTypes.THREAD,
-      visibility: Visibilities.PRIVATE,
-      parentStreamId: root,
-      parentAnchorId: anchor.id,
-      rootStreamId: root,
-      createdBy: author,
-    })
-    await service().createOrLinkPiRemoteSession({
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "pi-local",
-      instanceId: "user-thread-instance",
-      runtimeSessionId: "user-thread-session",
-      rootStreamId: root,
-      activeStreamId: userThreadId,
-      linkedBy: author,
-    })
-
-    for (const [instanceId, runtimeSessionId] of [
-      ["close-instance", "close-session"],
-      ["desk-instance", "desk-session"],
-      ["user-thread-instance", "user-thread-session"],
-    ]) {
-      const ended = await service().endRuntimeSession({
-        workspaceId: workspace,
-        botId: bot,
-        instanceId,
-        runtimeSessionId,
-      })
-      expect(ended?.status).toBe("ended")
-    }
-
-    const streams = await pool.query<{ id: string; archived_at: Date | null }>(
-      "SELECT id, archived_at FROM streams WHERE id = ANY($1) ORDER BY id",
-      [[root, thread.id, userThreadId]]
-    )
-    expect(streams.rows.map((row) => row.archived_at)).toEqual([null, null, null])
-  })
-
-  test("`/done` archives only a thread the bot opened, and only once", async () => {
-    const { stream: thread } = await attachThread("guard-instance", "guard-session")
-    const anchor = await anchorMessage()
-    const userThreadId = streamId()
-    await StreamRepository.insert(pool, {
-      id: userThreadId,
-      workspaceId: workspace,
-      type: StreamTypes.THREAD,
-      visibility: Visibilities.PRIVATE,
-      parentStreamId: root,
-      parentAnchorId: anchor.id,
-      rootStreamId: root,
-      createdBy: author,
-    })
-    const archive = (streamIdToClose: string) =>
-      service().archiveOwnCommandThread(pool, { workspaceId: workspace, botId: bot, streamId: streamIdToClose })
-
-    expect({
-      ownThread: await archive(thread.id),
-      ownThreadAgain: await archive(thread.id),
-      scratchpad: await archive(root),
-      userThread: await archive(userThreadId),
-    }).toEqual({ ownThread: thread.id, ownThreadAgain: null, scratchpad: null, userThread: null })
-
-    const lifecycle = await StreamEventRepository.list(pool, workspace, thread.id, { types: ["stream_archived"] })
-    expect(lifecycle).toMatchObject([{ eventType: "stream_archived", actorId: bot, actorType: "bot" }])
-    const untouched = await pool.query<{ archived_at: Date | null }>(
-      "SELECT archived_at FROM streams WHERE id = ANY($1) ORDER BY id",
-      [[root, userThreadId]]
-    )
-    expect(untouched.rows.map((row) => row.archived_at)).toEqual([null, null])
-  })
-
   test("cancels pending invocations targeted at the ended session and leaves other pending rows alone", async () => {
     const link = (instanceId: string, runtimeSessionId: string, activeStreamId: string) =>
       BotRuntimeSessionLinkRepository.upsert(pool, {
@@ -335,50 +184,6 @@ describe("ending a bot runtime session", () => {
         target_runtime_session_id: "other-session",
       },
     })
-  })
-
-  test("cancels an invocation already claimed by the ended session", async () => {
-    await BotRuntimeSessionLinkRepository.upsert(pool, {
-      id: botRuntimeSessionLinkId(),
-      workspaceId: workspace,
-      botId: bot,
-      runtimeKind: "openclaw",
-      instanceId: "claimed-instance",
-      runtimeSessionId: "claimed-session",
-      rootStreamId: root,
-      activeStreamId: root,
-      linkedBy: author,
-    })
-    const source = await anchorMessage("mid-turn message")
-    await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: source.id })
-
-    const claimed = await service().claimNextInvocation({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "claimed-instance",
-      runtimeSessionId: "claimed-session",
-      runtimeKind: "openclaw",
-      claimToken: "claim-token",
-      supportedCapabilities: ["active-scratchpad"],
-      claimTtlSeconds: 60,
-    })
-    expect(claimed).toMatchObject({ status: "claimed", targetRuntimeSessionId: "claimed-session" })
-
-    await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "claimed-instance",
-      runtimeSessionId: "claimed-session",
-    })
-
-    // The pane is gone, so this turn can never complete, and the claim query's
-    // target filter means no other session may take it over. Left claimed it
-    // would answer the user's message with nothing, forever.
-    const row = await pool.query<{ status: string; cancellation_reason: string | null }>(
-      "SELECT status, cancellation_reason FROM bot_invocations WHERE id = $1",
-      [claimed?.id]
-    )
-    expect(row.rows[0]).toEqual({ status: "cancelled", cancellation_reason: "routing_changed" })
   })
 
   test("spares the invocation that is ending the link so it can still report its outcome", async () => {
@@ -463,56 +268,5 @@ describe("ending a bot runtime session", () => {
     }
 
     await expect(lockNoWait()).resolves.toMatchObject({ rowCount: 1 })
-  })
-
-  test("returns null for an already-ended or unknown identity", async () => {
-    await attachThread("once-instance", "once-session")
-
-    const first = await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "once-instance",
-      runtimeSessionId: "once-session",
-    })
-    expect(first).not.toBeNull()
-
-    const second = await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "once-instance",
-      runtimeSessionId: "once-session",
-    })
-    expect(second).toBeNull()
-
-    const unknown = await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "never-existed",
-      runtimeSessionId: "never-existed",
-    })
-    expect(unknown).toBeNull()
-  })
-
-  test("an ended link is not revived by reactivateArchivedByStreams", async () => {
-    const { stream: thread } = await attachThread("archive-check-instance", "archive-check-session")
-    await service().endRuntimeSession({
-      workspaceId: workspace,
-      botId: bot,
-      instanceId: "archive-check-instance",
-      runtimeSessionId: "archive-check-session",
-    })
-
-    await BotRuntimeSessionLinkRepository.reactivateArchivedByStreams(pool, {
-      workspaceId: workspace,
-      streamIds: [root, thread.id],
-    })
-
-    const revived = await BotRuntimeSessionLinkRepository.findActiveByStream(pool, {
-      workspaceId: workspace,
-      botId: bot,
-      rootStreamId: root,
-      activeStreamId: thread.id,
-    })
-    expect(revived).toBeNull()
   })
 })

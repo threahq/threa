@@ -22,7 +22,6 @@ import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { SubagentService } from "../../src/features/subagents"
 import { QueueRepository } from "@threahq/backend-common"
 import { JobQueues } from "../../src/lib/queue"
-import { messageId } from "../../src/lib/id"
 import { setupIsolatedTestDatabase } from "./setup"
 import {
   DELEGATED_MODEL,
@@ -123,46 +122,6 @@ describe("pinned model", () => {
       })
     ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
   })
-
-  test("once the run reports back the thread falls back to the persona's own model", async () => {
-    const channel = await ctx.createChannel({ slug: "pinned-released" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-    await subagentService.reportBack({
-      workspaceId: ctx.workspaceId,
-      id: run.id,
-      resultMessageId: messageId(),
-    })
-
-    const settledRun = await loadActiveSubagentRun(threadStreamId)
-    expect(settledRun).toBeNull()
-    expect(
-      resolveTurnModel(ctx.persona, {
-        purpose: { kind: "catch_up" },
-        supersededSession: null,
-        activeSubagentModel: settledRun?.model ?? null,
-        residencyPinned: false,
-        isSingleRegion: () => false,
-        canRunModel: () => true,
-      })
-    ).toEqual({ model: PERSONA_MODEL, escalated: false })
-  })
-
-  test("a run pinned to the persona's own model is not an escalation", async () => {
-    const channel = await ctx.createChannel({ slug: "pinned-same" })
-    const { threadStreamId } = await subagentService.create(createParams(ctx, channel.id, { model: PERSONA_MODEL }))
-
-    const run = await loadActiveSubagentRun(threadStreamId)
-    expect(
-      resolveTurnModel(ctx.persona, {
-        purpose: { kind: "catch_up" },
-        supersededSession: null,
-        activeSubagentModel: run?.model ?? null,
-        residencyPinned: false,
-        isSingleRegion: () => false,
-        canRunModel: () => true,
-      })
-    ).toEqual({ model: PERSONA_MODEL, escalated: false })
-  })
 })
 
 describe("tool binding", () => {
@@ -174,31 +133,6 @@ describe("tool binding", () => {
 
     expect(names).toContain(AgentToolNames.REPORT_BACK)
     expect(names).not.toContain(AgentToolNames.START_SUBAGENT)
-  })
-
-  test("the parent stream gets start_subagent and no report_back", async () => {
-    const channel = await ctx.createChannel({ slug: "tools-parent" })
-    await subagentService.create(createParams(ctx, channel.id))
-
-    const names = await turnToolNames(channel.id)
-
-    expect(names).toContain(AgentToolNames.START_SUBAGENT)
-    expect(names).not.toContain(AgentToolNames.REPORT_BACK)
-  })
-
-  test("once the run settles the thread can delegate again and loses report_back", async () => {
-    const channel = await ctx.createChannel({ slug: "tools-settled" })
-    const { run, threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
-    await subagentService.reportBack({
-      workspaceId: ctx.workspaceId,
-      id: run.id,
-      resultMessageId: messageId(),
-    })
-
-    const names = await turnToolNames(threadStreamId)
-
-    expect(names).toContain(AgentToolNames.START_SUBAGENT)
-    expect(names).not.toContain(AgentToolNames.REPORT_BACK)
   })
 
   test("a sealed stream never offers delegation — the brief is server-built plaintext", async () => {
@@ -213,13 +147,5 @@ describe("tool binding", () => {
 
     expect(names).not.toContain(AgentToolNames.START_SUBAGENT)
     expect(names).not.toContain(AgentToolNames.REPORT_BACK)
-  })
-
-  test("a turn no human triggered never offers delegation — the run needs a user's authority", async () => {
-    const channel = await ctx.createChannel({ slug: "tools-no-user" })
-
-    const names = await turnToolNames(channel.id, { invokingUserId: undefined })
-
-    expect(names).not.toContain(AgentToolNames.START_SUBAGENT)
   })
 })

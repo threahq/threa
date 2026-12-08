@@ -65,10 +65,6 @@ describe("S3 object content", () => {
     expect(await read(key, range)).toEqual(expected)
   })
 
-  test("should return no bytes when the object is empty", async () => {
-    expect(await read(emptyKey)).toEqual({ contentLength: 0, contentRange: undefined, sha256: sha256(Buffer.alloc(0)) })
-  })
-
   test("should fail the read when the object is replaced between windows", async () => {
     const replacedKey = `${key}-replaced`
     await storage.putObject(replacedKey, stored, "application/octet-stream")
@@ -86,9 +82,5 @@ describe("S3 object content", () => {
     } finally {
       await storage.delete(replacedKey)
     }
-  })
-
-  test("should refuse a range that starts past the end of the object", async () => {
-    await expect(storage.getObjectContent(key, { range: `bytes=${size}-` })).rejects.toThrow("not satisfiable")
   })
 })

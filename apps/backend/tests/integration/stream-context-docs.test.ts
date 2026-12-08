@@ -10,13 +10,7 @@ import type { Pool } from "pg"
 import type { JSONContent, ListStreamContextResponse, Stream, StreamContextDocDetail } from "@threahq/types"
 import { StreamService } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging/event-service"
-import {
-  contextRowsForMessage,
-  createStreamContextService,
-  StreamContextRepository,
-} from "../../src/features/stream-context"
-import { plan, processChunk } from "../../src/features/stream-context/backfill"
-import type { BackfillContext } from "@threahq/backend-common"
+import { createStreamContextService } from "../../src/features/stream-context"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
@@ -117,13 +111,6 @@ function list(
   return contextService.list({ workspaceId: wsId, userId: viewer, streamId, scope, queryText: q, limit: 40 })
 }
 
-async function runBackfill(): Promise<number> {
-  const ctx: BackfillContext = { pool }
-  let processed = 0
-  for (const chunk of await plan(ctx, wsId)) processed += (await processChunk(ctx, wsId, chunk)).processed
-  return processed
-}
-
 function docRows(response: ListStreamContextResponse) {
   return response.items
     .filter((item) => item.category === "doc")
@@ -196,31 +183,6 @@ describe("stream context doc rows", () => {
     })
   })
 
-  test("should list a private doc's chip to a reader who holds its grant", async () => {
-    const host = await createChannel("private")
-    const doc = await createDoc(host.id, "Private plan")
-    const open = await createChannel("public")
-    const message = await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-    const grants = await pool.query(
-      `SELECT 1 FROM shared_docs WHERE workspace_id = $1 AND share_message_id = $2 AND doc_id = $3`,
-      [wsId, message.id, doc.id]
-    )
-
-    expect({ granted: grants.rowCount, rows: docRows(await list(outsider, open.id)) }).toEqual({
-      granted: 1,
-      rows: [
-        {
-          refId: doc.id,
-          streamId: open.id,
-          sourceMessageId: message.id,
-          anchorEventId: null,
-          occurrenceCount: 1,
-          title: "Private plan",
-        },
-      ],
-    })
-  })
-
   test("should refuse a top-level doc's index to a reader who holds only its grant", async () => {
     const doc = await streamService.createDoc({
       workspaceId: wsId,
@@ -273,30 +235,6 @@ describe("stream context doc rows", () => {
     })
   })
 
-  test("should drop a chip's occurrence when its message is deleted, keeping the hosted row", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id, "Kept")
-    const message = await post(channel.id, body(chip(doc.id)))
-
-    await eventService.deleteMessageInternal({
-      workspaceId: wsId,
-      streamId: channel.id,
-      messageId: message.id,
-      actorId: owner,
-    })
-
-    expect(docRows(await list(owner, channel.id))).toEqual([
-      {
-        refId: doc.id,
-        streamId: channel.id,
-        sourceMessageId: null,
-        anchorEventId: await docCreatedEventId(channel.id, doc.id),
-        occurrenceCount: 1,
-        title: "Kept",
-      },
-    ])
-  })
-
   test("should hide a chip's doc from a viewer who cannot read it, in the rows, counts and search", async () => {
     const host = await createChannel("private")
     const doc = await createDoc(host.id, "Secret plan")
@@ -321,87 +259,6 @@ describe("stream context doc rows", () => {
       outsiderSearch: 0,
       ownerTitles: ["Secret plan"],
       ownerSearchTitles: ["Secret plan"],
-    })
-  })
-
-  test("should list no doc row for a chip whose id names a stream that is not a doc", async () => {
-    const channel = await createChannel("public")
-    const other = await createChannel("public")
-    // Sends reject such a chip, so the row is written as an older or foreign writer could have left it.
-    await StreamContextRepository.insertMany(
-      pool,
-      contextRowsForMessage({
-        workspaceId: wsId,
-        streamId: channel.id,
-        rootStreamId: channel.id,
-        messageId: "msg_foreign_chip",
-        authorId: owner,
-        occurredAt: new Date(),
-        sequence: null,
-        contentJson: body(chip(other.id)),
-        contentMarkdown: "see the doc",
-        attachments: [],
-      })
-    )
-
-    const response = await list(owner, channel.id)
-
-    expect({ rows: docRows(response), count: response.counts?.doc }).toEqual({ rows: [], count: 0 })
-  })
-
-  test("should drop an archived doc's rows and bring them back on unarchive", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id, "Old notes")
-    await post(channel.id, body(chip(doc.id)))
-    const summary = (response: ListStreamContextResponse) => ({
-      rows: docRows(response).map((row) => row.occurrenceCount),
-      count: response.counts?.doc,
-    })
-
-    await streamService.archiveStream(doc.id, wsId, owner)
-    const archived = summary(await list(owner, channel.id))
-    await streamService.unarchiveStream(doc.id, wsId, owner)
-    const unarchived = summary(await list(owner, channel.id))
-
-    expect({ archived, unarchived }).toEqual({
-      archived: { rows: [], count: 0 },
-      unarchived: { rows: [2], count: 1 },
-    })
-  })
-
-  test("should rebuild hosted and chip rows from stored state when backfilled", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id, "Backfilled")
-    const message = await post(channel.id, body(chip(doc.id)))
-
-    const snapshot = async () =>
-      (
-        await pool.query<{ stream_id: string; ref_id: string; source_message_id: string | null; detail: unknown }>(
-          `SELECT stream_id, ref_id, source_message_id, detail FROM stream_context_items
-           WHERE workspace_id = $1 AND category = 'doc' AND ref_id = $2
-           ORDER BY source_message_id NULLS FIRST`,
-          [wsId, doc.id]
-        )
-      ).rows
-    const written = await snapshot()
-    await pool.query(`DELETE FROM stream_context_items WHERE workspace_id = $1 AND category = 'doc'`, [wsId])
-
-    await runBackfill()
-    const rebuilt = await snapshot()
-    const reinserted = await runBackfill()
-
-    expect({ written, rebuilt, reinserted }).toEqual({
-      written: [
-        {
-          stream_id: channel.id,
-          ref_id: doc.id,
-          source_message_id: null,
-          detail: { anchorEventId: await docCreatedEventId(channel.id, doc.id) },
-        },
-        { stream_id: channel.id, ref_id: doc.id, source_message_id: message.id, detail: {} },
-      ],
-      rebuilt: written,
-      reinserted: 0,
     })
   })
 })

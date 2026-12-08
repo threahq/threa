@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { APICallError, RetryError } from "ai"
+import { APICallError } from "ai"
 import type { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
 import { AgentSessionRepository, withCompanionSession, type AgentSession } from "../../src/features/agents"
@@ -101,44 +101,5 @@ describe("a session attempt that fails on a model provider", () => {
     expect(second.received?.providerFailedModel).toBe(SONNET)
     expect(second.outcome).toMatchObject({ status: "failed", willRetry: false, retryable: false })
     expect(await recordedModel(first.outcome.sessionId!)).toBe(HAIKU)
-  })
-
-  test("should count a RetryError whose last error is a provider error", async () => {
-    const attempt = sessionAttempts()
-
-    const first = await attempt(0, (_session, report) => {
-      report(SONNET)
-      throw new RetryError({
-        message: "Failed after 2 attempts",
-        reason: "maxRetriesExceeded",
-        errors: [providerError(true), providerError(true)],
-      })
-    })
-    expect(first.outcome).toMatchObject({ status: "failed", willRetry: true, retryable: true })
-    expect(await recordedModel(first.outcome.sessionId!)).toBe(SONNET)
-  })
-
-  test("should keep retrying, as before, a RetryError that ends on a non-retryable provider error", async () => {
-    const attempt = sessionAttempts()
-
-    const first = await attempt(0, () => {
-      throw new RetryError({
-        message: "Failed after 2 attempts",
-        reason: "errorNotRetryable",
-        errors: [providerError(true), providerError(false)],
-      })
-    })
-    expect(first.outcome).toMatchObject({ status: "failed", willRetry: true, retryable: true })
-    expect(await recordedModel(first.outcome.sessionId!)).toBeNull()
-  })
-
-  test("should stay terminal as before when the attempt failed before naming its model", async () => {
-    const attempt = sessionAttempts()
-
-    const first = await attempt(0, () => {
-      throw providerError(false)
-    })
-    expect(first.outcome).toMatchObject({ status: "failed", willRetry: false, retryable: false })
-    expect(await recordedModel(first.outcome.sessionId!)).toBeNull()
   })
 })

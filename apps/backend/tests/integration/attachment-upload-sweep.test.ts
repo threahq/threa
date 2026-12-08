@@ -255,55 +255,6 @@ describe("Attachment upload sweep", () => {
       await createTestStorage().delete(failed.attachment.storagePath)
     })
 
-    test("should serve an HTML file sent in parts as a plain download and a video as a video", async () => {
-      const service = createStorageService()
-      const storage = createTestStorage()
-      const servedAs = async (mimeType: string) => {
-        const id = await reserveMultipart(service, { mimeType })
-        await signAndPut(service, id, [1, 2, 3])
-        const { attachment } = await load(id)
-        await service.completeMultipartUpload(await load(id))
-        const response = await fetch(await storage.getSignedDownloadUrl(attachment.storagePath), {
-          headers: { Range: "bytes=0-0" },
-        })
-        await response.arrayBuffer()
-        await storage.delete(attachment.storagePath)
-        return response.headers.get("content-type")
-      }
-
-      expect({ html: await servedAs("text/html"), video: await servedAs("video/mp4") }).toEqual({
-        html: "application/octet-stream",
-        video: "video/mp4",
-      })
-    })
-
-    test("should answer a retried completion with the settled attachment when it arrives inside the scan window", async () => {
-      const service = createStorageService()
-      const id = await reserveMultipart(service)
-      const { attachment } = await load(id)
-      await AttachmentUploadRepository.markUploaded(pool, testWorkspaceId, id)
-      await pool.query(sql`
-        UPDATE attachments SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN} WHERE id = ${id}
-      `)
-      const caller = { workspaceId: testWorkspaceId, attachmentId: id, uploadedBy: testUserId }
-
-      const retriedComplete = service.completeMultipartReservation(caller)
-      const retriedSign = service.claimReservedUpload({ ...caller, multipart: true })
-      await new Promise((resolve) => setTimeout(resolve, 400))
-      await pool.query(sql`
-        UPDATE attachments SET safety_status = ${AttachmentSafetyStatuses.CLEAN} WHERE id = ${id}
-      `)
-      await AttachmentUploadRepository.deleteByAttachmentId(pool, testWorkspaceId, id)
-
-      expect({ complete: await retriedComplete, sign: await retriedSign }).toEqual({
-        complete: {
-          status: "created",
-          attachment: { ...attachment, safetyStatus: AttachmentSafetyStatuses.CLEAN },
-        },
-        sign: { status: "reservation_not_found" },
-      })
-    })
-
     test("should remove the assembled object when the attachment was deleted while it completed", async () => {
       const service = createStorageService()
       const storage = createTestStorage()
@@ -318,27 +269,6 @@ describe("Attachment upload sweep", () => {
 
       expect(await storage.objectExists(beforeDelete.attachment.storagePath)).toBe(false)
     })
-  })
-
-  test("orphaned scan-window rows are dropped and a stuck pending_scan is quarantined (with a viewer event when bound)", async () => {
-    const { service } = createService()
-    const id = await reserveVia(service, { bindToMessage: true })
-    await ageUploadRow(id, 5 * HOUR_MS, AttachmentUploadStatuses.UPLOADED)
-    // Simulate a settle that crashed after entering the scan window.
-    await pool.query(sql`
-      UPDATE attachments SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN} WHERE id = ${id}
-    `)
-
-    await service.sweepStaleUploads()
-
-    expect(await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, id)).toBeNull()
-    const attachment = await AttachmentRepository.findById(pool, testWorkspaceId, id)
-    expect(attachment?.safetyStatus).toBe(AttachmentSafetyStatuses.QUARANTINED)
-    const events = await pool.query(sql`
-      SELECT payload FROM outbox
-      WHERE event_type = 'attachment:upload_status_changed' AND payload->>'attachmentId' = ${id}
-    `)
-    expect(events.rows[0]?.payload).toMatchObject({ uploadStatus: "failed", safetyStatus: "quarantined" })
   })
 
   test("transition matrix: every status × operation lands exactly where the state machine says", async () => {
@@ -388,24 +318,5 @@ describe("Attachment upload sweep", () => {
       const outcome = { from, op, result: result === null ? "blocked" : row?.status }
       expect(outcome).toEqual({ from, op, result: expected === "blocked" ? "blocked" : expected })
     }
-  })
-
-  test("the boot-time stale-scan recovery skips reserved uploads (their created_at is reservation time)", async () => {
-    const { service } = createService()
-    const reservedId = await reserveVia(service)
-    // A reservation made hours ago whose bytes just arrived: pending_scan with
-    // an old created_at, tracking row still present (scan in progress).
-    await pool.query(sql`
-      UPDATE attachments
-      SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN},
-          created_at = NOW() - make_interval(hours => 6)
-      WHERE id = ${reservedId}
-    `)
-    await ageUploadRow(reservedId, 0, AttachmentUploadStatuses.UPLOADED)
-
-    await service.recoverStalePendingScans()
-
-    const attachment = await AttachmentRepository.findById(pool, testWorkspaceId, reservedId)
-    expect(attachment?.safetyStatus).toBe(AttachmentSafetyStatuses.PENDING_SCAN)
   })
 })

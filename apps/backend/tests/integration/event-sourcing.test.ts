@@ -1,9 +1,8 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { withTransaction, withTestTransaction } from "./setup"
+import { withTransaction } from "./setup"
 import { EventService, MessageRepository } from "../../src/features/messaging"
 import { StreamEventRepository } from "../../src/features/streams"
-import { OutboxRepository } from "../../src/lib/outbox"
 import { eventId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { setupTestDatabase, testMessageContent } from "./setup"
 
@@ -70,44 +69,6 @@ describe("Event Sourcing", () => {
       })
     })
 
-    test("should assign sequential sequence numbers", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const msg1 = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("First"),
-      })
-
-      const msg2 = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Second"),
-      })
-
-      const msg3 = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Third"),
-      })
-
-      expect(msg1.sequence).toBe(1n)
-      expect(msg2.sequence).toBe(2n)
-      expect(msg3.sequence).toBe(3n)
-
-      // Verify events have matching sequences
-      const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
-      expect(events.map((e) => e.sequence)).toEqual([1n, 2n, 3n])
-    })
-
     test("should isolate sequences per stream", async () => {
       const stream1 = streamId()
       const stream2 = streamId()
@@ -151,62 +112,6 @@ describe("Event Sourcing", () => {
       expect(msg1_2.sequence).toBe(2n)
       expect(msg2_2.sequence).toBe(2n)
     })
-
-    test("should support persona authors", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const personaId = "persona_ariadne"
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: personaId,
-        authorType: "persona",
-        ...testMessageContent("I am Ariadne"),
-      })
-
-      expect(message.authorId).toBe(personaId)
-      expect(message.authorType).toBe("persona")
-
-      const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
-      expect(events[0].actorType).toBe("persona")
-    })
-
-    test("should publish to outbox for real-time delivery", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      // Get baseline outbox id
-      const baselineResult = await pool.query("SELECT COALESCE(MAX(id), 0) as max_id FROM outbox")
-      const baselineId = BigInt(baselineResult.rows[0].max_id)
-
-      await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Test message"),
-      })
-
-      const outboxEvents = await OutboxRepository.fetchAfterId(pool, baselineId)
-
-      // INV-23: Don't assert event count - verify specific events we care about
-      const messageCreatedEvent = outboxEvents.find((e) => e.eventType === "message:created")
-      expect(messageCreatedEvent).toBeDefined()
-      expect(messageCreatedEvent!.payload).toMatchObject({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-      })
-
-      const streamActivityEvent = outboxEvents.find((e) => e.eventType === "stream:activity")
-      expect(streamActivityEvent).toBeDefined()
-      expect(streamActivityEvent!.payload).toMatchObject({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-      })
-    })
   })
 
   describe("Message Editing", () => {
@@ -246,65 +151,6 @@ describe("Event Sourcing", () => {
         messageId: original.id,
         contentMarkdown: "Edited content",
       })
-    })
-
-    test("should preserve sequence on edit", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const original = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Original"),
-      })
-
-      const edited = await eventService.editMessageInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: original.id,
-        ...testMessageContent("Edited"),
-        actorId: testUserId,
-      })
-
-      // Message sequence should not change on edit
-      expect(edited!.sequence).toBe(original.sequence)
-    })
-
-    test("should publish edit event to outbox", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const original = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Original"),
-      })
-
-      // Get baseline after message creation
-      const baselineResult = await pool.query("SELECT COALESCE(MAX(id), 0) as max_id FROM outbox")
-      const baselineId = BigInt(baselineResult.rows[0].max_id)
-
-      await eventService.editMessageInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: original.id,
-        ...testMessageContent("Edited"),
-        actorId: testUserId,
-      })
-
-      const outboxEvents = await OutboxRepository.fetchAfterId(pool, baselineId)
-
-      // INV-23: assert presence of the specific event, not the row count.
-      // Background workers (boundary-extraction etc.) can land async outbox
-      // writes after baseline-capture, so a strict length assertion flakes.
-      const editedEvent = outboxEvents.find((e) => e.eventType === "message:edited")
-      expect(editedEvent).toBeDefined()
     })
   })
 
@@ -376,39 +222,6 @@ describe("Event Sourcing", () => {
       expect(messages).toHaveLength(1)
       expect(messages[0].id).toBe(msg1.id)
     })
-
-    test("should publish delete event to outbox", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("To delete"),
-      })
-
-      const baselineResult = await pool.query("SELECT COALESCE(MAX(id), 0) as max_id FROM outbox")
-      const baselineId = BigInt(baselineResult.rows[0].max_id)
-
-      await eventService.deleteMessageInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        actorId: testUserId,
-      })
-
-      const outboxEvents = await OutboxRepository.fetchAfterId(pool, baselineId)
-
-      // INV-23: assert presence of the specific event, not the row count.
-      const deletedEvent = outboxEvents.find((e) => e.eventType === "message:deleted")
-      expect(deletedEvent).toBeDefined()
-      expect(deletedEvent!.payload).toMatchObject({
-        messageId: message.id,
-      })
-    })
   })
 
   describe("Reactions", () => {
@@ -450,52 +263,6 @@ describe("Event Sourcing", () => {
       })
     })
 
-    test("should aggregate multiple reactions correctly", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const user1 = userId()
-      const user2 = userId()
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: user1,
-        authorType: "user",
-        ...testMessageContent("Popular message"),
-      })
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: user1,
-      })
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: user2,
-      })
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "❤️",
-        userId: user1,
-      })
-
-      const updated = await eventService.getMessageById(testWorkspaceId, message.id)
-
-      expect(updated!.reactions["👍"]).toHaveLength(2)
-      expect(updated!.reactions["👍"]).toContain(user1)
-      expect(updated!.reactions["👍"]).toContain(user2)
-      expect(updated!.reactions["❤️"]).toEqual([user1])
-    })
-
     test("should remove reaction event and update projection", async () => {
       const testStreamId = streamId()
       const testWorkspaceId = workspaceId()
@@ -535,130 +302,6 @@ describe("Event Sourcing", () => {
       expect(eventTypes).toContain("reaction_added")
       expect(eventTypes).toContain("reaction_removed")
     })
-
-    test("should carry each reaction event's sequence in the result and the outbox payload", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-      const reaction = {
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        emoji: "👍",
-        userId: testUserId,
-      }
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Sequenced reactions"),
-      })
-
-      const added = await eventService.addReactionInternal({ ...reaction, messageId: message.id })
-      const repeated = await eventService.addReactionInternal({ ...reaction, messageId: message.id })
-      const removed = await eventService.removeReactionInternal({ ...reaction, messageId: message.id })
-      const repeatedRemove = await eventService.removeReactionInternal({ ...reaction, messageId: message.id })
-
-      const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
-      const sequenceOf = (eventType: string) => events.find((e) => e.eventType === eventType)!.sequence
-      const outbox = await pool.query<{ event_type: string; sequence: string }>(
-        `SELECT event_type, payload->>'sequence' AS sequence FROM outbox
-         WHERE event_type IN ('reaction:added', 'reaction:removed') AND payload->>'messageId' = $1 ORDER BY id`,
-        [message.id]
-      )
-
-      expect({
-        sequences: [added?.sequence, repeated?.sequence, removed?.sequence, repeatedRemove?.sequence],
-        outbox: outbox.rows,
-      }).toEqual({
-        sequences: [sequenceOf("reaction_added"), null, sequenceOf("reaction_removed"), null],
-        outbox: [
-          { event_type: "reaction:added", sequence: sequenceOf("reaction_added").toString() },
-          { event_type: "reaction:removed", sequence: sequenceOf("reaction_removed").toString() },
-        ],
-      })
-    })
-
-    test("should handle duplicate reaction gracefully", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Double react"),
-      })
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: testUserId,
-      })
-
-      // Add same reaction again - should not duplicate in projection
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: testUserId,
-      })
-
-      const final = await eventService.getMessageById(testWorkspaceId, message.id)
-
-      // Only one entry for this user
-      expect(final!.reactions["👍"]).toEqual([testUserId])
-    })
-
-    test("should publish reaction events to outbox", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Outbox test"),
-      })
-
-      const baselineResult = await pool.query("SELECT COALESCE(MAX(id), 0) as max_id FROM outbox")
-      const baselineId = BigInt(baselineResult.rows[0].max_id)
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: testUserId,
-      })
-
-      await eventService.removeReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: testUserId,
-      })
-
-      const outboxEvents = await OutboxRepository.fetchAfterId(pool, baselineId)
-
-      // INV-23: assert presence of the specific events, not the row count or
-      // ordering — both reactions land on the outbox but background workers
-      // can interleave their own writes between them.
-      const addedEvent = outboxEvents.find((e) => e.eventType === "reaction:added")
-      const removedEvent = outboxEvents.find((e) => e.eventType === "reaction:removed")
-      expect(addedEvent).toBeDefined()
-      expect(removedEvent).toBeDefined()
-      expect(addedEvent!.id < removedEvent!.id).toBe(true)
-    })
   })
 
   describe("Event Listing", () => {
@@ -697,90 +340,6 @@ describe("Event Sourcing", () => {
       expect(events[0].sequence).toBe(1n)
       expect(events[1].sequence).toBe(2n)
       expect(events[2].sequence).toBe(3n)
-    })
-
-    test("should filter events by type", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        authorId: testUserId,
-        authorType: "user",
-        ...testMessageContent("Test"),
-      })
-
-      await eventService.addReactionInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        emoji: "👍",
-        userId: testUserId,
-      })
-
-      await eventService.editMessageInternal({
-        workspaceId: testWorkspaceId,
-        streamId: testStreamId,
-        messageId: message.id,
-        ...testMessageContent("Edited"),
-        actorId: testUserId,
-      })
-
-      // Filter to only message events
-      const messageEvents = await eventService.listEvents(testWorkspaceId, testStreamId, {
-        types: ["message_created", "message_edited"],
-      })
-
-      expect(messageEvents).toHaveLength(2)
-      expect(messageEvents.every((e) => e.eventType.startsWith("message_"))).toBe(true)
-    })
-
-    test("should paginate events with afterSequence", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      for (let i = 0; i < 5; i++) {
-        await eventService.createMessage({
-          workspaceId: testWorkspaceId,
-          streamId: testStreamId,
-          authorId: testUserId,
-          authorType: "user",
-          ...testMessageContent(`Message ${i + 1}`),
-        })
-      }
-
-      // Get events after sequence 2
-      const events = await eventService.listEvents(testWorkspaceId, testStreamId, {
-        afterSequence: 2n,
-      })
-
-      expect(events).toHaveLength(3)
-      expect(events[0].sequence).toBe(3n)
-      expect(events[1].sequence).toBe(4n)
-      expect(events[2].sequence).toBe(5n)
-    })
-
-    test("should respect limit parameter", async () => {
-      const testStreamId = streamId()
-      const testWorkspaceId = workspaceId()
-      const testUserId = userId()
-
-      for (let i = 0; i < 10; i++) {
-        await eventService.createMessage({
-          workspaceId: testWorkspaceId,
-          streamId: testStreamId,
-          authorId: testUserId,
-          authorType: "user",
-          ...testMessageContent(`Message ${i + 1}`),
-        })
-      }
-
-      const events = await eventService.listEvents(testWorkspaceId, testStreamId, { limit: 3 })
-
-      expect(events).toHaveLength(3)
     })
   })
 

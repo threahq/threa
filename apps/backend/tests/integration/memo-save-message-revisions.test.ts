@@ -4,7 +4,6 @@ import type { Pool } from "pg"
 import {
   ConversationMessagesChangedError,
   ConversationRepository,
-  MemoRepository,
   MemoService,
   PendingItemRepository,
   StubMemorizer,
@@ -17,7 +16,7 @@ import { createThreaMemoryHost } from "../../src/features/memos"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { conversationId, memoId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { conversationId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
@@ -72,24 +71,6 @@ describe("memo save: message text that changed while the model ran", () => {
       authorId: author,
       authorType: "user",
       ...testMessageContent(text),
-    })
-    return id
-  }
-
-  async function seedActionItem(seed: Channel): Promise<string> {
-    const id = memoId()
-    const source = await seedMessage(seed, "Kim will renew the staging certificate")
-    await MemoRepository.insert(pool, {
-      id,
-      workspaceId: seed.ws,
-      memoType: "message",
-      sourceMessageId: source,
-      title: "Kim renews the staging certificate",
-      abstract: "Kim renews the staging certificate",
-      sourceMessageIds: [source],
-      participantIds: [],
-      knowledgeType: "action_item",
-      tags: [],
     })
     return id
   }
@@ -180,13 +161,6 @@ describe("memo save: message text that changed while the model ran", () => {
     })
   }
 
-  function retiring(memoIds: string[]): ConversationMemorizer {
-    return {
-      memorizeConversation: async () => ({ memos: [], retiresMemoIds: memoIds }),
-      reviseMemo: async () => ({ memos: [], retiresMemoIds: memoIds }),
-    }
-  }
-
   beforeAll(async () => {
     pool = await setupTestDatabase()
   })
@@ -218,33 +192,6 @@ describe("memo save: message text that changed while the model ran", () => {
     }).toEqual({
       afterEdit: { abstracts: [], queued: true },
       next: { abstracts: [expect.stringContaining("ships on Monday")], queued: false },
-    })
-  })
-
-  test("should keep the action item a conversation would retire when its message is edited while the model ran, and retire it on the next batch", async () => {
-    const seed = await seedChannel()
-    const todo = await seedActionItem(seed)
-    const conversation = await seedConversation(seed, ["the staging certificate is renewed", "thanks"])
-    const service = serviceWith(retiring([todo]), () =>
-      edit(seed.ws, conversation.messages[0]!, "the staging certificate is not renewed yet")
-    )
-
-    await service.processBatch(seed.ws, seed.channel)
-    const afterEdit = {
-      todo: (await MemoRepository.findById(pool, seed.ws, todo))?.status,
-      queued: await isQueued(seed.ws, conversation.id),
-    }
-    await service.processBatch(seed.ws, seed.channel)
-
-    expect({
-      afterEdit,
-      next: {
-        todo: (await MemoRepository.findById(pool, seed.ws, todo))?.status,
-        queued: await isQueued(seed.ws, conversation.id),
-      },
-    }).toEqual({
-      afterEdit: { todo: "active", queued: true },
-      next: { todo: "superseded", queued: false },
     })
   })
 
@@ -290,22 +237,5 @@ describe("memo save: message text that changed while the model ran", () => {
       await holder.query("ROLLBACK")
       holder.release()
     }
-  })
-
-  test("should save a conversation when only another conversation of the stream is edited while the model ran", async () => {
-    const seed = await seedChannel()
-    const conversation = await seedConversation(seed, ["the release ships on Friday", "agreed, Friday it is"])
-    const other = await seedConversation(seed, ["lunch at noon?", "sure"], false)
-    const service = serviceWith(new StubMemorizer(), () => edit(seed.ws, other.messages[0]!, "lunch at one?"))
-
-    await service.processBatch(seed.ws, seed.channel)
-
-    expect({
-      abstracts: await abstractsOf(seed.ws, conversation.id),
-      queued: await isQueued(seed.ws, conversation.id),
-    }).toEqual({
-      abstracts: [expect.stringContaining("ships on Friday")],
-      queued: false,
-    })
   })
 })

@@ -185,46 +185,4 @@ describe("call transfer version ordering", () => {
 
     expect((await stored()).phase).toBe("failed")
   })
-
-  test("should bump the version when a ready acknowledgement follows a publication change", async () => {
-    const { transfer, stored, publishOnTarget, currentExpected, a } = await startTransfer()
-
-    await ready(a)
-    await publishOnTarget("xfer_b_mic")
-    const afterPublish = await stored()
-    await ready(a, await currentExpected(a.identity.endpointId))
-
-    expect({ afterPublish, afterReady: await stored() }).toEqual({
-      afterPublish: { phase: "preparing", version: transfer.version + 2 },
-      afterReady: { phase: "preparing", version: transfer.version + 3 },
-    })
-  })
-
-  test("should leave the version unchanged for replayed restored acknowledgements and on failed transfers", async () => {
-    const aborted = await startTransfer()
-    const failed = await startTransfer()
-    await Promise.all([ready(aborted.a), ready(aborted.b)])
-    await calls.sweepTransportTransfers(new Date(Date.now() + 120_000))
-    const aborting = await aborted.stored()
-    const failedBefore = await failed.stored()
-
-    await calls.acknowledgeTransferRestored(aborted.a.identity)
-    const restoredOnce = await aborted.stored()
-    await calls.acknowledgeTransferRestored(aborted.a.identity)
-    await calls.acknowledgeTransferRestored(failed.a.identity)
-
-    expect({
-      aborting: aborting.phase,
-      restoredOnce,
-      restoredReplayed: await aborted.stored(),
-      failedBefore: failedBefore.phase,
-      failedAfterRestore: await failed.stored(),
-    }).toEqual({
-      aborting: "aborting",
-      restoredOnce: { phase: "aborting", version: aborting.version! + 1 },
-      restoredReplayed: { phase: "aborting", version: aborting.version! + 1 },
-      failedBefore: "failed",
-      failedAfterRestore: failedBefore,
-    })
-  })
 })

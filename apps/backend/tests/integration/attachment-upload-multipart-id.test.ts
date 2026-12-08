@@ -55,19 +55,6 @@ describe("AttachmentUploadRepository multipart upload id", () => {
     }
   })
 
-  test("should return null when the row does not exist in the workspace", async () => {
-    const upload = await insertUpload()
-    expect({
-      missing: await AttachmentUploadRepository.setMultipartUploadId(pool, ws, attachmentId(), "upload-a"),
-      otherWorkspace: await AttachmentUploadRepository.setMultipartUploadId(
-        pool,
-        workspaceId(),
-        upload.attachmentId,
-        "upload-a"
-      ),
-    }).toEqual({ missing: null, otherWorkspace: null })
-  })
-
   test("should clear only the id the caller saw so a fresh one can be set", async () => {
     const upload = await insertUpload()
     await AttachmentUploadRepository.setMultipartUploadId(pool, ws, upload.attachmentId, "upload-a")

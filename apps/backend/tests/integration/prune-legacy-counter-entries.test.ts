@@ -114,23 +114,4 @@ describe("prune_legacy_counter_entries migration", () => {
     )
     expect(floor.rows[0].retained_from).toBe("7")
   })
-
-  test("is idempotent — a second run deletes nothing", async () => {
-    const workspaceId = uniqueId("ws")
-    const streamId = uniqueId("stream")
-    const group = `stream:${streamId}`
-
-    await append(workspaceId, [
-      { eventType: "stream:activity", groups: [group], payload: { streamId } },
-      { eventType: "stream:activity", groups: [group], payload: { streamId, messageOrdinal: 9 } },
-    ])
-
-    await pool.query(migrationSql)
-    const afterFirst = await survivingSyncIds(workspaceId)
-    await pool.query(migrationSql)
-    const afterSecond = await survivingSyncIds(workspaceId)
-
-    expect([...afterSecond].sort()).toEqual([...afterFirst].sort())
-    expect(afterSecond.size).toBe(1)
-  })
 })

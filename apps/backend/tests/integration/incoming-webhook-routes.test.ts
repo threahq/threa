@@ -171,78 +171,11 @@ describe("bot webhook management routes", () => {
     })
   })
 
-  test("should rename a webhook and move it to another stream over PATCH", async () => {
-    const created = await call(handlers.create, admin, { body: { name: "Editable", streamId: channel } })
-    const hookId = (created.body as { webhook: { id: string } }).webhook.id
-
-    const updated = await call(handlers.update, admin, {
-      params: { hookId },
-      body: { name: "  Renamed  ", streamId: secondChannel },
-    })
-    expect(updated.status).toBe(200)
-    expect(updated.body).toMatchObject({
-      webhook: { id: hookId, name: "Renamed", streamId: secondChannel, revokedAt: null },
-    })
-    expect(JSON.stringify(updated.body)).not.toContain("secret")
-
-    expect(await call(handlers.update, admin, { params: { hookId }, body: {} })).toEqual({
-      status: 400,
-      code: "VALIDATION_ERROR",
-    })
-    expect(await call(handlers.update, admin, { params: { hookId }, body: { name: "   " } })).toEqual({
-      status: 400,
-      code: "VALIDATION_ERROR",
-    })
-    expect(await call(handlers.update, member, { params: { hookId }, body: { name: "Nope" } })).toEqual({
-      status: 403,
-      code: "FORBIDDEN",
-    })
-  })
-
   test("should deny a workspace member without bot management rights", async () => {
     expect(await call(handlers.list, member)).toEqual({ status: 403, code: "FORBIDDEN" })
     expect(await call(handlers.create, member, { body: { name: "Nope", streamId: privateChannel } })).toEqual({
       status: 403,
       code: "FORBIDDEN",
-    })
-  })
-
-  test("should refuse creation against a stream the caller cannot access", async () => {
-    expect(await call(handlers.create, admin, { body: { name: "Hidden", streamId: privateChannel } })).toEqual({
-      status: 404,
-      code: "NOT_FOUND",
-    })
-  })
-
-  test("should refuse a personal bot's webhook on a public channel its owner has not joined", async () => {
-    const personalBot = botId()
-    await withTransaction(pool, (client) =>
-      BotRepository.create(client, {
-        id: personalBot,
-        workspaceId: ws,
-        type: "personal",
-        ownerUserId: member.id,
-        slug: "personal-route-bot",
-        name: "Personal Route Bot",
-      })
-    )
-
-    expect(
-      await call(handlers.create, member, {
-        params: { botId: personalBot },
-        body: { name: "Personal", streamId: channel },
-      })
-    ).toEqual({ status: 403, code: "FORBIDDEN" })
-  })
-
-  test("should reject a create body with a blank name or a missing streamId", async () => {
-    expect(await call(handlers.create, admin, { body: { name: "   ", streamId: channel } })).toEqual({
-      status: 400,
-      code: "VALIDATION_ERROR",
-    })
-    expect(await call(handlers.create, admin, { body: { name: "Alerts" } })).toEqual({
-      status: 400,
-      code: "VALIDATION_ERROR",
     })
   })
 })

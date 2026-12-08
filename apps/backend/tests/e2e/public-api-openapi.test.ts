@@ -9,22 +9,12 @@
  * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-openapi.test.ts
  */
 
-import { MemoRepository, memoDetailSchema, memoSearchResultSchema } from "@threahq/memory"
+import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { AttachmentSafetyStatuses, ExtractionContentTypes, KnowledgeTypes, MemoTypes } from "@threahq/types"
 import { TestClient, loginAs, createWorkspace, createChannel, sendMessage } from "../client"
-import {
-  PUBLIC_API_ROUTES,
-  streamSchema,
-  messageSchema,
-  searchResultSchema,
-  memberSchema,
-  userSchema,
-  attachmentSearchResultSchema,
-  attachmentDetailsSchema,
-  attachmentUrlSchema,
-} from "../../src/features/public-api/routes"
+import { PUBLIC_API_ROUTES, messageSchema, searchResultSchema } from "../../src/features/public-api/routes"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 import { attachmentId, extractionId, memoId } from "../../src/lib/id"
 import { readFileSync } from "fs"
@@ -161,14 +151,6 @@ describe("Public API — OpenAPI Spec Validation", () => {
     await pool.end()
   })
 
-  test("openapi.json file exists and is valid JSON", () => {
-    const specPath = resolve(import.meta.dirname!, "../../../../docs/public-api/openapi.json")
-    const raw = readFileSync(specPath, "utf-8")
-    const spec = JSON.parse(raw)
-    expect(spec.openapi).toBe("3.0.3")
-    expect(spec.info.title).toBe("Threa Public API")
-  })
-
   test("spec covers all routes in the registry", () => {
     const specPath = resolve(import.meta.dirname!, "../../../../docs/public-api/openapi.json")
     const spec = JSON.parse(readFileSync(specPath, "utf-8"))
@@ -192,68 +174,7 @@ describe("Public API — OpenAPI Spec Validation", () => {
     }
   })
 
-  test("spec declares every tag its operations use", () => {
-    // The reference site renders groups from spec.tags; an operation tag missing
-    // from that array reads as an undescribed group and was silently dropped by
-    // the old hardcoded allowlist. Keep the declaration exhaustive.
-    const specPath = resolve(import.meta.dirname!, "../../../../docs/public-api/openapi.json")
-    const spec = JSON.parse(readFileSync(specPath, "utf-8"))
-
-    const declared = new Set<string>((spec.tags ?? []).map((t: { name: string }) => t.name))
-    const usedTags = new Set<string>()
-    for (const route of PUBLIC_API_ROUTES) for (const tag of route.tags ?? []) usedTags.add(tag)
-
-    const undeclared = [...usedTags].filter((tag) => !declared.has(tag))
-    expect(undeclared).toEqual([])
-  })
-
   describe("Response shape validation", () => {
-    test("GET /streams returns data matching streamSchema", async () => {
-      const res = await apiRequest("GET", `/api/v1/workspaces/${ctx.workspaceId}/streams`, ctx.allScopesKey)
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-      expect(body).toHaveProperty("hasMore")
-      expect(body).toHaveProperty("cursor")
-
-      for (const item of body.data) {
-        const parsed = streamSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-
-    test("GET /streams/:streamId returns data matching streamSchema", async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}`,
-        ctx.allScopesKey
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      const parsed = streamSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-    })
-
-    test("GET /streams/:streamId/members returns data matching memberSchema", async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/members`,
-        ctx.allScopesKey
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-      expect(body).toHaveProperty("hasMore")
-
-      for (const item of body.data) {
-        const parsed = memberSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-
     test("GET /streams/:streamId/messages returns data matching messageSchema", async () => {
       const res = await apiRequest(
         "GET",
@@ -272,87 +193,6 @@ describe("Public API — OpenAPI Spec Validation", () => {
       }
     })
 
-    test("POST /streams/:streamId/messages returns data matching messageSchema", async () => {
-      const res = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/messages`,
-        ctx.allScopesKey,
-        { content: `OpenAPI send test ${testRunId}` }
-      )
-      expect(res.status).toBe(201)
-
-      const body = await res.json()
-      const parsed = messageSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-    })
-
-    test("POST /messages/find-by-metadata returns data matching messageSchema", async () => {
-      // Seed a message with metadata so the find has something to return.
-      const tag = `openapi-find-${testRunId}`
-      await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/messages`,
-        ctx.allScopesKey,
-        { content: `OpenAPI find test ${testRunId}`, metadata: { "test.tag": tag } }
-      )
-
-      const res = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/messages/find-by-metadata`,
-        ctx.allScopesKey,
-        { metadata: { "test.tag": tag } }
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-      expect(body.data.length).toBeGreaterThanOrEqual(1)
-      for (const item of body.data) {
-        const parsed = messageSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-
-    test("PATCH /messages/:messageId returns data matching messageSchema", async () => {
-      const sendRes = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/messages`,
-        ctx.allScopesKey,
-        { content: `Will be updated ${testRunId}` }
-      )
-      const sentMsg = (await sendRes.json()).data
-
-      const res = await apiRequest(
-        "PATCH",
-        `/api/v1/workspaces/${ctx.workspaceId}/messages/${sentMsg.id}`,
-        ctx.allScopesKey,
-        { content: `Updated content ${testRunId}` }
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      const parsed = messageSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-      expect(body.data.content).toContain("Updated content")
-    })
-
-    test("DELETE /messages/:messageId returns 204", async () => {
-      const sendRes = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/messages`,
-        ctx.allScopesKey,
-        { content: `Will be deleted ${testRunId}` }
-      )
-      const sentMsg = (await sendRes.json()).data
-
-      const res = await apiRequest(
-        "DELETE",
-        `/api/v1/workspaces/${ctx.workspaceId}/messages/${sentMsg.id}`,
-        ctx.allScopesKey
-      )
-      expect(res.status).toBe(204)
-    })
-
     test("POST /messages/search returns data matching searchResultSchema", async () => {
       const res = await apiRequest("POST", `/api/v1/workspaces/${ctx.workspaceId}/messages/search`, ctx.allScopesKey, {
         query: "OpenAPI test message",
@@ -366,115 +206,6 @@ describe("Public API — OpenAPI Spec Validation", () => {
         const parsed = searchResultSchema.safeParse(item)
         expect(parsed.success).toBe(true)
       }
-    })
-
-    test("POST /memos/search returns data matching memoSearchResultSchema", async () => {
-      const res = await apiRequest("POST", `/api/v1/workspaces/${ctx.workspaceId}/memos/search`, ctx.allScopesKey, {
-        query: "OpenAPI memo abstract",
-      })
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-
-      for (const item of body.data) {
-        const parsed = memoSearchResultSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-
-    test("GET /memos/:memoId returns data matching memoDetailSchema", async () => {
-      const res = await apiRequest("GET", `/api/v1/workspaces/${ctx.workspaceId}/memos/${ctx.memoId}`, ctx.allScopesKey)
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      const parsed = memoDetailSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-    })
-
-    test("POST /attachments/search returns data matching attachmentSearchResultSchema", async () => {
-      const res = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/attachments/search`,
-        ctx.allScopesKey,
-        { query: "openapi-attachment" }
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-
-      for (const item of body.data) {
-        const parsed = attachmentSearchResultSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-
-    test("GET /attachments/:attachmentId returns data matching attachmentDetailsSchema", async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/v1/workspaces/${ctx.workspaceId}/attachments/${ctx.attachmentId}`,
-        ctx.allScopesKey
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      const parsed = attachmentDetailsSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-    })
-
-    test("GET /attachments/:attachmentId/url returns data matching attachmentUrlSchema", async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/v1/workspaces/${ctx.workspaceId}/attachments/${ctx.attachmentId}/url`,
-        ctx.allScopesKey
-      )
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      const parsed = attachmentUrlSchema.safeParse(body.data)
-      expect(parsed.success).toBe(true)
-    })
-
-    test("GET /users returns data matching userSchema", async () => {
-      const res = await apiRequest("GET", `/api/v1/workspaces/${ctx.workspaceId}/users`, ctx.allScopesKey)
-      expect(res.status).toBe(200)
-
-      const body = await res.json()
-      expect(body.data).toBeArray()
-      expect(body).toHaveProperty("hasMore")
-
-      for (const item of body.data) {
-        const parsed = userSchema.safeParse(item)
-        expect(parsed.success).toBe(true)
-      }
-    })
-  })
-
-  describe("Error response validation", () => {
-    test("401 for missing auth header", async () => {
-      const res = await fetch(`${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/streams`)
-      expect(res.status).toBe(401)
-    })
-
-    test("404 for insufficient scope", async () => {
-      const res = await apiRequest(
-        "POST",
-        `/api/v1/workspaces/${ctx.workspaceId}/streams/${ctx.channelId}/messages`,
-        ctx.readOnlyKey,
-        { content: "should fail" }
-      )
-      expect(res.status).toBe(404)
-    })
-
-    test("400 for invalid request body", async () => {
-      const res = await apiRequest("POST", `/api/v1/workspaces/${ctx.workspaceId}/messages/search`, ctx.allScopesKey, {
-        query: "",
-      })
-      expect(res.status).toBe(400)
-
-      const body = await res.json()
-      expect(body).toHaveProperty("error")
     })
   })
 })

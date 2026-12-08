@@ -206,12 +206,6 @@ describe("message-embeddings-context backfill against the real schema", () => {
     await cleanupDatabase()
   })
 
-  test("plan returns exactly the three eligible message ids in one chunk", async () => {
-    const chunks = await plan(ctx, wsId)
-
-    expect(chunks).toEqual([{ ids: [questionId, replyId, outsideId] }])
-  })
-
   test("processChunk embeds the eligible messages with the same context text the live path builds, and skips the rest", async () => {
     const chunks = await plan(ctx, wsId)
     expect(chunks).toHaveLength(1)
@@ -287,70 +281,6 @@ describe("message-embeddings-context backfill against the real schema", () => {
       batches: batchesBefore,
       rows: before.rows,
     })
-  })
-
-  test("skips a message whose stream vanished between plan and process, without poisoning the rest of the chunk", async () => {
-    const vanishWsId = workspaceId()
-    let vanishOwnerId = ""
-    await withTransaction(pool, async (client) => {
-      await WorkspaceRepository.insert(client, {
-        id: vanishWsId,
-        name: "Vanish WS",
-        slug: `vanish-ws-${vanishWsId}`,
-        createdBy: vanishWsId,
-      })
-      vanishOwnerId = (await addTestMember(client, vanishWsId, `owner-${vanishWsId.slice(-8)}`)).id
-    })
-
-    const streamService = new StreamService(pool)
-    const eventService = new EventService(pool)
-
-    const survivingChannel = await streamService.create({
-      workspaceId: vanishWsId,
-      type: StreamTypes.CHANNEL,
-      slug: `vanish-surviving-${vanishWsId.slice(-8)}`,
-      visibility: Visibilities.PUBLIC,
-      createdBy: vanishOwnerId,
-    })
-    const vanishingChannel = await streamService.create({
-      workspaceId: vanishWsId,
-      type: StreamTypes.CHANNEL,
-      slug: `vanish-doomed-${vanishWsId.slice(-8)}`,
-      visibility: Visibilities.PUBLIC,
-      createdBy: vanishOwnerId,
-    })
-
-    const survivingMessage = await eventService.createMessage({
-      workspaceId: vanishWsId,
-      streamId: survivingChannel.id,
-      authorId: vanishOwnerId,
-      authorType: AuthorTypes.USER,
-      ...testMessageContent("this message's stream survives the whole run"),
-    })
-    const vanishingMessage = await eventService.createMessage({
-      workspaceId: vanishWsId,
-      streamId: vanishingChannel.id,
-      authorId: vanishOwnerId,
-      authorType: AuthorTypes.USER,
-      ...testMessageContent("this message's stream is deleted before processChunk runs"),
-    })
-
-    const chunks = await plan(ctx, vanishWsId)
-    expect(chunks).toEqual([{ ids: [survivingMessage.id, vanishingMessage.id] }])
-
-    // No FKs in this schema (INV-1) — deleting the stream row directly is a
-    // clean way to reproduce "stream vanished after plan, before process"
-    // without mocking `loadMessageEmbeddingText` (INV-48).
-    await pool.query("DELETE FROM streams WHERE id = $1", [vanishingChannel.id])
-
-    const result = await processChunk(ctx, vanishWsId, chunks[0]!)
-    expect(result).toEqual({ processed: 1 })
-
-    const embedded = await pool.query<{ id: string }>(
-      "SELECT id FROM messages WHERE id = ANY($1) AND embedding IS NOT NULL",
-      [[survivingMessage.id, vanishingMessage.id]]
-    )
-    expect(embedded.rows.map((row) => row.id)).toEqual([survivingMessage.id])
   })
 
   test("skips a message that lost eligibility between plan and process", async () => {

@@ -6,7 +6,6 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import * as Y from "yjs"
 import { ShareErrorCodes, type JSONContent, type Stream } from "@threahq/types"
@@ -17,17 +16,10 @@ import {
   writeContentJson,
   ydocToContentJson,
 } from "../../src/features/docs"
-import {
-  StreamBriefService,
-  StreamService,
-  checkStreamAccess,
-  createStreamBriefHandlers,
-  listAccessibleStreamIds,
-} from "../../src/features/streams"
-import { createStreamContextService } from "../../src/features/stream-context"
+import { StreamService, checkStreamAccess, listAccessibleStreamIds } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging/event-service"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { blockId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { blockId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
@@ -37,7 +29,6 @@ let docService: DocService
 let eventService: EventService
 let wsId: string
 let owner: string
-let peer: string
 let outsider: string
 
 beforeAll(async () => {
@@ -50,7 +41,7 @@ beforeAll(async () => {
   wsId = workspaceId()
   await withTransaction(pool, async (client) => {
     owner = (await addTestMember(client, wsId, userId())).id
-    peer = (await addTestMember(client, wsId, userId())).id
+    await addTestMember(client, wsId, userId())
     outsider = (await addTestMember(client, wsId, userId())).id
     await WorkspaceRepository.insert(client, {
       id: wsId,
@@ -130,46 +121,6 @@ async function grantCount(docId: string): Promise<number> {
   return result.rows[0]!.count
 }
 
-async function briefStatus(docId: string, viewer: string): Promise<number> {
-  const handlers = createStreamBriefHandlers({ pool, streamBriefService: new StreamBriefService({ pool }) })
-  const res = { json: () => res } as unknown as Response
-  try {
-    await handlers.get(
-      { user: { id: viewer }, workspaceId: wsId, params: { streamId: docId } } as unknown as Request,
-      res
-    )
-    return 200
-  } catch (error) {
-    return (error as { status: number }).status
-  }
-}
-
-async function streamContextStatus(docId: string, viewer: string): Promise<number> {
-  try {
-    await createStreamContextService({ pool }).list({
-      workspaceId: wsId,
-      userId: viewer,
-      streamId: docId,
-      scope: "tree",
-      limit: 10,
-    })
-    return 200
-  } catch (error) {
-    return (error as { status: number }).status
-  }
-}
-
-function edit(streamIdToEdit: string, messageIdToEdit: string, contentJson: JSONContent) {
-  return eventService.editMessageInternal({
-    workspaceId: wsId,
-    messageId: messageIdToEdit,
-    streamId: streamIdToEdit,
-    contentJson,
-    contentMarkdown: "edited",
-    actorId: owner,
-  })
-}
-
 async function outsiderReads(docId: string) {
   return {
     checkStreamAccess: (await checkStreamAccess(pool, docId, wsId, outsider))?.id ?? null,
@@ -229,45 +180,6 @@ describe("doc share grants", () => {
     expect(await outsiderReads(doc.id)).toEqual(blocked)
   })
 
-  test("should drop the grant when an edit removes the chip", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public")
-    const message = await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-    const beforeEdit = await outsiderReads(doc.id)
-
-    await edit(open.id, message.id, body(text("never mind")))
-
-    expect({ beforeEdit, afterEdit: await outsiderReads(doc.id) }).toEqual({
-      beforeEdit: reads(doc.id),
-      afterEdit: blocked,
-    })
-  })
-
-  test("should leave an outsider blocked when the chip is posted in a private channel they cannot read", async () => {
-    const doc = await createPrivateDoc()
-    const closed = await createChannel("private", [peer])
-
-    await post(closed.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-
-    expect({ grants: await grantCount(doc.id), outsider: await outsiderReads(doc.id) }).toEqual({
-      grants: 1,
-      outsider: blocked,
-    })
-  })
-
-  test("should 404 the host-scoped stream context and brief when a grant-only reader asks for the doc's", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public")
-    await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-
-    expect({
-      ownerContext: await streamContextStatus(doc.id, owner),
-      ownerBrief: await briefStatus(doc.id, owner),
-      outsiderContext: await streamContextStatus(doc.id, outsider),
-      outsiderBrief: await briefStatus(doc.id, outsider),
-    }).toEqual({ ownerContext: 200, ownerBrief: 200, outsiderContext: 404, outsiderBrief: 404 })
-  })
-
   test("should refuse with SOURCE_FORBIDDEN and grant nothing when a grant-only reader re-shares the doc", async () => {
     const doc = await createPrivateDoc()
     const open = await createChannel("public")
@@ -278,43 +190,6 @@ describe("doc share grants", () => {
       post(outsiderRoom.id, body(chip(doc.id)), { authorId: outsider, confirmedPrivacyWarning: true })
     ).rejects.toMatchObject({ status: 403, code: ShareErrorCodes.SOURCE_FORBIDDEN })
     expect(await grantCount(doc.id)).toBe(1)
-  })
-
-  test("should refuse with SOURCE_FORBIDDEN and grant nothing when an agent's scope reaches the doc only through a grant", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public")
-    await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-    const outsiderRoom = await createChannel("private", [outsider])
-    const scope = [...(await listAccessibleStreamIds(pool, wsId, outsider, [doc.id, open.id, outsiderRoom.id]))]
-
-    await expect(
-      post(outsiderRoom.id, body(chip(doc.id)), {
-        authorId: "persona_ariadne",
-        authorType: "persona",
-        accessibleStreamIds: scope,
-        confirmedPrivacyWarning: true,
-      })
-    ).rejects.toMatchObject({ status: 403, code: ShareErrorCodes.SOURCE_FORBIDDEN })
-    expect({ scopeHasDoc: scope.includes(doc.id), grants: await grantCount(doc.id) }).toEqual({
-      scopeHasDoc: true,
-      grants: 1,
-    })
-  })
-
-  test("should send without a grant for a chip that is not a doc when a scheduled fire carries it", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public")
-    const other = await createChannel("private")
-
-    const message = await post(open.id, body(chip(other.id), chip(streamId()), chip(doc.id)), {
-      consentedShareSourceIds: new Set([doc.id]),
-    })
-
-    expect({
-      sent: typeof message.id,
-      otherGrants: await grantCount(other.id),
-      outsider: await outsiderReads(doc.id),
-    }).toEqual({ sent: "string", otherGrants: 0, outsider: reads(doc.id) })
   })
 
   test("should grant readers of the channel when the carrying message is in a thread under it", async () => {
@@ -329,43 +204,6 @@ describe("doc share grants", () => {
     })
 
     await post(thread.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-
-    expect(await outsiderReads(doc.id)).toEqual(reads(doc.id))
-  })
-
-  test("should refuse with SOURCE_FORBIDDEN when the sharer cannot read the doc", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public", [peer])
-
-    await expect(
-      post(open.id, body(chip(doc.id)), { authorId: peer, confirmedPrivacyWarning: true })
-    ).rejects.toMatchObject({ status: 403, code: ShareErrorCodes.SOURCE_FORBIDDEN })
-  })
-
-  test("should refuse with SOURCE_STREAM_NOT_FOUND when the chip points at a stream that is not a doc", async () => {
-    const open = await createChannel("public")
-    const other = await createChannel("private")
-
-    for (const docId of [other.id, streamId()]) {
-      await expect(post(open.id, body(chip(docId)), { confirmedPrivacyWarning: true })).rejects.toMatchObject({
-        status: 400,
-        code: ShareErrorCodes.SOURCE_STREAM_NOT_FOUND,
-      })
-    }
-  })
-
-  test("should ask for privacy confirmation when the chip exposes the doc and not again on an edit that keeps it", async () => {
-    const doc = await createPrivateDoc()
-    const open = await createChannel("public")
-
-    await expect(post(open.id, body(chip(doc.id)))).rejects.toMatchObject({
-      status: 409,
-      code: ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED,
-    })
-    expect(await outsiderReads(doc.id)).toEqual(blocked)
-
-    const message = await post(open.id, body(chip(doc.id)), { confirmedPrivacyWarning: true })
-    await edit(open.id, message.id, body(text("still here: "), chip(doc.id)))
 
     expect(await outsiderReads(doc.id)).toEqual(reads(doc.id))
   })

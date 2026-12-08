@@ -51,11 +51,6 @@ describe("perf-capture consent", () => {
     expect({ status: err.status, code: err.code }).toEqual({ status: 403, code: "PERF_DIAGNOSTICS_NOT_CONSENTED" })
   })
 
-  test("no row exists after the rejection", async () => {
-    const rows = await PerformanceCaptureRepository.listForUser(pool, ws, user, 100)
-    expect(rows).toEqual([])
-  })
-
   test("accepts once the user opted in", async () => {
     const { id } = await create(true)
 

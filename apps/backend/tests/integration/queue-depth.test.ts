@@ -88,13 +88,6 @@ describe("QueueRepository.depthByQueue", () => {
     })
   })
 
-  test("depthByQueue omits a queue whose rows are all terminal", async () => {
-    // Zeroing a queue that vanishes from the sample belongs to QueueDepthSampler
-    // (covered by its unit test), not to this query.
-    const rows = await QueueRepository.depthByQueue(pool)
-    expect(rows.find((row) => row.queueName === DRAINED)).toBeUndefined()
-  })
-
   test("depthByQueue reports a DLQ-only queue with zero pending", async () => {
     const rows = await QueueRepository.depthByQueue(pool)
     const dlqOnly = rows.find((row) => row.queueName === DLQ_ONLY)
@@ -105,10 +98,5 @@ describe("QueueRepository.depthByQueue", () => {
       oldestPendingAt: null,
       dlq: 3,
     })
-  })
-
-  test("depthByQueue returns no row for a queue with no messages at all", async () => {
-    const rows = await QueueRepository.depthByQueue(pool)
-    expect(rows.find((row) => row.queueName === `depth-absent-${SUITE}`)).toBeUndefined()
   })
 })

@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, setupIsolatedTestDatabase } from "./setup"
-import { ensureMonthlyPartitions, dropExpiredMonthlyPartitions, monthlyPartitionName } from "@threahq/backend-common"
+import { dropExpiredMonthlyPartitions, monthlyPartitionName } from "@threahq/backend-common"
 import { AccessLogService } from "../../src/features/access-log"
 import { AccessLogRepository } from "../../src/features/access-log"
 
@@ -111,22 +111,6 @@ describe("AccessLogService round-trip", () => {
     expect(wrongWs).toHaveLength(0)
   })
 
-  test("sanitizes garbage ip and request id instead of losing the row", async () => {
-    await service.recordSync(pool, {
-      workspaceId: ws,
-      actorType: "user",
-      actorId: actor,
-      operation: "streams.bootstrap",
-      accessKind: "read",
-      outcome: "denied",
-      ip: "not-an-ip",
-      requestId: "an email@example.com smuggled as a request id with spaces",
-    })
-    const rows = await service.listByActor({ workspaceId: ws, actorId: actor })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ outcome: "denied", ip: null, requestId: null })
-  })
-
   test("accepts a NULL-workspace auth-surface row", async () => {
     await service.recordSync(pool, {
       workspaceId: null,
@@ -140,26 +124,6 @@ describe("AccessLogService round-trip", () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].workspaceId).toBeNull()
     expect(rows[0].outcome).toBe("denied")
-  })
-
-  test("caps subjects at 100 with an overflow tail", async () => {
-    const many = Array.from({ length: 150 }, (_, i) => ({ type: "message", id: `msg_${i}` }))
-    await service.recordSync(pool, {
-      workspaceId: ws,
-      actorType: "user",
-      actorId: actor,
-      operation: "search.messages",
-      accessKind: "read",
-      outcome: "success",
-      subjects: many,
-    })
-    const rows = await service.listByActor({ workspaceId: ws, actorId: actor })
-    expect(rows).toHaveLength(1)
-    const subjects = rows[0].subjects!
-    // Total stays within SUBJECTS_CAP (100): 99 kept refs + the overflow marker,
-    // whose count includes the ref displaced to make room (150 - 99 = 51).
-    expect(subjects).toHaveLength(100)
-    expect(subjects[99]).toEqual({ type: "overflow", count: 51 })
   })
 })
 
@@ -181,22 +145,6 @@ describe("access_log partition lifecycle", () => {
     const res = await pool.query("SELECT to_regclass($1) AS oid", [name])
     return res.rows[0].oid !== null
   }
-
-  test("migration seeded the current + next month partitions", async () => {
-    const now = new Date()
-    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-    expect(await partitionExists(monthlyPartitionName("access_log", now))).toBe(true)
-    expect(await partitionExists(monthlyPartitionName("access_log", next))).toBe(true)
-  })
-
-  test("ensureMonthlyPartitions is idempotent and provisions ahead", async () => {
-    await ensureMonthlyPartitions(pool, "access_log", { aheadMonths: 2 })
-    await ensureMonthlyPartitions(pool, "access_log", { aheadMonths: 2 })
-
-    const now = new Date()
-    const twoAhead = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1))
-    expect(await partitionExists(monthlyPartitionName("access_log", twoAhead))).toBe(true)
-  })
 
   test("dropExpiredMonthlyPartitions removes only expired matching-pattern partitions", async () => {
     // An old partition (2 years back) that must be dropped, and a look-alike

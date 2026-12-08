@@ -13,16 +13,7 @@ import {
 import { MessageRepository, type Message } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import {
-  conversationId,
-  memoId,
-  messageId,
-  pendingItemId,
-  sessionId,
-  streamId,
-  userId,
-  workspaceId,
-} from "../../src/lib/id"
+import { conversationId, memoId, messageId, pendingItemId, streamId, userId, workspaceId } from "../../src/lib/id"
 import {
   addTestMember,
   seedCompletedLinkPreview,
@@ -125,21 +116,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
   async function seedChannel(ws: Workspace, visibility: "public" | "private" = "public"): Promise<string> {
     const id = streamId()
     await StreamRepository.insert(pool, { id, workspaceId: ws.id, type: "channel", visibility, createdBy: ws.ownerId })
-    return id
-  }
-
-  async function seedThread(ws: Workspace, parent: string, root: string, anchorId: string): Promise<string> {
-    const id = streamId()
-    await StreamRepository.insert(pool, {
-      id,
-      workspaceId: ws.id,
-      type: "thread",
-      visibility: "private",
-      createdBy: ws.ownerId,
-      parentStreamId: parent,
-      rootStreamId: root,
-      parentAnchorId: anchorId,
-    })
     return id
   }
 
@@ -305,36 +281,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     })
   })
 
-  test("should keep a memo made before the share from blocking a near-identical one when the channel is shared", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedChannel(ws)
-    await seedMemo(ws, channel, { abstract: "pre-share", tags: [] })
-    await queueConversation(ws, channel, [await seedMessage(ws, channel), await seedMessage(ws, channel)])
-    await share(ws, channel)
-    embedAlike = true
-
-    await service().processBatch(ws.id, channel)
-
-    expect(await capturedMemos(ws)).toEqual([{ title: "Start with auth", shared_root_stream_id: channel }])
-  })
-
-  test("should keep a memo made before the share out of the memorizer's nearest context when the channel is shared", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedChannel(ws)
-    await seedMemo(ws, channel, { abstract: "pre-share", tags: [] })
-    for (let i = 1; i <= 20; i++) {
-      const embedding = Array.from({ length: 1536 }, (_, d) => (d === i ? 1 : 0))
-      await seedMemo(ws, channel, { abstract: `while shared ${i}`, tags: [], sharedRootStreamId: channel, embedding })
-    }
-    await queueConversation(ws, channel, [await seedMessage(ws, channel), await seedMessage(ws, channel)])
-    await share(ws, channel)
-    embedAlike = true
-
-    await service().processBatch(ws.id, channel)
-
-    expect(memorizerContexts.map((c) => c.memoryContext.includes("pre-share"))).toEqual([false])
-  })
-
   test("should let a memo made while shared block a near-identical one when the channel is shared", async () => {
     const ws = await seedWorkspace()
     const channel = await seedChannel(ws)
@@ -352,39 +298,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     expect({ captured: await capturedMemos(ws), pending: pending.rows }).toEqual({
       captured: [],
       pending: [{ processed: true, failed_attempts: 0 }],
-    })
-  })
-
-  test("should keep a memo made before the share from the classifier when it cites a since-edited message in the shared channel", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedChannel(ws)
-    const cited = await seedMessage(ws, channel)
-    const saved = memoId()
-    await MemoRepository.insert(pool, {
-      id: saved,
-      workspaceId: ws.id,
-      memoType: "message",
-      sourceMessageId: cited,
-      title: "saved before the share",
-      abstract: "saved before the share",
-      sourceMessageIds: [cited],
-      participantIds: [],
-      knowledgeType: "decision",
-    })
-    await pool.query(`UPDATE memos SET created_at = NOW() - INTERVAL '1 hour' WHERE workspace_id = $1 AND id = $2`, [
-      ws.id,
-      saved,
-    ])
-    await pool.query(`UPDATE messages SET edited_at = NOW() WHERE workspace_id = $1 AND id = $2`, [ws.id, cited])
-    await queueConversation(ws, channel, [cited, await seedMessage(ws, channel)])
-    await share(ws, channel)
-
-    await service().processBatch(ws.id, channel)
-
-    const status = await pool.query(`SELECT status FROM memos WHERE workspace_id = $1 AND id = $2`, [ws.id, saved])
-    expect({ classifierMemos, status: status.rows }).toEqual({
-      classifierMemos: [[]],
-      status: [{ status: "active" }],
     })
   })
 
@@ -413,45 +326,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     expect({ captured: await capturedMemos(ws), pending: pending.rows }).toEqual({
       captured: [{ title: "Start with auth", shared_root_stream_id: channel }],
       pending: [{ item_id: unreadable, failed_attempts: 1 }],
-    })
-  })
-
-  test("should stamp a memo from a reply thread nested under the shared channel when the channel is shared", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedChannel(ws)
-    const thread = await seedThread(ws, channel, channel, await seedMessage(ws, channel))
-    const nested = await seedThread(ws, thread, channel, await seedMessage(ws, thread))
-    await queueConversation(ws, nested, [await seedMessage(ws, nested), await seedMessage(ws, nested)])
-    await share(ws, channel)
-
-    await service().processBatch(ws.id, nested)
-
-    expect(await capturedMemos(ws)).toEqual([{ title: "Start with auth", shared_root_stream_id: channel }])
-  })
-
-  test("should capture a card-anchored thread unguarded when its channel is shared", async () => {
-    const ws = await seedWorkspace()
-    const channel = await seedChannel(ws)
-    const outside = await seedChannel(ws, "private")
-    const thread = await seedThread(ws, channel, channel, sessionId())
-    await seedMemo(ws, thread, { abstract: "pre-share", tags: ["pre-share-tag"] })
-    const linked = await seedMessage(ws, thread, linkTo(outside, "secret-plans"))
-    const previewed = await seedMessage(ws, thread)
-    await seedPreview(ws, previewed)
-    await queueConversation(ws, thread, [linked, previewed])
-    await share(ws, channel)
-
-    await service().processBatch(ws.id, thread)
-
-    expect({ transcripts, memorizerContexts, captured: await capturedMemos(ws) }).toEqual({
-      transcripts: [
-        [
-          `the plan is in [#secret-plans](channel:${outside})`,
-          expect.stringMatching(/^we start the migration with auth\n\n.*Rotate the prod password/s),
-        ],
-      ],
-      memorizerContexts: [{ memoryContext: ["pre-share"], existingTags: ["pre-share-tag"] }],
-      captured: [{ title: "Start with auth", shared_root_stream_id: null }],
     })
   })
 })

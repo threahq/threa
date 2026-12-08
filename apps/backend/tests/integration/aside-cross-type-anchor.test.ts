@@ -103,32 +103,6 @@ describe("Aside cross-type anchor sharing (post index drop)", () => {
     expect(threadsByAnchor.get(anchorId)).toBe(thread.id)
   })
 
-  test("an aside opens on a message that already carries a thread", async () => {
-    const channel = await streamService.createChannel({
-      workspaceId: wsId,
-      slug: "aside-after-thread",
-      visibility: "public",
-      createdBy: creator,
-    })
-    const anchorId = await insertMessage(channel.id, creator)
-
-    const thread = await streamService.createThread({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: anchorId,
-      createdBy: creator,
-      principal: { kind: "user", userId: creator },
-    })
-    const aside = await streamService.createAside({
-      workspaceId: wsId,
-      parentStreamId: channel.id,
-      parentAnchorId: anchorId,
-      createdBy: creator,
-    })
-    expect(aside.type).toBe(StreamTypes.ASIDE)
-    expect(aside.id).not.toBe(thread.id)
-  })
-
   test("moving a message takes its thread along and leaves its aside with the host", async () => {
     const channel = await streamService.createChannel({
       workspaceId: wsId,

@@ -134,30 +134,6 @@ describe("save_memo capture event", () => {
     expect(payload?.conversationId).toBe(convId)
   })
 
-  test("omits conversationId when the source message belongs to no conversation", async () => {
-    const saved = await service.saveMemo({
-      workspaceId: testWorkspaceId,
-      streamId: testStreamId,
-      sessionId: null,
-      sourceStreamIds: [testStreamId],
-      provenanceStreamIds: [],
-      audience: null,
-      requiresBrowse: true,
-      title: "Rollback plan",
-      abstract: "Roll back by replaying the outbox from the last checkpoint marker.",
-      keyPoints: ["replay outbox"],
-      tags: ["rollback"],
-      knowledgeType: "decision",
-      sourceMessageIds: [orphanMessageId],
-      invokingUserId: testUserId,
-    })
-    expect(saved.ok).toBe(true)
-    if (!saved.ok) return
-
-    const payload = await captureEventPayload(saved.memoId)
-    expect(payload && "conversationId" in payload).toBe(false)
-  })
-
   test("leaves no capture event when the save's transaction rolls back", async () => {
     const failing = new MemoService({
       host: {

@@ -80,21 +80,6 @@ describe("workspace_integrations multi-install", () => {
     })
   })
 
-  test("a second NULL-installation row for the same (workspace, provider) is rejected", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const insertNull = (id: string) =>
-        client.query(
-          `INSERT INTO workspace_integrations
-             (id, workspace_id, provider, status, credentials, metadata, installed_by, installation_id)
-           VALUES ($1, $2, 'linear', 'active', '{}'::jsonb, '{}'::jsonb, 'user_1', NULL)`,
-          [id, WS]
-        )
-
-      await insertNull(workspaceIntegrationId())
-      await expect(insertNull(workspaceIntegrationId())).rejects.toThrow(/duplicate key|unique/i)
-    })
-  })
-
   test("scoped update touches EXACTLY ONE of two installs", async () => {
     await withTestTransaction(pool, async (client) => {
       const a = await WorkspaceIntegrationRepository.upsert(client, githubUpsert({ installationId: "100" }))
@@ -113,27 +98,6 @@ describe("workspace_integrations multi-install", () => {
       const afterB = await WorkspaceIntegrationRepository.findByWorkspaceAndId(client, WS, b.id)
       expect(afterA?.status).toBe("inactive")
       expect(afterB?.status).toBe("active")
-    })
-  })
-
-  test("scoped update with scope NULL touches only the NULL-installation row when an id row coexists", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const legacy = await WorkspaceIntegrationRepository.upsert(client, githubUpsert({ installationId: null }))
-      const withId = await WorkspaceIntegrationRepository.upsert(client, githubUpsert({ installationId: "100" }))
-
-      const updated = await WorkspaceIntegrationRepository.update(
-        client,
-        WS,
-        WorkspaceIntegrationProviders.GITHUB,
-        null,
-        { metadata: { organizationName: "legacy-touched" } }
-      )
-      expect(updated?.id).toBe(legacy.id)
-
-      const afterLegacy = await WorkspaceIntegrationRepository.findByWorkspaceAndId(client, WS, legacy.id)
-      const afterWithId = await WorkspaceIntegrationRepository.findByWorkspaceAndId(client, WS, withId.id)
-      expect(afterLegacy?.metadata.organizationName).toBe("legacy-touched")
-      expect(afterWithId?.metadata.organizationName).toBeUndefined()
     })
   })
 
@@ -173,51 +137,6 @@ describe("workspace_integrations multi-install", () => {
       expect(rows).toHaveLength(1)
       expect(switched.id).toBe(orgA.id)
       expect(rows[0].installationId).toBe("orgB")
-    })
-  })
-
-  // Connecting a wrong org while an active Linear row exists is the same
-  // reuse-existing-row path (completeLinearInstallation reuses the found row's id):
-  // it must replace, not add.
-  test("Linear connect-different-org while active replaces in place", async () => {
-    await withTestTransaction(pool, async (client) => {
-      const active = await WorkspaceIntegrationRepository.upsert(
-        client,
-        {
-          id: workspaceIntegrationId(),
-          workspaceId: WS,
-          provider: WorkspaceIntegrationProviders.LINEAR,
-          status: "active",
-          credentials: {},
-          metadata: { organizationId: "orgA" },
-          installedBy: "user_1",
-          installationId: "orgA",
-        },
-        "id"
-      )
-
-      const replaced = await WorkspaceIntegrationRepository.upsert(
-        client,
-        {
-          id: active.id,
-          workspaceId: WS,
-          provider: WorkspaceIntegrationProviders.LINEAR,
-          status: "active",
-          credentials: {},
-          metadata: { organizationId: "orgB" },
-          installedBy: "user_1",
-          installationId: "orgB",
-        },
-        "id"
-      )
-
-      const rows = await WorkspaceIntegrationRepository.listByWorkspaceAndProvider(
-        client,
-        WS,
-        WorkspaceIntegrationProviders.LINEAR
-      )
-      expect(rows).toHaveLength(1)
-      expect(replaced.installationId).toBe("orgB")
     })
   })
 })

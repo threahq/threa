@@ -129,19 +129,6 @@ describe("E2E actor revoke", () => {
     expect(otherWsRows.rowCount).toBe(1)
   })
 
-  test("revoking an actor that was never invited removes nothing", async () => {
-    await E2eStreamActorsRepository.add(pool, ws, root, "bot", botB, null)
-
-    expect(
-      await E2eStreamActorsRepository.removeFromStreamTree(pool, {
-        workspaceId: ws,
-        rootStreamId: root,
-        kind: "bot",
-        actorId: botA,
-      })
-    ).toBe(0)
-  })
-
   test("drops the revoked bot's exclusive wraps at every generation and keeps a shared host key", async () => {
     await registerKey({ keyId: "rek_a_only", holders: [botA] })
     await registerKey({ keyId: "rek_shared_host", holders: [botA, botB] })

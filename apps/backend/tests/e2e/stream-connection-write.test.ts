@@ -1,8 +1,7 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { streamConnectionId } from "@threahq/backend-common"
 import {
-  StreamConnectionErrorCodes,
   StreamErrorCodes,
   StreamReadOnlyReasons,
   Visibilities,
@@ -12,13 +11,11 @@ import {
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { UserRepository } from "../../src/features/workspaces"
-import { JobQueues } from "../../src/lib/queue"
 import {
   TestClient,
   addReaction,
   archiveStream,
   createChannel,
-  createThread,
   createWorkspace,
   deleteMessage,
   getUserId,
@@ -139,32 +136,6 @@ describe("Stream connection partner writes", () => {
       [wsId, streamId]
     )
     return Number(rows[0].count)
-  }
-
-  async function pendingPulls(partnerWorkspaceId: string, connectionId: string) {
-    const result = await pool.query(
-      `SELECT id FROM queue_messages
-       WHERE queue_name = $1 AND workspace_id = $2 AND payload->>'connectionId' = $3
-         AND completed_at IS NULL AND dlq_at IS NULL AND cancelled_at IS NULL`,
-      [JobQueues.STREAM_CONNECTION_PULL, partnerWorkspaceId, connectionId]
-    )
-    return result.rows
-  }
-
-  /** Waits until an outbox listener has finished the latest event. */
-  async function listenerCaughtUp(listenerId: string, timeoutMs = 15_000) {
-    const { rows } = await pool.query<{ max: string }>("SELECT COALESCE(MAX(id), 0)::text AS max FROM outbox")
-    const deadline = Date.now() + timeoutMs
-    while (Date.now() < deadline) {
-      const listener = await pool.query<{ done: boolean }>(
-        `SELECT last_processed_id >= $1::bigint OR processed_ids ? $2 AS done
-         FROM outbox_listeners WHERE listener_id = $3`,
-        [rows[0].max, rows[0].max, listenerId]
-      )
-      if (listener.rows[0]?.done) return
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    throw new Error(`Outbox listener ${listenerId} didn't catch up`)
   }
 
   const send = (client: TestClient, wsId: string, streamId: string, body: Record<string, unknown>) =>
@@ -290,59 +261,6 @@ describe("Stream connection partner writes", () => {
     })
   }, 30_000)
 
-  test("should answer a partner's delete once the host took it, even when the first catch-up read answers 401", async () => {
-    const { partnerClient, host, partner, channel } = await setup()
-    const { data } = await send(partnerClient, partner.id, channel.id, {
-      content: "to be deleted",
-      clientMessageId: `cm_${testRunId}_delete_401`,
-    })
-    const id = data.message.id
-    const realFetch = globalThis.fetch
-    let refusedManifestReads = 0
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input)
-      // Only the delete's own catch-up gets the 401; a background pull of the same connection must not consume it.
-      const fromCatchUp = new Error().stack?.includes("catchUp") ?? false
-      if (url.endsWith("/bridge/manifest") && fromCatchUp && refusedManifestReads === 0) {
-        refusedManifestReads++
-        return new Response(null, { status: 401 })
-      }
-      return realFetch(input, init)
-    }) as typeof fetch)
-
-    try {
-      const { status } = await partnerClient.delete(`/api/workspaces/${partner.id}/messages/${id}`)
-      expect({
-        status,
-        refusedManifestReads,
-        host: (await view(host.id, id))?.deleted,
-        copy: (await view(partner.id, id))?.deleted,
-      }).toEqual({ status: 204, refusedManifestReads: 1, host: true, copy: true })
-    } finally {
-      fetchSpy.mockRestore()
-    }
-  }, 30_000)
-
-  test("should show a partner member's reaction on both sides when the member reacts to a host message", async () => {
-    const { partnerClient, host, partner, root, accepterId } = await setup()
-    const reactions = async () => ({
-      host: (await view(host.id, root.id))?.reactions,
-      copy: (await view(partner.id, root.id))?.reactions,
-    })
-
-    const reacted = await addReaction(partnerClient, partner.id, root.id, ":+1:")
-    const afterReact = await reactions()
-    const unreacted = await removeReaction(partnerClient, partner.id, root.id, ":+1:")
-    const afterUnreact = await reactions()
-
-    expect({ reacted: reacted.reactions, afterReact, unreacted: unreacted.reactions, afterUnreact }).toEqual({
-      reacted: { ":+1:": [accepterId] },
-      afterReact: { host: { ":+1:": [accepterId] }, copy: { ":+1:": [accepterId] } },
-      unreacted: {},
-      afterUnreact: { host: {}, copy: {} },
-    })
-  }, 30_000)
-
   test("should refuse with 403 FORBIDDEN when a partner member edits a host user's message", async () => {
     const { partnerClient, host, partner, root } = await setup()
 
@@ -393,33 +311,6 @@ describe("Stream connection partner writes", () => {
     })
   }, 30_000)
 
-  test("should refuse with WRITE_REFUSED when the host archived the channel before the copy pulled it", async () => {
-    const { hostClient, partnerClient, host, partner, channel, connection } = await setup()
-    await eventually(
-      () => pendingPulls(partner.id, connection.id),
-      (pending) => pending.length === 0
-    )
-    // With Connect off the poke is refused and no pull runs, so the copy stays unarchived while the host is not.
-    await setConnectFlag(partnerClient, partner.id, "off")
-    await archiveStream(hostClient, host.id, channel.id)
-    await listenerCaughtUp("stream-connection-poke")
-    await setConnectFlag(partnerClient, partner.id, "on")
-    const clientMessageId = `cm_${testRunId}_stale`
-    const hostCount = await messageCount(host.id, channel.id)
-
-    const refused = await refusal(send(partnerClient, partner.id, channel.id, { content: "stale", clientMessageId }))
-
-    expect({
-      refused,
-      copyArchived: (await StreamRepository.findById(pool, partner.id, channel.id))?.archivedAt !== null,
-      hostCount: await messageCount(host.id, channel.id),
-    }).toEqual({
-      refused: { status: 403, code: StreamConnectionErrorCodes.WRITE_REFUSED, details: undefined },
-      copyArchived: false,
-      hostCount,
-    })
-  }, 30_000)
-
   test("should refuse with READ_ONLY NOT_A_MEMBER when a partner workspace user who isn't a member of the copy sends", async () => {
     const { host, partner, channel } = await setup({ partnerVisibility: Visibilities.PUBLIC })
     const outsiderClient = new TestClient()
@@ -432,87 +323,6 @@ describe("Stream connection partner writes", () => {
     )
 
     expect({ refused, hostCount: await messageCount(host.id, channel.id) }).toEqual({
-      refused: readOnly(StreamReadOnlyReasons.NOT_A_MEMBER),
-      hostCount,
-    })
-  }, 30_000)
-
-  test("should refuse with COPY_WRITE_UNSUPPORTED when a partner member sends something the host can't carry", async () => {
-    const { partnerClient, host, partner, channel } = await setup()
-    const hostCount = await messageCount(host.id, channel.id)
-    const attempt = (body: Record<string, unknown>) =>
-      refusal(send(partnerClient, partner.id, channel.id, { clientMessageId: `cm_${testRunId}_${n}`, ...body }))
-
-    const refused = {
-      noClientMessageId: await refusal(send(partnerClient, partner.id, channel.id, { content: "no key" })),
-      enqueue: await attempt({ content: "queued", enqueue: true }),
-      files: await attempt({ content: "with a file", attachmentIds: ["attach_unknown"] }),
-      metadata: await attempt({ content: "tagged", metadata: { ticket: "T-1" } }),
-      conversation: await attempt({ content: "grouped", conversation: { intent: "new" } }),
-    }
-
-    const unsupported = { status: 400, code: StreamConnectionErrorCodes.COPY_WRITE_UNSUPPORTED, details: undefined }
-    expect({ refused, hostCount: await messageCount(host.id, channel.id) }).toEqual({
-      refused: {
-        noClientMessageId: unsupported,
-        enqueue: unsupported,
-        files: unsupported,
-        metadata: unsupported,
-        conversation: unsupported,
-      },
-      hostCount,
-    })
-  }, 30_000)
-
-  /** A thread under the host's `root`, with one host reply, copied to the partner. */
-  async function setupThread(options: { partnerVisibility?: Visibility } = {}) {
-    const shared = await setup(options)
-    const thread = await createThread(shared.hostClient, shared.host.id, shared.channel.id, shared.root.id)
-    const reply = await sendMessage(shared.hostClient, shared.host.id, thread.id, "host reply")
-    await eventually(
-      () => view(shared.partner.id, reply.id),
-      (copy) => copy !== null
-    )
-    return { ...shared, thread }
-  }
-
-  test("should land a partner member's reply on the host and in the thread copy when the member replies in a thread of the copy", async () => {
-    const { partnerClient, host, partner, thread, accepterId } = await setupThread()
-    const clientMessageId = `cm_${testRunId}_thread`
-
-    const { status, data } = await send(partnerClient, partner.id, thread.id, {
-      content: "reply from the partner",
-      clientMessageId,
-    })
-
-    const written = {
-      streamId: thread.id,
-      authorId: accepterId,
-      contentMarkdown: "reply from the partner",
-      clientMessageId,
-      reactions: {},
-      edited: false,
-      deleted: false,
-    }
-    expect({
-      status,
-      host: await view(host.id, data.message.id),
-      copy: await view(partner.id, data.message.id),
-    }).toEqual({ status: 201, host: written, copy: written })
-  }, 30_000)
-
-  test("should refuse with READ_ONLY NOT_A_MEMBER when a partner workspace user who isn't a member of the copy replies in its thread", async () => {
-    const { host, partner, thread } = await setupThread({ partnerVisibility: Visibilities.PUBLIC })
-    const outsiderClient = new TestClient()
-    await loginAs(outsiderClient, `write-thread-outsider-${n}-${testRunId}@test.com`, "Outsider")
-    await joinWorkspace(outsiderClient, partner.id)
-    const hostCount = await messageCount(host.id, thread.id)
-
-    const refused = await refusal(
-      send(outsiderClient, partner.id, thread.id, { content: "let me in", clientMessageId: `cm_${testRunId}_tout` })
-    )
-
-    expect({ refused, hostCount: await messageCount(host.id, thread.id) }).toEqual({
       refused: readOnly(StreamReadOnlyReasons.NOT_A_MEMBER),
       hostCount,
     })

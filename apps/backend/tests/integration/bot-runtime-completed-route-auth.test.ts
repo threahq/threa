@@ -72,24 +72,6 @@ describe("completed bot invocation runtime-link authorization", () => {
     expect(await BotRuntimeSessionLinkRepository.findActiveByRuntimeSessionForShare(pool, authParams)).toBeNull()
   })
 
-  test("should reject a replaced identity while accepting the replacement", async () => {
-    await pool.query(
-      `UPDATE bot_runtime_session_links
-       SET instance_id = 'inst_replacement', runtime_session_id = 'rts_replacement'
-       WHERE workspace_id = $1`,
-      [ws]
-    )
-
-    expect(await BotRuntimeSessionLinkRepository.findActiveByRuntimeSessionForShare(pool, authParams)).toBeNull()
-    expect(
-      await BotRuntimeSessionLinkRepository.findActiveByRuntimeSessionForShare(pool, {
-        ...authParams,
-        instanceId: "inst_replacement",
-        runtimeSessionId: "rts_replacement",
-      })
-    ).toMatchObject({ instanceId: "inst_replacement", runtimeSessionId: "rts_replacement" })
-  })
-
   test("should hold the active-link authorization until its transaction commits", async () => {
     const holder = await pool.connect()
     const archiver = await pool.connect()

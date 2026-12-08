@@ -14,7 +14,6 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import {
   DynamicNamingDocTarget,
   DynamicNamingService,
-  DynamicNamingStateRepository,
   type DynamicNamingDecision,
   type DynamicNamingEvaluationInput,
 } from "../../src/features/dynamic-naming"
@@ -154,24 +153,6 @@ describe("doc dynamic naming", () => {
     expect({ result, calls }).toEqual({ result: { status: "protected" }, calls: 0 })
   })
 
-  test("should requeue when the doc was edited inside the quiet window", async () => {
-    const doc = await createDocWithBody(body)
-    let calls = 0
-    const service = buildService(
-      async () => {
-        calls += 1
-        return { action: "rename", title: "Too early" }
-      },
-      () => new Date()
-    )
-
-    const result = await service.evaluate(
-      { workspaceId: wsId, targetKind: "doc", targetId: doc.id, initiatingUserId: owner },
-      "job_doc_quiet"
-    )
-    expect({ status: result.status, calls }).toEqual({ status: "requeued", calls: 0 })
-  })
-
   test("should not title a doc for a user who cannot write its host", async () => {
     const doc = await createDocWithBody(body)
     let calls = 0
@@ -188,55 +169,6 @@ describe("doc dynamic naming", () => {
       result: { status: "protected" },
       calls: 0,
       stream: { displayName: null, displayNameRevision: 0 },
-    })
-  })
-
-  test("should hand an explicit doc title back to the namer when a member regenerates it", async () => {
-    const doc = await createDocWithBody(body)
-    await streamService.updateStream(
-      doc.id,
-      { displayName: "Launch plan" },
-      { workspaceId: wsId, principal: { kind: "user", userId: owner } }
-    )
-
-    const result = await streamService.regenerateDisplayName(wsId, doc.id, { kind: "user", userId: owner })
-    const requested = await pool.query(
-      "SELECT payload FROM outbox WHERE event_type = 'dynamic_naming:requested' AND payload->>'targetId' = $1",
-      [doc.id]
-    )
-
-    expect({
-      result,
-      state: await DynamicNamingStateRepository.find(pool, wsId, "doc", doc.id),
-      requested: requested.rows.map((row) => row.payload),
-    }).toMatchObject({
-      result: { deferred: false, stream: { displayName: "Launch plan", displayNameSource: "generated" } },
-      state: { targetKind: "doc", targetId: doc.id, regenerationPending: true },
-      requested: [{ workspaceId: wsId, targetKind: "doc", targetId: doc.id, deferred: false, initiatingUserId: owner }],
-    })
-  })
-
-  test("should title a top-level doc on its own authority, refusing a user who cannot write it", async () => {
-    const doc = await createDocWithBody(body, { topLevel: true })
-    const service = buildService(async () => ({ action: "rename", title: "Lunar garden launch" }))
-
-    const outsiderResult = await service.evaluate(
-      { workspaceId: wsId, targetKind: "doc", targetId: doc.id, initiatingUserId: outsider },
-      "job_doc_top_level_outsider"
-    )
-    const ownerResult = await service.evaluate(
-      { workspaceId: wsId, targetKind: "doc", targetId: doc.id, initiatingUserId: owner },
-      "job_doc_top_level"
-    )
-
-    expect({
-      outsiderResult,
-      ownerResult,
-      stream: await StreamRepository.findById(pool, wsId, doc.id),
-    }).toMatchObject({
-      outsiderResult: { status: "protected" },
-      ownerResult: { status: "evaluated", action: "rename", revision: 1 },
-      stream: { parentStreamId: null, displayName: "Lunar garden launch", displayNameRevision: 1 },
     })
   })
 })

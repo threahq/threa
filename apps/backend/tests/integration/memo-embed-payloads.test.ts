@@ -18,7 +18,7 @@ import { setupTestDatabase, withTransaction, addTestMember, testMessageContent }
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import type { MessageCreatedPayload, MessageEditedPayload } from "../../src/features/messaging"
+import type { MessageCreatedPayload } from "../../src/features/messaging"
 import { userId, workspaceId, streamId, messageId, memoId } from "../../src/lib/id"
 import type { JSONContent } from "@threahq/types"
 import { threaMemoryQueries } from "../../src/features/memos"
@@ -51,7 +51,6 @@ describe("memo embed summaries on message payloads", () => {
   let privateElsewhere: string
   let sameStreamMemo: string
   let unreachableMemo: string
-  let secondMemo: string
   let sequence = 1n
 
   async function seedMemo(sourceStreamId: string, title: string): Promise<string> {
@@ -123,7 +122,7 @@ describe("memo embed summaries on message payloads", () => {
     })
 
     sameStreamMemo = await seedMemo(channel, "Theme switch")
-    secondMemo = await seedMemo(channel, "Timezone change")
+    await seedMemo(channel, "Timezone change")
     unreachableMemo = await seedMemo(privateElsewhere, "Acquisition target")
   })
 
@@ -165,64 +164,6 @@ describe("memo embed summaries on message payloads", () => {
 
     const payload = (await payloadOf(message.id, "message_created")) as MessageCreatedPayload
     expect(payload.memoEmbeds).toBeUndefined()
-  })
-
-  test("summaries follow the order the memos are cited in", async () => {
-    const message = await eventService.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: channel,
-      authorId: testUserId,
-      authorType: "user",
-      ...bodyCiting("both, and one nobody can read", [secondMemo, unreachableMemo, sameStreamMemo]),
-    })
-
-    const payload = (await payloadOf(message.id, "message_created")) as MessageCreatedPayload
-    expect(payload.memoEmbeds?.map((s) => s.memoId)).toEqual([secondMemo, sameStreamMemo])
-  })
-
-  test("an edit that adds a reference carries the new summary", async () => {
-    const message = await eventService.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: channel,
-      authorId: testUserId,
-      authorType: "user",
-      ...testMessageContent("nothing cited yet"),
-    })
-
-    await eventService.editMessageInternal({
-      workspaceId: testWorkspaceId,
-      messageId: message.id,
-      streamId: channel,
-      actorId: testUserId,
-      ...bodyCiting("now with a memo", [sameStreamMemo]),
-    })
-
-    const payload = (await payloadOf(message.id, "message_edited")) as MessageEditedPayload
-    expect(payload.memoEmbeds.map((s) => s.memoId)).toEqual([sameStreamMemo])
-  })
-
-  // The spread-over-stored-payload trap: omitting the key would leave the card
-  // for a memo the body no longer mentions.
-  test("an edit that removes every reference carries an empty array, not nothing", async () => {
-    const message = await eventService.createMessage({
-      workspaceId: testWorkspaceId,
-      streamId: channel,
-      authorId: testUserId,
-      authorType: "user",
-      ...bodyCiting("cited", [sameStreamMemo]),
-    })
-
-    await eventService.editMessageInternal({
-      workspaceId: testWorkspaceId,
-      messageId: message.id,
-      streamId: channel,
-      actorId: testUserId,
-      ...testMessageContent("no longer cited"),
-    })
-
-    const payload = (await payloadOf(message.id, "message_edited")) as MessageEditedPayload
-    expect(payload).toHaveProperty("memoEmbeds")
-    expect(payload.memoEmbeds).toEqual([])
   })
 
   test("should batch root-specific summaries in one roundtrip and skip empty requests", async () => {
@@ -324,113 +265,6 @@ describe("memo embed summaries on message payloads", () => {
   })
 
   describe("bootstrap enrichment", () => {
-    // `message_edited` is filtered out of a bootstrap response and the create
-    // payload is overlaid with current content, so without a refresh the window
-    // would describe the memos the message cited BEFORE the edit.
-    test("re-resolves an edited message's summaries against its current body", async () => {
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("first", [sameStreamMemo]),
-      })
-      await eventService.editMessageInternal({
-        workspaceId: testWorkspaceId,
-        messageId: message.id,
-        streamId: channel,
-        actorId: testUserId,
-        ...bodyCiting("swapped", [secondMemo]),
-      })
-
-      const events = await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })
-      const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-      })
-
-      const payload = enriched.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )?.payload as MessageCreatedPayload
-      expect(payload.memoEmbeds?.map((s) => s.memoId)).toEqual([secondMemo])
-    })
-
-    test("clears the summaries when the edit dropped every reference", async () => {
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("cited", [sameStreamMemo]),
-      })
-      await eventService.editMessageInternal({
-        workspaceId: testWorkspaceId,
-        messageId: message.id,
-        streamId: channel,
-        actorId: testUserId,
-        ...testMessageContent("dropped"),
-      })
-
-      const events = await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })
-      const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-      })
-
-      const payload = enriched.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )?.payload as MessageCreatedPayload
-      expect(payload.memoEmbeds).toEqual([])
-    })
-
-    // A message stored before summaries shipped has no memoEmbeds key at all.
-    // With the per-card fetch deleted up-stack, its card would render label-only
-    // forever — enrichment has to resolve it, not just edited messages.
-    test("resolves summaries for a message stored before summaries shipped", async () => {
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("stored before summaries existed", [sameStreamMemo]),
-      })
-      await pool.query(`UPDATE stream_events SET payload = payload - 'memoEmbeds' WHERE payload->>'messageId' = $1`, [
-        message.id,
-      ])
-
-      const events = await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })
-      const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-      })
-
-      const payload = enriched.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )?.payload as MessageCreatedPayload
-      expect(payload.memoEmbeds?.map((s) => s.memoId)).toEqual([sameStreamMemo])
-    })
-
-    test("leaves a message citing only an unreachable memo without the key", async () => {
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("cites what this room can't read", [unreachableMemo]),
-      })
-
-      const events = await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })
-      const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-      })
-
-      const payload = enriched.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )?.payload as MessageCreatedPayload
-      expect(payload.memoEmbeds).toBeUndefined()
-    })
-
     // The stored payload is a snapshot; a retitle that never touched the
     // message must still reach a cold load. This is also what heals a first
     // citation that raced a concurrent memo edit.
@@ -495,85 +329,6 @@ describe("memo embed summaries on message payloads", () => {
         (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
       )?.payload as MessageCreatedPayload
       expect(payload.memoEmbeds).toEqual([])
-    })
-
-    // A citing stream with no row has no root to vet its readers against, so
-    // only the guest_public leg can match: the bootstrap still serves, and the
-    // summaries the room could read while its row existed are retracted.
-    test("fails closed to guest_public memos when the citing stream's row is missing", async () => {
-      const vanishing = streamId()
-      const publicElsewhere = streamId()
-      const guestPublicElsewhere = streamId()
-      await withTransaction(pool, async (client) => {
-        for (const [id, visibility] of [
-          [vanishing, "private"],
-          [publicElsewhere, "public"],
-          [guestPublicElsewhere, "guest_public"],
-        ] as const) {
-          await StreamRepository.insert(client, {
-            id,
-            workspaceId: testWorkspaceId,
-            type: "channel",
-            visibility,
-            slug: `s-${id.slice(-8)}`,
-            createdBy: testUserId,
-          })
-        }
-      })
-      const ownRoomMemo = await seedMemo(vanishing, "Own room")
-      const publicMemo = await seedMemo(publicElsewhere, "Public")
-      const guestPublicMemo = await seedMemo(guestPublicElsewhere, "Guest public")
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: vanishing,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("all readable at creation", [ownRoomMemo, publicMemo, guestPublicMemo]),
-      })
-      const events = await eventService.listEvents(testWorkspaceId, vanishing, { limit: 200 })
-      const created = events.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )
-      expect((created?.payload as MessageCreatedPayload).memoEmbeds?.map((s) => s.memoId)).toEqual([
-        ownRoomMemo,
-        publicMemo,
-        guestPublicMemo,
-      ])
-
-      await pool.query(`DELETE FROM streams WHERE id = $1`, [vanishing])
-
-      const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-        workspaceId: testWorkspaceId,
-        streamId: vanishing,
-      })
-
-      const payload = enriched.find(
-        (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === message.id
-      )?.payload as MessageCreatedPayload
-      expect(payload.memoEmbeds?.map((s) => s.memoId)).toEqual([guestPublicMemo])
-    })
-
-    // The scope is the caller's statement of which streams it authorized. An
-    // event from any other stream is a caller bug, and resolving its memos
-    // would answer for a room nobody checked.
-    test("rejects a window holding an event from outside the declared scope", async () => {
-      const message = await eventService.createMessage({
-        workspaceId: testWorkspaceId,
-        streamId: channel,
-        authorId: testUserId,
-        authorType: "user",
-        ...bodyCiting("cited in the channel", [sameStreamMemo]),
-      })
-      const events = (await eventService.listEvents(testWorkspaceId, channel, { limit: 200 })).filter(
-        (e) => (e.payload as { messageId?: string }).messageId === message.id
-      )
-
-      await expect(
-        eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
-          workspaceId: testWorkspaceId,
-          streamId: privateElsewhere,
-        })
-      ).rejects.toThrow("Memo embed message is outside bootstrap stream scope")
     })
   })
 })

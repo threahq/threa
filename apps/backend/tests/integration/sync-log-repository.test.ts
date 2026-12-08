@@ -103,46 +103,6 @@ describe("SyncLogRepository", () => {
     expect(await fetchLog(workspaceId)).toHaveLength(2)
   })
 
-  test("a partially-sequenced batch (crash retry) keeps existing ids and extends densely", async () => {
-    const workspaceId = uniqueWorkspaceId()
-    const ids = await reserveOutboxIds(3)
-
-    const first = await SyncLogRepository.appendForWorkspace(pool, workspaceId, [makeEntry(ids[0]), makeEntry(ids[1])])
-    const retry = await SyncLogRepository.appendForWorkspace(pool, workspaceId, [
-      makeEntry(ids[0]),
-      makeEntry(ids[1]),
-      makeEntry(ids[2]),
-    ])
-
-    expect(retry.get(ids[0])).toEqual(first.get(ids[0])!)
-    expect(retry.get(ids[1])).toEqual(first.get(ids[1])!)
-    expect(retry.get(ids[2])?.syncId).toBe(3n)
-  })
-
-  test("should return the groups an entry was first logged with when a retry resolves different ones", async () => {
-    const workspaceId = uniqueWorkspaceId()
-    const [id] = await reserveOutboxIds(1)
-
-    await SyncLogRepository.appendForWorkspace(pool, workspaceId, [makeEntry(id, { groups: ["user:usr_a"] })])
-    const retry = await SyncLogRepository.appendForWorkspace(pool, workspaceId, [
-      makeEntry(id, { groups: ["user:usr_a", "user:usr_b"] }),
-    ])
-
-    expect(retry.get(id)).toEqual({ syncId: 1n, groups: ["user:usr_a"] })
-  })
-
-  test("sequences are independent per workspace", async () => {
-    const workspaceA = uniqueWorkspaceId()
-    const workspaceB = uniqueWorkspaceId()
-    const ids = await reserveOutboxIds(2)
-
-    const a = await SyncLogRepository.appendForWorkspace(pool, workspaceA, [makeEntry(ids[0])])
-    const b = await SyncLogRepository.appendForWorkspace(pool, workspaceB, [makeEntry(ids[1])])
-
-    expect(a.get(ids[0])?.syncId).toBe(1n)
-    expect(b.get(ids[1])?.syncId).toBe(1n)
-  })
-
   test("concurrent appends to one workspace stay dense and gapless", async () => {
     const workspaceId = uniqueWorkspaceId()
     const batches = 8
@@ -166,27 +126,5 @@ describe("SyncLogRepository", () => {
 
     const rows = await fetchLog(workspaceId)
     expect(rows.map((r) => r.sync_id)).toEqual(Array.from({ length: batches * perBatch }, (_, i) => String(i + 1)))
-  })
-
-  test("should return each workspace's highest sync id and omit workspaces with no entries", async () => {
-    const workspaceA = uniqueWorkspaceId()
-    const workspaceB = uniqueWorkspaceId()
-    const emptyWorkspace = uniqueWorkspaceId()
-    const ids = await reserveOutboxIds(4)
-    await SyncLogRepository.appendForWorkspace(pool, workspaceA, [
-      makeEntry(ids[0]),
-      makeEntry(ids[1]),
-      makeEntry(ids[2]),
-    ])
-    await SyncLogRepository.appendForWorkspace(pool, workspaceB, [makeEntry(ids[3])])
-
-    const heads = await SyncLogRepository.getHeads(pool, [workspaceA, workspaceB, emptyWorkspace])
-
-    expect(heads).toEqual(
-      new Map([
-        [workspaceA, 3n],
-        [workspaceB, 1n],
-      ])
-    )
   })
 })

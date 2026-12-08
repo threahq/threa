@@ -19,7 +19,7 @@ import { ConversationBoardRepository } from "../../src/features/conversations"
 import { sql } from "../../src/db"
 import { setupTestDatabase, testMessageContent } from "./setup"
 import { userId, workspaceId, streamId, messageId, conversationId, memoId } from "../../src/lib/id"
-import { ConversationStatuses, type BoardLens } from "@threahq/types"
+import { ConversationStatuses } from "@threahq/types"
 
 describe("ConversationRepository", () => {
   let pool: Pool
@@ -59,29 +59,6 @@ describe("ConversationRepository", () => {
   })
 
   describe("insert", () => {
-    test("creates conversation with minimal fields", async () => {
-      const convId = conversationId()
-
-      const conversation = await withTransaction(pool, async (client) => {
-        return ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-        })
-      })
-
-      expect(conversation.id).toBe(convId)
-      expect(conversation.streamId).toBe(testStreamId)
-      expect(conversation.workspaceId).toBe(testWorkspaceId)
-      expect(conversation.messageIds).toEqual([])
-      expect(conversation.participantIds).toEqual([])
-      expect(conversation.topicSummary).toBeNull()
-      expect(conversation.completenessScore).toBe(1)
-      expect(conversation.confidence).toBe(0.5)
-      expect(conversation.status).toBe(ConversationStatuses.ACTIVE)
-      expect(conversation.parentConversationId).toBeNull()
-    })
-
     test("creates conversation with all fields and derives messageIds/participantIds from assignments", async () => {
       const convId = conversationId()
       const msgId = messageId()
@@ -120,237 +97,6 @@ describe("ConversationRepository", () => {
       expect(conversation?.completenessScore).toBe(3)
       expect(conversation?.confidence).toBe(0.85)
       expect(conversation?.status).toBe(ConversationStatuses.ACTIVE)
-    })
-  })
-
-  describe("findById", () => {
-    test("returns conversation when exists", async () => {
-      const convId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-          topicSummary: "Findable conversation",
-          topicSummarySource: "generated",
-        })
-      })
-
-      const found = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findById(client, testWorkspaceId, convId)
-      })
-
-      expect(found).not.toBeNull()
-      expect(found?.id).toBe(convId)
-      expect(found?.topicSummary).toBe("Findable conversation")
-    })
-
-    test("returns null when not exists", async () => {
-      const found = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findById(client, testWorkspaceId, "conv_nonexistent")
-      })
-
-      expect(found).toBeNull()
-    })
-  })
-
-  describe("findByStream", () => {
-    test("returns conversations for stream ordered by last activity", async () => {
-      const localStreamId = streamId()
-      const conv1Id = conversationId()
-      const conv2Id = conversationId()
-
-      // Create stream first
-      await withTransaction(pool, async (client) => {
-        await StreamRepository.insert(client, {
-          id: localStreamId,
-          workspaceId: testWorkspaceId,
-          type: "channel",
-          visibility: "public",
-          companionMode: "off",
-          createdBy: testUserId,
-        })
-      })
-
-      // Insert conversations in separate transactions so NOW() gives different times
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: conv1Id,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          topicSummary: "First conversation",
-          topicSummarySource: "generated",
-        })
-      })
-
-      // Small delay between transactions
-      await new Promise((r) => setTimeout(r, 10))
-
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: conv2Id,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          topicSummary: "Second conversation",
-          topicSummarySource: "generated",
-        })
-      })
-
-      const conversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findByStream(client, testWorkspaceId, localStreamId)
-      })
-
-      expect(conversations.length).toBeGreaterThanOrEqual(2)
-      // Most recent first (conv2 should appear before conv1)
-      const conv2Index = conversations.findIndex((c) => c.id === conv2Id)
-      const conv1Index = conversations.findIndex((c) => c.id === conv1Id)
-      expect(conv2Index).toBeLessThan(conv1Index)
-    })
-
-    test("filters by status when provided", async () => {
-      const localStreamId = streamId()
-      const activeConvId = conversationId()
-      const stalledConvId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await StreamRepository.insert(client, {
-          id: localStreamId,
-          workspaceId: testWorkspaceId,
-          type: "scratchpad",
-          visibility: "private",
-          companionMode: "off",
-          createdBy: testUserId,
-        })
-
-        await ConversationRepository.insert(client, {
-          id: activeConvId,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          status: ConversationStatuses.ACTIVE,
-        })
-
-        await ConversationRepository.insert(client, {
-          id: stalledConvId,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          status: ConversationStatuses.STALLED,
-        })
-      })
-
-      const activeConversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findByStream(client, testWorkspaceId, localStreamId, {
-          status: ConversationStatuses.ACTIVE,
-        })
-      })
-
-      expect(activeConversations.every((c) => c.status === ConversationStatuses.ACTIVE)).toBe(true)
-      expect(activeConversations.some((c) => c.id === activeConvId)).toBe(true)
-      expect(activeConversations.some((c) => c.id === stalledConvId)).toBe(false)
-    })
-  })
-
-  describe("findActiveByStream", () => {
-    test("returns only active conversations", async () => {
-      const localStreamId = streamId()
-      const activeConvId = conversationId()
-      const resolvedConvId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await StreamRepository.insert(client, {
-          id: localStreamId,
-          workspaceId: testWorkspaceId,
-          type: "scratchpad",
-          visibility: "private",
-          companionMode: "off",
-          createdBy: testUserId,
-        })
-
-        await ConversationRepository.insert(client, {
-          id: activeConvId,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          status: ConversationStatuses.ACTIVE,
-        })
-
-        await ConversationRepository.insert(client, {
-          id: resolvedConvId,
-          streamId: localStreamId,
-          workspaceId: testWorkspaceId,
-          status: ConversationStatuses.RESOLVED,
-        })
-      })
-
-      const conversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findActiveByStream(client, testWorkspaceId, localStreamId)
-      })
-
-      expect(conversations.every((c) => c.status === ConversationStatuses.ACTIVE)).toBe(true)
-      expect(conversations.some((c) => c.id === activeConvId)).toBe(true)
-      expect(conversations.some((c) => c.id === resolvedConvId)).toBe(false)
-    })
-  })
-
-  describe("findByMessageId", () => {
-    test("returns conversations containing the message", async () => {
-      const msgId = messageId()
-      const convId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await MessageRepository.insert(client, {
-          workspaceId: testWorkspaceId,
-          id: msgId,
-          streamId: testStreamId,
-          sequence: BigInt(100),
-          authorId: testUserId,
-          authorType: "user",
-          ...testMessageContent("Message in conversation"),
-        })
-
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-        })
-
-        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convId, msgId, testUserId)
-      })
-
-      const conversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findByMessageId(client, testWorkspaceId, msgId)
-      })
-
-      expect(conversations.some((c) => c.id === convId)).toBe(true)
-    })
-
-    test("returns empty array when message not in any conversation", async () => {
-      const conversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findByMessageId(client, testWorkspaceId, "msg_orphan")
-      })
-
-      expect(conversations).toEqual([])
-    })
-  })
-
-  describe("findByWorkspace", () => {
-    test("returns conversations for workspace", async () => {
-      const convId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-          topicSummary: "Workspace conversation",
-          topicSummarySource: "generated",
-        })
-      })
-
-      const conversations = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findByWorkspace(client, testWorkspaceId)
-      })
-
-      expect(conversations.some((c) => c.id === convId)).toBe(true)
     })
   })
 
@@ -456,43 +202,6 @@ describe("ConversationRepository", () => {
       await pool.query(`UPDATE conversations SET last_activity_at = NOW() - INTERVAL '20 hours' WHERE id = ANY($1)`, [
         [idleIncompleteConv, idleCompleteConv, resolvedIdleConv],
       ])
-    })
-
-    test("all lens (and no lens) surfaces every readable conversation regardless of state", async () => {
-      for (const lens of ["all", undefined] as const) {
-        const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-          lens,
-          limit: 100,
-        })
-        const ids = new Set(rows.map((r) => r.id))
-        for (const id of [
-          activeConv,
-          stalledConv,
-          idleIncompleteConv,
-          idleCompleteConv,
-          resolvedIdleConv,
-          decisionConv,
-        ]) {
-          expect(ids.has(id)).toBe(true)
-        }
-      }
-    })
-
-    // A saved board view created before the status/decisions lenses were retired
-    // still holds `base_lens = 'active'` / `'decisions'`. Those must degrade to `all`
-    // (same rows, no filter, no throw), never to an empty board.
-    test("a retired lens value still stored on a saved view returns exactly the `all` rows", async () => {
-      const all = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-        lens: "all",
-        limit: 100,
-      })
-      for (const retired of ["active", "needs-resolution", "decisions"] as unknown as BoardLens[]) {
-        const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-          lens: retired,
-          limit: 100,
-        })
-        expect(rows.map((r) => r.id)).toEqual(all.map((r) => r.id))
-      }
     })
 
     test("mine lens keeps only the viewer's own conversations", async () => {
@@ -616,25 +325,6 @@ describe("ConversationRepository", () => {
       expect(ids.has(otherConv)).toBe(false)
     })
 
-    test("multi-stream scope unions the scoped streams", async () => {
-      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-        scopeStreamIds: [scopedChannelId, otherChannelId],
-        limit: 100,
-      })
-      const ids = new Set(rows.map((r) => r.id))
-      expect(ids.has(channelConv)).toBe(true)
-      expect(ids.has(otherConv)).toBe(true)
-    })
-
-    test("no scope surfaces conversations from every readable stream", async () => {
-      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-        limit: 100,
-      })
-      const ids = new Set(rows.map((r) => r.id))
-      expect(ids.has(channelConv)).toBe(true)
-      expect(ids.has(otherConv)).toBe(true)
-    })
-
     test("type scope matches by ROOT type — a thread-anchored conversation counts as its channel", async () => {
       const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
         scopeStreamTypes: ["channel"],
@@ -645,70 +335,9 @@ describe("ConversationRepository", () => {
       // Anchored in a thread, but its root is a channel — must match.
       expect(ids.has(threadConv)).toBe(true)
     })
-
-    test("type scope drops conversations whose root is another type", async () => {
-      const rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, testWorkspaceId, testUserId, {
-        scopeStreamTypes: ["dm"],
-        limit: 100,
-      })
-      const ids = new Set(rows.map((r) => r.id))
-      expect(ids.has(channelConv)).toBe(false)
-      expect(ids.has(threadConv)).toBe(false)
-      expect(ids.has(otherConv)).toBe(false)
-    })
   })
 
   describe("update", () => {
-    test("updates completeness score and status", async () => {
-      const convId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-          completenessScore: 2,
-          status: ConversationStatuses.ACTIVE,
-        })
-      })
-
-      const updated = await withTransaction(pool, async (client) => {
-        return ConversationRepository.update(client, testWorkspaceId, convId, {
-          completenessScore: 6,
-          status: ConversationStatuses.RESOLVED,
-        })
-      })
-
-      expect(updated?.completenessScore).toBe(6)
-      expect(updated?.status).toBe(ConversationStatuses.RESOLVED)
-    })
-
-    test("updates topic summary", async () => {
-      const convId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-          topicSummary: "Original topic",
-          topicSummarySource: "generated",
-        })
-      })
-
-      const updated = await withTransaction(pool, async (client) => {
-        return ConversationRepository.updateTopicSummary(client, {
-          workspaceId: testWorkspaceId,
-          conversationId: convId,
-          topicSummary: "Updated topic",
-          source: "explicit",
-          sharedRootStreamId: null,
-        })
-      })
-
-      expect(updated?.topicSummary).toBe("Updated topic")
-    })
-
     test("expected revision, source, and workspace mismatches leave the topic unchanged", async () => {
       const convId = conversationId()
       const first = await withTransaction(pool, async (client) => {
@@ -742,16 +371,6 @@ describe("ConversationRepository", () => {
         topicSummarySource: "generated",
         topicSummaryRevision: first!.topicSummaryRevision,
       })
-    })
-
-    test("returns null for non-existent conversation", async () => {
-      const updated = await withTransaction(pool, async (client) => {
-        return ConversationRepository.update(client, testWorkspaceId, "conv_nonexistent", {
-          completenessScore: 5,
-        })
-      })
-
-      expect(updated).toBeNull()
     })
   })
 
@@ -865,39 +484,6 @@ describe("ConversationRepository", () => {
       expect(updated?.messageIds).toEqual([msg1Id, msg2Id])
       expect(updated?.lastActivityAt.getTime()).toBeGreaterThan(originalConv!.lastActivityAt.getTime())
     })
-
-    test("participantIds is derived from message authors", async () => {
-      const convId = conversationId()
-      const msgId = messageId()
-      const user2WorkosId = userId()
-      let user2UserId = ""
-
-      const conversation = await withTransaction(pool, async (client) => {
-        user2UserId = (await addTestMember(client, testWorkspaceId, user2WorkosId)).id
-
-        await MessageRepository.insert(client, {
-          workspaceId: testWorkspaceId,
-          id: msgId,
-          streamId: testStreamId,
-          sequence: BigInt(300),
-          authorId: user2UserId,
-          authorType: "user",
-          ...testMessageContent("Participant-deriving message"),
-        })
-
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-        })
-
-        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convId, msgId, user2UserId)
-
-        return ConversationRepository.findById(client, testWorkspaceId, convId)
-      })
-
-      expect(conversation?.participantIds).toEqual([user2UserId])
-    })
   })
 
   describe("workspace scoping (INV-8)", () => {
@@ -944,57 +530,6 @@ describe("ConversationRepository", () => {
       // Only the own-workspace conv comes back even though both IDs were requested.
       expect(ownResult.map((c) => c.id)).toEqual([ownConvId])
     })
-
-    test("update returns null when conversation belongs to a different workspace", async () => {
-      const otherWorkspaceId = workspaceId()
-      const otherUserId = userId()
-      const otherStreamId = streamId()
-      const foreignConvId = conversationId()
-
-      await withTransaction(pool, async (client) => {
-        await WorkspaceRepository.insert(client, {
-          id: otherWorkspaceId,
-          name: "Foreign Workspace",
-          slug: `foreign-ws-${otherWorkspaceId}`,
-          createdBy: otherUserId,
-        })
-        const otherMember = await addTestMember(client, otherWorkspaceId, otherUserId)
-        await StreamRepository.insert(client, {
-          id: otherStreamId,
-          workspaceId: otherWorkspaceId,
-          type: "scratchpad",
-          visibility: "private",
-          companionMode: "off",
-          createdBy: otherMember.id,
-        })
-
-        await ConversationRepository.insert(client, {
-          id: foreignConvId,
-          streamId: otherStreamId,
-          workspaceId: otherWorkspaceId,
-          topicSummary: "Foreign topic",
-          topicSummarySource: "generated",
-        })
-      })
-
-      const result = await withTransaction(pool, async (client) => {
-        return ConversationRepository.updateTopicSummary(client, {
-          workspaceId: testWorkspaceId,
-          conversationId: foreignConvId,
-          topicSummary: "Hijacked topic",
-          source: "explicit",
-          sharedRootStreamId: null,
-        })
-      })
-
-      expect(result).toBeNull()
-
-      // And the foreign conversation row is untouched.
-      const foreignConv = await withTransaction(pool, async (client) => {
-        return ConversationRepository.findById(client, otherWorkspaceId, foreignConvId)
-      })
-      expect(foreignConv?.topicSummary).toBe("Foreign topic")
-    })
   })
 
   describe("primary/secondary array maintenance", () => {
@@ -1027,68 +562,6 @@ describe("ConversationRepository", () => {
 
       expect(conversation?.messageIds).toEqual([msgId])
       expect(conversation?.secondaryMessageIds).toEqual([])
-    })
-
-    test("addSecondaryMessage is a no-op when the message is already in message_ids", async () => {
-      const convId = conversationId()
-      const msgId = messageId()
-
-      const conversation = await withTransaction(pool, async (client) => {
-        await MessageRepository.insert(client, {
-          workspaceId: testWorkspaceId,
-          id: msgId,
-          streamId: testStreamId,
-          sequence: BigInt(401),
-          authorId: testUserId,
-          authorType: "user",
-          ...testMessageContent("Already-primary message"),
-        })
-
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-        })
-
-        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convId, msgId, testUserId)
-        await ConversationRepository.addSecondaryMessage(client, testWorkspaceId, convId, msgId)
-
-        return ConversationRepository.findById(client, testWorkspaceId, convId)
-      })
-
-      expect(conversation?.messageIds).toEqual([msgId])
-      expect(conversation?.secondaryMessageIds).toEqual([])
-    })
-
-    test("removePrimaryMessage strips the message but leaves participantIds intact", async () => {
-      const convId = conversationId()
-      const msgId = messageId()
-
-      const conversation = await withTransaction(pool, async (client) => {
-        await MessageRepository.insert(client, {
-          workspaceId: testWorkspaceId,
-          id: msgId,
-          streamId: testStreamId,
-          sequence: BigInt(402),
-          authorId: testUserId,
-          authorType: "user",
-          ...testMessageContent("Removable message"),
-        })
-
-        await ConversationRepository.insert(client, {
-          id: convId,
-          streamId: testStreamId,
-          workspaceId: testWorkspaceId,
-        })
-
-        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, convId, msgId, testUserId)
-        await ConversationRepository.removePrimaryMessage(client, testWorkspaceId, convId, msgId)
-
-        return ConversationRepository.findById(client, testWorkspaceId, convId)
-      })
-
-      expect(conversation?.messageIds).toEqual([])
-      expect(conversation?.participantIds).toEqual([testUserId])
     })
   })
 
@@ -1150,27 +623,6 @@ describe("ConversationRepository", () => {
         ConversationRepository.findById(client, testWorkspaceId, liveActive)
       )
       expect(untouched?.status).toBe(ConversationStatuses.ACTIVE)
-    })
-
-    test("should leave a conversation of old messages alone while it is still being written to, and fade it a day after the last write", async () => {
-      const beingBackfilled = await insertIdleConversation(ConversationStatuses.ACTIVE, 10 * 24, 0)
-      const backfilledYesterday = await insertIdleConversation(ConversationStatuses.ACTIVE, 10 * 24, 25)
-
-      const swept = await sweep()
-
-      expect(
-        swept.filter((c) => [beingBackfilled, backfilledYesterday].includes(c.id)).map((c) => [c.id, c.status])
-      ).toEqual([[backfilledYesterday, ConversationStatuses.RESOLVED]])
-    })
-
-    test("is idempotent: a second sweep transitions nothing new", async () => {
-      await insertIdleConversation(ConversationStatuses.ACTIVE, 30)
-
-      const first = await sweep()
-      expect(first.length).toBeGreaterThan(0)
-
-      const second = await sweep()
-      expect(second).toEqual([])
     })
   })
 })

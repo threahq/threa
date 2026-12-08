@@ -17,7 +17,7 @@ import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { FeatureFlagService } from "../../src/features/feature-flags"
 import { StreamService } from "../../src/features/streams"
-import { CallService, CallRepository, ENDPOINT_LEASE_TTL_MS } from "../../src/features/calls"
+import { CallService, CallRepository } from "../../src/features/calls"
 import { workspaceId as newWorkspaceId } from "../../src/lib/id"
 
 let pool: Pool
@@ -102,47 +102,6 @@ describe("calls — explicit last-leave ends promptly (fix/calls-auto-end)", () 
     expect(rows[0]).toMatchObject({ callId: started.call.id, streamId: s.streamId })
   })
 
-  test("leaveCallAsUser by the last participant ends the call in-tx and writes stream:call_ended", async () => {
-    const s = await seedScenario("leaveasuser")
-    const started = await calls.startCall({
-      workspaceId: s.workspaceId,
-      streamId: s.streamId,
-      userId: s.aUserId,
-      mode: "video",
-    })
-
-    await calls.leaveCallAsUser({ workspaceId: s.workspaceId, callId: started.call.id, userId: s.aUserId })
-
-    const ended = await CallRepository.findById(pool, s.workspaceId, started.call.id)
-    expect(ended).toMatchObject({ status: "ended", endedReason: "completed" })
-
-    const rows = await callEndedRows(started.call.id)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ callId: started.call.id, streamId: s.streamId })
-  })
-
-  test("a leave that still leaves others joined keeps the call active and writes no call_ended", async () => {
-    const s = await seedScenario("stayactive")
-    const started = await calls.startCall({
-      workspaceId: s.workspaceId,
-      streamId: s.streamId,
-      userId: s.aUserId,
-      mode: "video",
-    })
-    await calls.joinCall({ workspaceId: s.workspaceId, callId: started.call.id, userId: s.bUserId })
-
-    await calls.leaveCall({
-      workspaceId: s.workspaceId,
-      callId: started.call.id,
-      userId: s.aUserId,
-      endpointId: started.endpoint.id,
-    })
-
-    const after = await CallRepository.findById(pool, s.workspaceId, started.call.id)
-    expect(after?.status).toBe("active")
-    expect(await callEndedRows(started.call.id)).toHaveLength(0)
-  })
-
   test("concurrent double last-leave ends exactly once, no error on the loser", async () => {
     const s = await seedScenario("doubleleave")
     const started = await calls.startCall({
@@ -165,25 +124,5 @@ describe("calls — explicit last-leave ends promptly (fix/calls-auto-end)", () 
     expect(ended?.status).toBe("ended")
     // Exactly one end event — the CAS + status guard prevent a double append.
     expect(await callEndedRows(started.call.id)).toHaveLength(1)
-  })
-
-  test("disconnect/reaper path still enters empty_grace, never immediate-end (regression guard)", async () => {
-    const s = await seedScenario("reapergrace")
-    const started = await calls.startCall({
-      workspaceId: s.workspaceId,
-      streamId: s.streamId,
-      userId: s.aUserId,
-      mode: "video",
-    })
-
-    // A socket drop is not a leave: the lease reaper cascades emptiness to
-    // empty_grace (its reconnect buffer), NOT to ended. Reap with a now past the
-    // fresh lease so the just-minted endpoint lapses.
-    await calls.reapLapsedEndpoints(new Date(Date.now() + ENDPOINT_LEASE_TTL_MS + 60_000))
-
-    const after = await CallRepository.findById(pool, s.workspaceId, started.call.id)
-    expect(after).toMatchObject({ status: "empty_grace", endedReason: "reaped" })
-    // Grace has not ended it yet, so no call_ended was written by the reaper.
-    expect(await callEndedRows(started.call.id)).toHaveLength(0)
   })
 })

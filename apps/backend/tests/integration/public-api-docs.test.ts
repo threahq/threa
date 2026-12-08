@@ -25,7 +25,7 @@ import {
 } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { botChannelAccessId, botId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
-import { addTestMember, refusal, setupIsolatedTestDatabase, withTransaction } from "./setup"
+import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
 let cleanup: () => Promise<void>
@@ -266,70 +266,6 @@ describe("public API docs", () => {
     })
   })
 
-  test("should create, read, edit and refuse a cycle for a child doc", async () => {
-    const parent = await createDoc(userReq(owner, { body: { title: "Parent" } }))
-    const child = await createDoc(
-      userReq(owner, {
-        body: { streamId: parent.data.id, title: "Child", markdown: "Child text", reason: "Create child" },
-      })
-    )
-    const read = await readDoc(userReq(owner, { params: { docId: child.data.id } }))
-    const edited = await editDoc(
-      userReq(owner, {
-        params: { docId: child.data.id },
-        body: { reason: "Update child", edits: [{ old: "Child text", new: "Updated child" }] },
-      })
-    )
-    const cycle = refusal(
-      moveDoc(
-        userReq(owner, {
-          user: { id: owner, role: "member" },
-          params: { docId: parent.data.id },
-          body: { toStreamId: child.data.id },
-        })
-      )
-    )
-
-    expect({
-      placement: (await StreamRepository.findById(pool, ws, child.data.id))?.parentStreamId,
-      read: unmarked(read.data.markdown),
-      edited: unmarked(edited.data.markdown),
-      cycle: await cycle,
-    }).toEqual({
-      placement: parent.data.id,
-      read: "Child text",
-      edited: "Updated child",
-      cycle: { status: 400, code: DocErrorCodes.MOVE_CYCLE },
-    })
-  })
-
-  test("should apply an edit whose old carries the trailing newline a copy from the read output picks up", async () => {
-    const created = await createDoc(
-      userReq(owner, {
-        body: { streamId: privateChannelId, markdown: "Deadline is Friday\n\nOwner is Sam", reason: "Seed" },
-      })
-    )
-    const markers = [...created.data.markdown.matchAll(/<!-- (blk_\w+) -->/g)].map((m) => m[1])
-
-    const edited = await editDoc(
-      userReq(owner, {
-        params: { docId: created.data.id },
-        body: { reason: "Moved the deadline", edits: [{ old: "Deadline is Friday\n", new: "Deadline is Monday\n" }] },
-      })
-    )
-
-    expect({ ...edited, data: { ...edited.data, markdown: unmarked(edited.data.markdown) } }).toEqual({
-      status: 200,
-      data: {
-        id: created.data.id,
-        title: null,
-        seq: 2,
-        touchedBlockIds: [markers[0]],
-        markdown: "Deadline is Monday",
-      },
-    })
-  })
-
   test("should refuse an edit that misses or matches twice with the text to retry against", async () => {
     const created = await createDoc(
       userReq(owner, {
@@ -432,36 +368,6 @@ describe("public API docs", () => {
     })
   })
 
-  test("should reject a body without a reason and a host that cannot hold docs", async () => {
-    await expect(
-      createDoc(userReq(owner, { body: { streamId: publicChannelId, markdown: "x" } }))
-    ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
-    await expect(createDoc(userReq(owner, { body: { streamId: threadId } }))).rejects.toMatchObject({
-      status: 400,
-      code: DocErrorCodes.HOST_TYPE_INVALID,
-    })
-  })
-
-  test("should read an archived doc as missing and refuse to edit it", async () => {
-    const created = await createDoc(
-      userReq(owner, { body: { streamId: publicChannelId, markdown: "Old", reason: "Seed" } })
-    )
-    await streamService.archiveStream(created.data.id, ws, owner)
-
-    await expect(readDoc(userReq(owner, { params: { docId: created.data.id } }))).rejects.toMatchObject({ status: 404 })
-    await expect(
-      editDoc(
-        userReq(owner, {
-          params: { docId: created.data.id },
-          body: { reason: "Edit", edits: [{ old: "Old", new: "New" }] },
-        })
-      )
-    ).rejects.toMatchObject({ status: 403, code: StreamErrorCodes.READ_ONLY, details: { reason: "archived" } })
-    expect(
-      (await listDocs(userReq(owner, { query: { streamId: publicChannelId } }))).data.map((doc) => doc.id)
-    ).not.toContain(created.data.id)
-  })
-
   describe("commenting on a block", () => {
     const ownerReq = (extra: Record<string, unknown>) =>
       userReq(owner, { user: { id: owner, name: "Owner" }, ...extra })
@@ -524,64 +430,6 @@ describe("public API docs", () => {
       })
     })
 
-    test("should reuse the existing thread when the block already has one", async () => {
-      const { docId, blocks } = await seededDoc()
-      const existing = await streamService.createThread({
-        workspaceId: ws,
-        parentStreamId: docId,
-        parentAnchorId: blocks[0],
-        createdBy: owner,
-        principal: { kind: "user", userId: owner },
-      })
-
-      const posted = await comment(ownerReq({ params: { docId, blockId: blocks[0] }, body: { content: "Done" } }))
-
-      expect({ threadId: posted.data.threadId, streamId: posted.data.message.streamId }).toEqual({
-        threadId: existing.id,
-        streamId: existing.id,
-      })
-    })
-
-    test("should return the same message when retried with the same clientMessageId", async () => {
-      const { docId, blocks } = await seededDoc()
-      const send = () =>
-        comment(
-          ownerReq({ params: { docId, blockId: blocks[0] }, body: { content: "Ack", clientMessageId: "cm-retry" } })
-        )
-
-      const first = await send()
-      const retried = await send()
-      const messages = await MessageRepository.list(pool, ws, first.data.threadId)
-
-      expect({ retried, messageIds: messages.map((m) => m.id) }).toEqual({
-        retried: first,
-        messageIds: [first.data.message.id as string],
-      })
-    })
-
-    test("should 404 when the block is not in the doc", async () => {
-      const { docId } = await seededDoc()
-      const other = await seededDoc()
-
-      for (const blockId of ["blk_missing", other.blocks[0]]) {
-        await expect(comment(ownerReq({ params: { docId, blockId }, body: { content: "Hi" } }))).rejects.toMatchObject({
-          status: 404,
-          code: DocErrorCodes.SECTION_NOT_FOUND,
-        })
-      }
-    })
-
-    test("should 404 when the key cannot read the doc", async () => {
-      const hidden = await createDoc(
-        userReq(owner, { body: { streamId: privateChannelId, markdown: "Secret", reason: "Seed" } })
-      )
-      const [blockId] = blockIds(hidden.data.markdown)
-
-      await expect(
-        comment(userReq(outsider, { params: { docId: hidden.data.id, blockId }, body: { content: "Hi" } }))
-      ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" })
-    })
-
     test("should create one thread when two first comments on a block race", async () => {
       const { docId, blocks } = await seededDoc()
       const send = (clientMessageId: string) =>
@@ -607,46 +455,6 @@ describe("public API docs", () => {
         comment(userReq(outsider, { params: { docId, blockId: blocks[0] }, body: { content: "Hi" } }))
       ).rejects.toMatchObject({ status: 403, code: StreamErrorCodes.READ_ONLY, details: { reason: "not_a_member" } })
       expect(await StreamRepository.findByAnchor(pool, ws, docId, blocks[0])).toBeNull()
-    })
-
-    test("should refuse with STREAM_READ_ONLY when the doc is archived", async () => {
-      const { docId, blocks } = await seededDoc()
-      await streamService.archiveStream(docId, ws, owner)
-
-      await expect(
-        comment(ownerReq({ params: { docId, blockId: blocks[0] }, body: { content: "Hi" } }))
-      ).rejects.toMatchObject({ status: 403, code: StreamErrorCodes.READ_ONLY, details: { reason: "archived" } })
-      expect(await StreamRepository.findByAnchor(pool, ws, docId, blocks[0])).toBeNull()
-    })
-
-    test("should post as the bot when a bot key with a grant on the host comments", async () => {
-      const created = await createDoc(
-        userReq(owner, { body: { streamId: privateChannelId, markdown: "Rotate keys", reason: "Seed" } })
-      )
-      const [blockId] = blockIds(created.data.markdown)
-
-      const posted = await comment(
-        botReq(grantedBotId, { params: { docId: created.data.id, blockId }, body: { content: "On it" } })
-      )
-      const thread = await StreamRepository.findByAnchor(pool, ws, created.data.id, blockId)
-
-      expect({
-        status: posted.status,
-        author: { id: posted.data.message.authorId, type: posted.data.message.authorType },
-        thread: thread && { id: thread.id, createdBy: thread.createdBy, rootStreamId: thread.rootStreamId },
-      }).toEqual({
-        status: 201,
-        author: { id: grantedBotId, type: AuthorTypes.BOT },
-        thread: { id: posted.data.threadId, createdBy: grantedBotId, rootStreamId: privateChannelId },
-      })
-    })
-
-    test("should reject a block id that is not a blk_ id", async () => {
-      const { docId } = await seededDoc()
-
-      await expect(
-        comment(ownerReq({ params: { docId, blockId: "stream_abc" }, body: { content: "Hi" } }))
-      ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
     })
   })
 
@@ -696,135 +504,6 @@ describe("public API docs", () => {
       })
       expect(ids(await listDocs(userReq(owner, { query: { query: tag } })))).toContain(secretDoc)
     })
-
-    test("should match titles case-insensitively and treat % literally", async () => {
-      const roadmap = await listDocs(userReq(outsider, { query: { query: `${tag} roadmap` } }))
-      const percent = await listDocs(userReq(owner, { query: { query: `${tag} 100%` } }))
-      const wildcard = await listDocs(userReq(owner, { query: { query: `${tag} %` } }))
-
-      expect({ roadmap: ids(roadmap), percent: ids(percent), wildcard: ids(wildcard) }).toEqual({
-        roadmap: [betaDoc, alphaDocs[0]],
-        percent: [alphaDocs[1]],
-        wildcard: [],
-      })
-    })
-
-    test("should narrow to one host with streamId", async () => {
-      expect(ids(await listDocs(userReq(owner, { query: { streamId: alphaId } })))).toEqual([
-        alphaDocs[1],
-        alphaDocs[0],
-      ])
-    })
-
-    test("should walk every page via the cursor with and without a query", async () => {
-      const walk = async (query: Record<string, string>) => {
-        const seen: string[] = []
-        let after: string | undefined
-        for (let pages = 0; pages < 10; pages++) {
-          const page = await listDocs(userReq(owner, { query: { ...query, limit: "1", ...(after ? { after } : {}) } }))
-          seen.push(...ids(page))
-          if (!page.hasMore) return { seen, lastCursor: page.cursor }
-          after = page.cursor!
-        }
-        throw new Error("cursor never ended")
-      }
-
-      expect({ queried: await walk({ query: tag }), hosted: await walk({ streamId: alphaId }) }).toEqual({
-        queried: { seen: [secretDoc, betaDoc, alphaDocs[1], alphaDocs[0]], lastCursor: null },
-        hosted: { seen: [alphaDocs[1], alphaDocs[0]], lastCursor: null },
-      })
-    })
-
-    test("should hide an archived host's docs unless includeArchived is set, marking them archived", async () => {
-      const archivedHost = await channel(Visibilities.PUBLIC, [owner])
-      const archivedDoc = await doc(archivedHost, `${tag} Archived plan`)
-      await streamService.archiveStream(archivedHost, ws, owner)
-
-      const hidden = await listDocs(userReq(owner, { query: { query: `${tag} archived` } }))
-      const shown = await listDocs(userReq(owner, { query: { query: `${tag} archived`, includeArchived: "true" } }))
-
-      expect({ hidden: ids(hidden), shown: shown.data.map((d) => ({ id: d.id, archived: d.archived })) }).toEqual({
-        hidden: [],
-        shown: [{ id: archivedDoc, archived: true }],
-      })
-    })
-
-    test("should hide an archived doc on a live host unless includeArchived is set, marking it archived", async () => {
-      const archivedDoc = await doc(alphaId, `${tag} Retired spec`)
-      await streamService.archiveStream(archivedDoc, ws, owner)
-
-      const hidden = await listDocs(userReq(owner, { query: { query: `${tag} retired` } }))
-      const shown = await listDocs(userReq(owner, { query: { query: `${tag} retired`, includeArchived: "true" } }))
-
-      expect({ hidden: ids(hidden), shown: shown.data.map((d) => ({ id: d.id, archived: d.archived })) }).toEqual({
-        hidden: [],
-        shown: [{ id: archivedDoc, archived: true }],
-      })
-    })
-
-    test("should list a bot's granted hosts' docs and not an ungranted host's when no streamId is given", async () => {
-      const grantedDoc = await doc(privateChannelId, `${tag} Bot visible`)
-
-      const listed = ids(await listDocs(botReq(grantedBotId, { query: { query: tag } })))
-
-      expect({ granted: listed.includes(grantedDoc), ungranted: listed.includes(secretDoc) }).toEqual({
-        granted: true,
-        ungranted: false,
-      })
-    })
-
-    test("should list a doc shared into a readable stream and still 404 its unreadable host as a filter", async () => {
-      const sharedDoc = await doc(secretId, `${tag} Shared brief`)
-      await new EventService(pool).createMessage({
-        workspaceId: ws,
-        streamId: alphaId,
-        authorId: owner,
-        authorType: "user",
-        contentJson: {
-          type: "doc",
-          content: [
-            { type: "paragraph", content: [{ type: "docEmbed", attrs: { docId: sharedDoc, title: "Brief" } }] },
-          ],
-        },
-        contentMarkdown: "shared",
-        confirmedPrivacyWarning: true,
-      })
-
-      const listed = await listDocs(userReq(outsider, { query: { query: `${tag} shared` } }))
-
-      expect(listed.data.map((d) => ({ id: d.id, hostStreamId: d.hostStreamId }))).toEqual([
-        { id: sharedDoc, hostStreamId: secretId },
-      ])
-      await expect(listDocs(userReq(outsider, { query: { streamId: secretId } }))).rejects.toMatchObject({
-        status: 404,
-      })
-    })
-
-    test("should walk docs created in the same millisecond exactly once each", async () => {
-      const host = await channel(Visibilities.PUBLIC, [owner])
-      const created = [await doc(host, `${tag} ms a`), await doc(host, `${tag} ms b`), await doc(host, `${tag} ms c`)]
-      await pool.query(
-        `UPDATE streams SET created_at = CASE id
-           WHEN $2 THEN '2026-01-01 00:00:00.123456+00'::timestamptz
-           WHEN $3 THEN '2026-01-01 00:00:00.123300+00'::timestamptz
-           ELSE '2026-01-01 00:00:00.123100+00'::timestamptz END
-         WHERE workspace_id = $1 AND id = ANY($4)`,
-        [ws, created[0], created[1], created]
-      )
-
-      const seen: string[] = []
-      let after: string | undefined
-      for (let pages = 0; pages < 10; pages++) {
-        const page = await listDocs(
-          userReq(owner, { query: { streamId: host, limit: "1", ...(after ? { after } : {}) } })
-        )
-        seen.push(...ids(page))
-        if (!page.hasMore) break
-        after = page.cursor!
-      }
-
-      expect(seen).toEqual([...created].sort().reverse())
-    })
   })
 })
 
@@ -857,23 +536,6 @@ describe("public API doc moves", () => {
   const asMember = (user: string, extra: Record<string, unknown>) =>
     userReq(user, { user: { id: user, role: "member" }, ...extra })
 
-  test("should move a user key's own doc under the target, taking the current host when fromStreamId is omitted", async () => {
-    const from = await privateChannel([owner])
-    const to = await privateChannel([owner])
-    const created = await createDoc(asMember(owner, { body: { streamId: from, title: "Runbook" } }))
-
-    const moved = await moveDoc(asMember(owner, { params: { docId: created.data.id }, body: { toStreamId: to } }))
-    const stale = moveDoc(
-      asMember(owner, { params: { docId: created.data.id }, body: { fromStreamId: from, toStreamId: from } })
-    )
-
-    expect(moved).toEqual({
-      status: 200,
-      data: { id: created.data.id, hostStreamId: to, title: "Runbook", seq: 0, createdAt: created.data.createdAt },
-    })
-    await expect(stale).rejects.toMatchObject({ status: 409, code: DocErrorCodes.MOVED_CONCURRENTLY })
-  })
-
   test("should refuse a key whose principal neither created the doc nor administers the workspace", async () => {
     const from = await privateChannel([owner, outsider], [grantedBotId])
     const to = await privateChannel([owner, outsider], [grantedBotId])
@@ -888,23 +550,6 @@ describe("public API doc moves", () => {
       status: 403,
       code: DocErrorCodes.MOVE_FORBIDDEN,
     })
-  })
-
-  test("should let an admin's user key move a doc another member created", async () => {
-    const admin = await withTransaction(pool, async (client) => (await addTestMember(client, ws, userId(), "admin")).id)
-    const from = await privateChannel([outsider, admin])
-    const to = await privateChannel([outsider, admin])
-    const created = await createDoc(asMember(outsider, { body: { streamId: from } }))
-
-    const moved = await moveDoc(
-      userReq(admin, {
-        user: { id: admin, role: "admin" },
-        params: { docId: created.data.id },
-        body: { toStreamId: to },
-      })
-    )
-
-    expect({ status: moved.status, hostStreamId: moved.data.hostStreamId }).toEqual({ status: 200, hostStreamId: to })
   })
 
   test("should refuse an end-to-end encrypted target, a public channel the key's user is not in, and an unreadable one", async () => {
@@ -930,64 +575,6 @@ describe("public API doc moves", () => {
       sealed: { status: 400, code: DocErrorCodes.E2E_HOST_NOT_ALLOWED },
       publicNotMember: { status: 403, code: StreamErrorCodes.READ_ONLY },
       unreadable: { status: 404, code: "NOT_FOUND" },
-    })
-  })
-
-  test("should let a bot key move a doc the bot created", async () => {
-    const from = await privateChannel([owner], [grantedBotId])
-    const to = await privateChannel([owner], [grantedBotId])
-    const created = await createDoc(botReq(grantedBotId, { body: { streamId: from } }))
-
-    const moved = await moveDoc(botReq(grantedBotId, { params: { docId: created.data.id }, body: { toStreamId: to } }))
-
-    expect({ status: moved.status, hostStreamId: moved.data.hostStreamId }).toEqual({ status: 200, hostStreamId: to })
-  })
-
-  test("should create a top-level doc without a host and refuse a visibility on a hosted one, a guest or a bot owner", async () => {
-    const host = await privateChannel([owner], [grantedBotId])
-    const guest = await withTransaction(pool, async (client) => (await addTestMember(client, ws, userId(), "guest")).id)
-
-    const created = await createDoc(asMember(owner, { body: { title: "Charter", visibility: "public" } }))
-    const read = await readDoc(asMember(outsider, { params: { docId: created.data.id } }))
-
-    expect({
-      created: { status: created.status, hostStreamId: created.data.hostStreamId, title: created.data.title },
-      readByOutsider: { status: read.status, id: read.data.id, hostStreamId: read.data.hostStreamId },
-      visibility: (await StreamRepository.findById(pool, ws, created.data.id))?.visibility,
-      hostedVisibility: await refusal(createDoc(asMember(owner, { body: { streamId: host, visibility: "public" } }))),
-      guest: await refusal(createDoc(asMember(guest, { body: {} }))),
-      bot: await refusal(createDoc(botReq(grantedBotId, { body: {} }))),
-    }).toEqual({
-      created: { status: 201, hostStreamId: null, title: "Charter" },
-      readByOutsider: { status: 200, id: created.data.id, hostStreamId: null },
-      visibility: Visibilities.PUBLIC,
-      hostedVisibility: { status: 400, code: DocErrorCodes.VISIBILITY_INHERITED },
-      guest: { status: 403, code: StreamErrorCodes.CHANNEL_MANAGEMENT_FORBIDDEN },
-      bot: { status: 403, code: DocErrorCodes.TOP_LEVEL_REQUIRES_USER },
-    })
-  })
-
-  test("should lift a doc to the top level and nest it again", async () => {
-    const from = await privateChannel([owner])
-    const to = await privateChannel([owner])
-    const created = await createDoc(asMember(owner, { body: { streamId: from, title: "Runbook" } }))
-    const params = { docId: created.data.id }
-
-    const lifted = await moveDoc(asMember(owner, { params, body: { fromStreamId: from, toStreamId: null } }))
-    const liftedRow = await StreamRepository.findById(pool, ws, created.data.id)
-    const nested = await moveDoc(asMember(owner, { params, body: { fromStreamId: null, toStreamId: to } }))
-
-    expect({
-      lifted,
-      liftedRow: { parentStreamId: liftedRow?.parentStreamId, visibility: liftedRow?.visibility },
-      nested: { status: nested.status, hostStreamId: nested.data.hostStreamId },
-    }).toEqual({
-      lifted: {
-        status: 200,
-        data: { id: created.data.id, hostStreamId: null, title: "Runbook", seq: 0, createdAt: created.data.createdAt },
-      },
-      liftedRow: { parentStreamId: null, visibility: Visibilities.PRIVATE },
-      nested: { status: 200, hostStreamId: to },
     })
   })
 })

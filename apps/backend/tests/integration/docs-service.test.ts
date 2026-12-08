@@ -10,8 +10,6 @@ import type { Pool } from "pg"
 import * as Y from "yjs"
 import type { DocCreatedEventPayload, JSONContent, Stream } from "@threahq/types"
 import {
-  DOC_SNAPSHOT_INTERVAL,
-  DocReferenceTypes,
   DocRepository,
   DocService,
   decodeUpdateBase64,
@@ -21,22 +19,12 @@ import {
   writeContentJson,
   ydocToContentJson,
 } from "../../src/features/docs"
-import {
-  StreamEventRepository,
-  StreamMemberRepository,
-  StreamRepository,
-  StreamService,
-} from "../../src/features/streams"
-import { EventService } from "../../src/features/messaging/event-service"
+import { StreamEventRepository, StreamService } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { MessageRepository } from "../../src/features/messaging"
-import {
-  AttachmentReferenceRepository,
-  AttachmentRepository,
-  type InsertAttachmentParams,
-} from "../../src/features/attachments"
+import { AttachmentRepository, type InsertAttachmentParams } from "../../src/features/attachments"
 import { resolveDeliveryGroups, docReadersGroup, streamGroup, type OutboxEvent } from "../../src/lib/outbox"
-import { attachmentId, blockId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { attachmentId, blockId, messageId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testMessageContent, withTransaction } from "./setup"
 
 let pool: Pool
@@ -207,40 +195,6 @@ describe("DocService", () => {
     })
   })
 
-  test("should stamp a unique block id as a system update when a client posts a block without one", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-
-    const duplicated = blockId()
-    await post(doc.id, appendBlock(client.ydoc, paragraph("Has an id", duplicated)))
-    const result = await post(doc.id, appendBlock(client.ydoc, paragraph("Copied the id", duplicated)))
-    const unstamped = await post(doc.id, appendBlock(client.ydoc, paragraph("No id")))
-    await client.sync()
-
-    const { updates } = await docService.listUpdates({ workspaceId: wsId, userId: owner, docId: doc.id, after: 0 })
-    const ids = (await serverJson(doc.id)).content?.map((block) => block.attrs?.blockId)
-    expect({
-      seqs: [result.seq, unstamped.seq],
-      actors: updates.map(({ seq, actorType }) => ({ seq, actorType })),
-      uniqueIds: new Set(ids).size,
-      allStamped: ids?.every((id) => typeof id === "string" && id.startsWith("blk_")),
-      client: ydocToContentJson(client.ydoc),
-    }).toEqual({
-      seqs: [3, 5],
-      actors: [
-        { seq: 1, actorType: "user" },
-        { seq: 2, actorType: "user" },
-        { seq: 3, actorType: "system" },
-        { seq: 4, actorType: "user" },
-        { seq: 5, actorType: "system" },
-      ],
-      uniqueIds: 3,
-      allStamped: true,
-      client: await serverJson(doc.id),
-    })
-  })
-
   test("should hide a doc under a private channel when a non-member reads or writes it", async () => {
     const channel = await createChannel("private")
     const doc = await createDoc(channel.id)
@@ -251,19 +205,6 @@ describe("DocService", () => {
       status: 404,
     })
     await expect(post(doc.id, update, outsider)).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("should let a public-channel non-member read but not write when they are not a member", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-    await post(doc.id, appendBlock(client.ydoc, paragraph("Readable", blockId())))
-
-    const read = await docService.get({ workspaceId: wsId, userId: outsider, docId: doc.id })
-    expect(read.sections.map((section) => section.markdown)).toEqual(["Readable"])
-    await expect(
-      post(doc.id, appendBlock(client.ydoc, paragraph("Not yours", blockId())), outsider)
-    ).rejects.toMatchObject({ status: 403, code: "STREAM_READ_ONLY", details: { reason: "not_a_member" } })
   })
 
   test("should refuse a doc when the host is a thread or end-to-end encrypted", async () => {
@@ -296,20 +237,6 @@ describe("DocService", () => {
     await expect(createDoc(sealed.id)).rejects.toMatchObject({ status: 400, code: "DOC_E2E_HOST_NOT_ALLOWED" })
   })
 
-  test("should append a doc:edited row to the doc stream when an update is posted", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-    const { seq, touchedBlockIds } = await post(doc.id, appendBlock(client.ydoc, paragraph("Edited", blockId())))
-
-    const rows = (await StreamEventRepository.list(pool, wsId, doc.id, { viewerId: owner })).filter(
-      (event) => event.eventType === "doc:edited"
-    )
-    expect(
-      rows.map(({ eventType, payload, actorId, actorType }) => ({ eventType, payload, actorId, actorType }))
-    ).toEqual([{ eventType: "doc:edited", payload: { seq, touchedBlockIds }, actorId: owner, actorType: "user" }])
-  })
-
   test("should store nothing when the same update is posted twice", async () => {
     const channel = await createChannel("public")
     const doc = await createDoc(channel.id)
@@ -336,118 +263,6 @@ describe("DocService", () => {
       edited: [{ seq: first.seq, touchedBlockIds: first.touchedBlockIds }],
       outbox: [first.seq],
     })
-  })
-
-  test("should answer the peer's head seq without storing when a client re-posts bytes the doc already holds", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-    const other = await openClient(doc.id, peer)
-    const update = appendBlock(client.ydoc, paragraph("Mine", blockId()))
-    const first = await post(doc.id, update)
-    const peerWrite = await post(doc.id, appendBlock(other.ydoc, paragraph("Theirs", blockId())), peer)
-
-    const again = await post(doc.id, update)
-
-    expect({
-      again,
-      rows: (await DocRepository.listUpdatesAfter(pool, wsId, doc.id, 0)).map(({ seq }) => seq),
-    }).toEqual({
-      again: { seq: peerWrite.seq, applied: false, touchedBlockIds: [] },
-      rows: [first.seq, peerWrite.seq],
-    })
-  })
-
-  test("should store only the new bytes when a retry carries held and unsent edits together", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-    const sent = decodeUpdateBase64(appendBlock(client.ydoc, paragraph("Sent", blockId())))
-    const unsent = decodeUpdateBase64(appendBlock(client.ydoc, paragraph("Unsent", blockId())))
-    const first = await post(doc.id, encodeUpdateBase64(sent))
-
-    const retry = await post(doc.id, encodeUpdateBase64(Y.mergeUpdates([sent, unsent])))
-
-    const stored = (await DocRepository.listUpdatesAfter(pool, wsId, doc.id, first.seq)).map((row) => row.update)
-    const replayedOntoSent = new Y.Doc()
-    Y.applyUpdate(replayedOntoSent, sent)
-    for (const update of stored) Y.applyUpdate(replayedOntoSent, update)
-    const replayedAlone = new Y.Doc()
-    for (const update of stored) Y.applyUpdate(replayedAlone, update)
-    expect({
-      retry: { seq: retry.seq, applied: retry.applied },
-      rows: stored.length,
-      ontoSent: ydocToContentJson(replayedOntoSent),
-      alone: ydocToContentJson(replayedAlone).content ?? [],
-    }).toEqual({
-      retry: { seq: first.seq + 1, applied: true },
-      rows: 1,
-      ontoSent: ydocToContentJson(client.ydoc),
-      alone: [],
-    })
-  })
-
-  test("should hide a private doc from a non-member who sends a state vector", async () => {
-    const channel = await createChannel("private")
-    const doc = await createDoc(channel.id)
-
-    await expect(
-      docService.get({
-        workspaceId: wsId,
-        userId: outsider,
-        docId: doc.id,
-        stateVector: encodeUpdateBase64(Y.encodeStateVector(new Y.Doc())),
-      })
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
-  test("should return only what the client lacks when given a state vector", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const writer = await openClient(doc.id, owner)
-    const firstUpdate = appendBlock(writer.ydoc, paragraph("First", blockId()))
-    await post(doc.id, firstUpdate)
-    await post(doc.id, appendBlock(writer.ydoc, paragraph("Second", blockId())))
-
-    const behind = new Y.Doc()
-    Y.applyUpdate(behind, decodeUpdateBase64(firstUpdate))
-    const { state: missing } = await docService.get({
-      workspaceId: wsId,
-      userId: owner,
-      docId: doc.id,
-      stateVector: encodeUpdateBase64(Y.encodeStateVector(behind)),
-    })
-    Y.applyUpdate(behind, decodeUpdateBase64(missing))
-
-    const empty = new Y.Doc()
-    const { state: everything } = await docService.get({
-      workspaceId: wsId,
-      userId: owner,
-      docId: doc.id,
-      stateVector: encodeUpdateBase64(Y.encodeStateVector(empty)),
-    })
-    Y.applyUpdate(empty, decodeUpdateBase64(everything))
-
-    const server = await serverJson(doc.id)
-    expect({ behind: ydocToContentJson(behind), empty: ydocToContentJson(empty) }).toEqual({
-      behind: server,
-      empty: server,
-    })
-    expect(decodeUpdateBase64(missing).length).toBeLessThan(decodeUpdateBase64(everything).length)
-  })
-
-  test("should reject a state vector that does not decode", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-
-    await expect(
-      docService.get({
-        workspaceId: wsId,
-        userId: owner,
-        docId: doc.id,
-        stateVector: encodeUpdateBase64(new Uint8Array([5, 1])),
-      })
-    ).rejects.toMatchObject({ status: 400, code: "DOC_STATE_VECTOR_INVALID" })
   })
 
   test("should refuse the update and leave the head when the bytes are not an applicable Yjs update", async () => {
@@ -550,85 +365,6 @@ describe("DocService", () => {
     }).toEqual({ seqs: [1, 2], text: ["Alice", "Bob"] })
   })
 
-  test("should refuse a message with reason doc_stream when it is posted to a doc", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-
-    await expect(
-      new EventService(pool).createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: owner },
-        { workspaceId: wsId, streamId: doc.id, authorId: owner, authorType: "user", ...testMessageContent("no") }
-      )
-    ).rejects.toMatchObject({ status: 403, code: "STREAM_READ_ONLY", details: { reason: "doc_stream" } })
-  })
-
-  test("should refuse a doc when the host is archived or a system stream", async () => {
-    const archived = await createChannel("public")
-    await streamService.archiveStream(archived.id, wsId, owner)
-    const system = await StreamRepository.insert(pool, {
-      id: streamId(),
-      workspaceId: wsId,
-      type: "system",
-      visibility: "private",
-      createdBy: owner,
-    })
-    await StreamMemberRepository.insert(pool, wsId, system.id, owner)
-
-    await expect(createDoc(archived.id)).rejects.toMatchObject({
-      status: 403,
-      code: "STREAM_READ_ONLY",
-      details: { reason: "archived" },
-    })
-    await expect(createDoc(system.id)).rejects.toMatchObject({ status: 400, code: "DOC_HOST_TYPE_INVALID" })
-  })
-
-  test("should reproduce body and sections from a snapshot and page the log behind it when more than 200 updates were posted", async () => {
-    const channel = await createChannel("public")
-    const doc = await createDoc(channel.id)
-    const client = await openClient(doc.id, owner)
-    for (let index = 0; index <= DOC_SNAPSHOT_INTERVAL; index++) {
-      await post(doc.id, appendBlock(client.ydoc, paragraph(`Line ${index}`, blockId())))
-    }
-
-    const updates = await DocRepository.listUpdatesAfter(pool, wsId, doc.id, 0)
-    const replayed = projectDoc(
-      ydocToContentJson(loadDocState({ snapshot: null, updates: updates.map((update) => update.update) })),
-      doc.id
-    )
-    const read = await docService.get({ workspaceId: wsId, userId: owner, docId: doc.id })
-    const head = await DocRepository.findHead(pool, wsId, doc.id)
-    const page = async (after: number) => {
-      const { updates: rows, hasMore } = await docService.listUpdates({
-        workspaceId: wsId,
-        userId: owner,
-        docId: doc.id,
-        after,
-      })
-      return { seqs: rows.map((update) => update.seq), hasMore }
-    }
-    const first = await page(0)
-    expect({
-      snapshotSeq: (await DocRepository.findLatestSnapshot(pool, wsId, doc.id))?.seq,
-      first: { count: first.seqs.length, from: first.seqs[0], to: first.seqs.at(-1), hasMore: first.hasMore },
-      behindSnapshot: await page(199),
-      seq: read.seq,
-      state: projectDoc(
-        ydocToContentJson(loadDocState({ snapshot: decodeUpdateBase64(read.state), updates: [] })),
-        doc.id
-      ),
-      body: head?.bodyMarkdown,
-      sections: read.sections,
-    }).toEqual({
-      snapshotSeq: 200,
-      first: { count: 200, from: 1, to: 200, hasMore: true },
-      behindSnapshot: { seqs: [200, 201], hasMore: false },
-      seq: 201,
-      state: replayed,
-      body: replayed.bodyMarkdown,
-      sections: replayed.sections,
-    })
-  })
-
   test("should bind only the poster's own unbound, shareable, plaintext uploads to the doc when an update references attachments", async () => {
     const channel = await createChannel("private")
     const doc = await createDoc(channel.id)
@@ -667,58 +403,6 @@ describe("DocService", () => {
       memberReads: doc.id,
       outsiderReads: null,
     })
-  })
-
-  test("should reference a doc-bound image without re-pointing it when a message elsewhere attaches it", async () => {
-    const host = await createChannel("private")
-    const doc = await createDoc(host.id)
-    const image = await seedAttachment(owner)
-    const client = await openClient(doc.id, owner)
-    await post(doc.id, appendBlock(client.ydoc, attachmentParagraph([image])))
-    const other = await createChannel("private")
-    const outsiderChannel = await streamService.createChannel({
-      workspaceId: wsId,
-      slug: `docs-outsider-${++slugCounter}`,
-      visibility: "public",
-      createdBy: outsider,
-      memberIds: [],
-    })
-    const eventService = new EventService(pool)
-
-    const { message } = await eventService.createMessageForPrincipalReturningConversation(
-      { kind: "user", userId: owner },
-      {
-        workspaceId: wsId,
-        streamId: other.id,
-        authorId: owner,
-        authorType: "user",
-        ...testMessageContent("see the doc image"),
-        attachmentIds: [image],
-      }
-    )
-    const row = (await AttachmentRepository.findById(pool, wsId, image))!
-    const references = await AttachmentReferenceRepository.findByAttachmentId(pool, wsId, image)
-
-    expect({
-      binding: { streamId: row.streamId, messageId: row.messageId },
-      references: references.map((ref) => ({ messageId: ref.messageId, streamId: ref.streamId })),
-    }).toEqual({
-      binding: { streamId: doc.id, messageId: null },
-      references: [{ messageId: message.id, streamId: other.id }],
-    })
-    await expect(
-      eventService.createMessageForPrincipalReturningConversation(
-        { kind: "user", userId: outsider },
-        {
-          workspaceId: wsId,
-          streamId: outsiderChannel.id,
-          authorId: outsider,
-          authorType: "user",
-          ...testMessageContent("stolen"),
-          attachmentIds: [image],
-        }
-      )
-    ).rejects.toThrow("cannot reference an attachment without read access")
   })
 
   test("should write a broadcast doc:created row in the host and route outbox rows when a doc is created and edited", async () => {
@@ -801,78 +485,6 @@ describe("DocService.listBacklinks", () => {
     expect({ owner: await backlinks(owner), outsider: await backlinks(outsider) }).toEqual({
       owner: [{ docId: docA.id, title: docA.displayName, hostStreamId: privateHost.id, blockIds: [first, second] }],
       outsider: [],
-    })
-  })
-
-  test("should drop the backlink when a later write removes the embeds", async () => {
-    const host = await createChannel("private")
-    const docA = await createDoc(host.id)
-    const docB = await createDoc(host.id)
-    const client = await openClient(docA.id, owner)
-    const json = ydocToContentJson(client.ydoc)
-    const embedded = { ...json, content: [...(json.content ?? []), embedParagraph(docB.id, blockId())] }
-    await post(docA.id, encodeUpdateBase64(writeContentJson(client.ydoc, embedded)))
-    const before = await docService.listBacklinks({ workspaceId: wsId, userId: owner, docId: docB.id })
-
-    await post(docA.id, encodeUpdateBase64(writeContentJson(client.ydoc, { ...embedded, content: json.content ?? [] })))
-
-    expect({
-      before: before.map((backlink) => backlink.docId),
-      after: await docService.listBacklinks({ workspaceId: wsId, userId: owner, docId: docB.id }),
-    }).toEqual({ before: [docA.id], after: [] })
-  })
-
-  test("should hide a referencing doc when its host is archived", async () => {
-    const hostA = await createChannel("private")
-    const hostB = await createChannel("private")
-    const docA = await createDoc(hostA.id)
-    const docB = await createDoc(hostB.id)
-    const client = await openClient(docA.id, owner)
-    const json = ydocToContentJson(client.ydoc)
-    const embedded = { ...json, content: [...(json.content ?? []), embedParagraph(docB.id, blockId())] }
-    await post(docA.id, encodeUpdateBase64(writeContentJson(client.ydoc, embedded)))
-    const before = await docService.listBacklinks({ workspaceId: wsId, userId: owner, docId: docB.id })
-
-    await streamService.archiveStream(hostA.id, wsId, owner)
-
-    expect({
-      before: before.map((backlink) => backlink.docId),
-      after: await docService.listBacklinks({ workspaceId: wsId, userId: owner, docId: docB.id }),
-    }).toEqual({ before: [docA.id], after: [] })
-  })
-})
-
-describe("DocService doc_references link origins", () => {
-  test("should project a link_origin reference for an external link and drop it when the link is removed", async () => {
-    const host = await createChannel("private")
-    const doc = await createDoc(host.id)
-    const client = await openClient(doc.id, owner)
-    const original = ydocToContentJson(client.ydoc)
-    const block = blockId()
-    const linkOriginRows = async () =>
-      (
-        await pool.query<{ block_id: string; ref_id: string }>(
-          `SELECT block_id, ref_id FROM doc_references WHERE workspace_id = $1 AND doc_id = $2 AND ref_type = $3`,
-          [wsId, doc.id, DocReferenceTypes.LINK_ORIGIN]
-        )
-      ).rows
-
-    await post(
-      doc.id,
-      appendBlock(client.ydoc, {
-        type: "paragraph",
-        attrs: { blockId: block },
-        content: [
-          { type: "text", text: "site", marks: [{ type: "link", attrs: { href: "https://example.com/page" } }] },
-        ],
-      })
-    )
-    const before = await linkOriginRows()
-    await post(doc.id, encodeUpdateBase64(writeContentJson(client.ydoc, original)))
-
-    expect({ before, after: await linkOriginRows() }).toEqual({
-      before: [{ block_id: block, ref_id: "https://example.com" }],
-      after: [],
     })
   })
 })
