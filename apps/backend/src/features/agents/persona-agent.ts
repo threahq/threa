@@ -198,7 +198,7 @@ export interface PersonaAgentDeps {
      * public streams, etc.); passing the user's full access here would be
      * a privilege escalation.
      */
-    accessibleStreamIds?: string[]
+    accessibleStreamIds: string[]
     /**
      * Declared conversation for this reply (roadmap 3.3): an agent reply joins
      * the conversation it's participating in, resolved from the trigger's own
@@ -215,7 +215,7 @@ export interface PersonaAgentDeps {
     actorId: string
     content: string
     /** Same semantics as `createMessage.accessibleStreamIds`. */
-    accessibleStreamIds?: string[]
+    accessibleStreamIds: string[]
   }) => Promise<{ id: string } | null>
   deleteMessage: (params: {
     initiatingUserId: string
