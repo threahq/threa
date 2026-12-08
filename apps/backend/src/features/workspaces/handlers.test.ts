@@ -225,6 +225,54 @@ describe("workspace bootstrap handler", () => {
     })
   })
 
+  it("should read the sync head before any snapshot query when bootstrapping", async () => {
+    let snapshotReads = 0
+    let snapshotReadsWhenHeadResolved: number | null = null
+    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockImplementation(async () => {
+      await Promise.resolve()
+      snapshotReadsWhenHeadResolved = snapshotReads
+      return { head: 0n, retainedFrom: 0n }
+    })
+    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
+    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
+    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+
+    const deps = makeDeps([])
+    ;(deps as any).workspaceService.getWorkspaceById = async () => {
+      snapshotReads += 1
+      return { id: "ws_1", name: "WS" }
+    }
+    const handlers = createWorkspaceHandlers(deps)
+    const { req, res } = makeReqRes()
+
+    await handlers.bootstrap(req, res)
+
+    expect(snapshotReadsWhenHeadResolved).toBe(0)
+  })
+
+  it("should emit empty viewerPermissions and no invitations when the JWT permission claim is an empty array", async () => {
+    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
+    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
+    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
+    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+
+    const handlers = createWorkspaceHandlers(makeDeps([]))
+    const { req, res, getJson } = makeReqRes()
+    ;(req as any).user.role = "owner"
+    ;(req as any).authUser.permissions = []
+
+    await handlers.bootstrap(req, res)
+
+    expect({
+      viewerPermissions: getJson().data.viewerPermissions,
+      invitations: getJson().data.invitations,
+    }).toEqual({ viewerPermissions: [], invitations: undefined })
+  })
+
   it("emits the viewer's feature-flag layers, not a resolved map", async () => {
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
