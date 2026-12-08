@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
-import { StepBatcher, resolveConfig } from "./run"
+import { describe, expect, spyOn, test } from "bun:test"
+import * as commandRuntime from "./command-runtime"
+import { StepBatcher, resolveConfig, runMentions, runScratchpad } from "./run"
 
 describe("StepBatcher", () => {
   test("coalesces lines into serialized flushes, chunked at the frame cap, and reports send failures", async () => {
@@ -81,5 +82,34 @@ describe("resolveConfig", () => {
       displayName: "agent (red) - project",
     })
     expect(blue.displayName).toBe("agent (blue) - project")
+  })
+})
+
+describe("agent command env", () => {
+  test("should withhold THREA_API_KEY from the agent command env when running a scratchpad or mentions", async () => {
+    const constructed: commandRuntime.CommandRuntimeOptions[] = []
+    const runtimeModule = commandRuntime as unknown as {
+      CommandRuntime: (options: commandRuntime.CommandRuntimeOptions) => never
+    }
+    const spy = spyOn(runtimeModule, "CommandRuntime").mockImplementation((options) => {
+      constructed.push(options)
+      throw new Error("stop after the runtime is built")
+    })
+    try {
+      const deps = {
+        env: { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x", PATH: "/usr/bin" },
+        cwd: "/tmp/project",
+        log: () => undefined,
+      }
+      await runScratchpad({ kind: "run", command: ["agent"], mode: "scratchpad" }, deps).catch(() => undefined)
+      await runMentions({ kind: "run", command: ["agent"], mode: "mention" }, deps).catch(() => undefined)
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(constructed.map(({ env }) => env)).toEqual([
+      { THREA_WORKSPACE_ID: "ws_1", PATH: "/usr/bin" },
+      { THREA_WORKSPACE_ID: "ws_1", PATH: "/usr/bin" },
+    ])
   })
 })
