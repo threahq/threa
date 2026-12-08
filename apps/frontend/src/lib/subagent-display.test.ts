@@ -61,6 +61,15 @@ describe("isSubagentAuthoredMessage", () => {
       })
     ).toBe(true)
   })
+
+  it("should not badge a persona message posted after the run closed", () => {
+    expect(
+      isSubagentAuthoredMessage(
+        { ...run, endedAt: "2026-09-01T10:10:00.000Z" },
+        { actorId: "persona_ariadne", actorType: "persona", createdAt: "2026-09-01T10:15:00.000Z" }
+      )
+    ).toBe(false)
+  })
 })
 
 describe("resolveSubagentThreadRun", () => {
@@ -79,5 +88,27 @@ describe("resolveSubagentThreadRun", () => {
 
   it("leaves the window open while the run is active", () => {
     expect(resolveSubagentThreadRun({ card, orderedPatches: [] }).endedAt).toBeNull()
+  })
+
+  it("should keep the window open when an active patch follows a terminal one", () => {
+    const requeued = resolveSubagentThreadRun({
+      card,
+      orderedPatches: [
+        { at: "2026-09-01T10:10:00.000Z", status: "failed" },
+        { at: "2026-09-01T10:11:00.000Z", status: "active" },
+      ],
+    })
+
+    expect(requeued.endedAt).toBeNull()
+  })
+
+  it("should close the window from the run row when no patches are in reach", () => {
+    const deepLinked = resolveSubagentThreadRun({
+      card,
+      orderedPatches: [],
+      fallback: { status: "completed", statusChangedAt: "2026-09-01T10:20:00.000Z" },
+    })
+
+    expect(deepLinked.endedAt).toBe("2026-09-01T10:20:00.000Z")
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { sharedMessageSlotKey, type StreamEvent } from "@threahq/types"
+import { ACCOUNT_ASSERTION_HEADER, sharedMessageSlotKey, type StreamEvent } from "@threahq/types"
 import { ThreaDatabase, accountDbName, db } from "@/db"
 import { respondToBootstrapRequest, runBootstrapSync } from "./sw-bootstrap-prefetch"
 
@@ -110,6 +110,25 @@ describe("runBootstrapSync account routing", () => {
     expect(await accountDb.events.where("[workspaceId+streamId]").equals(["ws_1", streamId]).toArray()).toEqual([])
     // Only the identity probe ran; no workspace or stream data was fetched.
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(["/api/auth/me"])
+  })
+
+  it("should send the recipient's account assertion header on every prefetch request", async () => {
+    const workosUserId = "user_asserted"
+    const fetchMock = mockFetch({}, workosUserId)
+
+    await runBootstrapSync({ workspaceId: "ws_1", streamId: "stream_1", messageId: "msg_1", workosUserId })
+
+    const prefetches = fetchMock.mock.calls
+      .filter(([input]) => !String(input).includes("/api/auth/me"))
+      .map(([input, init]) => ({
+        path: String(input).split("?")[0],
+        asserted: new Headers((init as RequestInit | undefined)?.headers).get(ACCOUNT_ASSERTION_HEADER),
+      }))
+    expect(prefetches).toEqual([
+      { path: "/api/workspaces/ws_1/streams/stream_1/bootstrap", asserted: workosUserId },
+      { path: "/api/workspaces/ws_1/streams/stream_1/events/around", asserted: workosUserId },
+      { path: "/api/workspaces/ws_1/bootstrap", asserted: workosUserId },
+    ])
   })
 
   it("persists the bootstrap's canonical slot carrier into the account database", async () => {

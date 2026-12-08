@@ -2,7 +2,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm"
 import { sharedMessageSlotKey, type StreamEvent } from "@threahq/types"
 import Dexie from "dexie"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { ThreaDatabase, accountDbName, db } from "@/db/database"
+import { ThreaDatabase, accountDbName, db, type CachedStream } from "@/db/database"
 import { appendPrefetch, deletePrefetches, queuedPrefetches, type PrefetchPayload } from "@/db/prefetch-inbox"
 import { mirroredDatabases } from "@/db/sqlite-mirror/mirrored-databases"
 import { createBus } from "@/db/sqlite-mirror/test-harness"
@@ -102,6 +102,20 @@ describe("drainPrefetchInbox", () => {
       slots: [sharedMessageSlotKey("msg_around"), sharedMessageSlotKey("msg_boot")].sort(),
       preview: "draft",
       queued: false,
+    })
+  })
+
+  it("should keep a cached stream's notificationLevel when a stream bootstrap prefetch is applied", async () => {
+    const streamId = nextStream()
+    await db.streams.put({ id: streamId, workspaceId: WS, notificationLevel: "muted", _cachedAt: 0 } as CachedStream)
+    await appendPrefetch(db.name, bootstrap(streamId, [event(`${streamId}_1`, streamId, 1, "hello")]))
+
+    await drainPrefetchInbox(db)
+
+    const { stream } = await streamState(db, streamId)
+    expect({ notificationLevel: stream?.notificationLevel, preview: stream?.lastMessagePreview?.content }).toEqual({
+      notificationLevel: "muted",
+      preview: "hello",
     })
   })
 
