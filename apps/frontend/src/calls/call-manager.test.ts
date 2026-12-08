@@ -1032,6 +1032,90 @@ describe("CallManager", () => {
 
   // ── F2: account switch cancels an in-flight start (no hot mic under new account) ──
 
+  it("should start a new call after a start that failed before its session existed", async () => {
+    const socket = makeSocket()
+    socket.failJoin = true
+    const transport = makeTransport()
+    const deps = makeDeps(socket, transport)
+    const held = new Set<string>()
+    deps.locks = {
+      request: async (name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) => {
+        if (held.has(name)) return callback(null)
+        held.add(name)
+        try {
+          return await callback({ name, mode: "exclusive" } as Lock)
+        } finally {
+          held.delete(name)
+        }
+      },
+    } as unknown as LockManager
+    const manager = newManager(deps, null)
+
+    await expect(manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })).rejects.toThrow()
+    socket.failJoin = false
+    await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
+
+    expect({
+      phase: getCallState().phase,
+      activeElsewhere: getCallState().activeElsewhere,
+      held: [...held],
+    }).toEqual({ phase: "connected", activeElsewhere: false, held: ["call:call_1"] })
+  })
+
+  it("should keep a camera toggle made while connecting when the startup capture lands", async () => {
+    const socket = makeSocket()
+    const transport = makeTransport()
+    let finishConnect: () => void = () => {}
+    ;(transport.connect as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishConnect = resolve
+        })
+    )
+    const deps = makeDeps(socket, transport)
+    const cameraTracks: MediaStreamTrack[] = []
+    ;(deps.acquireUserMedia as ReturnType<typeof vi.fn>).mockImplementation(async (c: MediaStreamConstraints) => {
+      const stream = makeStream(c.video ? ["audio", "video"] : ["audio"])
+      cameraTracks.push(...stream.getVideoTracks())
+      return stream
+    })
+    const manager = newManager(deps, null)
+
+    const start = manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "video" })
+    await vi.waitFor(() => expect(transport.connect).toHaveBeenCalled())
+    const toggle = manager.setCameraOn(true)
+    finishConnect()
+    await Promise.all([start, toggle])
+
+    expect({
+      cameraOn: getCallState().local.cameraOn,
+      captures: (deps.acquireUserMedia as ReturnType<typeof vi.fn>).mock.calls.map(([c]) =>
+        c.video ? "camera" : "mic"
+      ),
+      cameraStopped: cameraTracks.map((track) => vi.mocked(track.stop).mock.calls.length > 0),
+    }).toEqual({ cameraOn: true, captures: ["mic", "camera"], cameraStopped: [false] })
+  })
+
+  it("should run a later capture after an earlier capture fails", async () => {
+    const socket = makeSocket()
+    const transport = makeTransport()
+    const deps = makeDeps(socket, transport)
+    const manager = newManager(deps, null)
+    await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
+    ;(deps.acquireUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      Object.assign(new Error("device busy"), { name: "NotReadableError" })
+    )
+
+    const failed = await manager.switchInputDevice("dev-a").catch((e: unknown) => e)
+    await manager.switchInputDevice("dev-b")
+
+    expect({
+      failed: failed instanceof CallCaptureError,
+      selectedInputId: getCallState().local.devices.selectedInputId,
+      captures: (deps.acquireUserMedia as ReturnType<typeof vi.fn>).mock.calls.length,
+    }).toEqual({ failed: true, selectedInputId: "dev-b", captures: 3 })
+  })
+
   it("F2: an account flush mid-start cancels the in-flight start (mic never acquired)", async () => {
     const socket = makeSocket()
     socket.deferJoin = true
@@ -1257,6 +1341,20 @@ describe("CallManager", () => {
 
       expect(socket.emitted.map((e) => e.event)).toContain("call:leave")
       expect(manager.isActive()).toBe(false)
+    })
+
+    it("should seed lock-screen mic and camera toggles from local state when a camera join connects", async () => {
+      const socket = makeSocket()
+      const transport = makeTransport()
+      const mediaSession = makeMediaSession(transport._events)
+      const manager = newManager(makeDeps(socket, transport, mediaSession), null)
+
+      await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "video", cameraOn: true })
+
+      expect({
+        microphone: vi.mocked(mediaSession.setMicrophoneActive).mock.calls,
+        camera: vi.mocked(mediaSession.setCameraActive).mock.calls,
+      }).toEqual({ microphone: [[true]], camera: [[true]] })
     })
 
     it("an unsupported platform (null media session) leaves the whole start path working", async () => {
