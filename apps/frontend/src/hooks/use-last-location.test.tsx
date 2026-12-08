@@ -158,6 +158,14 @@ describe("usePersistLastLocation", () => {
     ]).toEqual(["/w/ws_1/s/stream_a", "/w/ws_1/board?lens=mine", "/w/ws_1/s/stream_a?panel=stream_b"])
   })
 
+  it("should not record a path when it is the index, a delegations redirect or a memos redirect", () => {
+    for (const entry of ["/w/ws_1", "/w/ws_1/delegations/dlg_1", "/w/ws_1/memos/memo_1"]) {
+      renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt(entry) })
+    }
+
+    expect(getLastLocation(USER, WS)).toBeNull()
+  })
+
   it("re-asserts this tab's own page on backgrounding, not a foreign tab's record", () => {
     // localStorage is shared across tabs. If another tab (an externally-opened
     // link) wrote its page since, blindly bumping the stored record would

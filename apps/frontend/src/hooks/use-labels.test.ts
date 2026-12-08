@@ -180,6 +180,16 @@ describe("selectLabelStreams", () => {
 
     expect(selectLabelStreams(assignments, streams, "label_a").map((s) => s.id)).toEqual(["stream_keep"])
   })
+
+  it("should list a labeled hosted doc on the label page when docs are hidden from the sidebar", () => {
+    const assignments = [cachedAssignment("label_a", "stream_doc")]
+    const streams = [
+      cachedStream("stream_host"),
+      cachedStream("stream_doc", { type: "doc", parentStreamId: "stream_host" }),
+    ]
+
+    expect(selectLabelStreams(assignments, streams, "label_a").map((s) => s.id)).toEqual(["stream_doc"])
+  })
 })
 
 describe("selectLabeledStreamIds", () => {
