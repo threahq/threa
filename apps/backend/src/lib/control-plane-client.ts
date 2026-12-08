@@ -34,6 +34,7 @@ function toControlPlaneHttpError(status: number, bodyText: string, fallbackMessa
       // Non-JSON body — fall through with fallback message and no code.
     }
   }
+  // @ts-expect-error INV-32 deferred: a code-less control-plane reply keeps its code-less body until a fallback code ships
   return new HttpError(message, { status, code })
 }
 

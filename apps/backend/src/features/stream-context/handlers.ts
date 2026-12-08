@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
 import { CONTEXT_CATEGORIES, STREAM_CONTEXT_SCOPES } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import type { StreamContextService } from "./service"
 
 const DEFAULT_LIMIT = 40

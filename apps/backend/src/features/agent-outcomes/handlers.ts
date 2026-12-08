@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
 import { AGENT_OUTCOME_KINDS, AGENT_OUTCOME_SCOPES, AGENT_OUTCOME_STATES } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import type { AgentOutcomeService } from "./service"
 
 const DEFAULT_LIMIT = 50

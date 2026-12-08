@@ -1,7 +1,7 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
 import { WorkspaceIntegrationService } from "./service"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 
 const githubCallbackSchema = z.object({
   installation_id: z.string().min(1, "installation_id is required"),

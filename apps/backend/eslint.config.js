@@ -1,8 +1,10 @@
 import tsParser from "@typescript-eslint/parser"
 import tsPlugin from "@typescript-eslint/eslint-plugin"
 import threaPlugin, {
+  HTTP_HANDLER_FILES,
   aiProviderImportRestriction,
   dotenvRestrictedImportPattern,
+  errorStatusResponseExemptions,
   sqlTextAssertionExemptions,
   unscopedSqlExemptions,
 } from "../../eslint/threa-plugin.js"
@@ -108,6 +110,21 @@ export default [
           },
         },
       ],
+    },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...errorStatusResponseExemptions("apps/backend")],
+    rules: {
+      "threa/no-error-status-response": "error",
+    },
+  },
+
+  {
+    files: HTTP_HANDLER_FILES,
+    rules: {
+      "threa/request-input-through-schema": "error",
     },
   },
 ]

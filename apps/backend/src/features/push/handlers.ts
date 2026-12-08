@@ -8,7 +8,7 @@ import express, {
 import { z } from "zod"
 import { PUSH_RECEIPT_STAGES, PUSH_RECEIPT_SUPPRESSION_REASONS, PUSH_RECEIPT_TOKEN_PATTERN } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import type { PushService } from "./service"
 
 /**

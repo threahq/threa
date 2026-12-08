@@ -1,5 +1,5 @@
 import type { Request, Response } from "express"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, rawBodySchema, validateRequest } from "@threahq/backend-common"
 import type { GithubWebhookService } from "./service"
 
 interface Dependencies {
@@ -9,7 +9,7 @@ interface Dependencies {
 export function createGithubWebhookHandlers({ service }: Dependencies) {
   return {
     async receive(req: Request, res: Response) {
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      const rawBody = validateRequest(rawBodySchema, req.body)
       const result = await service.receive({
         rawBody,
         signature: req.header("X-Hub-Signature-256"),

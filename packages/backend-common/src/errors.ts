@@ -1,13 +1,13 @@
 interface HttpErrorOptions {
   status: number
-  code?: string
+  code: string
   cause?: Error
   details?: unknown
 }
 
 export class HttpError extends Error {
   readonly status: number
-  readonly code?: string
+  readonly code: string
   readonly details?: unknown
 
   constructor(message: string, { status, code, cause, details }: HttpErrorOptions) {

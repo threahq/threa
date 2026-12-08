@@ -1,17 +1,21 @@
+import { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 import featureBoundaries from "./rules/feature-boundaries.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
+import noErrorStatusResponse from "./rules/no-error-status-response.js"
 import noModuleMock from "./rules/no-module-mock.js"
 import noNaturalLanguageRegex from "./rules/no-natural-language-regex.js"
 import noNestedComponentDefinitions from "./rules/no-nested-component-definitions.js"
 import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getquerydata-in-render.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
+import requestInputThroughSchema from "./rules/request-input-through-schema.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
 export { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
+export { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 export {
   unscopedSqlAllowlist,
@@ -30,6 +34,8 @@ const threaPlugin = {
     "no-sql-text-assertion": noSqlTextAssertion,
     "workspace-scoped-sql": workspaceScopedSql,
     "feature-boundaries": featureBoundaries,
+    "request-input-through-schema": requestInputThroughSchema,
+    "no-error-status-response": noErrorStatusResponse,
   },
 }
 
@@ -47,6 +53,12 @@ export function sqlTextAssertionExemptions(packageDir) {
 export function unscopedSqlExemptions(packageDir) {
   return pathsUnderPackage(unscopedSqlAllowlist, packageDir)
 }
+
+export function errorStatusResponseExemptions(packageDir) {
+  return pathsUnderPackage(errorStatusResponseAllowlist, packageDir)
+}
+
+export const HTTP_HANDLER_FILES = ["src/**/*handlers.ts", "src/**/routes.ts", "src/**/*-routes.ts"]
 
 export function exemptionBlock(paths, ruleNames) {
   if (paths.length === 0 || ruleNames.length === 0) {
@@ -86,6 +98,15 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
     {
       files: ["src/**/*.ts"],
       rules: { "threa/feature-boundaries": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...errorStatusResponseExemptions(packageDir)],
+      rules: { "threa/no-error-status-response": "error" },
+    },
+    {
+      files: HTTP_HANDLER_FILES,
+      rules: { "threa/request-input-through-schema": "error" },
     },
   ]
 }

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
-import { HttpError, logger } from "@threahq/backend-common"
+import { HttpError, logger, rawBodySchema, validateRequest } from "@threahq/backend-common"
 import type { SlackEventIntake } from "./intake"
 import { checkSlackSignature } from "./signature"
 
@@ -23,7 +23,7 @@ function parseBody(rawBody: Buffer): unknown {
 export function createSlackEventHandlers(deps: { signingSecret: string; intake: SlackEventIntake }) {
   return {
     receive: async (req: Request, res: Response) => {
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      const rawBody = validateRequest(rawBodySchema, req.body)
       const retryNum = req.get("x-slack-retry-num") ?? null
       const check = checkSlackSignature({
         signingSecret: deps.signingSecret,

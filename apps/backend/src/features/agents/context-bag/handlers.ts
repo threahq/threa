@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { ContextIntent } from "@threahq/types"
 import { withClient } from "../../../db"
-import { validateRequest } from "../../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import {
   fetchStreamBag,
   type ContextRefSource,

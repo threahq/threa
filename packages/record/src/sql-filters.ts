@@ -1,4 +1,5 @@
-export type ArchiveStatus = "active" | "archived"
+export const ARCHIVE_STATUSES = ["active", "archived"] as const
+export type ArchiveStatus = (typeof ARCHIVE_STATUSES)[number]
 
 /**
  * Parse archive status filter array into query-friendly flags.

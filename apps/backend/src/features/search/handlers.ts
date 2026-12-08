@@ -7,7 +7,7 @@ import type { FeatureFlagService } from "../feature-flags"
 import { serializeMemoResult } from "../memos"
 import { resolveInFilterStreamIds, resolveUserAccessibleStreamIds } from "./access"
 import { logger } from "../../lib/logger"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { setAuditSubjects } from "../access-log"
 import { SEARCH_CLICK_KINDS } from "@threahq/types"
 

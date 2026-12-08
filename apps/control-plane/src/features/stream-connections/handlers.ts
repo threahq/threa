@@ -1,8 +1,8 @@
 import type { Request, Response } from "express"
 import { z } from "zod/v4"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, validateRequest } from "@threahq/backend-common"
 import { VISIBILITY_OPTIONS, streamConnectionIdSchema, streamConnectionTokenSchema } from "@threahq/types"
-import { parseRequest } from "../../lib/validation"
+import { invalidRequest } from "../../lib/validation"
 import type { StreamConnectionService } from "./service"
 
 const idSchema = z.string().min(1).max(64)
@@ -34,29 +34,29 @@ interface Dependencies {
 export function createStreamConnectionHandlers({ streamConnectionService }: Dependencies) {
   return {
     async createInvite(req: Request, res: Response) {
-      const body = parseRequest(createInviteSchema, req.body)
+      const body = validateRequest(createInviteSchema, req.body, invalidRequest)
       res.status(201).json(await streamConnectionService.createInvite(body))
     },
 
     async revokeInvite(req: Request, res: Response) {
-      const body = parseRequest(revokeSchema, req.body)
-      const connectionId = parseRequest(streamConnectionIdSchema, req.params.id)
+      const body = validateRequest(revokeSchema, req.body, invalidRequest)
+      const connectionId = validateRequest(streamConnectionIdSchema, req.params.id, invalidRequest)
       res.json({ snapshot: await streamConnectionService.revokeInvite({ connectionId, ...body }) })
     },
 
     async disconnect(req: Request, res: Response) {
-      const body = parseRequest(disconnectSchema, req.body)
-      const connectionId = parseRequest(streamConnectionIdSchema, req.params.id)
+      const body = validateRequest(disconnectSchema, req.body, invalidRequest)
+      const connectionId = validateRequest(streamConnectionIdSchema, req.params.id, invalidRequest)
       res.json({ snapshot: await streamConnectionService.disconnect({ connectionId, ...body }) })
     },
 
     async accept(req: Request, res: Response) {
-      const body = parseRequest(acceptSchema, req.body)
+      const body = validateRequest(acceptSchema, req.body, invalidRequest)
       res.json({ snapshot: await streamConnectionService.accept(body) })
     },
 
     async list(req: Request, res: Response) {
-      const body = parseRequest(listSchema, req.body)
+      const body = validateRequest(listSchema, req.body, invalidRequest)
       res.json({ snapshots: await streamConnectionService.listForWorkspace(body) })
     },
 
@@ -64,7 +64,7 @@ export function createStreamConnectionHandlers({ streamConnectionService }: Depe
     async lookup(req: Request, res: Response) {
       res.setHeader("Cache-Control", "no-store")
       if (!req.workosUserId) throw new HttpError("Not authenticated", { status: 401, code: "NOT_AUTHENTICATED" })
-      const query = parseRequest(lookupSchema, req.query)
+      const query = validateRequest(lookupSchema, req.query, invalidRequest)
       res.json(await streamConnectionService.lookup(query.token, req.workosUserId))
     },
   }

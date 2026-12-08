@@ -15,7 +15,7 @@ import {
   streamConnectionSnapshotSchema,
 } from "@threahq/types"
 import { setAuditSubjects } from "../access-log"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { requireShortcode } from "../emoji"
 import { connectionNotFound } from "./errors"
 import type { StreamConnectionExportService } from "./export"

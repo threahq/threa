@@ -11,9 +11,8 @@ import {
   REFERENCE_AUDIENCE_MAX_STREAM_IDS,
   StreamConnectionErrorCodes,
 } from "@threahq/types"
-import { serializeBigInt, HttpError } from "@threahq/backend-common"
+import { serializeBigInt, HttpError, validateRequest } from "@threahq/backend-common"
 import { MessageNotFoundError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
 import { requireWorkspaceShortcode, requireRemovableShortcode, normalizeMessage, toEmoji } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { deriveContentMarkdown } from "./content"

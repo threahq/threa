@@ -8,6 +8,7 @@ import {
   logger,
   displayNameFromWorkos,
   OutboxRepository,
+  validateRequest,
   type WorkosOrgService,
 } from "@threahq/backend-common"
 import {
@@ -22,7 +23,7 @@ import {
 import { z } from "zod"
 import { WorkspaceRegistryRepository } from "./repository"
 import { resyncWorkspaceConnections } from "../stream-connections"
-import { parseRequest } from "../../lib/validation"
+import { invalidRequest } from "../../lib/validation"
 import type { WorkosOrganizationProvisioner } from "./workos-organization"
 import type { RegionalClient } from "../../lib/regional-client"
 import type { KvClient } from "../../lib/cloudflare-kv-client"
@@ -264,9 +265,13 @@ export class ControlPlaneWorkspaceService {
     people: OrgWorkspacePerson[]
   }): Promise<{ workspaceId: string; created: boolean }> {
     // A payload the region rejects would retry in the outbox forever, so reject it here.
-    const { name, people } = parseRequest(orgWorkspaceInputSchema, { name: params.name, people: params.people })
+    const { name, people } = validateRequest(
+      orgWorkspaceInputSchema,
+      { name: params.name, people: params.people },
+      invalidRequest
+    )
     this.assertRegion(params.region)
-    const orgKey = serializeOrgKey(parseRequest(orgKeySchema, params.orgKey))
+    const orgKey = serializeOrgKey(validateRequest(orgKeySchema, params.orgKey, invalidRequest))
     const id = generateWorkspaceId()
 
     return this.withFreshSlug(name, async (client, slug) => {

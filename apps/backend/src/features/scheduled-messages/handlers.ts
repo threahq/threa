@@ -1,7 +1,7 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
 import { HttpError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { contentJsonSchema, deriveContentMarkdown, conversationDirectiveSchema } from "../messaging"
 import type { ScheduledMessagesService } from "./service"
 

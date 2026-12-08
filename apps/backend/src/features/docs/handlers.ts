@@ -10,7 +10,7 @@ import {
   type DocUpdatesResponse,
 } from "@threahq/types"
 import { visibilitySchema } from "../../lib/schemas"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import type { StreamService } from "../streams"
 import type { DocService } from "./service"

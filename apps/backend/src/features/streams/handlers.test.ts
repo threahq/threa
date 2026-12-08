@@ -444,3 +444,48 @@ describe("createStreamHandlers.markAsRead — access without membership", () => 
     })
   })
 })
+
+describe("createStreamHandlers.list — query filters", () => {
+  async function listWith(query: Record<string, string | string[]>) {
+    const calls: unknown[] = []
+    const handlers = createStreamHandlers({
+      streamService: {
+        list: async (_workspaceId: string, _userId: string, filters: unknown) => {
+          calls.push(filters)
+          return [{ id: "stream_listed" }]
+        },
+      },
+    } as unknown as Parameters<typeof createStreamHandlers>[0])
+    let body: unknown
+    const res = {
+      json(payload: unknown) {
+        body = payload
+        return res
+      },
+    } as unknown as Response
+    await handlers.list({ user: { id: "user_1" }, workspaceId: "ws_1", query } as unknown as Request, res)
+    return { filters: calls[0] ?? "not queried", body }
+  }
+
+  it("hands the repository known stream types and archive statuses, and answers nothing when only unknown types were asked for", async () => {
+    const listed = { streams: [{ id: "stream_listed" }] }
+
+    expect({
+      none: await listWith({}),
+      emptyType: await listWith({ stream_type: "" }),
+      oneType: await listWith({ stream_type: "dm" }),
+      mixedTypes: await listWith({ stream_type: ["channel", "bogus"] }),
+      unknownTypes: await listWith({ stream_type: ["bogus", "nope"] }),
+      mixedStatuses: await listWith({ status: ["archived", "bogus"] }),
+      unknownStatus: await listWith({ status: "bogus" }),
+    }).toEqual({
+      none: { filters: { types: undefined, archiveStatus: undefined }, body: listed },
+      emptyType: { filters: { types: undefined, archiveStatus: undefined }, body: listed },
+      oneType: { filters: { types: ["dm"], archiveStatus: undefined }, body: listed },
+      mixedTypes: { filters: { types: ["channel"], archiveStatus: undefined }, body: listed },
+      unknownTypes: { filters: "not queried", body: { streams: [] } },
+      mixedStatuses: { filters: { types: undefined, archiveStatus: ["archived"] }, body: listed },
+      unknownStatus: { filters: { types: undefined, archiveStatus: [] }, body: listed },
+    })
+  })
+})

@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import { z } from "zod"
 import { WORKSPACE_TIER_VALUES } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { WorkspaceRepository } from "./repository"
 
 const syncTierSchema = z.object({ workspaceId: z.string().min(1), tier: z.enum(WORKSPACE_TIER_VALUES) }).strict()

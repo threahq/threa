@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import type { CookieOptions, Request, Response } from "express"
 import { z } from "zod"
-import { HttpError, parseCookies } from "@threahq/backend-common"
+import { HttpError, parseCookies, validateRequest } from "@threahq/backend-common"
 import { principalOf } from "../auth/middleware"
-import { parseRequest } from "../validation"
+import { invalidRequest } from "../validation"
 import {
   codeNotFoundPage,
   confirmPage,
@@ -37,6 +37,8 @@ const grantTypeSchema = z.object({ grant_type: z.string().optional() })
 const codeSchema = z.string().trim().min(1).max(20)
 const confirmSchema = z.object({ code: codeSchema, csrf: z.string().min(1).max(200) })
 const secretSchema = z.string().min(1).max(200)
+const pageQuerySchema = z.object({ code: codeSchema })
+const finishQuerySchema = z.object({ nonce: secretSchema })
 const vouchSchema = z.object({
   linkToken: secretSchema,
   externalUserId: z.string().min(1).max(200),
@@ -70,6 +72,7 @@ function sendPage(res: Response, page: Page): void {
   res.setHeader("Content-Security-Policy", PAGE_CSP)
   res.setHeader("Referrer-Policy", "no-referrer")
   res.setHeader("X-Frame-Options", "DENY")
+  // INV-32-allow: browser sign-in pages render HTML at their own status
   res.status(page.status).type("html").send(page.html)
 }
 
@@ -100,6 +103,7 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
       noStore(res)
       const parsed = authorizeSchema.safeParse(req.body ?? {})
       if (!parsed.success) {
+        // INV-32-allow: RFC 8628 §3.1 device authorization errors use the RFC 6749 §5.2 { error } body
         res.status(400).json({ error: "invalid_request" })
         return
       }
@@ -115,22 +119,24 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
       if (!parsed.success) {
         const grant = grantTypeSchema.safeParse(req.body ?? {}).data?.grant_type
         const knownGrant = grant === undefined || grant === DEVICE_CODE_GRANT
+        // INV-32-allow: RFC 8628 §3.5 token endpoint errors use the RFC 6749 §5.2 { error } body
         res.status(400).json({ error: knownGrant ? "invalid_request" : "unsupported_grant_type" })
         return
       }
       const result = await service.token(parsed.data.device_code, parsed.data.client_id)
+      // INV-32-allow: RFC 8628 §3.5 token endpoint errors use the RFC 6749 §5.2 { error } body
       if ("error" in result) res.status(400).json(result)
       else res.json(result)
     },
 
     async page(req: Request, res: Response) {
       const { service, cookies } = configured()
-      const code = codeSchema.safeParse(req.query.code)
-      if (!code.success) {
+      const query = pageQuerySchema.safeParse(req.query)
+      if (!query.success) {
         sendPage(res, enterCodePage())
         return
       }
-      const grant = await service.confirmable(code.data)
+      const grant = await service.confirmable(query.data.code)
       if (!grant) {
         sendPage(res, codeNotFoundPage())
         return
@@ -163,11 +169,11 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
 
     async finish(req: Request, res: Response) {
       const { service, cookies } = configured()
-      const nonce = secretSchema.safeParse(req.query.nonce)
+      const query = finishQuerySchema.safeParse(req.query)
       const bindings = Object.entries(parseCookies(req.headers.cookie ?? ""))
         .filter(([name]) => name.startsWith(cookies.binding.prefix))
         .map(([, value]) => value)
-      const approvedGrantId = nonce.success ? await service.finish(nonce.data, bindings) : null
+      const approvedGrantId = query.success ? await service.finish(query.data.nonce, bindings) : null
       if (!approvedGrantId) {
         sendPage(res, finishRefusedPage())
         return
@@ -178,7 +184,7 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
 
     async vouch(req: Request, res: Response) {
       const { service } = configured()
-      const body = parseRequest(vouchSchema, req.body, "body")
+      const body = validateRequest(vouchSchema, req.body, invalidRequest("body"))
       res.json(await service.vouch(principalOf(req, "integration"), body))
     },
   }

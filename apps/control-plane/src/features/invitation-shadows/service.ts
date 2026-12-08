@@ -119,6 +119,7 @@ export class InvitationShadowService {
           const code = error.upstreamCode()
           throw new HttpError(invitationErrorMessage(code, "Invitation acceptance failed"), {
             status: error.status,
+            // @ts-expect-error INV-32 deferred: a code-less regional reply keeps its code-less body until a fallback code ships
             code: code ?? undefined,
           })
         }

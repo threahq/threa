@@ -1,6 +1,5 @@
 import type { Request, Response } from "express"
-import { HttpError } from "@threahq/backend-common"
-import { validateRequest } from "../../lib/validation"
+import { HttpError, validateRequest } from "@threahq/backend-common"
 import { serializeDecisionRequest, type DecisionRequestRecord, type DecisionService } from "../decisions"
 import { createDecisionSchema } from "./schemas"
 

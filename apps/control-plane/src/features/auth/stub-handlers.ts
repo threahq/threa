@@ -1,6 +1,14 @@
 import type { Request, Response } from "express"
 import { z } from "zod/v4"
-import { HttpError, renderLoginPage, type SessionCookies, type StubAuthService } from "@threahq/backend-common"
+import {
+  HttpError,
+  loginPageQuerySchema,
+  renderLoginPage,
+  validateRequest,
+  type SessionCookies,
+  type StubAuthService,
+} from "@threahq/backend-common"
+import { invalidRequest } from "../../lib/validation"
 import type { AccountsService } from "../accounts"
 import type { ControlPlaneWorkspaceService } from "../workspaces"
 import { claimOrgWorkspacesOnSignIn } from "./claim-org-workspaces"
@@ -55,7 +63,7 @@ export function createAuthStubHandlers({
 }: Dependencies) {
   return {
     async getLoginPage(req: Request, res: Response) {
-      const state = (req.query.state as string) || ""
+      const { state } = validateRequest(loginPageQuerySchema, req.query, invalidRequest)
       res.send(renderLoginPage(state))
     },
 

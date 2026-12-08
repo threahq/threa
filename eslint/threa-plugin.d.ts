@@ -25,6 +25,10 @@ export declare const unscopedSqlAllowlist: Record<string, number>
 /** The allowlist's paths, rebased onto a package that lints from its own root. */
 export declare function unscopedSqlExemptions(packageDir: string): string[]
 
+export declare const errorStatusResponseAllowlist: Record<string, number>
+export declare function errorStatusResponseExemptions(packageDir: string): string[]
+export declare const HTTP_HANDLER_FILES: string[]
+
 export declare function exemptionBlock(
   paths: string[],
   ruleNames: string[]

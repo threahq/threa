@@ -8,10 +8,9 @@ import {
   sentViaApiKey,
   type AuthorType,
 } from "@threahq/types"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, validateRequest } from "@threahq/backend-common"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { withTransaction } from "../../db"
-import { validateRequest } from "../../lib/validation"
 import { normalizeMessage, toEmoji } from "../emoji"
 import { MessageRepository, type EventService } from "../messaging"
 import type { StreamService, StreamWritePrincipal } from "../streams"

@@ -35,7 +35,7 @@ export {
 } from "./device-code"
 export { displayNameFromWorkos } from "./auth/display-name"
 export { decodeAndSanitizeRedirectState } from "./auth/redirect"
-export { renderLoginPage } from "./auth/stub-login-page"
+export { loginPageQuerySchema, renderLoginPage } from "./auth/stub-login-page"
 export type { WorkosConfig } from "./auth/types"
 
 export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
@@ -44,6 +44,7 @@ export { composeSql } from "./db/compose"
 export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"
+export { optionalQueryString, rawBodySchema, validateRequest, type RequestValidationError } from "./validation"
 export { encodeCursor, decodeCursor } from "./cursor"
 
 export { createErrorHandler, sanitizeRoutePath } from "./middleware/error-handler"

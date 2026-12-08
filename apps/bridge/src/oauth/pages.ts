@@ -51,5 +51,6 @@ export function sendPage(res: Response, { status, html }: Page): void {
   res.setHeader("Content-Security-Policy", PAGE_CSP)
   res.setHeader("Referrer-Policy", "no-referrer")
   res.setHeader("X-Frame-Options", "DENY")
+  // INV-32-allow: browser OAuth pages render HTML at their own status
   res.status(status).type("html").send(html)
 }

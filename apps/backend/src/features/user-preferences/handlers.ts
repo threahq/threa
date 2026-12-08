@@ -54,7 +54,7 @@ import {
   degradeBoardLens,
 } from "@threahq/types"
 import { workScheduleSchema, statusPresetsSchema } from "../../lib/schemas"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 
 const CODE_LANGUAGE_ID_SET = new Set<string>(CODE_LANGUAGE_IDS)
 

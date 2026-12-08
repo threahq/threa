@@ -15,7 +15,7 @@ import {
   MAX_BOARD_SCOPE_STREAMS,
   MAX_BOARD_SCOPE_LABELS,
 } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 
 const listConversationsSchema = z.object({

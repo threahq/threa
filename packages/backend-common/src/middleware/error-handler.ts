@@ -66,9 +66,10 @@ export function createErrorHandler(deps: {
   return function errorHandler(thrown: Error, req: Request, res: Response, _next: NextFunction): void {
     const err = bodyParserFailure(thrown) ?? thrown
     if (err instanceof HttpError) {
+      // INV-32-allow: the shared error formatter
       res.status(err.status).json({
         error: err.message,
-        ...(err.code && { code: err.code }),
+        code: err.code,
         ...(err.details !== undefined && { details: err.details }),
       })
       return
@@ -88,6 +89,7 @@ export function createErrorHandler(deps: {
       })
       logger.error({ err, path: redactHookSecret(req.path), method: req.method }, "Unhandled error")
     }
+    // INV-32-allow: the shared error formatter
     res.status(500).json({ error: "Internal server error", code: "INTERNAL_ERROR" })
   }
 }

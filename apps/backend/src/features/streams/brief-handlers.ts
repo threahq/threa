@@ -3,7 +3,7 @@ import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
 import { HttpError, StreamNotFoundError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { checkStreamAccess, userReadsDocWithoutGrant } from "./access"
 import { resolveBriefStreamId, type StreamBriefService } from "./brief-service"
 

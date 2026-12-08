@@ -1,6 +1,6 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { sealedBodySchema } from "../messaging"
 import { DECISION_NOTE_MAX_CHARS, DECISION_OPTION_ID_MAX_CHARS } from "./config"
 import { serializeDecisionRequest } from "./repository"

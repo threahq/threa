@@ -2,10 +2,11 @@ import { createHash } from "node:crypto"
 import type { NextFunction, Request, Response } from "express"
 import { z } from "zod"
 import type { Pool } from "pg"
+import { validateRequest } from "@threahq/backend-common"
 import {
   buildContentDisposition,
   buildUploadParams,
-  parseE2eUploadFlag,
+  e2eUploadFlagSchema,
   type AttachmentService,
   type ClaimRefusal,
   type CompleteReservedUploadResult,
@@ -397,7 +398,7 @@ export function createAttachmentHandlers({
             sizeBytes: file.size,
             storagePath: file.key,
           },
-          parseE2eUploadFlag(req.body)
+          validateRequest(e2eUploadFlagSchema, req.body)
         )
       )
 

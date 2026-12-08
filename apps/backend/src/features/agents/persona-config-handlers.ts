@@ -8,7 +8,7 @@ import {
 } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { getVisibleBuiltInAgentConfig } from "./built-in-agents"
 import type { PersonaCaller, PersonaConfigService } from "./persona-config-service"
 import type { AvatarService } from "../workspaces"

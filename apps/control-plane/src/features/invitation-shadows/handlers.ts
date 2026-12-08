@@ -130,7 +130,7 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
 
     /** Public/unauthenticated: resolve a /join token to workspace metadata */
     async lookup(req: Request, res: Response) {
-      const parsed = lookupSchema.safeParse({ token: req.query.token })
+      const parsed = lookupSchema.safeParse(req.query)
       if (!parsed.success) {
         throw new HttpError("Missing token", { status: 400, code: "VALIDATION_ERROR" })
       }

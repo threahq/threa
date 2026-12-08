@@ -1,6 +1,6 @@
 import type { Request, Response } from "express"
 import { orgWorkspaceClaimSchema, orgWorkspaceEnsureSchema } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import type { WorkspaceService } from "./service"
 
 interface Dependencies {

@@ -1,6 +1,13 @@
 import type { Request, Response } from "express"
 import { z } from "zod/v4"
-import { HttpError, displayNameFromWorkos, type AuthService, type SessionCookies } from "@threahq/backend-common"
+import {
+  HttpError,
+  displayNameFromWorkos,
+  optionalQueryString,
+  validateRequest,
+  type AuthService,
+  type SessionCookies,
+} from "@threahq/backend-common"
 import { MAGIC_CODE_LENGTH, ORIGINAL_HOST_HEADER, SOCIAL_PROVIDERS } from "@threahq/types"
 import type { AccountsService } from "../accounts"
 import type { AuthLogRequestContext, AuthLogService } from "../auth-log"
@@ -17,6 +24,16 @@ function authLogContext(req: Request, email: string | null): AuthLogRequestConte
     userAgent: typeof userAgent === "string" && userAgent.length > 0 ? userAgent : null,
   }
 }
+
+const loginQuerySchema = z.object({
+  redirect_to: optionalQueryString,
+  intent: optionalQueryString,
+  provider: optionalQueryString,
+})
+
+const callbackSourceSchema = z
+  .object({ code: z.unknown(), state: z.unknown() })
+  .catch({ code: undefined, state: undefined })
 
 const callbackSchema = z.object({
   code: z.string().min(1),
@@ -92,7 +109,7 @@ export function createControlPlaneAuthHandlers({
 }: Dependencies) {
   return {
     async login(req: Request, res: Response) {
-      const redirectTo = req.query.redirect_to as string | undefined
+      const { redirect_to: redirectTo, intent, provider: providerRaw } = validateRequest(loginQuerySchema, req.query)
 
       // Capture the forwarded host so the callback can redirect back to the correct origin.
       // The workspace-router (and backoffice-router) set ORIGINAL_HOST_HEADER on all proxied
@@ -100,8 +117,7 @@ export function createControlPlaneAuthHandlers({
       const forwardedHost = readForwardedHost(req)
       const hostTrusted = !!forwardedHost && isTrustedHost(forwardedHost, dedicatedRedirectHosts)
 
-      const isAdd = typeof req.query.intent === "string" && req.query.intent === "add"
-      const providerRaw = typeof req.query.provider === "string" ? req.query.provider : undefined
+      const isAdd = intent === "add"
       const provider = SOCIAL_PROVIDERS.find((p) => p === providerRaw)
 
       // Bare `intent=add` with no provider: hand off to the in-app picker. The
@@ -148,8 +164,12 @@ export function createControlPlaneAuthHandlers({
     },
 
     async callback(req: Request, res: Response) {
-      const raw = { code: req.query.code || req.body?.code, state: req.query.state || req.body?.state }
-      const parsed = callbackSchema.safeParse(raw)
+      const fromQuery = validateRequest(callbackSourceSchema, req.query)
+      const fromBody = validateRequest(callbackSourceSchema, req.body)
+      const parsed = callbackSchema.safeParse({
+        code: fromQuery.code || fromBody.code,
+        state: fromQuery.state || fromBody.state,
+      })
       if (!parsed.success) {
         throw new HttpError("Missing or invalid authorization code", { status: 400, code: "INVALID_CALLBACK" })
       }

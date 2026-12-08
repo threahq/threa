@@ -55,7 +55,7 @@ import {
   AttachmentRepository,
   buildContentDisposition,
   buildUploadParams,
-  parseE2eUploadFlag,
+  e2eUploadFlagSchema,
   maxReservableSizeBytes,
   type Attachment,
   type ClaimRefusal,
@@ -101,9 +101,8 @@ import {
   insertCommandProgressEvent,
   parseRuntimeCommandInvocationMetadata,
 } from "../commands"
-import { decodeCursor, encodeCursor, HttpError, isUniqueViolation } from "@threahq/backend-common"
+import { decodeCursor, encodeCursor, HttpError, isUniqueViolation, validateRequest } from "@threahq/backend-common"
 import { invocationClaimNotFound, invocationInputStale } from "./errors"
-import { validateRequest } from "../../lib/validation"
 import {
   EmojiUsageRepository,
   getEmojiList,
@@ -1500,7 +1499,7 @@ export function createPublicApiHandlers({
       // first-party client. User API keys have no sealed message-write path on
       // the public API, so an accepted E2E row could never be referenced by a
       // matching message — keep rejecting those loudly.
-      const e2e = parseE2eUploadFlag(req.body)
+      const e2e = validateRequest(e2eUploadFlagSchema, req.body)
       if (e2e && !req.botApiKey) {
         throw new HttpError("E2E attachment uploads require a bot API key on the public API", {
           status: 400,

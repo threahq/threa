@@ -1,3 +1,7 @@
+import { z } from "zod"
+
+export const loginPageQuerySchema = z.object({ state: z.string().default("") })
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")

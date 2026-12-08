@@ -11,8 +11,7 @@ import { workspaceSpendLimitUsd } from "./spend-gate"
 import { aiBudgetId, aiQuotaId } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { UserRepository } from "../workspaces"
-import { validateRequest } from "../../lib/validation"
-import { isValidIanaTimezone, monthRangeInTimezone } from "@threahq/backend-common"
+import { isValidIanaTimezone, monthRangeInTimezone, validateRequest } from "@threahq/backend-common"
 
 const updateBudgetSchema = z
   .object({
@@ -27,6 +26,10 @@ const updateBudgetSchema = z
   .strict()
 
 const userLimitsParamsSchema = z.object({ userId: z.string().min(1) })
+
+export const recentUsageQuerySchema = z.object({
+  limit: z.unknown().transform((raw) => Math.min(Math.max(1, parseInt(String(raw)) || 50), 100)),
+})
 
 const setUserLimitsSchema = z
   .object({
@@ -102,7 +105,7 @@ export function createAIUsageHandlers({ pool }: Dependencies) {
 
     async getRecentUsage(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 50), 100)
+      const { limit } = validateRequest(recentUsageQuerySchema, req.query)
 
       const records = await AIUsageRepository.listRecent(pool, workspaceId, { limit })
 

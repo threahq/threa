@@ -9,6 +9,7 @@ import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import type { Server } from "socket.io"
 import { HttpError } from "../../lib/errors"
+import { validateRequest, type RequestValidationError } from "@threahq/backend-common"
 import type { FeatureFlagService } from "../feature-flags"
 import { checkCallAccess } from "./access"
 import type { CallService } from "./service"
@@ -98,17 +99,8 @@ interface Dependencies {
   turnEnabled?: boolean
 }
 
-function parseOrThrow<T>(schema: z.ZodType<T>, body: unknown): T {
-  const result = schema.safeParse(body)
-  if (!result.success) {
-    throw new HttpError("Invalid calls request", {
-      status: 400,
-      code: "VALIDATION_ERROR",
-      details: result.error.flatten(),
-    })
-  }
-  return result.data
-}
+const invalidCallsRequest: RequestValidationError = (error) =>
+  new HttpError("Invalid calls request", { status: 400, code: "VALIDATION_ERROR", details: z.flattenError(error) })
 
 /**
  * REST + CF-proxy surface for calls. Every endpoint is gated in the same order:
@@ -143,7 +135,7 @@ export function createCallHandlers({
       const workspaceId = req.workspaceId!
       const userId = req.user!.id
       assertAvailable()
-      const body = parseOrThrow(startSchema, req.body)
+      const body = validateRequest(startSchema, req.body, invalidCallsRequest)
 
       const result = await callService.startCall({
         workspaceId,
@@ -247,7 +239,7 @@ export function createCallHandlers({
       const userId = req.user!.id
       const { callId } = req.params
       assertAvailable()
-      const body = parseOrThrow(transferRequestSchema, req.body)
+      const body = validateRequest(transferRequestSchema, req.body, invalidCallsRequest)
       const snapshot = await callService.requestTransportTransfer({ workspaceId, callId, userId, ...body })
       broadcastRoster(io, callId, snapshot)
       res.status(202).json(snapshot)
@@ -258,7 +250,7 @@ export function createCallHandlers({
       const userId = req.user!.id
       const { callId } = req.params
       assertAvailable()
-      const body = parseOrThrow(callTransferReadyAckSchema, req.body)
+      const body = validateRequest(callTransferReadyAckSchema, req.body, invalidCallsRequest)
       const snapshot = await callService.acknowledgeTransferReady({ workspaceId, callId, userId, ...body })
       broadcastRoster(io, callId, snapshot)
       res.json(snapshot)
@@ -269,7 +261,7 @@ export function createCallHandlers({
       const userId = req.user!.id
       const { callId } = req.params
       assertAvailable()
-      const body = parseOrThrow(callTransferSwitchedAckSchema, req.body)
+      const body = validateRequest(callTransferSwitchedAckSchema, req.body, invalidCallsRequest)
       const snapshot = await callService.acknowledgeTransferSwitched({ workspaceId, callId, userId, ...body })
       broadcastRoster(io, callId, snapshot)
       res.json(snapshot)
@@ -280,7 +272,7 @@ export function createCallHandlers({
       const userId = req.user!.id
       const { callId } = req.params
       assertAvailable()
-      const body = parseOrThrow(callTransferRestoredAckSchema, req.body)
+      const body = validateRequest(callTransferRestoredAckSchema, req.body, invalidCallsRequest)
       const snapshot = await callService.acknowledgeTransferRestored({ workspaceId, callId, userId, ...body })
       broadcastRoster(io, callId, snapshot)
       res.json(snapshot)
@@ -295,7 +287,7 @@ export function createCallHandlers({
         throw new HttpError("P2P calls are not enabled", { status: 404, code: "CALL_P2P_UNAVAILABLE" })
       }
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(cfSessionSchema, req.body)
+      const body = validateRequest(cfSessionSchema, req.body, invalidCallsRequest)
       const result = await callService.issueTurnCredentials({
         workspaceId,
         callId,
@@ -314,7 +306,7 @@ export function createCallHandlers({
       const { callId, endpointId } = req.params
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(cfSessionSchema, req.body)
+      const body = validateRequest(cfSessionSchema, req.body, invalidCallsRequest)
 
       const result = await callService.createEndpointCfSession({
         workspaceId,
@@ -334,7 +326,7 @@ export function createCallHandlers({
       const { callId, endpointId } = req.params
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(renegotiateSchema, req.body)
+      const body = validateRequest(renegotiateSchema, req.body, invalidCallsRequest)
 
       const result = await callService.renegotiate({
         workspaceId,
@@ -355,7 +347,7 @@ export function createCallHandlers({
       const { callId, endpointId } = req.params
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(publishSchema, req.body)
+      const body = validateRequest(publishSchema, req.body, invalidCallsRequest)
 
       const result = await callService.publishTracks({
         workspaceId,
@@ -378,7 +370,7 @@ export function createCallHandlers({
       const { callId, endpointId } = req.params
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(pullSchema, req.body)
+      const body = validateRequest(pullSchema, req.body, invalidCallsRequest)
 
       const result = await callService.pullTracks({
         workspaceId,
@@ -403,7 +395,7 @@ export function createCallHandlers({
       const { callId, endpointId } = req.params
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
-      const body = parseOrThrow(closeTracksSchema, req.body)
+      const body = validateRequest(closeTracksSchema, req.body, invalidCallsRequest)
 
       const result = await callService.closeTracks({
         workspaceId,

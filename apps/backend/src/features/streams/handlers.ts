@@ -29,7 +29,9 @@ import {
   STREAM_DISPLAY_NAME_MAX_LENGTH,
   streamCapabilities,
   isTopLevelDoc,
+  STREAM_TYPES,
 } from "@threahq/types"
+import { ARCHIVE_STATUSES, type ArchiveStatus } from "@threahq/record"
 import type { Pool } from "pg"
 import {
   PersonaRepository,
@@ -41,7 +43,7 @@ import {
 } from "../agents"
 import { UserE2eKeysRepository } from "../user-e2e-keys"
 import { HttpError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { sendBootstrapJson } from "../../lib/observability"
 import {
   streamTypeSchema,
@@ -62,6 +64,24 @@ const DOC_UNSUPPORTED_CREATE_FIELDS = [
   "memberIds",
   "e2eOwnerKeyId",
 ] as const
+
+function isStreamType(value: string): value is StreamType {
+  return (STREAM_TYPES as readonly string[]).includes(value)
+}
+
+function isArchiveStatus(value: string): value is ArchiveStatus {
+  return (ARCHIVE_STATUSES as readonly string[]).includes(value)
+}
+
+const repeatableQueryValue = z
+  .union([z.string(), z.array(z.string())])
+  .optional()
+  .transform((value) => (value ? [value].flat() : undefined))
+
+export const streamListQuerySchema = z.object({
+  stream_type: repeatableQueryValue.transform((values) => values?.filter(isStreamType)),
+  status: repeatableQueryValue.transform((values) => values?.filter(isArchiveStatus)),
+})
 
 const createStreamSchema = z
   .object({
@@ -517,15 +537,13 @@ export function createStreamHandlers({
     async list(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
-      const { stream_type, status } = req.query
+      const { stream_type: types, status: archiveStatus } = validateRequest(streamListQuerySchema, req.query)
 
-      const types = stream_type
-        ? ((Array.isArray(stream_type) ? stream_type : [stream_type]) as ("scratchpad" | "channel")[])
-        : undefined
-
-      const archiveStatus = status
-        ? ((Array.isArray(status) ? status : [status]) as ("active" | "archived")[])
-        : undefined
+      const onlyUnknownTypesRequested = types?.length === 0
+      if (onlyUnknownTypesRequested) {
+        res.json({ streams: [] })
+        return
+      }
 
       const streams = await streamService.list(workspaceId, userId, { types, archiveStatus })
       res.json({ streams })

@@ -5,7 +5,6 @@ import { HttpError, StreamNotFoundError } from "../../lib/errors"
 import { DocRepository } from "../docs"
 import { StreamRepository, type Stream, type StreamService } from "../streams"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
-import { validateRequest } from "../../lib/validation"
 import type {
   DocAgentAccessRefusal,
   DocAgentContext,
@@ -15,7 +14,7 @@ import type {
   DocAgentWriteResult,
 } from "../docs"
 import { principalActorId } from "../streams"
-import { decodeCursor, encodeCursor } from "@threahq/backend-common"
+import { decodeCursor, encodeCursor, validateRequest } from "@threahq/backend-common"
 import type { EventService } from "../messaging"
 import { createMessageAsKey, plaintextMessageBody } from "./handlers"
 import { apiKeyPrincipal } from "./principal"

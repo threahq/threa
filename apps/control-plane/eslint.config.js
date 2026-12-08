@@ -1,5 +1,10 @@
 import tsParser from "@typescript-eslint/parser"
-import { dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  HTTP_HANDLER_FILES,
+  dotenvRestrictedImportPattern,
+  errorStatusResponseExemptions,
+  exemptionBlock,
+} from "../../eslint/threa-plugin.js"
 
 /**
  * ESLint configuration for the control plane.
@@ -30,5 +35,25 @@ export default [
   {
     files: ["src/**/*.ts"],
     rules: { "threa/feature-boundaries": "error" },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: {
+      "threa/no-error-status-response": "error",
+    },
+  },
+  exemptionBlock(
+    ["src/**/*.test.ts", ...errorStatusResponseExemptions("apps/control-plane")],
+    ["threa/no-error-status-response"]
+  ),
+
+  {
+    files: HTTP_HANDLER_FILES,
+    plugins: { threa: threaPlugin },
+    rules: {
+      "threa/request-input-through-schema": "error",
+    },
   },
 ]
