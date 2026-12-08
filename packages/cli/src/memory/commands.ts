@@ -223,9 +223,10 @@ const channelsCommand: MemoryCommand = {
     "memory channels on <ref>\n" +
     "memory channels off <ref>\n\n" +
     "List every channel, DM and group DM you have access to, with its memory state, kind, name (members for a " +
-    "DM) and whether it is shared with another organization. Memory reads nothing from a channel that is off " +
-    "and keeps what it already captured. Switching applies for everyone in the workspace. <ref> is a channel id " +
-    "or its exact name, with or without a leading #.\n\n" +
+    "DM) and whether it is shared with another organization. Off pauses memory for a channel: new messages are " +
+    "not read or extracted while it is off, and what memory already captured stays. Turning it on again reads " +
+    "what was posted meanwhile. Switching applies for everyone in the workspace. <ref> is a channel id or its " +
+    "exact name, with or without a leading #.\n\n" +
     "Flags:\n" +
     "  --off     list only channels memory is off for\n" +
     "  --on      list only channels memory is on for\n" +

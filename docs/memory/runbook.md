@@ -260,12 +260,12 @@ Every container has a memory state, `auto` or `off`. A person lists the containe
 
 A container shared with another organization (`external: true` on `container.upsert`) starts off: when it is first ingested, and when an upsert turns it from not external to external. Turning it on afterwards sticks; later upserts of it leave the state alone.
 
-While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. A switch to off waits for an ingest batch that is already writing to the container, so nothing is stored after the switch has answered. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall.
+While a container is off, memory stores no new message from it or its threads and the upsert is rejected `container_off`. A switch to off waits for an ingest batch that is already writing to the container, so nothing is stored after the switch has answered. Deletes still apply. Memos and messages captured before it went off stay and are still found by search and recall. Off is a pause: turning the container on again resumes it, and the integration then reads what was posted while it was off (the bridge does so on its next reconcile pass).
 
 For integration authors:
 
 - `container.upsert` requires `external`, a boolean: true when the container is shared with people outside the source's own organization.
-- A `message.upsert` into an off container is rejected `container_off`. Treat it as final for that message: do not retry it, and stop reading the container.
+- A `message.upsert` into an off container is rejected `container_off`. Do not retry it, and stop reading the container while it is off. Once the off list no longer names the container, read what was posted while it was off, that message included.
 - `GET /api/ingest/v1/containers/off` with the integration key answers `{ "externalIds": [...] }`, the containers of this key's workspace and source that are off or hidden. Ask it before reading a source's history, and read nothing from a container it names.
 
 ## Hiding and deleting a container

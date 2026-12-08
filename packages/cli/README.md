@@ -235,7 +235,7 @@ memory messages "forty units" --exact --type channel   # a literal substring, in
 memory conversations list --stream stream_123          # conversations in a channel and its threads
 memory conversations read conv_123                     # one conversation with its messages and links
 memory channels                                        # channels and DMs you can access, with memory on or off
-memory channels off "#partners"                        # stop memory reading a channel
+memory channels off "#partners"                        # pause memory for a channel
 memory channels on stream_123                          # let memory read it again
 memory mcp serve                                       # the MCP server, on stdio
 memory connect --url https://memory.example.com        # sign in and save a key for this machine
@@ -253,7 +253,7 @@ When the service could not search by meaning, because the AI budget for the day 
 
 `memory conversations list` shows the conversations memory grouped messages into, newest activity first: id, status, message count, last activity, channel and topic. `--stream` keeps one channel and its threads (a thread id narrows to its channel), `--limit` is up to 100, default 50, and `--cursor` takes the value a previous page printed. `memory conversations read <id>` shows one conversation with its first 100 messages, oldest first, each with its author and permalink. A conversation you cannot read is a 404, the same as one that does not exist.
 
-`memory channels` lists every channel, DM and group DM you have access to: its id, memory state (`on` or `off`), kind, name (the other members for a DM), and `external` for one shared with another organization. `--off` and `--on` filter the list. `memory channels on <ref>` and `memory channels off <ref>` switch one for the whole workspace. `<ref>` is a channel id or its exact name, with or without a leading `#`; an id is matched before names. A name two channels share exits 2 and lists both with their ids; a ref matching nothing exits 1. A channel that is off is not read and nothing new from it is captured; what memory already captured stays. These commands need the memory service: Threa has its own memory setting on each stream.
+`memory channels` lists every channel, DM and group DM you have access to: its id, memory state (`on` or `off`), kind, name (the other members for a DM), and `external` for one shared with another organization. `--off` and `--on` filter the list. `memory channels on <ref>` and `memory channels off <ref>` switch one for the whole workspace. `<ref>` is a channel id or its exact name, with or without a leading `#`; an id is matched before names. A name two channels share exits 2 and lists both with their ids; a ref matching nothing exits 1. Off pauses memory for a channel: new messages are not read or extracted while it is off, and what memory already captured stays. Turning it on again reads what was posted meanwhile. These commands need the memory service: Threa has its own memory setting on each stream.
 
 ### MCP
 
