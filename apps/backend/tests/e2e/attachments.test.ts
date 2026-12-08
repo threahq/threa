@@ -699,41 +699,31 @@ describe("File Attachments E2E", () => {
     const MIB = 1024 * 1024
     const large = { filename: "large.bin", mimeType: "application/octet-stream", sizeBytes: 33 * MIB }
 
-    async function setup(name: string, largeUploads: "on" | "off") {
+    async function setup(name: string) {
       const client = new TestClient()
-      const login = await loginAs(client, testEmail(name), `${name} Test`)
+      await loginAs(client, testEmail(name), `${name} Test`)
       const workspace = await createWorkspace(client, `${name} WS ${testRunId}`)
-      const { status } = await client.internalRequest("POST", "/internal/feature-flags", {
-        workspaceId: workspace.id,
-        subjectType: "user",
-        subjectId: login.id,
-        overrides: { largeUploads },
-      })
-      expect(status).toBe(204)
       return { client, workspace }
     }
 
-    test("should offer multipart when the flag is on and the file is over the threshold", async () => {
-      const { client, workspace } = await setup("multipart-on", "on")
+    test("should offer multipart when the file is over the threshold", async () => {
+      const { client, workspace } = await setup("multipart-on")
       const { multipart } = await reserveAttachment(client, workspace.id, large)
       expect(multipart).toEqual({ partSizeBytes: 16 * MIB, partCount: 3 })
     })
 
-    test("should not offer multipart when the flag is off, the file is small, or the reservation is E2E", async () => {
-      const off = await setup("multipart-off", "off")
-      const on = await setup("multipart-small-e2e", "on")
+    test("should not offer multipart when the file is small or the reservation is E2E", async () => {
+      const on = await setup("multipart-small-e2e")
       const results = {
-        flagOff: (await reserveAttachment(off.client, off.workspace.id, large)).multipart,
         small: (await reserveAttachment(on.client, on.workspace.id, { ...large, sizeBytes: 1024 })).multipart,
         e2e: (await reserveAttachment(on.client, on.workspace.id, { ...large, e2e: true })).multipart,
       }
-      expect(results).toEqual({ flagOff: null, small: null, e2e: null })
+      expect(results).toEqual({ small: null, e2e: null })
     })
 
-    test("should cap reservations at 5 GiB with the flag on and 100 MiB otherwise", async () => {
+    test("should cap reservations at 5 GiB, and E2E reservations at 100 MiB", async () => {
       const GIB = 1024 * MIB
-      const on = await setup("multipart-cap-on", "on")
-      const off = await setup("multipart-cap-off", "off")
+      const on = await setup("multipart-cap")
       const reserve = async (
         target: { client: TestClient; workspace: { id: string } },
         sizeBytes: number,
@@ -758,9 +748,8 @@ describe("File Attachments E2E", () => {
       expect(max.multipart).toEqual({ partSizeBytes: 16 * MIB, partCount: 320 })
       expect({
         overMax: await reserve(on, 5 * GIB + 1),
-        flagOff: await reserve(off, 100 * MIB + 1),
         e2e: await reserve(on, 100 * MIB + 1, true),
-      }).toEqual({ overMax: tooLarge(5 * GIB), flagOff: tooLarge(100 * MIB), e2e: tooLarge(100 * MIB) })
+      }).toEqual({ overMax: tooLarge(5 * GIB), e2e: tooLarge(100 * MIB) })
     })
 
     interface SignedParts {
@@ -783,7 +772,7 @@ describe("File Attachments E2E", () => {
       `/api/workspaces/${workspaceId}/attachments/${attachmentId}/complete`
 
     test("should resume, report missing parts, and settle a clean attachment with the uploaded bytes", async () => {
-      const { client, workspace } = await setup("multipart-roundtrip", "on")
+      const { client, workspace } = await setup("multipart-roundtrip")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
 
       const first = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
@@ -839,7 +828,7 @@ describe("File Attachments E2E", () => {
     const uploadIdOf = (signedUrl: string) => new URL(signedUrl).searchParams.get("uploadId")!
 
     test("should restart an upload that storage aborted out from under the reservation", async () => {
-      const { client, workspace } = await setup("multipart-aborted", "on")
+      const { client, workspace } = await setup("multipart-aborted")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const first = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
       await putPart(first.data.parts[0])
@@ -867,7 +856,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should ask for no parts and settle when the upload was already assembled before complete ran", async () => {
-      const { client, workspace } = await setup("multipart-assembled", "on")
+      const { client, workspace } = await setup("multipart-assembled")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1, 2, 3] })
       for (const part of signed.data.parts) await putPart(part)
@@ -899,7 +888,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should answer the same refusal when a blocked upload is completed twice", async () => {
-      const { client, workspace } = await setup("multipart-blocked", "on")
+      const { client, workspace } = await setup("multipart-blocked")
       const stream = await createScratchpad(client, workspace.id)
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       await sendMessageWithAttachments(client, workspace.id, stream.id, "file incoming", [attachment.id])
@@ -924,7 +913,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should abort the multipart upload in storage when the reservation is deleted", async () => {
-      const { client, workspace } = await setup("multipart-delete", "on")
+      const { client, workspace } = await setup("multipart-delete")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const signed = await client.post<SignedParts>(partsPath(workspace.id, attachment.id), { partNumbers: [1] })
       await putPart(signed.data.parts[0])
@@ -941,7 +930,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should reject part numbers outside the reservation", async () => {
-      const { client, workspace } = await setup("multipart-range", "on")
+      const { client, workspace } = await setup("multipart-range")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const { status, data } = await client.post(partsPath(workspace.id, attachment.id), { partNumbers: [0, 3, 4] })
       expect({ status, data }).toEqual({
@@ -951,7 +940,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should refuse another user's multipart reservation", async () => {
-      const { client, workspace } = await setup("multipart-owner", "on")
+      const { client, workspace } = await setup("multipart-owner")
       const { attachment } = await reserveAttachment(client, workspace.id, large)
       const other = new TestClient()
       await loginAs(other, testEmail("multipart-intruder"), "Multipart Intruder Test")
@@ -963,7 +952,7 @@ describe("File Attachments E2E", () => {
     })
 
     test("should refuse the multipart routes for a reservation without a part size", async () => {
-      const { client, workspace } = await setup("multipart-single", "on")
+      const { client, workspace } = await setup("multipart-single")
       const { attachment } = await reserveAttachment(client, workspace.id, { ...large, sizeBytes: 1024 })
 
       const sign = await client.post(partsPath(workspace.id, attachment.id), { partNumbers: [1] })

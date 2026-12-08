@@ -71,7 +71,6 @@ describe("Attachment upload sweep", () => {
       mimeType: "application/octet-stream",
       sizeBytes: 10,
       e2e: false,
-      largeUploadsEnabled: false,
     })
     if (opts?.bindToMessage) {
       const msgId = messageId()
@@ -171,7 +170,6 @@ describe("Attachment upload sweep", () => {
         mimeType: opts?.mimeType ?? "application/octet-stream",
         sizeBytes: SIZE_BYTES,
         e2e: false,
-        largeUploadsEnabled: true,
       })
       if (opts?.bindToMessage) {
         await pool.query(sql`

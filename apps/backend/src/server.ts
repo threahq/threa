@@ -1594,7 +1594,6 @@ export async function startServer(): Promise<ServerInstance> {
         bridgeClient,
         attachmentService,
         storage,
-        featureFlagService,
       }),
       {
         tier: QueueTiers.HEAVY,

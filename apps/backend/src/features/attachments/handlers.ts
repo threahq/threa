@@ -22,7 +22,6 @@ import {
 import type { AttachmentUpload } from "./upload-repository"
 import { AttachmentExtractionRepository } from "./extraction-repository"
 import type { StreamService } from "../streams"
-import type { FeatureFlagService } from "../feature-flags"
 import { setAuditSubjects } from "../access-log"
 import { VideoTranscodeJobRepository } from "./video"
 import { AUDIO_NORMALIZED_EXTENSION, AUDIO_NORMALIZED_MIME_TYPE } from "./audio"
@@ -54,7 +53,6 @@ interface Dependencies {
   videoStoryboardService: VideoStoryboardService
   streamService: StreamService
   storage: StorageProvider
-  featureFlagService: FeatureFlagService
   pool: Pool
 }
 
@@ -113,7 +111,6 @@ export function createAttachmentHandlers({
   videoStoryboardService,
   streamService,
   storage,
-  featureFlagService,
   pool,
 }: Dependencies) {
   /**
@@ -243,8 +240,7 @@ export function createAttachmentHandlers({
       }
       const workspaceId = req.workspaceId!
       const id = generateAttachmentId()
-      const largeUploads = await featureFlagService.getFlag(workspaceId, req.user!.workosUserId, "largeUploads")
-      const maxSizeBytes = maxReservableSizeBytes({ e2e: parsed.data.e2e === true, flagOn: largeUploads === "on" })
+      const maxSizeBytes = maxReservableSizeBytes({ e2e: parsed.data.e2e === true })
       if (parsed.data.sizeBytes > maxSizeBytes) {
         throw new HttpError(`Files over ${maxSizeBytes} bytes cannot be uploaded`, {
           status: 400,
@@ -260,7 +256,6 @@ export function createAttachmentHandlers({
         mimeType: parsed.data.mimeType,
         sizeBytes: parsed.data.sizeBytes,
         e2e: parsed.data.e2e === true,
-        largeUploadsEnabled: largeUploads === "on",
       })
       res.status(201).json({
         attachment,

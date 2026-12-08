@@ -16,7 +16,6 @@ import { DateTimeField } from "@/components/forms/date-time-field"
 import { parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
-import { usePrefersFileInput } from "@/hooks/use-prefers-file-input"
 import { useInputMode } from "@/hooks/use-input-mode"
 import {
   useUpdateScheduled,
@@ -68,7 +67,6 @@ interface ScheduledEditDialogProps {
 export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: ScheduledEditDialogProps) {
   const isMobile = useIsMobile()
   const isMobileOrCoarse = useIsMobileOrCoarse()
-  const prefersFileInput = usePrefersFileInput(workspaceId, isMobileOrCoarse)
   const { preferences } = usePreferences()
   // Selection toolbar is a hover/mouse affordance, so it keys off the active
   // input mode (a finger suppresses it) rather than viewport width — a mouse on
@@ -247,7 +245,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   const openFiles = () =>
     openFilesFor(attachmentsHook.fileInputRef.current, {
       onChange: handleFileInputChange,
-      preferInput: prefersFileInput,
+      preferInput: isMobileOrCoarse,
     })
 
   // Snapshot the live editor content + materialized attachments — shared by

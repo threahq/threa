@@ -86,7 +86,6 @@ describe("public API reads on archived streams", () => {
       streamService: new StreamService(pool),
       botChannelService: new BotChannelService({ pool }),
       searchService: { search } as unknown as PublicApiDeps["searchService"],
-      featureFlagService: { getWorkspaceFlag: async () => false } as unknown as PublicApiDeps["featureFlagService"],
       botRuntimeService: {} as PublicApiDeps["botRuntimeService"],
       memoExplorerService: {} as PublicApiDeps["memoExplorerService"],
       preparedRecall: {} as PublicApiDeps["preparedRecall"],

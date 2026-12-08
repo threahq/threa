@@ -444,7 +444,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     videoStoryboardService,
     streamService,
     storage,
-    featureFlagService,
     pool,
   })
   const search = createSearchHandlers({ pool, searchService, searchQueryLogService, featureFlagService })
@@ -2544,7 +2543,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     conversationService,
     labelService,
     labelAssignmentService,
-    featureFlagService,
     pool,
     io: deps.io,
   })

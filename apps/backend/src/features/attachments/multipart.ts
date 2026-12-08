@@ -18,14 +18,10 @@ export function multipartPartLength(sizeBytes: number, partSizeBytes: number, pa
   return Math.min(partSizeBytes, sizeBytes - start)
 }
 
-function allowsLargeUpload(params: { e2e: boolean; flagOn: boolean }): boolean {
-  return params.flagOn && !params.e2e
+export function maxReservableSizeBytes(params: { e2e: boolean }): number {
+  return params.e2e ? ATTACHMENT_SINGLE_REQUEST_MAX_BYTES : LARGE_UPLOAD_MAX_SIZE_BYTES
 }
 
-export function maxReservableSizeBytes(params: { e2e: boolean; flagOn: boolean }): number {
-  return allowsLargeUpload(params) ? LARGE_UPLOAD_MAX_SIZE_BYTES : ATTACHMENT_SINGLE_REQUEST_MAX_BYTES
-}
-
-export function shouldOfferMultipart(params: { sizeBytes: number; e2e: boolean; flagOn: boolean }): boolean {
-  return allowsLargeUpload(params) && params.sizeBytes > MULTIPART_THRESHOLD_BYTES
+export function shouldOfferMultipart(params: { sizeBytes: number; e2e: boolean }): boolean {
+  return !params.e2e && params.sizeBytes > MULTIPART_THRESHOLD_BYTES
 }

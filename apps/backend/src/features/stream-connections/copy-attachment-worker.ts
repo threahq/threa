@@ -6,7 +6,6 @@ import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { readInWindows } from "../../lib/storage/windowed-read"
 import { AttachmentRepository, maxReservableSizeBytes, storedContentType, type AttachmentService } from "../attachments"
-import type { FeatureFlagService } from "../feature-flags"
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
 
@@ -24,7 +23,6 @@ interface Dependencies {
   bridgeClient: BridgeClient
   attachmentService: AttachmentService
   storage: StorageProvider
-  featureFlagService: FeatureFlagService
 }
 
 /**
@@ -50,8 +48,7 @@ export function createStreamConnectionCopyAttachmentWorker(
       await deps.attachmentService.settleCopy(workspaceId, attachmentId, "failed")
       return
     }
-    const largeUploads = await deps.featureFlagService.getWorkspaceFlag(workspaceId, "largeUploads")
-    if (attachment.sizeBytes > maxReservableSizeBytes({ e2e: false, flagOn: largeUploads === "on" })) {
+    if (attachment.sizeBytes > maxReservableSizeBytes({ e2e: false })) {
       logger.warn(
         { ...job.data, sizeBytes: attachment.sizeBytes },
         "Gave up a shared channel file copy: it is over this region's size cap"

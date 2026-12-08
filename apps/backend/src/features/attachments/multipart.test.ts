@@ -27,25 +27,19 @@ describe("multipart plan", () => {
     }).toEqual({ count: 3, lengths: [PART, PART, 5] })
   })
 
-  test("should offer multipart only when the file is over the threshold, flagged on, and not e2e", () => {
+  test("should offer multipart only when the file is over the threshold and not e2e", () => {
     expect({
-      atThreshold: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES, e2e: false, flagOn: true }),
-      oneByteOver: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: false, flagOn: true }),
-      flagOff: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: false, flagOn: false }),
-      e2e: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: true, flagOn: true }),
-    }).toEqual({ atThreshold: false, oneByteOver: true, flagOff: false, e2e: false })
+      atThreshold: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES, e2e: false }),
+      oneByteOver: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: false }),
+      e2e: shouldOfferMultipart({ sizeBytes: MULTIPART_THRESHOLD_BYTES + 1, e2e: true }),
+    }).toEqual({ atThreshold: false, oneByteOver: true, e2e: false })
     expect(multipartPartCount(MULTIPART_THRESHOLD_BYTES + 1, PART)).toBe(3)
   })
 
-  test("should allow the large limit only when flagged on and not e2e", () => {
+  test("should allow the large limit only when not e2e", () => {
     expect({
-      on: maxReservableSizeBytes({ e2e: false, flagOn: true }),
-      flagOff: maxReservableSizeBytes({ e2e: false, flagOn: false }),
-      e2e: maxReservableSizeBytes({ e2e: true, flagOn: true }),
-    }).toEqual({
-      on: LARGE_UPLOAD_MAX_SIZE_BYTES,
-      flagOff: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
-      e2e: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
-    })
+      plain: maxReservableSizeBytes({ e2e: false }),
+      e2e: maxReservableSizeBytes({ e2e: true }),
+    }).toEqual({ plain: LARGE_UPLOAD_MAX_SIZE_BYTES, e2e: ATTACHMENT_SINGLE_REQUEST_MAX_BYTES })
   })
 })
