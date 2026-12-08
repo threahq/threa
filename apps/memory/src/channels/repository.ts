@@ -32,7 +32,9 @@ function columns(workspaceId: string, userId: string) {
     CASE WHEN r.container_kind = 'channel' THEN ARRAY[]::text[] ELSE ARRAY(
       SELECT u.name FROM stream_members m
       JOIN users u ON u.workspace_id = m.workspace_id AND u.id = m.member_id
+      JOIN ingest_users iu ON iu.workspace_id = m.workspace_id AND iu.user_id = m.member_id
       WHERE m.workspace_id = ${workspaceId} AND m.stream_id = s.id AND m.member_id <> ${userId}
+        AND iu.deactivated_at IS NULL
       ORDER BY u.name, u.id
       LIMIT ${MEMBER_NAMES_CAP}
     ) END AS member_names

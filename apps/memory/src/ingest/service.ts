@@ -320,11 +320,6 @@ class IngestBatch {
       this.workspaceId,
       writes.map((write) => write.userId)
     )
-    await IngestRepository.deleteMembershipsOf(
-      this.tx,
-      this.workspaceId,
-      writes.filter((write) => write.deactivated).map((write) => write.userId)
-    )
   }
 
   private async applyContainers(entries: Indexed<OpOf<"container.upsert">>[]): Promise<void> {

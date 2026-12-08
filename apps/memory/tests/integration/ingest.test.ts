@@ -385,7 +385,7 @@ describe("ingest API", () => {
     })
   })
 
-  test("9. deactivation revokes the user's keys and removes their memberships", async () => {
+  test("9. deactivation revokes the user's keys and keeps their memberships, so reactivation restores what they read", async () => {
     const ws = await setUpWorkspace()
     const key = await app.personalKeyFor(ws.workspaceId, ws.users.bea)
     const me = async () =>
@@ -394,30 +394,48 @@ describe("ingest API", () => {
           headers: { authorization: `Bearer ${key}` },
         })
       ).status
+    const accessible = async (userId: string) => [
+      ...(await openStreamAccess.listAccessibleStreamIds(app.db.pool, ws.workspaceId, userId, [ws.streams.private])),
+    ]
     const before = await me()
 
-    const [deactivated] = await ingest(ws, [author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) })])
+    const deactivated = await ingest(ws, [
+      author(BEA, "Synthetic Bea", { deactivated: true, version: at(5) }),
+      author(CY, "Synthetic Cy", { deactivated: true, version: at(5) }),
+    ])
     const revoked = await app.db.pool.query<{ revoked: boolean }>(sql`
       SELECT revoked_at IS NOT NULL AS revoked FROM personal_keys
       WHERE workspace_id = ${ws.workspaceId} AND user_id = ${ws.users.bea}
     `)
+    const whileDeactivated = { me: await me(), keys: revoked.rows }
+    const [snapshot] = await ingest(ws, [members(PRIVATE, [ADA, BEA, CY], at(6))])
+    const reactivated = await ingest(ws, [
+      author(BEA, "Synthetic Bea", { version: at(7) }),
+      author(CY, "Synthetic Cy", { version: at(7) }),
+    ])
+    const [resent] = await ingest(ws, [members(PRIVATE, [ADA, BEA, CY], at(6))])
 
     expect({
       before,
-      deactivated,
-      after: await me(),
-      keys: revoked.rows,
+      deactivated: statuses(deactivated),
+      whileDeactivated,
+      snapshot: snapshot?.status,
+      reactivated: statuses(reactivated),
+      resent,
       members: await memberIds(ws.workspaceId, ws.streams.private),
+      bea: await accessible(ws.users.bea),
+      cy: await accessible(ws.users.cy),
     }).toEqual({
       before: 200,
-      deactivated: { index: 0, status: "applied", recordId: ws.users.bea },
-      after: 401,
-      keys: [{ revoked: true }],
-      members: [ws.users.ada],
+      deactivated: ["applied", "applied"],
+      whileDeactivated: { me: 401, keys: [{ revoked: true }] },
+      snapshot: "applied",
+      reactivated: ["applied", "applied"],
+      resent: { index: 0, status: "stale" },
+      members: [ws.users.ada, ws.users.bea, ws.users.cy].sort(),
+      bea: [ws.streams.private],
+      cy: [ws.streams.private],
     })
-    const [snapshot] = await ingest(ws, [members(PRIVATE, [ADA, BEA], at(6))])
-    expect(snapshot).toMatchObject({ status: "applied" })
-    expect(await memberIds(ws.workspaceId, ws.streams.private)).toEqual([ws.users.ada])
   })
 
   test("an author made guest or external loses their keys: 401 at once and the keys are revoked", async () => {

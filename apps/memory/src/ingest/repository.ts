@@ -404,13 +404,6 @@ export const IngestRepository = {
     `)
   },
 
-  async deleteMembershipsOf(db: Querier, workspaceId: string, userIds: string[]): Promise<void> {
-    if (userIds.length === 0) return
-    await db.query(sql`
-      DELETE FROM stream_members WHERE workspace_id = ${workspaceId} AND member_id = ANY(${userIds})
-    `)
-  },
-
   async insertStreams(db: Querier, workspaceId: string, streams: IngestStreamInsert[]): Promise<void> {
     if (streams.length === 0) return
     await db.query(sql`
@@ -452,7 +445,10 @@ export const IngestRepository = {
     `)
   },
 
-  /** Makes each container's members exactly its snapshot; deactivated users are never added back. */
+  /**
+   * Makes each container's members exactly its snapshot. A deactivated user stays a member: their key is refused, and
+   * their memberships are what they read again once reactivated.
+   */
   async replaceMembers(
     db: Querier,
     workspaceId: string,
@@ -466,8 +462,6 @@ export const IngestRepository = {
       INSERT INTO stream_members (workspace_id, stream_id, member_id)
       SELECT ${workspaceId}, m.stream_id, m.member_id
       FROM unnest(${streamIds}::text[], ${memberIds}::text[]) AS m(stream_id, member_id)
-      JOIN ingest_users iu ON iu.workspace_id = ${workspaceId} AND iu.user_id = m.member_id
-      WHERE iu.deactivated_at IS NULL
       ON CONFLICT DO NOTHING
     `)
     await db.query(sql`
