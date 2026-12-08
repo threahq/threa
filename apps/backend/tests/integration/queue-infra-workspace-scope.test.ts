@@ -12,11 +12,11 @@ describe("Queue infrastructure workspace scope (INV-8)", () => {
   const backfillName = `test_queue_infra_scope_${suffix}`
   const processedPerChunk = 7
 
-  async function seedRun(wid: string) {
+  async function seedRun(wid: string, totalChunks = 1) {
     const id = `bfrun_${ulid()}`
     await pool.query(
-      `INSERT INTO backfill_runs (id, backfill_name, workspace_id, status, total_chunks) VALUES ($1, $2, $3, 'processing', 1)`,
-      [id, backfillName, wid]
+      `INSERT INTO backfill_runs (id, backfill_name, workspace_id, status, total_chunks) VALUES ($1, $2, $3, 'processing', $4)`,
+      [id, backfillName, wid, totalChunks]
     )
     return id
   }
@@ -70,6 +70,21 @@ describe("Queue infrastructure workspace scope (INV-8)", () => {
         a: { status: "processing", chunks_completed: 0, items_processed: 0, completed: false },
         b: { status: "processing", chunks_completed: 0, items_processed: 0, completed: false },
         chunks: [],
+      })
+    })
+
+    test("should advance run counters once when the same chunk job is delivered twice", async () => {
+      const owner = workspaceId()
+      const run = await seedRun(owner, 2)
+
+      await runChunk(owner, run)
+      await runChunk(owner, run)
+
+      expect(await runState(run)).toEqual({
+        status: "processing",
+        chunks_completed: 1,
+        items_processed: processedPerChunk,
+        completed: false,
       })
     })
   })

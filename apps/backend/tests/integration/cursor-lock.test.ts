@@ -84,8 +84,8 @@ describe("CursorLock", () => {
   })
 
   describe("ensureListener", () => {
-    test("should create listener with default cursor", async () => {
-      await ensureListener(pool, testListenerId)
+    test("should create listener at the zero cursor when started from 0n", async () => {
+      await ensureListener(pool, testListenerId, 0n)
 
       const state = await getListenerState()
       expect(state).not.toBeNull()

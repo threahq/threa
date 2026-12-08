@@ -225,6 +225,46 @@ describe("QueueRepository", () => {
         expect(message!.claimedUntil).toEqual(new Date(now.getTime() + 20000))
       })
     })
+
+    test("should keep a handler-extended claim when a heartbeat renews with an earlier deadline", async () => {
+      await withTestTransaction(pool, async (client) => {
+        const now = new Date()
+        await QueueRepository.insert(client, {
+          id: "queue_test1",
+          queueName: "test.queue",
+          workspaceId: "ws_test",
+          payload: { order: 1 },
+          processAfter: now,
+          insertedAt: now,
+        })
+        await claimNext(client, {
+          queueName: "test.queue",
+          workspaceId: "ws_test",
+          claimedBy: "worker_test",
+          claimedAt: now,
+          claimedUntil: new Date(now.getTime() + 10_000),
+          now,
+        })
+        const extended = await renewClaim(client, {
+          messageId: "queue_test1",
+          claimedBy: "worker_test",
+          claimedUntil: new Date(now.getTime() + 600_000),
+        })
+
+        const heartbeat = await renewClaim(client, {
+          messageId: "queue_test1",
+          claimedBy: "worker_test",
+          claimedUntil: new Date(now.getTime() + 20_000),
+        })
+
+        const message = await QueueRepository.getById(client, "queue_test1")
+        expect({ extended, heartbeat, claimedUntil: message!.claimedUntil }).toEqual({
+          extended: true,
+          heartbeat: true,
+          claimedUntil: new Date(now.getTime() + 600_000),
+        })
+      })
+    })
   })
 
   describe("complete", () => {

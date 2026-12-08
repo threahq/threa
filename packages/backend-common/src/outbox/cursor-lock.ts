@@ -614,10 +614,10 @@ export class CursorLock {
  * Ensures a listener exists, creating it if necessary.
  * Used during startup to register new listeners.
  *
- * WARNING: Default startFromId=0 will cause new listeners to process ALL historical events.
+ * WARNING: startFromId=0n will cause new listeners to process ALL historical events.
  * Use ensureListenerFromLatest() to start from the current position instead.
  */
-export async function ensureListener(pool: Pool, listenerId: string, startFromId: bigint = 0n): Promise<void> {
+export async function ensureListener(pool: Pool, listenerId: string, startFromId: bigint): Promise<void> {
   await pool.query(sql`
     INSERT INTO outbox_listeners (listener_id, last_processed_id)
     VALUES (${listenerId}, ${startFromId.toString()})
