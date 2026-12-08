@@ -8,6 +8,7 @@ import { PersonaRepository } from "./persona-repository"
 import { MentionInvokeHandler } from "./mention-invoke-outbox-handler"
 import { JobQueues } from "../../lib/queue"
 import type { ThreaQueueManager } from "../../lib/queue"
+import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
   return () => ({
@@ -221,5 +222,18 @@ describe("MentionInvokeHandler", () => {
 
     expect(send).not.toHaveBeenCalled()
     expect(e2eSpy).toHaveBeenCalled()
+  })
+
+  it("should dispatch nothing when the message carries slash-command metadata", async () => {
+    const event = makeMessageCreatedEvent(1n, { metadata: { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" } })
+    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
+    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
+    spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
+
+    const { handler, send, ran } = createHandler()
+    handler.handle()
+    await ran
+
+    expect(send).not.toHaveBeenCalled()
   })
 })

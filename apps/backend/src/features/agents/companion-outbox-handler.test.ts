@@ -7,8 +7,9 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { CompanionHandler } from "./companion-outbox-handler"
 import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
-import { AgentSessionRepository } from "./session-repository"
+import { AgentSessionRepository, SessionStatuses } from "./session-repository"
 import { SubagentRunRepository } from "../subagents"
+import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeStream(overrides: Partial<Record<string, any>>): any {
   return {
@@ -384,4 +385,41 @@ describe("CompanionHandler", () => {
 
     expect(jobQueue.send).not.toHaveBeenCalled()
   })
+
+  it("should not dispatch when the message carries slash-command metadata", async () => {
+    mockUserMessageEvent("stream_cmd", { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" })
+    spyOn(StreamRepository, "findById").mockResolvedValue(
+      makeStream({ id: "stream_cmd", companionMode: CompanionModes.ON, companionPersonaId: "persona_scratchpad" })
+    )
+    spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
+    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
+
+    const { handler, completed, jobQueue } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(jobQueue.send).not.toHaveBeenCalled()
+  })
+
+  it.each([SessionStatuses.PENDING, SessionStatuses.RUNNING])(
+    "should not dispatch when the stream's last session is still %s",
+    async (status) => {
+      mockUserMessageEvent("stream_busy")
+      spyOn(StreamRepository, "findById").mockResolvedValue(
+        makeStream({ id: "stream_busy", companionMode: CompanionModes.ON, companionPersonaId: "persona_scratchpad" })
+      )
+      spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
+      spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue({
+        id: "session_busy",
+        status,
+        lastSeenSequence: null,
+      } as any)
+
+      const { handler, completed, jobQueue } = createHandler()
+      handler.handle()
+      await completed
+
+      expect(jobQueue.send).not.toHaveBeenCalled()
+    }
+  )
 })
