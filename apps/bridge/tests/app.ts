@@ -64,15 +64,18 @@ export interface BridgeTestAppOptions {
   slackBaseUrl?: string
   /** The bridge's public origin; its scheme decides the OAuth cookie's name. */
   publicUrl?: string
+  /** Memory's public origin for `memory connect` sign-ins; unset, `/slack/connect` is off. */
+  memoryPublicUrl?: string
+  /** The port to listen on; an ephemeral one when unset. */
+  port?: number
   /** False leaves the queue stopped, so received events stay `received`. */
   runQueue?: boolean
 }
 
-const unreachableTarget: IngestTarget = {
-  deliver: async () => {
-    throw new Error("This test app has no ingest target")
-  },
+const noTarget = async (): Promise<never> => {
+  throw new Error("This test app has no ingest target")
 }
+const unreachableTarget: IngestTarget = { deliver: noTarget, vouch: noTarget }
 
 /** The composed bridge on a migrated database of its own, listening on an ephemeral port, its queue started. */
 export async function startBridgeTestApp(label: string, options: BridgeTestAppOptions = {}): Promise<BridgeTestApp> {
@@ -82,6 +85,7 @@ export async function startBridgeTestApp(label: string, options: BridgeTestAppOp
     slack: SYNTHETIC_SLACK,
     target: options.target ?? unreachableTarget,
     publicUrl: options.publicUrl ?? SYNTHETIC_PUBLIC_URL,
+    memoryPublicUrl: options.memoryPublicUrl ?? null,
     slackBaseUrl: options.slackBaseUrl,
   })
   let server: Server | null = null
@@ -98,7 +102,7 @@ export async function startBridgeTestApp(label: string, options: BridgeTestAppOp
       await db.pool.query(sql`UPDATE cron_schedules SET enabled = false WHERE workspace_id = ${SYNTHETIC_TENANT_ID}`)
     }
     server = await new Promise<Server>((resolve) => {
-      const started = bridge.app.listen(0, () => resolve(started))
+      const started = bridge.app.listen(options.port ?? 0, () => resolve(started))
     })
   } catch (error) {
     await stop()

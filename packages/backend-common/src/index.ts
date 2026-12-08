@@ -25,6 +25,14 @@ export { WorkosApiKeyService } from "./auth/api-key-service"
 export type { ApiKeyService, ValidatedApiKey } from "./auth/api-key-service"
 export { StubApiKeyService } from "./auth/api-key-service.stub"
 export { hashApiKey, verifyApiKey, splitKeyPrefix, findMissingScope } from "./auth/api-key-hash"
+export {
+  USER_CODE_LENGTH,
+  mintDeviceCode,
+  hashDeviceCode,
+  mintUserCode,
+  normalizeUserCode,
+  formatUserCode,
+} from "./device-code"
 export { displayNameFromWorkos } from "./auth/display-name"
 export { decodeAndSanitizeRedirectState } from "./auth/redirect"
 export { renderLoginPage } from "./auth/stub-login-page"
@@ -138,6 +146,7 @@ export {
   botConnectRequestId,
   integrationKeyId,
   personalKeyId,
+  deviceAuthorizationId,
   conversationFeedbackId,
   boardViewId,
   streamBriefId,

@@ -15,11 +15,12 @@ interface PersonalKeyRow {
 }
 
 /** The one rule for who may mint or use a personal key, over `ingest_users iu`: not guest, not external, not deactivated. */
-const KEY_ELIGIBLE_USER = sql.raw("NOT iu.guest AND NOT iu.external AND iu.deactivated_at IS NULL")
+export const KEY_ELIGIBLE_USER = sql.raw("NOT iu.guest AND NOT iu.external AND iu.deactivated_at IS NULL")
 
-export type PersonalKeyCreatedVia = "setup"
+export type PersonalKeyCreatedVia = "setup" | "device"
 
 interface UserKeyStanding {
+  source: string
   guest: boolean
   external: boolean
   deactivated: boolean
@@ -92,11 +93,16 @@ export const PersonalKeyRepository = {
       keyPrefix: string
       keyHash: string
       createdVia: PersonalKeyCreatedVia
+      deviceAuthorizationId: string | null
+      vouchedByKeyId: string | null
     }
   ): Promise<boolean> {
     const result = await db.query(sql`
-      INSERT INTO personal_keys (id, workspace_id, user_id, key_prefix, key_hash, created_via)
-      SELECT ${params.id}, ${params.workspaceId}, ${params.userId}, ${params.keyPrefix}, ${params.keyHash}, ${params.createdVia}
+      INSERT INTO personal_keys (
+        id, workspace_id, user_id, key_prefix, key_hash, created_via, device_authorization_id, vouched_by_key_id
+      )
+      SELECT ${params.id}, ${params.workspaceId}, ${params.userId}, ${params.keyPrefix}, ${params.keyHash},
+        ${params.createdVia}, ${params.deviceAuthorizationId}, ${params.vouchedByKeyId}
       FROM ingest_users iu
       WHERE iu.workspace_id = ${params.workspaceId} AND iu.user_id = ${params.userId} AND ${KEY_ELIGIBLE_USER}
     `)
@@ -170,11 +176,19 @@ export const PersonalKeyRepository = {
 
 export const IngestUserRepository = {
   async findStanding(db: Querier, workspaceId: string, userId: string): Promise<UserKeyStanding | null> {
-    const result = await db.query<{ guest: boolean; external: boolean; deactivated: boolean }>(sql`
-      SELECT guest, external, deactivated_at IS NOT NULL AS deactivated
+    const result = await db.query<UserKeyStanding>(sql`
+      SELECT source, guest, external, deactivated_at IS NOT NULL AS deactivated
       FROM ingest_users
       WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
     `)
     return result.rows[0] ?? null
+  },
+
+  async isKeyEligible(db: Querier, workspaceId: string, userId: string): Promise<boolean> {
+    const result = await db.query(sql`
+      SELECT 1 FROM ingest_users iu
+      WHERE iu.workspace_id = ${workspaceId} AND iu.user_id = ${userId} AND ${KEY_ELIGIBLE_USER}
+    `)
+    return (result.rowCount ?? 0) > 0
   },
 }

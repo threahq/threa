@@ -8,7 +8,12 @@ const SHUTDOWN_TIMEOUT_MS = 15_000
 const config = loadConfig(process.env)
 const pool = createDatabasePool(config.databaseUrl)
 const listenPool = createDatabasePool(config.databaseUrl, { max: 2, idleTimeoutMillis: 60000 })
-const memory = composeMemory({ pool, listenPool, ai: await createAIParts(config.ai, pool) })
+const memory = composeMemory({
+  pool,
+  listenPool,
+  ai: await createAIParts(config.ai, pool),
+  connect: config.connect,
+})
 
 await memory.start()
 const server = memory.app.listen(config.port, () => {

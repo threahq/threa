@@ -80,10 +80,18 @@ export const FAKE_RECALL = {
   outcome: "recalled",
 }
 
+export const FAKE_USER_CODE = "BCDF-GHJK"
+
 export interface FakeMemoryService {
   config: MemoryConfig
-  /** Every request the fake answered, with its parsed JSON body. */
+  /** Every request the fake answered, with its parsed JSON or form body. */
   requests: Array<{ method: string; path: string; body: unknown }>
+  /** Fields merged over the device authorization response; an `undefined` value drops the field. */
+  authorizationOverrides: Record<string, unknown>
+  /** Answers to successive device-token polls, in order; the last one repeats. */
+  tokenScript: Array<{ status: number; body: unknown }>
+  /** The token response that signs in as `usr_ada` with the fake's key; `baseUrl` defaults to the fake's own. */
+  tokenGrant: (baseUrl?: string) => { status: number; body: unknown }
   stop: () => Promise<void>
 }
 
@@ -91,16 +99,47 @@ function json(status: number, body: unknown): Response {
   return Response.json(body, { status })
 }
 
-/** A `Bun.serve` stand-in for the memory service's query routes, answering only its own key and workspace. */
+async function readBody(req: Request): Promise<unknown> {
+  if (req.method !== "POST") return undefined
+  if (req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+    return Object.fromEntries(new URLSearchParams(await req.text()))
+  }
+  return req.json()
+}
+
+/**
+ * A `Bun.serve` stand-in for the memory service's query routes, answering only its own key and workspace, and for
+ * its two device-grant routes, whose token answers the test scripts.
+ */
 export function startFakeMemoryService(): FakeMemoryService {
   const requests: FakeMemoryService["requests"] = []
+  const tokenScript: FakeMemoryService["tokenScript"] = []
+  const authorizationOverrides: FakeMemoryService["authorizationOverrides"] = {}
+  let tokenPolls = 0
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(req) {
-      const path = new URL(req.url).pathname
-      const body = req.method === "POST" ? await req.json() : undefined
+      const url = new URL(req.url)
+      const path = url.pathname
+      const body = await readBody(req)
       requests.push({ method: req.method, path, body })
+      if (req.method === "POST" && path === "/api/oauth/device_authorization") {
+        const verificationUri = `${url.origin}/connect`
+        return json(200, {
+          device_code: "synthetic-device-code-0123456789",
+          user_code: FAKE_USER_CODE,
+          verification_uri: verificationUri,
+          verification_uri_complete: `${verificationUri}?code=${FAKE_USER_CODE}`,
+          expires_in: 900,
+          interval: 3,
+          ...authorizationOverrides,
+        })
+      }
+      if (req.method === "POST" && path === "/api/oauth/token") {
+        const answer = tokenScript[Math.min(tokenPolls++, tokenScript.length - 1)]
+        return answer ? json(answer.status, answer.body) : json(400, { error: "authorization_pending" })
+      }
       if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) {
         return json(401, { error: "Invalid API key", code: "UNAUTHORIZED" })
       }
@@ -118,9 +157,22 @@ export function startFakeMemoryService(): FakeMemoryService {
       return json(404, { error: "Memo not found", code: "NOT_FOUND" })
     },
   })
+  const baseUrl = `http://127.0.0.1:${server.port}`
   return {
-    config: { baseUrl: `http://127.0.0.1:${server.port}`, apiKey: API_KEY, workspaceId: WORKSPACE_ID },
+    config: { baseUrl, apiKey: API_KEY, workspaceId: WORKSPACE_ID },
     requests,
+    authorizationOverrides,
+    tokenScript,
+    tokenGrant: (grantBaseUrl = baseUrl) => ({
+      status: 200,
+      body: {
+        access_token: API_KEY,
+        token_type: "Bearer",
+        base_url: grantBaseUrl,
+        workspace_id: WORKSPACE_ID,
+        user_id: "usr_ada",
+      },
+    }),
     stop: () => server.stop(true),
   }
 }

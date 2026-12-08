@@ -1,6 +1,7 @@
 import { MEMORY_API, ThreaApiClient } from "./api-client"
 import { loadMemoryConfig, type MemoryConfig } from "./memory/config"
 import { MEMORY_COMMANDS } from "./memory/commands"
+import { defaultMemoryIo, type MemoryIo } from "./memory/connect"
 import { serveMemoryMcp } from "./memory/mcp"
 import {
   errorObject,
@@ -27,13 +28,14 @@ function topHelp(): string {
     "",
     "Global flags: -o json|text / --json (output mode, any position), --help (per-command help).",
     "Config: MEMORY_BASE_URL, MEMORY_API_KEY and MEMORY_WORKSPACE_ID (env, else the file in MEMORY_CONFIG, else " +
-      "~/.threa/memory.json, mode 0600).",
+      "~/.threa/memory.json, mode 0600, which `memory connect --url <url>` writes).",
     "Run `memory <command> --help` for a command's flags.",
   ].join("\n")
 }
 
 export interface MemoryRunDeps {
   config?: MemoryConfig
+  io?: MemoryIo
 }
 
 export async function run(rawArgv: string[], deps: MemoryRunDeps = {}): Promise<RunResult> {
@@ -59,10 +61,17 @@ export async function run(rawArgv: string[], deps: MemoryRunDeps = {}): Promise<
       stderr: stderrJson({ code: "UNKNOWN_COMMAND", message: `unknown command "${name}"`, hint: topHelp() }),
     }
   }
-  return runLeaf(command, argv.slice(1), flagMode, async () => {
-    const config = deps.config ?? loadMemoryConfig()
-    return { ctx: { client: new ThreaApiClient({ ...config, product: MEMORY_API }), config }, output: "text" }
-  })
+  const io = deps.io ?? defaultMemoryIo()
+  return runLeaf(
+    command,
+    argv.slice(1),
+    flagMode,
+    async () => {
+      const config = deps.config ?? loadMemoryConfig()
+      return { ctx: { client: new ThreaApiClient({ ...config, product: MEMORY_API }), config, io }, output: "text" }
+    },
+    { io }
+  )
 }
 
 async function main(): Promise<void> {

@@ -14,7 +14,10 @@ const env = {
 }
 
 describe("bridge configuration", () => {
-  test("reads every value, with the port defaulting to 3031", () => {
+  test("reads every value, with the port defaulting to 3031 and memory sign-in off unless MEMORY_PUBLIC_URL is set", () => {
+    expect(loadConfig({ ...env, MEMORY_PUBLIC_URL: "https://memory.synthetic.example" }).memory.publicUrl).toBe(
+      "https://memory.synthetic.example"
+    )
     expect(loadConfig(env)).toEqual({
       databaseUrl: "postgresql://synthetic/unused",
       port: 3031,
@@ -26,7 +29,7 @@ describe("bridge configuration", () => {
         signingSecret: "synthetic-signing-secret",
         tokenSecret: "synthetic-token-secret-of-32-chars!",
       },
-      memory: { baseUrl: "http://memory.internal:3030", integrationKey: "mem_ik_synthetic" },
+      memory: { baseUrl: "http://memory.internal:3030", integrationKey: "mem_ik_synthetic", publicUrl: null },
     })
   })
 
@@ -42,6 +45,9 @@ describe("bridge configuration", () => {
       "BRIDGE_PUBLIC_URL: must be an origin"
     )
     expect(load({ MEMORY_BASE_URL: "ftp://memory.internal" })).toThrow("MEMORY_BASE_URL")
+    expect(load({ MEMORY_PUBLIC_URL: "https://memory.synthetic.example/connect" })).toThrow(
+      "MEMORY_PUBLIC_URL: must be an origin"
+    )
     expect(load({ SLACK_TENANT_ID: "C0SYNTH01" })).toThrow("SLACK_TENANT_ID: must be a Slack enterprise id")
     expect(load({ SLACK_TOKEN_SECRET: "short" })).toThrow("SLACK_TOKEN_SECRET: must be at least 32 characters")
     expect(load({ MEMORY_INTEGRATION_KEY: "mem_pk_synthetic" })).toThrow(

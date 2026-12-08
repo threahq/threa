@@ -89,7 +89,9 @@ export async function runLeaf<C>(
   leaf: CommandSpec<C> | VerbSpec<C>,
   args: string[],
   flagMode: OutputMode | undefined,
-  connect: () => Promise<{ ctx: C; output: OutputMode }>
+  connect: () => Promise<{ ctx: C; output: OutputMode }>,
+  /** The part of the context serve and no-config leaves get, since they never load config. */
+  localCtx: Partial<C> = {}
 ): Promise<RunResult> {
   let parsed
   try {
@@ -113,14 +115,14 @@ export async function runLeaf<C>(
 
   const serve = (leaf as CommandSpec<C>).serve === true
   const noConfig = (leaf as CommandSpec<C>).noConfig === true
-  const stub = {} as C
+  const local = localCtx as C
   try {
     if (serve) {
-      await leaf.run(stub, positionals, values)
+      await leaf.run(local, positionals, values)
       return { exitCode: 0, stdout: "", stderr: "", serve: true }
     }
     if (noConfig) {
-      const payload = await leaf.run(stub, positionals, values)
+      const payload = await leaf.run(local, positionals, values)
       return { exitCode: 0, stdout: `${formatSuccess(leaf, payload, { mode: flagMode ?? "text" })}\n`, stderr: "" }
     }
     const { ctx, output } = await connect()
