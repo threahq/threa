@@ -33,4 +33,16 @@ describe("keepEditorFocusProps", () => {
 
     expect(event.preventDefault).toHaveBeenCalledOnce()
   })
+
+  it("should let a native input inside the popover take focus when enabled", () => {
+    const content = document.createElement("div")
+    const dateInput = document.createElement("input")
+    dateInput.type = "date"
+    content.appendChild(dateInput)
+
+    const event = mouseEvent(dateInput, content)
+    keepEditorFocusProps(true).onMouseDown?.(event)
+
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
 })

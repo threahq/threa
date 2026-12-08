@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { installFakeCaches, uninstallFakeCaches } from "@/test/fake-caches"
 import { createNotificationLanding, type NotificationLandingDeps } from "./notification-landing"
 import { stashNotificationTarget } from "./notification-target-storage"
+import { takeNotificationIntent } from "./notification-intent"
 
 beforeEach(installFakeCaches)
 afterEach(() => {
@@ -43,6 +44,15 @@ describe("notification landing", () => {
     await Promise.all([land(), land(), land({ url: TARGET })])
 
     expect(calls).toEqual([{ url: TARGET, replace: false }])
+  })
+
+  it("should set the account intent when the tapped stream is already open", async () => {
+    await stashNotificationTarget({ url: TARGET, workosUserId: "user_parked" })
+    const { land, calls } = landing({ at: TARGET })
+
+    await land()
+
+    expect({ calls, intent: takeNotificationIntent("ws_1") }).toEqual({ calls: [], intent: "user_parked" })
   })
 
   it("refuses a destination that would leave the app", async () => {

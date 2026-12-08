@@ -122,6 +122,24 @@ describe("joinRoomWithAck", () => {
 
     expect(socket.emitCalls).toBe(1)
   })
+
+  it("should keep a deduped join alive when the cancellable caller that started it aborts", async () => {
+    const socket = new MockSocket()
+    socket.connected = false
+    const controller = new AbortController()
+
+    const cancellable = joinRoomWithAck(asSocket(socket), "ws:workspace_1", { signal: controller.signal })
+    const shared = joinRoomWithAck(asSocket(socket), "ws:workspace_1", { timeoutMs: 200 })
+    controller.abort()
+    socket.connected = true
+    socket.trigger("connect")
+
+    const [cancelled, joined] = await Promise.allSettled([cancellable, shared])
+    expect({ cancelled: cancelled.status, joined: joined.status }).toEqual({
+      cancelled: "rejected",
+      joined: "fulfilled",
+    })
+  })
 })
 
 describe("join wave summary", () => {
