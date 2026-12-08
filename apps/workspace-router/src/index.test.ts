@@ -259,6 +259,27 @@ describe("workspace-router", () => {
       }
     })
 
+    test("should proxy the waitlist POST and its CORS preflight to control-plane when the marketing site signs up", async () => {
+      const originalFetch = globalThis.fetch
+      const fn = mockFetchFn()
+      try {
+        for (const method of ["OPTIONS", "POST"]) {
+          await worker.fetch(makeRequest("/api/waitlist", method), makeEnv({ CONTROL_PLANE_URL: CP_URL }))
+        }
+        expect(
+          fn.mock.calls.map((call) => {
+            const [url, init] = call as unknown as [string, RequestInit]
+            return { url, method: init.method }
+          })
+        ).toEqual([
+          { url: "http://localhost:3003/api/waitlist", method: "OPTIONS" },
+          { url: "http://localhost:3003/api/waitlist", method: "POST" },
+        ])
+      } finally {
+        globalThis.fetch = originalFetch
+      }
+    })
+
     test("proxies the shared-channel invite lookup to control-plane", async () => {
       const originalFetch = globalThis.fetch
       const fn = mockFetchFn()
