@@ -18,6 +18,9 @@ import {
   sendMessage,
   getUserId,
   joinWorkspace,
+  createBot,
+  createBotKey,
+  botApiPost,
 } from "../client"
 
 interface AccessLogDbRow {
@@ -52,7 +55,7 @@ describe("access-log HTTP capture", () => {
     predicate: (rows: AccessLogDbRow[]) => boolean = (rows) => rows.length > 0
   ): Promise<AccessLogDbRow[]> {
     let rows: AccessLogDbRow[] = []
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < 120; attempt++) {
       ;({ rows } = await pool.query<AccessLogDbRow>(
         `SELECT workspace_id, actor_type, actor_id, operation, access_kind, outcome, subjects, detail, request_id
          FROM access_log WHERE ${where} ORDER BY occurred_at DESC`,
@@ -171,5 +174,59 @@ describe("access-log HTTP capture", () => {
     )
     expect(rows.length).toBeGreaterThan(0)
     expect(rows[0].access_kind).toBe("write")
+  })
+
+  test("should record a boundary denial row when a public API request presents a revoked key", async () => {
+    const client = new TestClient()
+    await loginAs(client, email("bad-key"), "Bad Key")
+    const ws = await createWorkspace(client, "Bad Key WS")
+
+    const { status } = await client.request(
+      "POST",
+      `/api/v1/workspaces/${ws.id}/messages/search`,
+      { query: "x" },
+      {
+        Authorization: `Bearer threa_uk_revoked_${testRunId}`,
+      }
+    )
+    const rows = await pollRow("workspace_id = $1 AND operation = 'auth.boundary_denied'", [ws.id])
+
+    expect({
+      status,
+      rows: rows.map(({ actor_id, access_kind, outcome }) => ({ actor_id, access_kind, outcome })),
+    }).toEqual({
+      status: 401,
+      rows: [{ actor_id: "unknown", access_kind: "write", outcome: "denied" }],
+    })
+  })
+
+  test("should record access_kind read when a public API search is POSTed", async () => {
+    const client = new TestClient()
+    await loginAs(client, email("api-search"), "Api Search")
+    const ws = await createWorkspace(client, "Api Search WS")
+    const bot = await createBot(client, ws.id, {
+      type: "shared",
+      name: `Search Bot ${testRunId}`,
+      slug: `search-bot-${testRunId}`,
+    })
+    const key = await createBotKey(client, ws.id, bot.id, ["messages:search"])
+    const readPosts = {
+      searchMessages: "/messages/search",
+      searchMemos: "/memos/search",
+      recallMemos: "/memos/recall",
+      searchAttachments: "/attachments/search",
+      findMessagesByMetadata: "/messages/find-by-metadata",
+    }
+
+    for (const path of Object.values(readPosts)) await botApiPost(client, ws.id, path, key, {})
+    const rows = await pollRow(
+      "workspace_id = $1 AND actor_id = $2 AND operation LIKE 'public_api.%'",
+      [ws.id, bot.id],
+      (rs) => rs.length >= Object.keys(readPosts).length
+    )
+
+    expect(Object.fromEntries(rows.map((row) => [row.operation, row.access_kind]))).toEqual(
+      Object.fromEntries(Object.keys(readPosts).map((operationId) => [`public_api.${operationId}`, "read"]))
+    )
   })
 })

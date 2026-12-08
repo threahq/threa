@@ -151,6 +151,8 @@ async function findAvailablePort(): Promise<number> {
   })
 }
 
+export const TEST_ENCLAVE_INTERNAL_API_KEY = "test-enclave-key"
+
 /**
  * Starts a test server with isolated configuration.
  */
@@ -173,6 +175,7 @@ export async function startTestServer(): Promise<TestServer> {
   // Enable internal API endpoints (control-plane → regional backend pattern)
   process.env.INTERNAL_API_KEY = "test-internal-key"
   process.env.BRIDGE_API_KEY = "test-bridge-key"
+  process.env.ENCLAVE_INTERNAL_API_KEY = TEST_ENCLAVE_INTERNAL_API_KEY
   // No router in this harness: the one backend holds every workspace, so a poke goes straight to it.
   process.env.WORKSPACE_ROUTER_URL = `http://localhost:${port}`
 
