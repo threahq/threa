@@ -21,6 +21,11 @@ describe("parseEmojiManifest", () => {
     expect(parseEmojiManifest("emojis: !!js/function 'function () {}'", "x.yaml")).toBeNull()
   })
 
+  test("should not apply YAML merge keys when the manifest uses <<", () => {
+    const yaml = ["base: &base", "  party: https://img.example.com/party.gif", "emoji:", "  <<: *base"].join("\n")
+    expect(parseEmojiManifest(yaml, "emoji.yaml")).toBeNull()
+  })
+
   test("should read the map and skip aliases when the manifest is Slack JSON under emoji", () => {
     const json = JSON.stringify({
       ok: true,

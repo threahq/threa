@@ -4,6 +4,7 @@ import * as cursorLockModule from "@threahq/backend-common"
 import { OutboxRepository, type ProcessResult } from "@threahq/backend-common"
 import { EmojiUsageHandler } from "./usage-outbox-handler"
 import { EmojiUsageRepository } from "./usage-repository"
+import { CustomEmojiRepository } from "./custom-emoji-repository"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 
@@ -108,5 +109,18 @@ describe("EmojiUsageHandler — shared copies", () => {
     await handler.run(messageEvent() as unknown as OutboxEvent)
 
     expect(insertBatch).not.toHaveBeenCalled()
+  })
+})
+
+describe("EmojiUsageHandler — E2E streams", () => {
+  it("should record nothing when a reaction lands in an E2E stream", async () => {
+    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
+    spyOn(StreamRepository, "isSharedCopy").mockResolvedValue(false)
+    spyOn(CustomEmojiRepository, "findByNames").mockResolvedValue([])
+    const insert = spyOn(EmojiUsageRepository, "insert").mockResolvedValue(undefined as any)
+
+    await new TestableEmojiUsageHandler({} as any).run(reactionEvent({ actorType: "user" }) as unknown as OutboxEvent)
+
+    expect(insert.mock.calls).toEqual([])
   })
 })
