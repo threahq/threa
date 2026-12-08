@@ -17,7 +17,6 @@ export type {
   MemoryQueryHost,
   WritePrincipal,
   WriteAuthority,
-  SuggestionCollector,
 } from "./host"
 export {
   openStreamAccess,

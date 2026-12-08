@@ -1801,7 +1801,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     savedMessages.delete
   )
 
-  // Saved suggestions (passively collected to-do candidates)
+  // Saved suggestions (action item memos suggested to their owners)
   app.get(
     "/api/workspaces/:workspaceId/saved/suggestions",
     ...authed,

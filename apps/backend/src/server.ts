@@ -228,7 +228,7 @@ import {
   attachBotNamespace,
 } from "./features/bot-runtimes"
 import { SavedMessagesService, createSavedReminderWorker } from "./features/saved-messages"
-import { SavedSuggestionsService, SuggestionExtractor } from "./features/saved-suggestions"
+import { SavedSuggestionsService } from "./features/saved-suggestions"
 import { ScheduledMessagesService, createScheduledMessageSendWorker } from "./features/scheduled-messages"
 import { DraftsService } from "./features/drafts"
 import { OnboardingService } from "./features/onboarding"
@@ -430,17 +430,8 @@ export async function startServer(): Promise<ServerInstance> {
   const configResolver = createStaticConfigResolver()
   const aiResidency = new WorkspaceAIResidencyPolicy({ pool })
   const savedMessagesService = new SavedMessagesService({ pool })
-  // Always constructed (accept/dismiss/list endpoints are AI-free); the
-  // extractor only fires via the collector hook the memo pipeline calls, which
-  // the stub memo service never invokes.
-  const savedSuggestionsService = new SavedSuggestionsService({
-    pool,
-    extractor: new SuggestionExtractor(ai, configResolver),
-    savedItemCreator: savedMessagesService,
-  })
-  // Passive to-do collection rides the classifier flag on each settled
-  // conversation (INV-52 — the capability, not the concrete service).
-  const memoryHost = createThreaMemoryHost({ residency: aiResidency, suggestions: savedSuggestionsService })
+  const savedSuggestionsService = new SavedSuggestionsService({ pool, savedItemCreator: savedMessagesService })
+  const memoryHost = createThreaMemoryHost({ residency: aiResidency })
   const eventService = new EventService(pool, createConversationAssigner(memoryHost))
   const messageFormatter = new MessageFormatter(memoryHost.actors)
   const conversationService = new ConversationService(pool)

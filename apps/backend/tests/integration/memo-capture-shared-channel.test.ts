@@ -40,7 +40,6 @@ const worthy: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.9,
-  containsActionItems: false,
 }
 
 const SAME_EMBEDDING = Array.from({ length: 1536 }, (_, i) => (i === 0 ? 1 : 0))

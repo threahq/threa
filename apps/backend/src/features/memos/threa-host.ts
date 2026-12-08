@@ -20,12 +20,12 @@ import type {
   MemoryHost,
   PartnerView,
   StreamGate,
-  SuggestionCollector,
   WriteAuthority,
 } from "@threahq/memory"
 import { AgentSessionRepository, PersonaRepository } from "../agents"
 import { AttachmentRepository, awaitAttachmentProcessing } from "../attachments"
 import { E2eStreamsRepository } from "../e2e-streams"
+import { suggestCapturedActionItems } from "../saved-suggestions"
 import {
   awaitLinkPreviewProcessing,
   enrichMessagesWithLinkPreviews,
@@ -162,12 +162,14 @@ export const threaActorDirectory: ActorDirectory = {
 /**
  * Shows captured memos in the stream they came from (INV-69): each memo's "in
  * this stream" landmark, then one broadcast `memos:captured` event per
- * conversation, all in the caller's transaction (INV-7).
+ * conversation, all in the caller's transaction (INV-7). An owned action item
+ * also becomes a suggestion for its owner in the same transaction.
  */
 export const threaCaptureTimeline: CaptureTimeline = {
   async recordCaptured(client, { workspaceId, streamId, memos }) {
-    await indexCapturedMemos(client, workspaceId, streamId, memos)
     if (memos.length === 0) return
+    await indexCapturedMemos(client, workspaceId, streamId, memos)
+    await suggestCapturedActionItems(client, { workspaceId, streamId, memos })
     const byConversation = new Map<string | null, CapturedMemo[]>()
     for (const memo of memos) {
       const group = byConversation.get(memo.conversationId) ?? []
@@ -274,10 +276,7 @@ const threaWriteAuthority: WriteAuthority = {
   readOnlyCopyError: () => createStreamReadOnlyError(StreamReadOnlyReasons.SHARED_COPY),
 }
 
-export function createThreaMemoryHost(deps: {
-  residency: AIResidencyPolicy
-  suggestions?: SuggestionCollector
-}): MemoryHost {
+export function createThreaMemoryHost(deps: { residency: AIResidencyPolicy }): MemoryHost {
   return {
     access: streamAccess,
     streams: threaStreamGate,
@@ -288,6 +287,5 @@ export function createThreaMemoryHost(deps: {
     sql: threaSqlExtensions,
     writes: threaWriteAuthority,
     residency: deps.residency,
-    suggestions: deps.suggestions,
   }
 }

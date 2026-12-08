@@ -17,10 +17,6 @@ export interface MemoMemorizerConfig extends ComponentConfig {
   temperature: number
 }
 
-export interface SuggestionExtractorConfig extends ComponentConfig {
-  temperature: number
-}
-
 export interface ResearcherConfig extends ComponentConfig {
   maxResultsPerSearch?: number
 }
@@ -55,7 +51,6 @@ export interface ImageCaptionConfig extends ComponentConfig {
 export const COMPONENT_PATHS = {
   ...MEMORY_COMPONENT_PATHS,
   STREAM_NAMING: "stream-naming",
-  SUGGESTION_EXTRACTOR: "saved-suggestions:extractor",
   COMPANION_AGENT: "companion:agent",
   COMPANION_RESEARCHER: "companion:researcher",
   GENERAL_RESEARCHER: "general:researcher",
@@ -71,7 +66,6 @@ export interface PathConfigMap {
   "stream-naming": StreamNamingConfig
   "memo:classifier": MemoClassifierConfig
   "memo:memorizer": MemoMemorizerConfig
-  "saved-suggestions:extractor": SuggestionExtractorConfig
   "companion:agent": CompanionAgentConfig
   "companion:researcher": ResearcherConfig
   "general:researcher": GeneralResearcherConfig
