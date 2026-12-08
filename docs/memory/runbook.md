@@ -338,4 +338,4 @@ Message search, at the default models (`text-embedding-3-small` at $0.02 per mil
 
 All defaults are low-cost models; `docs/model-reference.md` lists their prices. `ai_daily_spend` holds the recorded spend per workspace per UTC day. Set `MEMORY_AI_DAILY_BUDGET_USD` before a large backfill.
 
-Each personal key gets 30 requests a minute across the `/api/v1/workspaces/…` routes; past that they answer 429 until the minute is up.
+Each person gets 30 requests a minute across the `/api/v1/workspaces/…` routes, shared by all their personal keys; past that they answer 429 until the minute is up.

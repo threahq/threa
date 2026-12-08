@@ -46,13 +46,13 @@ export function createApp(deps: {
   const oauthLimit = createRateLimit({ name: "memory-oauth", windowMs: 60_000, max: 300, key: ipKey })
   // The pages take the short user code, so their budget is far smaller than the device's polling budget.
   const pageLimit = createRateLimit({ name: "memory-connect-pages", windowMs: 60_000, max: 20, key: ipKey })
-  // Each search or recall spends model calls on the operator's provider key. Keyed by personal key, not address:
-  // an office shares one address. Threa's own search limit is 30 a minute.
+  // Each search or recall spends model calls on the operator's provider key. Keyed by person, not address or key: an
+  // office shares one address, and one person may hold several keys. Threa's own search limit is 30 a minute.
   const queryLimit = createRateLimit({
     name: "memory-query",
     windowMs: 60_000,
     max: deps.queryRateLimitMax ?? QUERY_RATE_LIMIT_MAX,
-    key: (req) => principalOf(req, "user").keyId,
+    key: (req) => principalOf(req, "user").userId,
   })
   const form = express.urlencoded({ extended: false })
 
