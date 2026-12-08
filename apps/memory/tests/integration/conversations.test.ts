@@ -3,7 +3,7 @@ import { conversationId, sql } from "@threahq/backend-common"
 import { ConversationRepository } from "@threahq/memory"
 import type { IngestOpResult } from "@threahq/types"
 import { startMemoryTestApp, type MemoryTestApp } from "../app"
-import { at, author, container, isoAt, members, message } from "../ingest-ops"
+import { at, author, container, isoAt, members, message, remove } from "../ingest-ops"
 
 const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
@@ -272,6 +272,25 @@ describe("conversations through the memory service", () => {
       read: (await read(keys.ada, conversations.quarry)).status,
       filter: (await list(keys.ada, `?stream=${ids.planning}`)).status,
     }).toEqual({ hidden: ["applied"], listed: false, read: 404, filter: 404 })
+  })
+
+  test("a conversation whose every message is deleted drops out of the list and reads as 404", async () => {
+    const secret = message(PUBLIC, 40, ADA, "Synthetic vault code is 4417")
+    const sent = await app.ingest(integrationKey, [secret])
+    await app.memory.drain()
+    const secretId = recordIdOf(sent.body.results[0])
+    const secretConversation = await ConversationRepository.findPrimaryByMessageId(app.db.pool, workspaceId, secretId!)
+    const before = (await list(keys.bea)).body.data.map((row) => row.id)
+
+    const deleted = await app.ingest(integrationKey, [remove(secret.externalId, 41)])
+    await app.memory.drain()
+    expect({
+      listedBefore: before.includes(secretConversation!.id),
+      deleted: deleted.body.results.map((result) => result.status),
+      listed: topicsOf((await list(keys.bea)).body).includes(secret.markdown),
+      filtered: topicsOf((await list(keys.bea, `?stream=${ids.general}`)).body).includes(secret.markdown),
+      read: (await read(keys.bea, secretConversation!.id)).status,
+    }).toEqual({ listedBefore: true, deleted: ["applied"], listed: false, filtered: false, read: 404 })
   })
 
   test("malformed query and cursor are 400s", async () => {

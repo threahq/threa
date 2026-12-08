@@ -192,7 +192,7 @@ export class MemoQueryService {
     }
   }
 
-  /** The conversation and its oldest messages; null when it does not exist or the user may not read its stream. */
+  /** The conversation and its oldest messages; null when it is missing, unreadable, or every message is deleted. */
   async getConversation(principal: UserPrincipal, conversationId: string): Promise<ConversationWithMessages | null> {
     const { workspaceId, userId } = principal
     const conversation = await ConversationRepository.findById(this.pool, workspaceId, conversationId)
@@ -211,6 +211,7 @@ export class MemoQueryService {
       conversation.messageIds,
       readable
     )
+    if (found.size === 0) return null
     const ordered = [...found.values()].sort(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)
     )
