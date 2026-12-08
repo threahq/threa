@@ -59,10 +59,10 @@ describe("TokenPoolRepository", () => {
           queueNames: ["test.queue"],
         })
 
-        expect(tokens.length).toBe(2)
-        expect(tokens[0].queueName).toBe("test.queue")
-        expect(tokens[0].leasedBy).toBe("ticker_test")
-        expect(tokens[1].queueName).toBe("test.queue")
+        expect(tokens).toMatchObject([
+          { queueName: "test.queue", leasedBy: "ticker_test" },
+          { queueName: "test.queue" },
+        ])
       })
     })
 
@@ -187,12 +187,11 @@ describe("TokenPoolRepository", () => {
           queueNames: ["test.queue"],
         })
 
-        expect(tokens.length).toBe(3)
-
-        // Should be ordered by earliest process_after
-        expect(tokens[0].workspaceId).toBe("ws_test3")
-        expect(tokens[1].workspaceId).toBe("ws_test2")
-        expect(tokens[2].workspaceId).toBe("ws_test1")
+        expect(tokens).toMatchObject([
+          { workspaceId: "ws_test3" },
+          { workspaceId: "ws_test2" },
+          { workspaceId: "ws_test1" },
+        ])
       })
     })
 

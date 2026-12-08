@@ -187,9 +187,7 @@ describe("FloatingCallSquare — minimize / restore", () => {
 
     const compact = screen.getByTestId("floating-call-square")
     expect(compact).toHaveAttribute("data-minimized", "true")
-    expect(compact.style.left).toBe("144px")
-    expect(compact.style.top).toBe("275px")
-    expect(compact.style.width).toBe("380px")
+    expect(compact).toHaveStyle({ left: "144px", top: "275px", width: "380px" })
     expect(screen.getByLabelText("Restore call")).toHaveFocus()
     expect(screen.getByLabelText("Call duration")).toBeInTheDocument()
     expect(screen.getByLabelText("Mute")).toBeInTheDocument()

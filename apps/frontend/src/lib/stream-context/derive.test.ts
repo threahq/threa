@@ -135,9 +135,11 @@ describe("deriveStreamContext", () => {
       }),
     ]
     const thread = deriveStreamContext(events).items.find((i): i is ThreadContextItem => i.category === "thread")
-    expect(thread?.threadId).toBe("stream_thread_1")
-    expect(thread?.replyCount).toBe(3)
-    expect(thread?.lastReplyPreview).toBe("latest reply")
-    expect(thread?.createdAt).toBe("2026-06-23T12:00:00.000Z")
+    expect(thread).toMatchObject({
+      threadId: "stream_thread_1",
+      replyCount: 3,
+      lastReplyPreview: "latest reply",
+      createdAt: "2026-06-23T12:00:00.000Z",
+    })
   })
 })

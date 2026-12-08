@@ -130,10 +130,7 @@ describe("ImageThumbnailService.generateThumbnail", () => {
     expect(key).toBe("ws_1/attach_1/thumbnail.webp")
     expect(contentType).toBe("image/webp")
     const meta = await sharp(body, { animated: true }).metadata()
-    expect(meta.format).toBe("webp")
-    expect(meta.pages).toBe(6)
-    // Source loops forever (loop: 0); the thumbnail must too.
-    expect(meta.loop).toBe(0)
+    expect(meta).toMatchObject({ format: "webp", pages: 6, loop: 0 })
     expect(Math.max(meta.width ?? 0, meta.pageHeight ?? 0)).toBeLessThanOrEqual(640)
     expect(updateSpy).toHaveBeenCalledWith(expect.anything(), "ws_1", "attach_1", {
       thumbnailStoragePath: "ws_1/attach_1/thumbnail.webp",

@@ -168,11 +168,10 @@ const x = 1
     describe("parsing", () => {
       it("should not confuse regular links with attachment references", () => {
         const result = parseMarkdown("[link](https://example.com)")
-        const content = result.content?.[0]?.content
-
-        expect(content?.[0]?.type).toBe("text")
-        expect(content?.[0]?.marks?.[0]?.type).toBe("link")
-        expect(content?.[0]?.marks?.[0]?.attrs?.href).toBe("https://example.com")
+        expect(result.content?.[0]?.content?.[0]).toMatchObject({
+          type: "text",
+          marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+        })
       })
     })
   })

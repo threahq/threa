@@ -52,11 +52,7 @@ describe("extractExcel", () => {
     const result = extractExcel(buffer, "xlsx")
     const types = result.sheets[0].columnTypes
 
-    expect(types[0]).toBe("integer")
-    expect(types[1]).toBe("text")
-    expect(types[2]).toBe("number")
-    expect(types[3]).toBe("boolean")
-    expect(types[4]).toBe("date")
+    expect(types).toEqual(["integer", "text", "number", "boolean", "date"])
   })
 
   test("should use autofilter headers when defined", () => {

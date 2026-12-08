@@ -334,14 +334,13 @@ describe("buildPersistedConfig", () => {
         pollMs: 5000,
       } as never
     )
-    // In-memory required fields present
-    expect(result.baseUrl).toBe("https://app.threa.io")
-    expect(result.workspaceId).toBe("ws_123")
-    // Hand-edited fields from on-disk absent from the in-memory config survive
-    expect(result.defaultLabel).toBe("coding")
-    expect(result.pollMs).toBe(5000)
-    // linkedSessions from in-memory still present
-    expect(result.linkedSessions).toMatchObject({ session_a: { linkId: "a" } })
+    expect(result).toMatchObject({
+      baseUrl: "https://app.threa.io",
+      workspaceId: "ws_123",
+      defaultLabel: "coding",
+      pollMs: 5000,
+      linkedSessions: { session_a: { linkId: "a" } },
+    })
   })
 })
 

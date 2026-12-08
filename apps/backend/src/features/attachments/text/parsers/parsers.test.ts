@@ -24,12 +24,10 @@ More content.`
 
     const result = parser.parse(content, "readme.md")
 
-    expect(result.format).toBe("markdown")
-    expect(result.sections.length).toBe(4)
-    expect(result.sections[0].title).toBe("Title")
-    expect(result.sections[1].title).toBe("Section 1")
-    expect(result.sections[2].title).toBe("Section 2")
-    expect(result.sections[3].title).toBe("Subsection 2.1")
+    expect(result).toMatchObject({
+      format: "markdown",
+      sections: [{ title: "Title" }, { title: "Section 1" }, { title: "Section 2" }, { title: "Subsection 2.1" }],
+    })
   })
 })
 

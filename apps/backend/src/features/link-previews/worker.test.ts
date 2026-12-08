@@ -35,11 +35,11 @@ describe("decodeHtmlBytes", () => {
     )
     const html = decodeHtmlBytes(bytes, "text/html")
     const result = await parseHtmlMeta(html, "https://www.svensktkosttillskott.se/core-vitamins-man")
-    expect(result.title).toBe("Core Vitamins Man | Multivitamin för män")
-    expect(result.description).toBe(
-      "I Core Vitamins Man får du bland annat vitamin C, zink och extrakt från frukt och bär."
-    )
-    expect(result.siteName).toBe("Svenskt Kosttillskott")
+    expect(result).toMatchObject({
+      title: "Core Vitamins Man | Multivitamin för män",
+      description: "I Core Vitamins Man får du bland annat vitamin C, zink och extrakt från frukt och bär.",
+      siteName: "Svenskt Kosttillskott",
+    })
     expect(result.title).not.toContain("\uFFFD")
     expect(result.description).not.toContain("\uFFFD")
   })

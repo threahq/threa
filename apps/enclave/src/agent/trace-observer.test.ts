@@ -55,11 +55,8 @@ describe("EnclaveTraceObserver", () => {
     expect(steps).toHaveLength(1)
     const open1 = started[0]!
     const done = steps[0]!
-    expect(open1.stepId).toBe(done.stepId)
-    expect(open1.stepType).toBe("thinking")
-    expect(done.stepType).toBe("thinking")
-    expect(done.durationMs).toBe(42)
-    expect(done.envelope.keyGeneration).toBe(GEN)
+    expect(open1).toMatchObject({ stepId: done.stepId, stepType: "thinking" })
+    expect(done).toMatchObject({ stepType: "thinking", durationMs: 42, envelope: { keyGeneration: GEN } })
     // Content (known up front) is sealed on both the start and the finalize.
     expect(await open(ssk, open1)).toBe("Let me reason about this.")
     expect(await open(ssk, done)).toBe("Let me reason about this.")
@@ -95,9 +92,7 @@ describe("EnclaveTraceObserver", () => {
 
     expect(steps).toHaveLength(1)
     const done = steps[0]!
-    expect(done.stepId).toBe(started[0]!.stepId) // finalizes the same row
-    expect(done.stepType).toBe("web_search")
-    expect(done.durationMs).toBe(850)
+    expect(done).toMatchObject({ stepId: started[0]!.stepId, stepType: "web_search", durationMs: 850 })
     expect(await open(ssk, done)).toBe("weather")
   })
 

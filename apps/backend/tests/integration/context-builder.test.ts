@@ -197,10 +197,10 @@ describe("Context Builder", () => {
 
         const context = await buildStreamContext(client, channel)
 
-        expect(context.streamType).toBe(StreamTypes.CHANNEL)
-        expect(context.streamInfo.name).toBe("General")
-        expect(context.streamInfo.slug).toBe("general")
-        expect(context.streamInfo.description).toBe("General discussion")
+        expect(context).toMatchObject({
+          streamType: StreamTypes.CHANNEL,
+          streamInfo: { name: "General", slug: "general", description: "General discussion" },
+        })
         expect(context.conversationHistory).toHaveLength(1)
         expect(context.participants).toHaveLength(2)
 

@@ -102,10 +102,7 @@ describe("Push Notifications", () => {
         auth: "updated-auth",
       })
 
-      // Same subscription row, not a new one
-      expect(second.id).toBe(first.id)
-      expect(second.p256dh).toBe("updated-p256dh")
-      expect(second.auth).toBe("updated-auth")
+      expect(second).toMatchObject({ id: first.id, p256dh: "updated-p256dh", auth: "updated-auth" })
 
       // Verify only one row exists
       const all = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)

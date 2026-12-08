@@ -90,13 +90,15 @@ describe("ConversationRepository", () => {
         return ConversationRepository.findById(client, testWorkspaceId, convId)
       })
 
-      expect(conversation?.id).toBe(convId)
-      expect(conversation?.messageIds).toEqual([msgId])
-      expect(conversation?.participantIds).toEqual([testUserId])
-      expect(conversation?.topicSummary).toBe("Discussion about testing")
-      expect(conversation?.completenessScore).toBe(3)
-      expect(conversation?.confidence).toBe(0.85)
-      expect(conversation?.status).toBe(ConversationStatuses.ACTIVE)
+      expect(conversation).toMatchObject({
+        id: convId,
+        messageIds: [msgId],
+        participantIds: [testUserId],
+        topicSummary: "Discussion about testing",
+        completenessScore: 3,
+        confidence: 0.85,
+        status: ConversationStatuses.ACTIVE,
+      })
     })
   })
 

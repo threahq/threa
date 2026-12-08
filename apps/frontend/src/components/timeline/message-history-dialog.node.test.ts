@@ -43,11 +43,10 @@ describe("buildRevisionList", () => {
       MESSAGE_CREATED_AT
     )
 
-    // Current (revision 3): shows editedAt (when the current content was introduced)
-    expect(revisions[0].timestamp).toBe("2026-02-17T11:00:00Z")
-    // Revision 2: was introduced when revision 1 was snapshotted
-    expect(revisions[1].timestamp).toBe("2026-02-17T10:00:00Z")
-    // Revision 1 (original): was introduced when message was created
-    expect(revisions[2].timestamp).toBe(MESSAGE_CREATED_AT)
+    expect(revisions).toMatchObject([
+      { timestamp: "2026-02-17T11:00:00Z" },
+      { timestamp: "2026-02-17T10:00:00Z" },
+      { timestamp: MESSAGE_CREATED_AT },
+    ])
   })
 })

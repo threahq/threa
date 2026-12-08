@@ -227,9 +227,7 @@ describe("PDF Repositories", () => {
 
         // Increment completed pages
         const result1 = await PdfProcessingJobRepository.incrementPagesCompleted(client, testWorkspaceId, jobId)
-        expect(result1.pagesCompleted).toBe(1)
-        expect(result1.pagesFailed).toBe(0)
-        expect(result1.totalPages).toBe(5)
+        expect(result1).toMatchObject({ pagesCompleted: 1, pagesFailed: 0, totalPages: 5 })
 
         const result2 = await PdfProcessingJobRepository.incrementPagesCompleted(client, testWorkspaceId, jobId)
         expect(result2.pagesCompleted).toBe(2)

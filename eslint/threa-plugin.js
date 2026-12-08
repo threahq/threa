@@ -4,6 +4,7 @@ import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
 import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 import featureBoundaries from "./rules/feature-boundaries.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
+import noComponentStub from "./rules/no-component-stub.js"
 import noDisabledTests from "./rules/no-disabled-tests.js"
 import noErrorStatusResponse from "./rules/no-error-status-response.js"
 import noModuleMock from "./rules/no-module-mock.js"
@@ -12,11 +13,13 @@ import noNestedComponentDefinitions from "./rules/no-nested-component-definition
 import noQueryClientGetQueryDataInRender from "./rules/no-queryclient-getquerydata-in-render.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
 import requestInputThroughSchema from "./rules/request-input-through-schema.js"
+import preferOneObjectAssertion from "./rules/prefer-one-object-assertion.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
 export { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
 export { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"
 export { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
+export { componentStubAllowlist } from "./allowlists/no-component-stub.js"
 export {
   unscopedSqlAllowlist,
   workspaceIdExemptTables,
@@ -36,6 +39,8 @@ const threaPlugin = {
     "feature-boundaries": featureBoundaries,
     "request-input-through-schema": requestInputThroughSchema,
     "no-error-status-response": noErrorStatusResponse,
+    "prefer-one-object-assertion": preferOneObjectAssertion,
+    "no-component-stub": noComponentStub,
   },
 }
 

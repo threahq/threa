@@ -59,11 +59,11 @@ describe("AgentRuntime message counting", () => {
     const result = await runtime.run()
 
     expect(generateTextWithTools).toHaveBeenCalledTimes(1)
-    expect(result.messagesSent).toBe(0)
-    expect(result.noMessageReason).toBe("The greeting edit does not change what the previous response should say.")
-    // A deliberate keep_response is not a validation failure — it must not
-    // trigger model escalation on the next rerun (roadmap 2.3).
-    expect(result.responseValidationFailed).toBe(false)
+    expect(result).toMatchObject({
+      messagesSent: 0,
+      noMessageReason: "The greeting edit does not change what the previous response should say.",
+      responseValidationFailed: false,
+    })
   })
 
   it("stops early when rerun drafts repeatedly fail validation", async () => {
@@ -485,12 +485,11 @@ describe("AgentRuntime tool progress + signal plumbing", () => {
     const progressEvents = events.filter(
       (e): e is Extract<AgentEvent, { type: "tool:progress" }> => e.type === "tool:progress"
     )
-    expect(progressEvents).toHaveLength(3)
-    expect(progressEvents[0]?.substep).toBe("Planning queries…")
-    expect(progressEvents[0]?.toolCallId).toBe("tc_1")
-    expect(progressEvents[0]?.stepType).toBe(AgentStepTypes.WORKSPACE_SEARCH)
-    expect(progressEvents[1]?.substep).toBe("Searching memos and messages…")
-    expect(progressEvents[2]?.substep).toBe("Evaluating results…")
+    expect(progressEvents).toMatchObject([
+      { substep: "Planning queries…", toolCallId: "tc_1", stepType: AgentStepTypes.WORKSPACE_SEARCH },
+      { substep: "Searching memos and messages…" },
+      { substep: "Evaluating results…" },
+    ])
   })
 })
 

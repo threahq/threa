@@ -107,10 +107,7 @@ describe("VoiceTranscriptionService.createSession", () => {
 
     await service.createSession({ workspaceId: "ws_1", userId: "user_1", model: "deepgram:nova-3", language: "en" })
 
-    const arg = insert.mock.calls[0][1]
-    expect(arg.model).toBe("deepgram:nova-3")
-    expect(arg.provider).toBe("deepgram")
-    expect(arg.language).toBe("en")
+    expect(insert.mock.calls[0][1]).toMatchObject({ model: "deepgram:nova-3", provider: "deepgram", language: "en" })
     expect(getPrefs).not.toHaveBeenCalled()
   })
 })

@@ -21,9 +21,7 @@ describe("useLinkPreviewCollapse", () => {
     })
 
     const stored = await db.linkPreviewCollapse.get("msg_1:preview_1")
-    expect(stored?.expanded).toBe(true)
-    expect(stored?.messageId).toBe("msg_1")
-    expect(stored?.previewId).toBe("preview_1")
+    expect(stored).toMatchObject({ expanded: true, messageId: "msg_1", previewId: "preview_1" })
 
     unmount()
 

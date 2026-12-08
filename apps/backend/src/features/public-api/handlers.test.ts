@@ -35,11 +35,12 @@ describe("sanitizeInvocationStepContent", () => {
     })
 
     const result = parse(sanitizeInvocationStepContent(payload))
-    const sections = result.sections as Array<Record<string, unknown>>
 
-    expect(sections[0]!.body).toBe("Tool arguments omitted for safety.")
-    expect(sections[1]!.body).toBe("Tool output omitted for safety.")
-    expect(sections[2]!.body).toBe("Tool output omitted for safety.")
+    expect(result.sections).toMatchObject([
+      { body: "Tool arguments omitted for safety." },
+      { body: "Tool output omitted for safety." },
+      { body: "Tool output omitted for safety." },
+    ])
     expect(JSON.stringify(result)).not.toContain("AKIA")
     expect(JSON.stringify(result)).not.toContain("ghs_")
     expect(JSON.stringify(result)).not.toContain("secret")

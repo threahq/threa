@@ -47,10 +47,12 @@ describe("Event Sourcing", () => {
 
       // Verify message projection was created
       expect(message.id).toMatch(/^msg_/)
-      expect(message.streamId).toBe(testStreamId)
-      expect(message.authorId).toBe(testUserId)
-      expect(message.contentMarkdown).toBe("Hello, world!")
-      expect(message.sequence).toBe(1n)
+      expect(message).toMatchObject({
+        streamId: testStreamId,
+        authorId: testUserId,
+        contentMarkdown: "Hello, world!",
+        sequence: 1n,
+      })
 
       // Verify event was created
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
@@ -336,10 +338,7 @@ describe("Event Sourcing", () => {
 
       const events = await eventService.listEvents(testWorkspaceId, testStreamId)
 
-      expect(events).toHaveLength(3)
-      expect(events[0].sequence).toBe(1n)
-      expect(events[1].sequence).toBe(2n)
-      expect(events[2].sequence).toBe(3n)
+      expect(events).toMatchObject([{ sequence: 1n }, { sequence: 2n }, { sequence: 3n }])
     })
   })
 

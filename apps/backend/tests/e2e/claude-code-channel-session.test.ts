@@ -117,10 +117,10 @@ describe("claude-code-channel runtime sessions", () => {
       apiKey,
       body
     )
-    expect(second.status).toBe(200)
-    // Same scratchpad, not a fresh one (and not a 500).
-    expect(second.data.data.linkId).toBe(first.data.data.linkId)
-    expect(second.data.data.activeStreamId).toBe(first.data.data.activeStreamId)
+    expect(second).toMatchObject({
+      status: 200,
+      data: { data: { linkId: first.data.data.linkId, activeStreamId: first.data.data.activeStreamId } },
+    })
   })
 
   // Archive→unarchive symmetry: archiving ends the session link (recoverably);
@@ -180,9 +180,10 @@ describe("claude-code-channel runtime sessions", () => {
         sawArchivedConflict = true
       } else {
         // Outbox not processed yet: the still-active link is reused (same id).
-        expect(whileArchived.status).toBe(200)
-        expect(whileArchived.data.data!.linkId).toBe(first.data.data.linkId)
-        expect(whileArchived.data.data!.activeStreamId).toBe(first.data.data.activeStreamId)
+        expect(whileArchived).toMatchObject({
+          status: 200,
+          data: { data: { linkId: first.data.data.linkId, activeStreamId: first.data.data.activeStreamId } },
+        })
         await new Promise((resolve) => setTimeout(resolve, 200))
       }
     }
@@ -204,10 +205,11 @@ describe("claude-code-channel runtime sessions", () => {
       if (res.status === 200) revived = res.data.data
       else await new Promise((resolve) => setTimeout(resolve, 200))
     }
-    expect(revived).not.toBeNull()
-    expect(revived!.linkId).toBe(first.data.data.linkId)
-    expect(revived!.rootStreamId).toBe(rootStreamId)
-    expect(revived!.activeStreamId).toBe(first.data.data.activeStreamId)
+    expect(revived).toMatchObject({
+      linkId: first.data.data.linkId,
+      rootStreamId,
+      activeStreamId: first.data.data.activeStreamId,
+    })
 
     // The revived link dispatches turns again.
     await sendMessage(client, workspace.id, rootStreamId, "Reply with exactly: back-from-archive")

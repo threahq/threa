@@ -416,8 +416,7 @@ describe("useDraftMessage", () => {
       })
 
       const persisted = await loadedDraft(draftKey)
-      expect(persisted?.ciphertext).toBe("ct_sealed")
-      expect(persisted?.e2eVersion).toBe(2)
+      expect(persisted).toMatchObject({ ciphertext: "ct_sealed", e2eVersion: 2 })
       // The plaintext body never lands on disk — only the empty placeholder does.
       expect(persisted?.contentJson).toEqual(EMPTY_DOC)
       expect(sealSpy).toHaveBeenCalledWith(

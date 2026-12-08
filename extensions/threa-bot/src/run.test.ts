@@ -75,9 +75,11 @@ describe("resolveConfig", () => {
     )
     const ids = new Set([base.instanceId, red.instanceId, blue.instanceId])
     expect(ids.size).toBe(3)
-    expect(red.instanceId).toBe(redAgain.instanceId)
-    expect(red.runtimeSessionId).toBe(redAgain.runtimeSessionId)
-    expect(red.displayName).toBe("agent (red) - project")
+    expect(red).toMatchObject({
+      instanceId: redAgain.instanceId,
+      runtimeSessionId: redAgain.runtimeSessionId,
+      displayName: "agent (red) - project",
+    })
     expect(blue.displayName).toBe("agent (blue) - project")
   })
 })

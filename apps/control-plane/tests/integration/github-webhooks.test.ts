@@ -161,9 +161,11 @@ describe("GithubWebhookService.receive", () => {
     }>(
       "SELECT id, action, installation_id, repository_full_name FROM github_webhook_deliveries WHERE delivery_guid = 'guid-fanout'"
     )
-    expect(delivery.rows[0].action).toBe("synchronize")
-    expect(delivery.rows[0].installation_id).toBe("42")
-    expect(delivery.rows[0].repository_full_name).toBe("acme/widgets")
+    expect(delivery.rows[0]).toMatchObject({
+      action: "synchronize",
+      installation_id: "42",
+      repository_full_name: "acme/widgets",
+    })
 
     const deliveryId = delivery.rows[0].id
     const dispatched = await dispatchRows(pool)

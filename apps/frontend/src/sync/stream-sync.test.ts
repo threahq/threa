@@ -1200,10 +1200,10 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
     // pre-seeded so the encrypted server event never flashes "decrypting".
     expect(await db.events.get(["ws_1", "temp_1"])).toBeUndefined()
     expect(await db.events.get(["ws_1", "evt_server"])).toBeDefined()
-    const cached = getCachedDecryption("evt_server")
-    expect(cached?.status).toBe("decrypted")
-    expect(cached?.value?.contentMarkdown).toBe("secret")
-    expect(cached?.value?.contentJson).toEqual(plaintextJson)
+    expect(getCachedDecryption("evt_server")).toMatchObject({
+      status: "decrypted",
+      value: { contentMarkdown: "secret", contentJson: plaintextJson },
+    })
 
     cleanup()
   })

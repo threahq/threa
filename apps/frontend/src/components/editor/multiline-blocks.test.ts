@@ -115,9 +115,10 @@ describe("multiline block toggles", () => {
     selectLines(editor, "line 1", "line 3")
     toggleMultilineBlock(editor, "codeBlock")
 
-    expect(editor.state.doc.childCount).toBe(1)
-    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock")
-    expect(editor.state.doc.firstChild?.textContent).toBe("line 1\nline 2\nline 3")
+    expect(editor.state.doc).toMatchObject({
+      childCount: 1,
+      firstChild: { type: { name: "codeBlock" }, textContent: "line 1\nline 2\nline 3" },
+    })
     editor.destroy()
   })
 
@@ -233,9 +234,10 @@ describe("multiline beforeinput enter handling", () => {
     const thirdEvent = makeBeforeInput("insertParagraph")
     expect(handleBeforeInputNewline(editor, thirdEvent)).toBe(true)
     expect(thirdEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock")
-    expect(editor.state.doc.firstChild?.textContent).toBe("const x = 1")
-    expect(editor.state.doc.lastChild?.type.name).toBe("paragraph")
+    expect(editor.state.doc).toMatchObject({
+      firstChild: { type: { name: "codeBlock" }, textContent: "const x = 1" },
+      lastChild: { type: { name: "paragraph" } },
+    })
     expect(editor.isActive("codeBlock")).toBe(false)
     editor.destroy()
   })

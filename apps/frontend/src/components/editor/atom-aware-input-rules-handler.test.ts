@@ -173,10 +173,7 @@ describe("Atom-aware input rule handler logic", () => {
         return true
       })
 
-      // EXPECT: We should find the mention
-      expect(atomNodes.length).toBe(1)
-      expect(atomNodes[0].text).toBe("@ariadne")
-      expect(atomNodes[0].pos).toBe(8)
+      expect(atomNodes).toMatchObject([{ text: "@ariadne", pos: 8 }])
 
       // Replace atoms with text (in reverse order)
       for (let i = atomNodes.length - 1; i >= 0; i--) {

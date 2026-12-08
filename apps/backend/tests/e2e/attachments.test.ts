@@ -80,9 +80,7 @@ describe("File Attachments E2E", () => {
         mimeType: "image/png",
       })
 
-      expect(attachment.filename).toBe("pixel.png")
-      expect(attachment.mimeType).toBe("image/png")
-      expect(attachment.sizeBytes).toBe(pngData.length)
+      expect(attachment).toMatchObject({ filename: "pixel.png", mimeType: "image/png", sizeBytes: pngData.length })
     })
 
     test("should require workspace usership", async () => {
@@ -689,9 +687,7 @@ describe("File Attachments E2E", () => {
         sizeBytes: 42,
         e2e: true,
       })
-      expect(attachment.filename).toBe("encrypted")
-      expect(attachment.mimeType).toBe("application/octet-stream")
-      expect(attachment.e2eOnly).toBe(true)
+      expect(attachment).toMatchObject({ filename: "encrypted", mimeType: "application/octet-stream", e2eOnly: true })
     })
   })
 

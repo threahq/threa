@@ -45,10 +45,10 @@ describe("github_commits mode=list", () => {
     const tool = createGithubCommitsTool(makeDeps(request))
     const result = await tool.config.execute({ mode: "list", owner: "o", repo: "r", page: 1, perPage: 20 }, toolOpts)
     const parsed = JSON.parse(result.output)
-    expect(parsed.count).toBe(1)
-    expect(parsed.commits[0].shortSha).toBe("abc1234")
-    expect(parsed.commits[0].message).toBe("Fix authentication bug")
-    expect(parsed.commits[0].author.login).toBe("octocat")
+    expect(parsed).toMatchObject({
+      count: 1,
+      commits: [{ shortSha: "abc1234", message: "Fix authentication bug", author: { login: "octocat" } }],
+    })
     expect(result.sources?.[0].type).toBe("github")
     expect(result.sources?.[0].url).toContain("abc1234")
   })
@@ -101,10 +101,7 @@ describe("github_content mode=get_file", () => {
       toolOpts
     )
     const parsed = JSON.parse(result.output)
-    expect(parsed.file.startLine).toBe(3)
-    expect(parsed.file.endLine).toBe(5)
-    expect(parsed.file.content).toBe("line 3\nline 4\nline 5")
-    expect(parsed.file.totalLines).toBe(10)
+    expect(parsed.file).toMatchObject({ startLine: 3, endLine: 5, content: "line 3\nline 4\nline 5", totalLines: 10 })
     expect(result.sources?.[0].type).toBe("github")
   })
 })

@@ -47,9 +47,7 @@ describe("Command Visibility E2E", () => {
     // User A dispatches a command. Args resolve to nothing, so execution will
     // emit command_failed — these tests assert on the dispatch event only.
     const cmdResult = await dispatchCommand(clientA, workspace.id, channel.id, "/invite @ghost")
-    expect(cmdResult.success).toBe(true)
-    expect(cmdResult.command).toBe("invite")
-    expect(cmdResult.args).toBe("@ghost")
+    expect(cmdResult).toMatchObject({ success: true, command: "invite", args: "@ghost" })
 
     // User A fetches bootstrap - should see command_dispatched event
     const bootstrapA = await getBootstrap(clientA, workspace.id, channel.id)

@@ -152,12 +152,11 @@ describe("useBoardCardMessages", () => {
     const { result } = renderHook(() => useBoardCardMessages(post))
 
     await waitFor(() => expect(result.current.source).toBe("events"))
-    expect(result.current.openingMessage?.contentMarkdown).toBe("the opening")
-    // The thread member draws live from its own stream's rail, merged in by time.
-    expect(result.current.replies.map((m) => m.id)).toEqual(["r1"])
-    expect(result.current.replies[0]?.contentMarkdown).toBe("thread reply")
-    expect(result.current.replies[0]?.streamId).toBe(THREAD)
-    expect(result.current.totalReplies).toBe(1)
+    expect(result.current).toMatchObject({
+      openingMessage: { contentMarkdown: "the opening" },
+      replies: [{ id: "r1", contentMarkdown: "thread reply", streamId: THREAD }],
+      totalReplies: 1,
+    })
   })
 
   it("surfaces a pending optimistic reply tagged with its conversation, before the id lands in messageIds", async () => {
@@ -239,9 +238,11 @@ describe("useBoardCardMessages", () => {
 
     // Stays on the projection — there are no events for this stream locally.
     await waitFor(() => expect(result.current.replies.length).toBe(1))
-    expect(result.current.source).toBe("projection")
-    expect(result.current.replies[0]?.contentMarkdown).toBe("projection r1")
-    expect(result.current.openingMessage?.contentMarkdown).toBe("projection m1")
+    expect(result.current).toMatchObject({
+      source: "projection",
+      replies: [{ contentMarkdown: "projection r1" }],
+      openingMessage: { contentMarkdown: "projection m1" },
+    })
   })
 
   it("does not resurrect stale projection bodies when the conversation's replies are all tombstoned in the rail", async () => {

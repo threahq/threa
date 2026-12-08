@@ -247,9 +247,7 @@ describe("public API sealed reads", () => {
       `/streams/${rootStreamId}/e2e/key-wraps`,
       readKey
     )
-    expect(wrapsRes.status).toBe(200)
-    expect(wrapsRes.data.data.currentKeyGeneration).toBe(0)
-    expect(wrapsRes.data.data.ownerUserId).toBe(ownerUserId)
+    expect(wrapsRes).toMatchObject({ status: 200, data: { data: { currentKeyGeneration: 0, ownerUserId } } })
     const botWrap = wrapsRes.data.data.wraps.find((w) => w.recipientKeyId === bik.publicKeyId)
     expect(botWrap).toMatchObject({ keyGeneration: 0, recipientKind: "bot" })
 

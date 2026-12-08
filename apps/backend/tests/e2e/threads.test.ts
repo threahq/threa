@@ -46,10 +46,12 @@ describe("Thread E2E Tests", () => {
       // Create thread from the message
       const thread = await createThread(client, workspace.id, scratchpad.id, message.id)
 
-      expect(thread.id).toMatch(/^stream_/)
-      expect(thread.type).toBe("thread")
-      expect(thread.parentStreamId).toBe(scratchpad.id)
-      expect(thread.parentAnchorId).toBe(message.id)
+      expect(thread).toMatchObject({
+        id: expect.stringMatching(/^stream_/),
+        type: "thread",
+        parentStreamId: scratchpad.id,
+        parentAnchorId: message.id,
+      })
     })
 
     test("should return existing thread when creating duplicate", async () => {
@@ -115,10 +117,10 @@ describe("Thread E2E Tests", () => {
 
       const result = await moveMessagesToThread(client, workspace.id, scratchpad.id, target.id, [movedB.id, movedA.id])
 
-      expect(result.thread.type).toBe("thread")
-      expect(result.thread.parentStreamId).toBe(scratchpad.id)
-      expect(result.thread.parentAnchorId).toBe(target.id)
-      expect(result.destinationStreamId).toBe(result.thread.id)
+      expect(result).toMatchObject({
+        thread: { type: "thread", parentStreamId: scratchpad.id, parentAnchorId: target.id },
+        destinationStreamId: result.thread.id,
+      })
       expect(new Set(result.movedMessageIds)).toEqual(new Set([movedA.id, movedB.id]))
 
       const sourceEvents = await listEvents(client, workspace.id, scratchpad.id, ["message_created"])

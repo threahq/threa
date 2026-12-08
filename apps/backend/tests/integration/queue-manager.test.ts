@@ -129,14 +129,13 @@ describe("QueueManager", () => {
           new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for hook")), 5000)),
         ])
 
-        expect(hookCalls.length).toBe(1)
-        expect(hookCalls[0].job.id).toBe(messageId)
-        expect(hookCalls[0].job.name).toBe(TEST_QUEUE)
-        expect(hookCalls[0].job.data).toEqual({ workspaceId: "ws_test_dlq", testValue: "hook-test" })
+        expect(hookCalls).toMatchObject([
+          {
+            job: { id: messageId, name: TEST_QUEUE, data: { workspaceId: "ws_test_dlq", testValue: "hook-test" } },
+            meta: { workspaceId: "ws_test_dlq", failedCount: 0, insertedAt: expect.any(Date) },
+          },
+        ])
         expect(hookCalls[0].error.message).toBe("intentional failure")
-        expect(hookCalls[0].meta.workspaceId).toBe("ws_test_dlq")
-        expect(hookCalls[0].meta.failedCount).toBe(0)
-        expect(hookCalls[0].meta.insertedAt).toBeInstanceOf(Date)
 
         // The onDLQ hook resolves `hookCalled` from inside the DLQ-move
         // transaction's savepoint — i.e. before the outer transaction commits.

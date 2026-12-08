@@ -92,9 +92,7 @@ describe("E2E sealed stream name", () => {
     expect(await E2eStreamsRepository.getSealedName(pool, wsId, sId)).toEqual({ ciphertext, envelope: ENVELOPE })
 
     const stream = await StreamRepository.findById(pool, wsId, sId)
-    expect(stream?.e2eEnabled).toBe(true)
-    expect(stream?.sealedNameCiphertext).toBe(ciphertext)
-    expect(stream?.sealedNameEnvelope).toEqual(ENVELOPE)
+    expect(stream).toMatchObject({ e2eEnabled: true, sealedNameCiphertext: ciphertext, sealedNameEnvelope: ENVELOPE })
   })
 
   test("updateSealedName is fenced by the observed key generation", async () => {

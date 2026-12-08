@@ -146,11 +146,13 @@ describe("message move integration", () => {
       leaseKey: validation.leaseKey,
     })
 
-    expect(result.thread.parentStreamId).toBe(sourceStreamId)
-    expect(result.thread.parentAnchorId).toBe(target.id)
-    expect(result.thread.rootStreamId).toBe(sourceStreamId)
-    expect(result.thread.companionMode).toBe("on")
-    expect(result.thread.replyCount).toBe(2)
+    expect(result.thread).toMatchObject({
+      parentStreamId: sourceStreamId,
+      parentAnchorId: target.id,
+      rootStreamId: sourceStreamId,
+      companionMode: "on",
+      replyCount: 2,
+    })
 
     // Move-in bumps the destination thread's streams.reply_count set-based by the
     // number of moved messages (chunk 2 projections; INV-56 single UPDATE).
@@ -273,26 +275,17 @@ describe("message move integration", () => {
       types: ["message_created"],
     })
     for (const event of relocatedMessageCreated) {
-      const payload = event.payload as {
-        movedFrom?: {
-          sourceStreamId: string
-          sourceStreamSlug: string | null
-          sourceStreamDisplayName: string | null
-          movedAt: string
-          movedBy: string
-          movedByType: string
-          moveTombstoneId: string
-        }
-      }
-      expect(payload.movedFrom?.sourceStreamId).toBe(sourceStreamId)
-      expect(payload.movedFrom?.sourceStreamSlug).toBe(null)
-      expect(payload.movedFrom?.sourceStreamDisplayName).toBe(null)
-      expect(payload.movedFrom?.movedBy).toBe(actor.id)
-      expect(payload.movedFrom?.movedByType).toBe("user")
-      expect(typeof payload.movedFrom?.movedAt).toBe("string")
-      // `moveTombstoneId` points at the destination-side tombstone so the
-      // per-message context-menu drill-in can fetch it from IDB.
-      expect(payload.movedFrom?.moveTombstoneId).toBe(destinationTombstone?.id)
+      expect(event.payload).toMatchObject({
+        movedFrom: {
+          sourceStreamId,
+          sourceStreamSlug: null,
+          sourceStreamDisplayName: null,
+          movedBy: actor.id,
+          movedByType: "user",
+          movedAt: expect.any(String),
+          moveTombstoneId: destinationTombstone?.id,
+        },
+      })
     }
   })
 
@@ -393,11 +386,8 @@ describe("message move integration", () => {
 
     // Both authors' reply drafts followed the message into the new thread, with
     // root_stream_id set and version bumped so the client adopts the new scope.
-    expect(actorReply?.scope).toBe(newScope)
-    expect(actorReply?.rootStreamId).toBe(result.thread.rootStreamId)
-    expect(actorReply?.version).toBe(2)
-    expect(otherReply?.scope).toBe(newScope)
-    expect(otherReply?.rootStreamId).toBe(result.thread.rootStreamId)
+    expect(actorReply).toMatchObject({ scope: newScope, rootStreamId: result.thread.rootStreamId, version: 2 })
+    expect(otherReply).toMatchObject({ scope: newScope, rootStreamId: result.thread.rootStreamId })
 
     // A draft on a different message is untouched.
     expect(unrelated?.scope).toBe(`thread:${moved.id}`)

@@ -483,13 +483,12 @@ describe("createEnclaveSessionHandlers.complete", () => {
     expect(releaseClaim).toHaveBeenCalledWith(tx, "ws_1", "session_1")
     // Completion + event are one atomic transaction (INV-7): completeSession runs
     // on the tx client, not the bare pool.
-    expect(complete.mock.calls[0]![0]).toBe(tx)
-    expect(complete.mock.calls[0]![1]).toBe("ws_1")
-    expect(complete.mock.calls[0]![2]).toBe("session_1")
-    expect(complete.mock.calls[0]![3]).toMatchObject({
-      sentMessageIds: ["msg_a", "msg_b"],
-      responseMessageId: "msg_a",
-    })
+    expect(complete.mock.calls[0]).toMatchObject([
+      tx,
+      "ws_1",
+      "session_1",
+      { sentMessageIds: ["msg_a", "msg_b"], responseMessageId: "msg_a" },
+    ])
     // The completed lifecycle event is what clears the inline stream-view trace
     // (the agent-activity store) — emitted via a stream event + outbox, like in-process.
     expect(insertEvent.mock.calls[0]![1]).toMatchObject({
@@ -663,13 +662,12 @@ describe("createEnclaveSessionHandlers.fail", () => {
     expect(releaseClaim).toHaveBeenCalledWith(tx, "ws_1", "session_1")
     // FAILED is gated on the RUNNING→FAILED transition and carries the scrubbed
     // classification — the error's class name, never plaintext content (INV-E7).
-    expect(updateStatus.mock.calls[0]![1]).toBe("ws_1")
-    expect(updateStatus.mock.calls[0]![2]).toBe("session_1")
-    expect(updateStatus.mock.calls[0]![3]).toBe(SessionStatuses.FAILED)
-    expect(updateStatus.mock.calls[0]![4]).toMatchObject({
-      error: "Enclave session failed: AbortError",
-      onlyIfStatus: SessionStatuses.RUNNING,
-    })
+    expect(updateStatus.mock.calls[0]!.slice(1)).toMatchObject([
+      "ws_1",
+      "session_1",
+      SessionStatuses.FAILED,
+      { error: "Enclave session failed: AbortError", onlyIfStatus: SessionStatuses.RUNNING },
+    ])
     // The failed lifecycle event/outbox is what clears the inline indicator.
     expect(insertEvent.mock.calls[0]![1]).toMatchObject({
       streamId: "stream_1",

@@ -90,11 +90,10 @@ describe("RegionalAuthzFanOut", () => {
 
     expect(regionalClient.syncCalls).toHaveLength(2)
     const byWorkspace = Object.fromEntries(regionalClient.syncCalls.map((c) => [c.workspaceId, c]))
-    expect(byWorkspace.ws_fan_a.region).toBe("us-east-1")
-    expect(byWorkspace.ws_fan_b.region).toBe("eu-west-1")
-    expect(byWorkspace.ws_fan_a.workosUserId).toBe("user_42")
-    expect(byWorkspace.ws_fan_a.roleSlugs).toEqual(["admin"])
-    expect(byWorkspace.ws_fan_a.status).toBe("active")
+    expect(byWorkspace).toMatchObject({
+      ws_fan_a: { region: "us-east-1", workosUserId: "user_42", roleSlugs: ["admin"], status: "active" },
+      ws_fan_b: { region: "eu-west-1" },
+    })
     expect(byWorkspace.ws_fan_a.lastEventAt.toISOString()).toBe("2026-01-01T00:00:00.000Z")
   })
 

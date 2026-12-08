@@ -258,13 +258,11 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
     await putOptimisticBoardPost(WORKSPACE_ID, stub)
     await reconcileOptimisticBoardPost(WORKSPACE_ID, real)
     const row = await db.conversations.get([WORKSPACE_ID, "conv_new"])
-    expect(row?._status).toBe("pending")
-    expect(row?.conversation.streamId).toBe("stream_real")
-    expect(row?.conversation.messageIds).toEqual(["msg_real"])
-    expect(row?.openingMessage?.id).toBe("msg_real")
-    expect(row?.openingMessage?.contentMarkdown).toBe("server markdown")
-    // openingId === messageIds[0] → the card renders the post once, not twice.
-    expect(row?.openingMessage?.id).toBe(row?.conversation.messageIds[0])
+    expect(row).toMatchObject({
+      _status: "pending",
+      conversation: { streamId: "stream_real", messageIds: ["msg_real"] },
+      openingMessage: { id: "msg_real", contentMarkdown: "server markdown" },
+    })
   })
 
   it("echo won first: patches the real opening/stream onto the reconciled aggregate without a duplicate", async () => {
@@ -286,11 +284,10 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
     await reconcileOptimisticBoardPost(WORKSPACE_ID, real)
     const row = await db.conversations.get([WORKSPACE_ID, "conv_new"])
     expect(row?._status).toBeUndefined() // not regressed back to pending
-    expect(row?.openingMessage?.id).toBe("msg_real")
-    expect(row?.openingMessage?.contentMarkdown).toBe("server markdown")
-    expect(row?.conversation.streamId).toBe("stream_real")
-    // openingId === messageIds[0] again → no double-render.
-    expect(row?.openingMessage?.id).toBe(row?.conversation.messageIds[0])
+    expect(row).toMatchObject({
+      openingMessage: { id: "msg_real", contentMarkdown: "server markdown" },
+      conversation: { streamId: "stream_real", messageIds: ["msg_real"] },
+    })
   })
 
   it("cancelled mid-send (no row): does NOT resurrect the card", async () => {

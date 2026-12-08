@@ -78,10 +78,7 @@ describe("QueueRepository", () => {
           now,
         })
 
-        expect(claimed).not.toBeNull()
-        expect(claimed!.id).toBe("queue_test1")
-        expect(claimed!.claimedBy).toBe("worker_test")
-        expect(claimed!.claimedCount).toBe(1)
+        expect(claimed).toMatchObject({ id: "queue_test1", claimedBy: "worker_test", claimedCount: 1 })
       })
     })
 
@@ -185,10 +182,7 @@ describe("QueueRepository", () => {
           now,
         })
 
-        expect(reclaimed).not.toBeNull()
-        expect(reclaimed!.id).toBe("queue_test1")
-        expect(reclaimed!.claimedBy).toBe("worker_2")
-        expect(reclaimed!.claimedCount).toBe(2) // Incremented on reclaim
+        expect(reclaimed).toMatchObject({ id: "queue_test1", claimedBy: "worker_2", claimedCount: 2 })
       })
     })
   })
@@ -420,11 +414,13 @@ describe("QueueRepository", () => {
 
         // Verify failure recorded
         const message = await QueueRepository.getById(client, "queue_test1")
-        expect(message!.failedCount).toBe(1)
-        expect(message!.lastError).toBe("test error")
-        expect(message!.processAfter).toEqual(retryAfter)
-        expect(message!.claimedBy).toBeNull()
-        expect(message!.claimedUntil).toBeNull()
+        expect(message).toMatchObject({
+          failedCount: 1,
+          lastError: "test error",
+          processAfter: retryAfter,
+          claimedBy: null,
+          claimedUntil: null,
+        })
       })
     })
   })

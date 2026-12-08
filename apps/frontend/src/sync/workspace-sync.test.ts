@@ -1177,9 +1177,10 @@ describe("mergeReconnectWorkspaceBootstrap", () => {
       fetchStartedAt,
     })
 
-    expect(merged.streamReadState?.stream_server?.lastReadEventId).toBe("evt_server")
-    expect(merged.streamReadState?.stream_touched?.lastReadEventId).toBe("evt_local")
-    expect(merged.streamReadState?.stream_touched?.lastReadSequence).toBe("20")
+    expect(merged.streamReadState).toMatchObject({
+      stream_server: { lastReadEventId: "evt_server" },
+      stream_touched: { lastReadEventId: "evt_local", lastReadSequence: "20" },
+    })
     expect(merged.streamReadState?.stream_terminal).toBeUndefined()
   })
 })
@@ -3280,9 +3281,11 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
 
     let bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     // Fixture seeded stream_1 with one mention (act_s1); act_1 adds a second.
-    expect(bootstrap?.mentionCounts.stream_1).toBe(2)
-    expect(bootstrap?.activityCounts.stream_1).toBe(2)
-    expect(bootstrap?.unreadActivityCount).toBe(3) // stream_1: 2, stream_2: 1
+    expect(bootstrap).toMatchObject({
+      mentionCounts: { stream_1: 2 },
+      activityCounts: { stream_1: 2 },
+      unreadActivityCount: 3,
+    })
 
     // A distinct id adds another held row.
     emit("activity:created", { ...payload, activity: { ...payload.activity, id: "act_2", messageId: "msg_2" } })

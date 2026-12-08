@@ -128,11 +128,7 @@ describe("Activity Feed E2E", () => {
       const activities = await waitForMessageActivity(aliceClient, workspaceId, sent.id)
 
       const mention = activities.find((a) => a.activityType === "mention")
-      expect(mention).toBeDefined()
-      expect(mention!.streamId).toBe(channelId)
-      expect(mention!.actorId).toBe(ownerUserId)
-      expect(mention!.userId).toBe(aliceUserId)
-      expect(mention!.readAt).toBeNull()
+      expect(mention).toMatchObject({ streamId: channelId, actorId: ownerUserId, userId: aliceUserId, readAt: null })
       expect(mention!.context.contentPreview).toBeDefined()
     })
 

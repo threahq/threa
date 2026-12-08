@@ -14,6 +14,8 @@ export declare const sqlTextAssertionAllowlist: Record<string, number>
 /** The allowlist's paths, rebased onto a package that lints from its own root. */
 export declare function sqlTextAssertionExemptions(packageDir: string): string[]
 
+export declare const componentStubAllowlist: Record<string, number>
+
 /** Table name -> the reason it has no workspace_id column. */
 export declare const workspaceIdExemptTables: Record<string, string>
 export declare const workspaceIdNullableTables: {

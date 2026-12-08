@@ -522,10 +522,7 @@ describe("useStableBoardView seed gate", () => {
     const { result, rerender } = renderHook(({ seed }) => useStableBoardView("ws_1", ALL, undefined, seed), {
       initialProps: { seed: { settled: false, newest: { id: "conv_fresh", activityMs: 900 } } },
     })
-    expect(result.current.posts).toEqual([])
-    expect(result.current.isLoading).toBe(true)
-    expect(result.current.newCount).toBe(0)
-    expect(result.current.hasRawPosts).toBe(true)
+    expect(result.current).toMatchObject({ posts: [], isLoading: true, newCount: 0, hasRawPosts: true })
 
     // Query settled, but the un-awaited bulkPut + liveQuery re-emission haven't
     // landed yet: the feed is still last session's. Committing here is the bug.

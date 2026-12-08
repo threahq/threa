@@ -119,9 +119,7 @@ describe("DraftsService.upsert", () => {
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_drift", expectedVersion: 2 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
     // The untouched live row rides back so the pushing device (which ignored
     // its echo while dirty) can seed the other copy without waiting for a
     // bootstrap.
@@ -163,9 +161,7 @@ describe("DraftsService.upsert", () => {
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_late", expectedVersion: 0 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
   })
 
   it("SPLITS when only a PRIOR write id matches the tombstone's last accepted write (unsent tail survives)", async () => {
@@ -189,9 +185,7 @@ describe("DraftsService.upsert", () => {
       expectedVersion: 1,
     })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
   })
 
   it("drops a lost-ack retry landing on its own tombstone (resolve raced the write) — no zombie split", async () => {
@@ -234,9 +228,7 @@ describe("DraftsService.upsert", () => {
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_mine", expectedVersion: 2 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
     // A tombstoned original is not returned as keptDraft (it is not live).
     expect(result.keptDraft).toBeUndefined()
     // A tombstoned row skips the CAS update entirely (the CAS is live-gated).

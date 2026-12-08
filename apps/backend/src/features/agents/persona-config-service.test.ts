@@ -560,13 +560,10 @@ describe("PersonaConfigService.forkPersona", () => {
     )
 
     expect(persona).toMatchObject({ id: "persona_custom_new", kind: "custom" })
-    const insertArg = insert.mock.calls[0]![1] as {
-      slug: string
-      config: { tonePrompt: string; brevityPrompt: string }
-    }
-    expect(insertArg.slug).toBe("coach")
-    expect(insertArg.config.tonePrompt).toBe(TONE_PRESET_FRAGMENTS.direct)
-    expect(insertArg.config.brevityPrompt).toBe(BREVITY_PRESET_FRAGMENTS.brief)
+    expect(insert.mock.calls[0]![1]).toMatchObject({
+      slug: "coach",
+      config: { tonePrompt: TONE_PRESET_FRAGMENTS.direct, brevityPrompt: BREVITY_PRESET_FRAGMENTS.brief },
+    })
     expect(revision).toHaveBeenCalledTimes(1)
     expect(outbox).toHaveBeenCalledWith(
       {},

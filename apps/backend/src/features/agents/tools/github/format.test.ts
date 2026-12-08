@@ -6,10 +6,7 @@ describe("sliceLines", () => {
 
   it("truncates by line cap and reports nextStartLine", () => {
     const result = sliceLines(sample, { fromLine: 1, maxLines: 5, maxBytes: 10_000 })
-    expect(result.endLine).toBe(5)
-    expect(result.truncated).toBe(true)
-    expect(result.truncationReason).toBe("line_cap")
-    expect(result.nextStartLine).toBe(6)
+    expect(result).toMatchObject({ endLine: 5, truncated: true, truncationReason: "line_cap", nextStartLine: 6 })
   })
 
   it("truncates by byte cap and reports it", () => {

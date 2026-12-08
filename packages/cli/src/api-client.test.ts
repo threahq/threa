@@ -37,9 +37,7 @@ test("error body maps into ThreaApiError status/code/message", async () => {
 
   const error = (await client.get("/streams").catch((e) => e)) as ThreaApiError
   expect(error).toBeInstanceOf(ThreaApiError)
-  expect(error.status).toBe(400)
-  expect(error.code).toBe("VALIDATION_ERROR")
-  expect(error.message).toBe("bad input")
+  expect(error).toMatchObject({ status: 400, code: "VALIDATION_ERROR", message: "bad input" })
 })
 
 test("404 carries the missing-scope hint", async () => {

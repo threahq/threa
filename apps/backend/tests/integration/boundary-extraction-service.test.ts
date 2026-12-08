@@ -170,12 +170,13 @@ describe("BoundaryExtractionService", () => {
 
       const result = await service.processMessage(msgId, testStreamId, testWorkspaceId)
 
-      expect(result).not.toBeNull()
-      expect(result?.messageIds).toContain(msgId)
-      expect(result?.participantIds).toContain(testUserId)
-      expect(result?.topicSummary).toBe("Starting a new topic")
-      expect(result?.confidence).toBe(0.85)
-      expect(result?.status).toBe(ConversationStatuses.ACTIVE)
+      expect(result).toMatchObject({
+        messageIds: expect.arrayContaining([msgId]),
+        participantIds: expect.arrayContaining([testUserId]),
+        topicSummary: "Starting a new topic",
+        confidence: 0.85,
+        status: ConversationStatuses.ACTIVE,
+      })
     })
 
     test("adds message to existing conversation when extractor returns conversationId", async () => {
@@ -853,10 +854,11 @@ describe("BoundaryExtractionService", () => {
       })
 
       expect(reassignedEvents.length).toBeGreaterThan(0)
-      const payload = reassignedEvents[0].payload
-      expect(payload.messageId).toBe(msg1Id)
-      expect(payload.fromConversationId).toBe(convAId)
-      expect(payload.toConversationId).toBe(convBId)
+      expect(reassignedEvents[0].payload).toMatchObject({
+        messageId: msg1Id,
+        fromConversationId: convAId,
+        toConversationId: convBId,
+      })
     })
   })
 

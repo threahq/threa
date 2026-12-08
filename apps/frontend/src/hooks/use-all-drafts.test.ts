@@ -499,8 +499,7 @@ describe("useDraftSummary", () => {
 
     // Empty draft dropped; loaded/stashed/thread counted; only the loaded
     // non-thread stream surfaces as a draft hint.
-    expect(result.current.summary.draftCount).toBe(3)
-    expect(result.current.summary.loadedDraftStreamIdSignature).toBe("stream_1")
+    expect(result.current.summary).toMatchObject({ draftCount: 3, loadedDraftStreamIdSignature: "stream_1" })
 
     // Drift guard: the lightweight summary must agree with the full explorer
     // model it replaces in the sidebar.

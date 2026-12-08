@@ -120,10 +120,7 @@ describe("AttachmentRepository", () => {
           query: "quarterly",
         })
 
-        expect(results.length).toBe(1)
-        expect(results[0].id).toBe(attId)
-        expect(results[0].filename).toBe("quarterly-report-2026.pdf")
-        expect(results[0].extraction).toBeNull()
+        expect(results).toMatchObject([{ id: attId, filename: "quarterly-report-2026.pdf", extraction: null }])
       })
     })
 

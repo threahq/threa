@@ -35,17 +35,15 @@ describe("createPolishTranscript", () => {
         content: [{ type: "paragraph", content: [{ type: "text", text: "Hello, world." }] }],
       },
     })
-    const call = generateText.mock.calls[0][0]
-    expect(call.model).toBe(voicePolishConfig.model)
-    expect(call.reasoningEffort).toBe("medium")
-    expect(call.telemetry?.functionId).toBe("voice-transcript-polish")
-    expect(call.telemetry?.metadata).toMatchObject({
-      level: "opinionated",
-      stage: "format_live",
-      deadline: "live",
+    expect(generateText.mock.calls[0][0]).toMatchObject({
+      model: voicePolishConfig.model,
       reasoningEffort: "medium",
+      telemetry: {
+        functionId: "voice-transcript-polish",
+        metadata: { level: "opinionated", stage: "format_live", deadline: "live", reasoningEffort: "medium" },
+      },
+      context: { workspaceId: "ws_1", userId: "user_1", origin: "user" },
     })
-    expect(call.context).toMatchObject({ workspaceId: "ws_1", userId: "user_1", origin: "user" })
   })
 
   it("should return provider_error and log the spend denial when the spend gate refuses the call", async () => {

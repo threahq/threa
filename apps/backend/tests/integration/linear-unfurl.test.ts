@@ -154,11 +154,12 @@ describe("Linear URL unfurl — integration", () => {
       await service.handleLinearCallback({ state, code: "auth_code_e2e", workosUserId: adminUserWorkosId })
 
       const integration = await service.getLinearIntegration(wsId)
-      expect(integration).not.toBeNull()
-      expect(integration?.status).toBe(WorkspaceIntegrationStatuses.ACTIVE)
-      expect(integration?.organizationUrlKey).toBe("acme")
-      expect(integration?.organizationName).toBe("Acme Threa")
-      expect(integration?.authorizedUser?.name).toBe("Admin")
+      expect(integration).toMatchObject({
+        status: WorkspaceIntegrationStatuses.ACTIVE,
+        organizationUrlKey: "acme",
+        organizationName: "Acme Threa",
+        authorizedUser: { name: "Admin" },
+      })
 
       const record = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(
         pool,

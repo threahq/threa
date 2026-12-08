@@ -4,7 +4,18 @@ import backoffice from "./apps/backoffice/eslint.config.js"
 import dbReadProxy from "./apps/db-read-proxy/eslint.config.js"
 import enclave from "./apps/enclave/eslint.config.js"
 import { OXLINT_JS_PLUGINS } from "./eslint/lib/oxlint"
-import { aiProviderImportRestriction, dotenvRestrictedImportPattern, exemptionBlock } from "./eslint/threa-plugin.js"
+import {
+  aiProviderImportRestriction,
+  componentStubAllowlist,
+  dotenvRestrictedImportPattern,
+  exemptionBlock,
+} from "./eslint/threa-plugin.js"
+
+export const COMPONENT_TEST_FILES = [
+  "apps/frontend/src/**/*.{test,spec}.{ts,tsx}",
+  "apps/frontend/src/test/**/*.{ts,tsx}",
+  "apps/backoffice/src/**/*.{test,spec}.{ts,tsx}",
+]
 
 const apps = [
   ["control-plane", controlPlane],
@@ -61,7 +72,7 @@ export default {
     },
     {
       files: ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
-      rules: { "threa/no-disabled-tests": "error" },
+      rules: { "threa/no-disabled-tests": "error", "threa/prefer-one-object-assertion": "error" },
     },
     {
       files: ["tests/**/*.{ts,tsx}"],
@@ -86,6 +97,11 @@ export default {
       ["packages/agent-runtime/src/ai/ai.ts", "packages/agent-runtime/src/ai/ai-sink.test.ts"],
       ["no-restricted-imports"]
     ),
+    {
+      files: COMPONENT_TEST_FILES,
+      rules: { "threa/no-component-stub": "error" },
+    },
+    exemptionBlock(Object.keys(componentStubAllowlist), ["threa/no-component-stub"]),
     {
       files: ["apps/memory/src/**"],
       rules: {
