@@ -15,7 +15,7 @@ import {
 import { HttpError } from "@threahq/backend-common"
 import { MessageConversationStateRepository } from "./settling-repository"
 import { undeclaredSendPlacement, type PlacementStream } from "./extraction-eligibility"
-import { assignThreadReply } from "./deterministic-assignment"
+import { assignThreadReply, lockThreadPlacement } from "./deterministic-assignment"
 import type { MemoryHost } from "../host"
 
 type AssignerHost = Pick<MemoryHost, "access" | "streams" | "context">
@@ -162,6 +162,8 @@ export const createConversationAssigner = (host: AssignerHost) => ({
     if (!stream) return null
     const placement = await undeclaredSendPlacement(client, host.streams, { workspaceId, stream, authorType })
     if (placement === "thread") {
+      // The reply's row was inserted in this transaction, so no one else can hold it ahead of these locks.
+      await lockThreadPlacement(client, workspaceId, stream)
       return (await assignThreadReply(client, { workspaceId, message, thread: stream, context: host.context })).id
     }
     if (placement !== "clustered") return null

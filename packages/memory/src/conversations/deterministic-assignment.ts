@@ -13,9 +13,10 @@ import { ConversationStatuses } from "@threahq/types"
 /**
  * Places a message without the extractor: into the conversation `findExisting`
  * picks, else a fresh one in the message's stream. The placement is final — no
- * settling row. The caller holds the message's row lock and the lock that keeps
- * two placements racing in one stream from both minting (INV-20). The message's
- * own threads follow it there.
+ * settling row. The caller holds the message's row lock and the lock its kind of
+ * placement serializes on, so two of that kind can't both mint (INV-20): the
+ * stream row for an agent reply, `lockThreadPlacement` for a thread reply. The
+ * message's own threads follow it there.
  */
 export async function assignWithoutExtraction(
   client: PoolClient,
@@ -62,10 +63,12 @@ export async function assignWithoutExtraction(
 }
 
 /**
- * Takes the locks a reply placement in `thread` needs, before the reply's own
- * row: a per-thread advisory lock, so two replies can't both mint the thread's
- * conversation, then the anchor row, share-locked, so a pass moving the anchor
- * commits before the reply reads its placement. No stream row is locked: message
+ * Takes the locks a user reply's placement in `thread` needs, before the reply's
+ * own row: a per-thread advisory lock, so two user replies can't both mint the
+ * thread's conversation, then the anchor row, share-locked, so a pass moving the
+ * anchor commits before the reply reads its placement. An agent reply locks the
+ * thread's stream row instead, so it isn't serialized against a user reply by
+ * this lock. No stream row is locked here: message
  * writers lock a thread's row after its replies (memory ingest) or before them
  * (Threa), and a move locks an anchor before re-parenting its thread, so any
  * stream lock here closes a cycle with one of them. False when the anchor is gone.
@@ -81,7 +84,8 @@ export async function lockThreadPlacement(client: PoolClient, workspaceId: strin
 /**
  * A reply in a message-anchored thread joins its anchor's conversation. Until
  * the anchor has one, the thread holds its own, which the anchor's placement
- * later folds into the anchor's (`moveThreadsWithAnchors`).
+ * later folds into the anchor's (`moveThreadsWithAnchors`). The caller holds
+ * `lockThreadPlacement` for the thread.
  */
 export async function assignThreadReply(
   client: PoolClient,
@@ -94,7 +98,6 @@ export async function assignThreadReply(
 ): Promise<Conversation> {
   const { workspaceId, message, thread, context } = params
   const anchorId = thread.parentAnchorId!
-  await lockThreadPlacement(client, workspaceId, thread)
   return assignWithoutExtraction(client, {
     workspaceId,
     message,
