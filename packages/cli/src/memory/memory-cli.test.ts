@@ -122,7 +122,7 @@ test("messages sends the query and every flag to /search, dates as UTC instants"
   })
 })
 
-test("--mine asks /me for the caller and filters on that owner, from both bins", async () => {
+test("should ask /me for the caller and filter on that owner under the owner-filter API version when --mine is given, from both bins", async () => {
   const threaConfig = { ...fake.config, output: "text" as const }
   const exits = [
     (await memory(["list", "--mine"])).exitCode,
@@ -135,15 +135,15 @@ test("--mine asks /me for the caller and filters on that owner, from both bins",
   expect({
     exits,
     meCalls: fake.requests.filter((request) => request.path.endsWith("/me")).length,
-    bodies: searches.map((request) => request.body),
+    searches: searches.map(({ body, threaVersion }) => ({ body, threaVersion })),
   }).toEqual({
     exits: [0, 0, 0, 0],
     meCalls: 4,
-    bodies: [
-      { ownerUserId: "usr_ada" },
-      { query: "launch", ownerUserId: "usr_ada" },
-      { ownerUserId: "usr_ada" },
-      { ownerUserId: "usr_ada" },
+    searches: [
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { query: "launch", ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
     ],
   })
 })

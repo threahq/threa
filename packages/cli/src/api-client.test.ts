@@ -99,3 +99,32 @@ test("a hung request aborts at the timeout and maps to a TIMEOUT ThreaApiError",
   expect(error.code).toBe("TIMEOUT")
   expect(error.message).toContain("timed out after 20ms")
 })
+
+test("should time out when the response body stalls after headers arrive", async () => {
+  const headersThenStalledBody = ((_url: unknown, init?: RequestInit) =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            init?.signal?.addEventListener("abort", () =>
+              controller.error(Object.assign(new Error("The operation was aborted."), { name: "AbortError" }))
+            )
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    )) as unknown as typeof fetch
+  fetchSpy.mockImplementation(headersThenStalledBody)
+  const client = new ThreaApiClient({
+    baseUrl: "https://app.threa.io",
+    workspaceId: "ws_1",
+    apiKey: "threa_uk_secret",
+    timeoutMs: 20,
+  })
+
+  const error = (await client.get("/me").catch((e) => e)) as ThreaApiError
+  expect({ isApiError: error instanceof ThreaApiError, code: error.code }).toEqual({
+    isApiError: true,
+    code: "TIMEOUT",
+  })
+})
