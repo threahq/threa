@@ -35,17 +35,11 @@ import {
 import { MessageRepository, type Message } from "../messaging"
 import { StreamContextRepository, contextSnippet, type NewStreamContextItem } from "../stream-context"
 import { findSharedTree, viewAsPartner } from "../stream-connections"
-import {
-  assertStreamWritable,
-  createStreamReadOnlyError,
-  StreamEventRepository,
-  StreamRepository,
-  streamAccess,
-} from "../streams"
+import { assertStreamWritable, createStreamReadOnlyError, StreamEventRepository, StreamRepository } from "../streams"
 import { WorkspaceSettingsRepository } from "../workspace-settings"
 import { UserRepository } from "../workspaces"
 import { publishMemoCardUpdates } from "./embed-summaries"
-import { threaSqlExtensions } from "./threa-memory-queries"
+import { threaMemoryQueries } from "./threa-memory-queries"
 
 export const threaStreamGate: StreamGate = {
   isSealed: (db, workspaceId, streamId) => E2eStreamsRepository.isE2eStream(db, workspaceId, streamId),
@@ -285,13 +279,12 @@ const threaWriteAuthority: WriteAuthority = {
 
 export function createThreaMemoryHost(deps: { residency: AIResidencyPolicy }): MemoryHost {
   return {
-    access: streamAccess,
+    ...threaMemoryQueries,
     streams: threaStreamGate,
     partner: threaPartnerView,
     context: threaContextEnrichment,
     actors: threaActorDirectory,
     captures: threaCaptureTimeline,
-    sql: threaSqlExtensions,
     writes: threaWriteAuthority,
     residency: deps.residency,
   }
