@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test"
+import { ORIGINAL_HOST_HEADER } from "@threahq/types"
 import { TestClient, loginAs } from "../client"
 
 describe("Auth", () => {
@@ -53,6 +54,20 @@ describe("Auth", () => {
       expect(state).toBeTruthy()
       const decoded = Buffer.from(state!, "base64").toString("utf-8")
       expect(decoded).toBe("admin.threa.io|/")
+    })
+
+    test("should use the router original-host header over X-Forwarded-Host when both are set", async () => {
+      const client = new TestClient()
+      const res = await client.request("GET", "/api/auth/login?redirect_to=%2F", undefined, {
+        [ORIGINAL_HOST_HEADER]: "admin.threa.io",
+        "X-Forwarded-Host": "control-plane.up.railway.app",
+      })
+
+      const url = new URL(res.headers.get("location")!, "http://localhost")
+      expect({ status: res.status, redirectUri: url.searchParams.get("redirect_uri") }).toEqual({
+        status: 302,
+        redirectUri: "https://admin.threa.io/api/auth/callback",
+      })
     })
 
     test("GET /api/auth/login does NOT override redirect URI for unrelated forwarded hosts", async () => {

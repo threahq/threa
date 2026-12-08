@@ -122,6 +122,32 @@ describe("Multi-account /api/accounts", () => {
     expect(missing.status).toBe(404)
   })
 
+  test("should land on /workspaces?accountAdded=1 when an add completes from a deep state path", async () => {
+    const deepState = Buffer.from("add|/w/ws_previous/s/stream_previous?panel=thread").toString("base64")
+    const viaCallback = new TestClient()
+    await loginAs(viaCallback, uniqueEmail("acc-deep-callback-a"), "Deep Callback A")
+    const addedViaCallback = await loginAs(new TestClient(), uniqueEmail("acc-deep-callback-b"), "Deep Callback B")
+    const callback = await viaCallback.get(
+      `/api/auth/callback?code=test_code_${addedViaCallback.id}&state=${deepState}`
+    )
+
+    const viaStubForm = new TestClient()
+    await loginAs(viaStubForm, uniqueEmail("acc-deep-form-a"), "Deep Form A")
+    const stubForm = await viaStubForm.post("/test-auth-login", {
+      email: uniqueEmail("acc-deep-form-b"),
+      name: "Deep Form B",
+      state: deepState,
+    })
+
+    expect({
+      callback: { status: callback.status, location: callback.headers.get("location") },
+      stubForm: { status: stubForm.status, location: stubForm.headers.get("location") },
+    }).toEqual({
+      callback: { status: 302, location: "/workspaces?accountAdded=1" },
+      stubForm: { status: 302, location: "/workspaces?accountAdded=1" },
+    })
+  })
+
   test("reaching MAX_ACCOUNTS refuses the add gracefully (302, no error page)", async () => {
     const client = new TestClient()
     const first = await loginAs(client, uniqueEmail("acc-cap-0"), "Cap 0")

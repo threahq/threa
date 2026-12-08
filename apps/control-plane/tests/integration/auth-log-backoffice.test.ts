@@ -78,4 +78,30 @@ describe("backoffice audit middleware", () => {
       detail: { method: "GET", path: "/config", status: 403 },
     })
   })
+
+  test("should record a backoffice request when the client aborts before finish", async () => {
+    const recorded: unknown[] = []
+    const service = {
+      recordBackofficeRequest: async (entry: unknown) => {
+        recorded.push(entry)
+      },
+    } as unknown as AuthLogService
+    const middleware = createBackofficeAuditMiddleware(service)
+    const { req, res } = fakeReqRes({ path: "/workspaces/ws_1/messages" })
+    ;(res as { writableFinished: boolean }).writableFinished = false
+
+    middleware(req, res, () => {})
+    res.emit("close")
+
+    expect(recorded).toEqual([
+      {
+        workosUserId: null,
+        email: null,
+        ip: "203.0.113.5",
+        userAgent: "backoffice-ua",
+        outcome: "success",
+        detail: { method: "GET", path: "/workspaces/ws_1/messages", status: 200, aborted: true },
+      },
+    ])
+  })
 })
