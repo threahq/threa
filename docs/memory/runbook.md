@@ -180,7 +180,7 @@ npx -y -p @threahq/cli memory connect --url https://memory.example.com
 
 1. The CLI asks `POST /api/oauth/device_authorization` for a code pair, prints the link and the code, and polls `POST /api/oauth/token`.
 2. The person opens `/connect?code=…`. The page shows the code and the device's host name and says to continue only if the code matches the terminal. Continuing binds the grant to this browser with a cookie and sends it to `SIGN_IN_URL?link=<token>`.
-3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users, and answers with a `finishUrl`.
+3. The identity integration signs the person in (the bridge runs its Slack install) and calls `POST /api/ingest/v1/vouch` with its integration key. Memory resolves the external user in the key's own workspace and source, refuses guests, external and deactivated users (denying the grant), and answers with a `finishUrl`.
 4. The integration redirects the browser to `finishUrl`. Memory approves the grant only if the browser still holds the cookie from step 2. Any other browser that opens `finishUrl` denies the grant instead: the link is spent, the CLI's poll gets `access_denied`, and the person runs `memory connect` again.
 5. The CLI's next poll gets a `mem_pk_` key, its workspace and user, and writes `~/.threa/memory.json` with mode 0600. It then revokes the key the file held before with `DELETE /keys/current`; if that fails, it warns and the old key stays valid.
 
@@ -191,7 +191,7 @@ The vouch contract, for an identity integration. The Slack bridge is the one tha
 - Its sign-in page receives the link token as the `link` query parameter and keeps it server-side across its own sign-in.
 - After sign-in it calls `POST /api/ingest/v1/vouch` with `Authorization: Bearer mem_ik_…` and the JSON body `{ "linkToken", "externalUserId", "externalTeamId" }`, the user's ids at the source (for Slack, the user and team ids).
 - `200 { "finishUrl" }`: redirect the browser to `finishUrl` with a 302 or 303. It is always on `MEMORY_PUBLIC_URL`'s origin; refuse anything else.
-- `403 USER_NOT_ELIGIBLE`: the user is not ingested in this workspace, or is a guest, external or deactivated. Show that they cannot get a key.
+- `403 USER_NOT_ELIGIBLE`: the user is not ingested in this workspace, or is a guest, external or deactivated. Show that they cannot get a key. The grant is denied and the link spent, so the CLI's poll gets `access_denied` and stops.
 - `404 NOT_FOUND`: the link is unknown, already used or expired. Tell them to run `memory connect` again.
 - `400 VALIDATION_ERROR` for a malformed body; `401` for a bad key.
 

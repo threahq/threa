@@ -197,6 +197,16 @@ export const DeviceAuthorizationRepository = {
   },
 
   /** approved → claimed. Runs in the transaction that mints the key, so a lost race mints nothing. */
+  /** pending → denied when the integration refuses the person who signed in; the link is spent as a vouch spends it. */
+  async refuse(db: Querier, params: { linkTokenHash: string; now: Date }): Promise<void> {
+    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by the link hash
+    await db.query(sql`
+      UPDATE device_authorizations
+      SET status = 'denied', link_token_hash = NULL
+      WHERE link_token_hash = ${params.linkTokenHash} AND status = 'pending' AND expires_at > ${params.now}
+    `)
+  },
+
   async claim(db: Querier, id: string, now: Date): Promise<boolean> {
     // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by primary key
     const result = await db.query(sql`

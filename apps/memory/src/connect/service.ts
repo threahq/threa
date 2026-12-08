@@ -128,7 +128,8 @@ export class ConnectService {
 
   /**
    * An identity integration vouches that the browser holding `linkToken` signed in as this external user of its source.
-   * The user is resolved only within the key's workspace and source.
+   * The user is resolved only within the key's workspace and source. Refusing the user denies the grant, so the
+   * device's poll ends with `access_denied` instead of running out the TTL.
    */
   async vouch(
     principal: IntegrationPrincipal,
@@ -137,7 +138,7 @@ export class ConnectService {
     const [identity] = await UserExternalIdentityRepository.findByIdentities(this.pool, principal.workspaceId, [
       { provider: principal.source, externalTeamId: input.externalTeamId, externalUserId: input.externalUserId },
     ])
-    if (!identity) throw notEligible()
+    if (!identity) return this.refuse(input.linkToken)
     const finishNonce = mintSecret()
     const vouched = await DeviceAuthorizationRepository.vouch(this.pool, {
       linkTokenHash: hashSecret(input.linkToken),
@@ -153,9 +154,14 @@ export class ConnectService {
       return { finishUrl: finishUrl.toString() }
     }
     if (!(await IngestUserRepository.isKeyEligible(this.pool, principal.workspaceId, identity.userId))) {
-      throw notEligible()
+      return this.refuse(input.linkToken)
     }
     throw new HttpError("No sign-in is waiting for that link", { status: 404, code: "NOT_FOUND" })
+  }
+
+  private async refuse(linkToken: string): Promise<never> {
+    await DeviceAuthorizationRepository.refuse(this.pool, { linkTokenHash: hashSecret(linkToken), now: this.now() })
+    throw notEligible()
   }
 
   /**

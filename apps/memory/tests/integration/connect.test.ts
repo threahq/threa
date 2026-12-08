@@ -458,27 +458,39 @@ describe("memory connect device grant", () => {
     expect(await grantRow(http, grant.device_code)).toMatchObject({ status: "vouched", user_id: http.userId })
   })
 
-  test("vouch for an external, guest or deactivated user is 403 and the grant is untouched", async () => {
+  test("vouch for an unknown, external, guest or deactivated user is 403, denies the grant and spends the link, so the device's poll is access_denied", async () => {
     const workspaceId = http.workspaceId
     await http.app.seedUser({ workspaceId, name: "Synthetic Partner", externalUserId: "U0SYNTHX1", external: true })
     await http.app.seedUser({ workspaceId, name: "Synthetic Guest", externalUserId: "U0SYNTHX2", guest: true })
     await http.app.seedUser({ workspaceId, name: "Synthetic Gone", externalUserId: "U0SYNTHX3", deactivated: true })
-    const grant = await authorize(http)
-    const linkToken = await confirm(new Browser(http.app.baseUrl), grant.user_code)
+    const refuse = async (externalUserId: string) => {
+      const grant = await authorize(http)
+      const linkToken = await confirm(new Browser(http.app.baseUrl), grant.user_code)
+      return {
+        vouch: await vouch(http, http.integrationKey, linkToken, externalUserId),
+        row: await grantRow(http, grant.device_code),
+        poll: (await pollOnTime(http, grant.device_code)).body,
+        retry: (await vouch(http, http.integrationKey, linkToken)).status,
+      }
+    }
     const refused = {
-      status: 403,
-      body: { error: "That user is not ingested, or is a guest, external or deactivated", code: "USER_NOT_ELIGIBLE" },
+      vouch: {
+        status: 403,
+        body: { error: "That user is not ingested, or is a guest, external or deactivated", code: "USER_NOT_ELIGIBLE" },
+      },
+      row: { ...CONFIRMED_ROW, status: "denied", has_link: false },
+      poll: { error: "access_denied" },
+      retry: 404,
     }
     expect([
-      await vouch(http, http.integrationKey, linkToken, "U0SYNTHX1"),
-      await vouch(http, http.integrationKey, linkToken, "U0SYNTHX2"),
-      await vouch(http, http.integrationKey, linkToken, "U0SYNTHX3"),
-      await vouch(http, http.integrationKey, linkToken, "U0SYNTHNONE"),
+      await refuse("U0SYNTHX1"),
+      await refuse("U0SYNTHX2"),
+      await refuse("U0SYNTHX3"),
+      await refuse("U0SYNTHNONE"),
     ]).toEqual([refused, refused, refused, refused])
-    expect(await grantRow(http, grant.device_code)).toEqual(CONFIRMED_ROW)
   })
 
-  test("vouch with another workspace's integration key for the same external id is 403 and changes nothing", async () => {
+  test("vouch with another workspace's integration key for the same external id is 403 and denies the grant", async () => {
     const otherWorkspace = await http.app.createWorkspace()
     const grant = await authorize(http)
     const linkToken = await confirm(new Browser(http.app.baseUrl), grant.user_code)
@@ -486,8 +498,8 @@ describe("memory connect device grant", () => {
       status: 403,
       body: { error: "That user is not ingested, or is a guest, external or deactivated", code: "USER_NOT_ELIGIBLE" },
     })
-    expect(await grantRow(http, grant.device_code)).toEqual(CONFIRMED_ROW)
-    expect((await vouch(http, http.integrationKey, linkToken)).status).toBe(200)
+    expect(await grantRow(http, grant.device_code)).toEqual({ ...CONFIRMED_ROW, status: "denied", has_link: false })
+    expect((await pollOnTime(http, grant.device_code)).body).toEqual({ error: "access_denied" })
   })
 
   test("confirm form CSRF: a POST without the cookie or with a wrong value is 403 and binds nothing", async () => {
