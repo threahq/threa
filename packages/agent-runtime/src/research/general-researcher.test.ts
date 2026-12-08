@@ -118,6 +118,23 @@ describe("runGeneralResearch provenance", () => {
     expect(result.provenanceStreamIds).toEqual(["stream_private"])
     expect(result.sources).toEqual([])
   })
+
+  test("should return partial findings when the loop exhausts its iterations without sending a message", async () => {
+    const readForever = buildDeps(() => ({
+      text: "",
+      toolCalls: [{ toolCallId: "tc_1", toolName: "get_stream_messages", input: {} }],
+      response: { messages: [{ role: "assistant", content: "" }] },
+    }))
+
+    const result = await runGeneralResearch(readForever, baseInput({ tools: [readingTool()] }))
+
+    expect({
+      brief: result.brief,
+      partial: result.partial,
+      partialReason: result.partialReason,
+      provenanceStreamIds: result.provenanceStreamIds,
+    }).toEqual({ brief: "", partial: true, partialReason: "max_iterations", provenanceStreamIds: ["stream_private"] })
+  })
 })
 
 describe("runGeneralResearch is not behind the persona output guard", () => {

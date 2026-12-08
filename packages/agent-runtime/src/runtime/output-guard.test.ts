@@ -41,6 +41,12 @@ describe("findInternalSyntax", () => {
 That shouldn't have been sent.`
     expect(findInternalSyntax(content)).toBeNull()
   })
+
+  test("should reject tool-call markup when a stray backtick run precedes it on the same line", () => {
+    expect(
+      findInternalSyntax('Run `bun test then <invoke name="workspace_research"> and check `notes` after')
+    ).toContain("tool-call markup")
+  })
 })
 
 describe("findInternalSyntax code-quoting forms", () => {

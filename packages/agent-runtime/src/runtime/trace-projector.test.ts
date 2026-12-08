@@ -298,6 +298,24 @@ describe("TraceProjector tool effects", () => {
     expect(effected).toEqual([{ id: 1, effects }])
   })
 
+  it("should finalize the step and then rethrow when the effects sink throws", async () => {
+    const { sink, completed } = createSinkStub()
+    const sinkFailure = new Error("effects write failed")
+    const projector = new TraceProjector({
+      ...sink,
+      effects: async () => {
+        throw sinkFailure
+      },
+    })
+
+    await projector.handle(toolStart("tc_1"))
+    const thrown = await projector
+      .handle(complete({ effects: [{ kind: "memo", label: "Tide notes", target: "memo_1" }] }))
+      .catch((error: unknown) => error)
+
+    expect({ thrown, completedIds: completed.map(({ id }) => id) }).toEqual({ thrown: sinkFailure, completedIds: [1] })
+  })
+
   it("stamps nothing for a guardian-denied call, which wrote nothing", async () => {
     const { sink, effected, completed } = createSinkStub()
     const projector = new TraceProjector(sink)

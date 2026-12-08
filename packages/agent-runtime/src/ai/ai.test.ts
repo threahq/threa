@@ -883,4 +883,17 @@ describe("applyCacheBreakpoints — volatile system tail", () => {
       { role: "system", content: "## Current Time\n\n10:00" },
     ])
   })
+
+  it("should join volatileSystem into system when the provider takes no cache breakpoint", () => {
+    const messages = [{ role: "user" as const, content: "hi" }]
+
+    expect(
+      applyCacheBreakpoints({
+        system: "You are Ariadne.",
+        volatileSystem: "## Current Time\n\n10:00",
+        messages,
+        modelString: "openrouter:openai/gpt-5.5",
+      })
+    ).toEqual({ system: "You are Ariadne.\n\n## Current Time\n\n10:00", messages })
+  })
 })
