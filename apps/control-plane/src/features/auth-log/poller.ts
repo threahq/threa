@@ -99,6 +99,7 @@ export class AuthLogPoller {
           drained = true
         }
       }
+      await this.lock.markHealthy()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       logger.error({ err }, "auth_log event poller tick failed")
