@@ -74,13 +74,13 @@ function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError
 /**
  * Heals what the Events API lost, and backfills an install, by reading history the way the event worker reads one
  * message: each page goes through the planner and the delivery, and a cursor moves only once memory acknowledged the
- * page, a message it refused for good dropped from it. Never infers a delete from a message missing in history (a delete is terminal and only Slack says so: an event,
- * or a tombstone standing in a deleted thread parent's place).
+ * page, a message it refused for good dropped from it. Never infers a delete from a message missing in history (a
+ * delete is terminal and only Slack says so: an event, or a tombstone standing in a deleted thread parent's place).
  *
  * A walk reads a conversation's history between its floor (the high-water mark less a day; 30 days back for a
  * conversation without one, and once a day for every other) and now, holding every page and delivering nothing, then
- * sends what is new or edited since the high-water mark oldest page first,
- * because memory places each message after the ones older than it. Each page goes out with the threads of its parents,
+ * sends what is new or edited since the high-water mark oldest page first, because memory places each message after
+ * the ones older than it. Each page goes out with the threads of its parents,
  * and once memory acknowledged both the high-water mark moves to the page's newest message: everything at or below it
  * is in memory, so a walk cut short by a crash, a redeploy or memory being down leaves the next walk to start from it.
  * Threads are walked oldest reply first and keep their own cursor.

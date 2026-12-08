@@ -62,7 +62,8 @@ export class IngestPlanner {
    * memory is owed for their authors and mentioned users, and by the container (and, unless public, its members)
    * when the mirror has not delivered it in the last six hours or `snapshotMembers` asks for a fresh snapshot. A
    * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. Memory
-   * owns the switch for a conversation and answers `container_off` for one that is off. `plan` is null when no message is kept; `skipped` says why each other message was left out.
+   * owns the switch for a conversation and answers `container_off` for one that is off. `plan` is null when no message
+   * is kept; `skipped` says why each other message was left out.
    */
   async planMessages(
     session: SlackTokenSession,
