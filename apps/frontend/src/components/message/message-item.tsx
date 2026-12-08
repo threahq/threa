@@ -705,7 +705,7 @@ export function MessageItem({
   // open the media gallery / download via AttachmentList.
   const body = (
     <>
-      <LinkPreviewProvider siteIcons={rowStream !== undefined && rowStream.e2eEnabled !== true}>
+      <LinkPreviewProvider stream={rowStream}>
         {attachments.length > 0 ? (
           <AttachmentProvider
             workspaceId={workspaceId}

@@ -13,8 +13,15 @@ export function useLinkPreviewContext() {
   return useContext(LinkPreviewContext)
 }
 
-export function LinkPreviewProvider({ siteIcons, children }: { siteIcons: boolean; children: ReactNode }) {
+export function LinkPreviewProvider({
+  stream,
+  children,
+}: {
+  stream: { e2eEnabled?: boolean } | undefined
+  children: ReactNode
+}) {
   const [hoveredLinkUrl, setHoveredLinkUrl] = useState<string | null>(null)
+  const siteIcons = stream !== undefined && stream.e2eEnabled !== true
 
   const handleSetHoveredUrl = useCallback((url: string | null) => {
     setHoveredLinkUrl(url)

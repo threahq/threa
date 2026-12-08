@@ -19,7 +19,13 @@ function settleFavicon(src: string, outcome: "load" | "error") {
   })
 }
 
-function renderMarkdown(content: string, context: "message" | "encrypted message" | "elsewhere" = "message") {
+const STREAM_BY_CONTEXT = {
+  message: { e2eEnabled: false },
+  "encrypted message": { e2eEnabled: true },
+  "unresolved stream": undefined,
+}
+
+function renderMarkdown(content: string, context: keyof typeof STREAM_BY_CONTEXT | "elsewhere" = "message") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const markdown = <MarkdownContent content={content} />
   return render(
@@ -32,7 +38,7 @@ function renderMarkdown(content: string, context: "message" | "encrypted message
               context === "elsewhere" ? (
                 markdown
               ) : (
-                <LinkPreviewProvider siteIcons={context === "message"}>{markdown}</LinkPreviewProvider>
+                <LinkPreviewProvider stream={STREAM_BY_CONTEXT[context]}>{markdown}</LinkPreviewProvider>
               )
             }
           />
@@ -92,6 +98,18 @@ describe("MarkdownContent external links", () => {
         img: null,
       },
     ])
+  })
+
+  it("should draw no favicon when the stream is end-to-end encrypted", () => {
+    renderMarkdown("Read [the docs](https://docs.example.com/a).", "encrypted message")
+    const encrypted = links().map((link) => link.img)
+    renderMarkdown("Read [other](https://other.example.com/b).", "unresolved stream")
+
+    expect({ encrypted, unresolved: links().map((link) => link.img), requests: faviconRequests.length }).toEqual({
+      encrypted: [null],
+      unresolved: [null, null],
+      requests: 0,
+    })
   })
 
   it("should keep the label and draw each host's favicon, the globe once the host has none", () => {

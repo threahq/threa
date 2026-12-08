@@ -624,7 +624,7 @@ function MessageLayout({
   const runFold = useRunFoldBody(payload.messageId)
   const galleryHost = useAttachmentGalleryHost()
   const messageBody = children ?? (
-    <LinkPreviewProvider siteIcons={encryption !== undefined && !encryption.e2eEnabled}>
+    <LinkPreviewProvider stream={encryption}>
       <AttachmentProvider
         workspaceId={workspaceId}
         attachments={payload.attachments ?? NO_ATTACHMENTS}
