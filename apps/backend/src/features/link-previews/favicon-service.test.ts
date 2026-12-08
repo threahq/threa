@@ -86,6 +86,24 @@ describe("LinkFaviconService.ensureForPage", () => {
     }).toEqual({ kept: false, retried: true, fetched: ["https://example.com/favicon.ico"], stored: ["example.com"] })
   })
 
+  test("should still retry a remembered miss when a live refresh of the host is in flight", async () => {
+    const miss = { ...row(new Date(Date.now() + 60_000)), contentType: null, bytes: null }
+    const repo = spyRepo(miss)
+    spyOn(globalThis, "fetch").mockImplementation(fetchImpl(async (input) => imageResponse(PNG, String(input))))
+    const service = new LinkFaviconService({ pool })
+
+    const [live, retried] = await Promise.all([
+      service.ensureForPage("ws_1", "https://example.com/a", null),
+      service.ensureForPage("ws_1", "https://example.com/b", null, { retryMiss: true }),
+    ])
+
+    expect({ live, retried, stored: repo.storeIcon.mock.calls.map((c) => c[1].host) }).toEqual({
+      live: false,
+      retried: true,
+      stored: ["example.com"],
+    })
+  })
+
   test("should fetch and store the icon with the 30 day TTL when the row has expired", async () => {
     setSystemTime(NOW)
     const repo = spyRepo(row(new Date(NOW.getTime() - 1000)))

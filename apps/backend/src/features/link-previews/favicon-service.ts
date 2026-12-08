@@ -126,7 +126,8 @@ export class LinkFaviconService {
 
   /**
    * Resolves whether the host has an icon. Concurrent calls for one host share a single refresh: links in a message
-   * hydrate in parallel. `retryMiss` refetches a host whose remembered miss has not expired yet.
+   * hydrate in parallel. `retryMiss` refetches a host whose remembered miss has not expired yet, so it never joins a
+   * refresh that would answer from that miss.
    */
   async ensureForPage(
     workspaceId: string,
@@ -137,7 +138,7 @@ export class LinkFaviconService {
     const host = linkFaviconHost(pageUrl)
     if (!host) return false
 
-    const key = `${workspaceId} ${host}`
+    const key = `${workspaceId} ${host} ${retryMiss}`
     let refresh = this.refreshes.get(key)
     if (!refresh) {
       refresh = this.refresh(workspaceId, host, pageUrl, declaredIconUrl, retryMiss).finally(() =>
