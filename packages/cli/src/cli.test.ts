@@ -168,6 +168,28 @@ test("search what=messages posts to /messages/search and maps --stream to stream
   expect(body.limit).toBe(5)
 })
 
+test("search --limit is capped per --what: 50 for messages and attachments, 100 for memos, before any request", async () => {
+  fetchSpy.mockResolvedValue(jsonResponse(200, { data: [] }))
+  const outcome = async (what: string, limit: string) => {
+    const result = await run(["search", "x", "--what", what, "--limit", limit, "--json"], { config: TEST_CONFIG })
+    return result.exitCode === 0 ? 0 : (JSON.parse(result.stderr) as { message: string }).message
+  }
+
+  expect({
+    messages: await outcome("messages", "51"),
+    attachments: await outcome("attachments", "51"),
+    memos: await outcome("memos", "100"),
+    memosOver: await outcome("memos", "101"),
+    requests: fetchSpy.mock.calls.length,
+  }).toEqual({
+    messages: '--limit must be an integer from 1 to 50, got "51"',
+    attachments: '--limit must be an integer from 1 to 50, got "51"',
+    memos: 0,
+    memosOver: '--limit must be an integer from 1 to 100, got "101"',
+    requests: 1,
+  })
+})
+
 test("find-by-metadata parses k=v positionals into the metadata body", async () => {
   fetchSpy.mockResolvedValue(jsonResponse(200, { data: [] }))
 

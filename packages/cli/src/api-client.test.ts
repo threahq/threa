@@ -76,6 +76,30 @@ test("should keep the details an error body carries so a caller can recover", as
   })
 })
 
+test("should name each field a validation error's details list, keeping the code", async () => {
+  fetchSpy.mockResolvedValue(
+    jsonResponse(400, {
+      error: "Invalid request body",
+      code: "VALIDATION_ERROR",
+      details: [
+        { code: "invalid_format", path: ["after"], message: "Invalid ISO datetime" },
+        { code: "too_big", path: ["limit"], message: "Too big: expected number to be <=100" },
+        { code: "custom", path: [], message: "Pass a query or a filter" },
+      ],
+    })
+  )
+  const client = makeClient()
+
+  const error = await client.post("/memos/search", { after: "x" }).catch((e) => e)
+
+  expect(toErrorShape(error)).toEqual({
+    code: "VALIDATION_ERROR",
+    message:
+      "Invalid request body (after: Invalid ISO datetime; limit: Too big: expected number to be <=100; " +
+      "Pass a query or a filter)",
+  })
+})
+
 test("404 carries the missing-scope hint", async () => {
   fetchSpy.mockResolvedValue(jsonResponse(404, { error: "no stream", code: "NOT_FOUND" }))
   const client = makeClient()
