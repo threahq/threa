@@ -92,6 +92,7 @@ export async function syncEditedSuggestions(
 }
 
 async function publishSuggestionUpserts(tx: PoolClient, workspaceId: string, rows: SavedSuggestion[]): Promise<void> {
+  if (rows.length === 0) return
   await OutboxRepository.insertMany(
     tx,
     rows.map((row) => ({
