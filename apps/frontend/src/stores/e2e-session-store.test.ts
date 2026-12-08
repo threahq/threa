@@ -217,6 +217,23 @@ describe("e2e session store — keep me unlocked on this device", () => {
     })
   })
 
+  it("should unlock when the device-key write fails with trustDevice", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
+    await lock(WORKSPACE_ID, USER_ID)
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.spyOn(db.e2eDeviceKeys, "put").mockRejectedValue(new DOMException("quota", "QuotaExceededError"))
+
+    const result = await unlock(WORKSPACE_ID, USER_ID, "pp", { trustDevice: true })
+
+    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
+    expect({ result, status: state.status, error: state.error, deviceTrusted: state.deviceTrusted }).toEqual({
+      result: { trustRequested: true, trustPersisted: false },
+      status: "unlocked",
+      error: null,
+      deviceTrusted: false,
+    })
+  })
+
   it("lock forgets the device key so a reload requires the passphrase again", async () => {
     await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
     expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()

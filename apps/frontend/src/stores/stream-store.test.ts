@@ -601,6 +601,19 @@ describe("bounded timeline read — tail and prefix", () => {
     expect(renderedIds.filter((id) => !raisedIds.has(id)).length).toBeGreaterThan(0)
   })
 
+  it("should keep each read stamp when two reads share one result array", () => {
+    const shared = [makeBroadcastEvent(STREAM, "1", "1"), makeBroadcastEvent(STREAM, "2", "2")]
+
+    const prefix = stampStreamEvents(shared, WORKSPACE_ID, STREAM, null)
+    const tail = stampStreamEvents(shared, WORKSPACE_ID, STREAM, 2)
+
+    expect({ prefixFloor: prefix.__tailFloor, tailFloor: tail.__tailFloor, distinct: prefix !== tail }).toEqual({
+      prefixFloor: null,
+      tailFloor: 2,
+      distinct: true,
+    })
+  })
+
   it("a message arriving mid-latch never composes a window with a hole in it", async () => {
     // The pre-latch tail is the UNANCHORED capped read, whose lower bound moves
     // with every arriving message. Pairing it with an anchored prefix drops the

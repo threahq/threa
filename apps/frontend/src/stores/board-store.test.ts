@@ -3,6 +3,7 @@ import { __resetConversationMessageSnapshots } from "@/stores/conversation-messa
 import { renderHook, waitFor } from "@testing-library/react"
 import Dexie from "dexie"
 import { db } from "@/db"
+import { ThreaDatabase, getActiveDb, setActiveDb } from "@/db/database"
 import {
   seedBoardPosts,
   mergeBoardConversation,
@@ -288,6 +289,29 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
       openingMessage: { id: "msg_real", contentMarkdown: "server markdown" },
       conversation: { streamId: "stream_real", messageIds: ["msg_real"] },
     })
+  })
+
+  it("should reconcile into the composing account database when the account switched mid-send", async () => {
+    const previous = getActiveDb()
+    const composing = new ThreaDatabase("board_reconcile_composing")
+    const replacement = new ThreaDatabase("board_reconcile_replacement")
+    try {
+      setActiveDb(composing)
+      await putOptimisticBoardPost(WORKSPACE_ID, stub)
+      setActiveDb(replacement)
+
+      await reconcileOptimisticBoardPost(WORKSPACE_ID, real, composing)
+
+      const row = await composing.conversations.get([WORKSPACE_ID, "conv_new"])
+      expect({
+        composingOpening: row?.openingMessage?.id,
+        replacementRow: await replacement.conversations.get([WORKSPACE_ID, "conv_new"]),
+      }).toEqual({ composingOpening: "msg_real", replacementRow: undefined })
+    } finally {
+      setActiveDb(previous)
+      await composing.delete()
+      await replacement.delete()
+    }
   })
 
   it("cancelled mid-send (no row): does NOT resurrect the card", async () => {

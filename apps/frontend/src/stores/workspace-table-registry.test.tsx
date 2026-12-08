@@ -3,6 +3,7 @@ import { render, renderHook, waitFor } from "@testing-library/react"
 import { useSyncExternalStore } from "react"
 import { whenReadsSettled } from "./apply-window"
 import { db, type CachedWorkspaceUser } from "@/db"
+import { ThreaDatabase, getActiveDb, setActiveDb } from "@/db/database"
 import { resetWorkspaceStoreCache, useWorkspaceUsers } from "./workspace-store"
 import {
   getWorkspaceTableSnapshot,
@@ -115,5 +116,39 @@ describe("workspace table registry", () => {
 
     rerender({ workspaceId: OTHER_WORKSPACE })
     await waitFor(() => expect(result.current.map((row) => row.id)).toEqual(["user_other"]))
+  })
+
+  it("should not answer one account reads from another account entry for the same workspace", async () => {
+    const previous = getActiveDb()
+    const accountA = new ThreaDatabase("table_registry_account_a")
+    const accountB = new ThreaDatabase("table_registry_account_b")
+    const ids = () => getWorkspaceTableSnapshot(WORKSPACE, "users")?.map((row) => row.id)
+    try {
+      await accountA.workspaceUsers.put(makeUser("alice"))
+      await accountB.workspaceUsers.put(makeUser("bob"))
+
+      setActiveDb(accountA)
+      const unsubscribeA = subscribeWorkspaceTable(WORKSPACE, "users", () => {})
+      await waitFor(() => expect(ids()).toEqual(["alice"]))
+
+      setActiveDb(accountB)
+      const unsubscribeB = subscribeWorkspaceTable(WORKSPACE, "users", () => {})
+      await waitFor(() => expect(ids()).toEqual(["bob"]))
+      await accountA.workspaceUsers.put(makeUser("alice_2"))
+      const bRows = ids()
+
+      setActiveDb(accountA)
+      await waitFor(() => expect(ids()).toHaveLength(2))
+      const aRows = ids()
+      unsubscribeA()
+      unsubscribeB()
+
+      expect({ aRows, bRows }).toEqual({ aRows: ["alice", "alice_2"], bRows: ["bob"] })
+    } finally {
+      setActiveDb(previous)
+      resetWorkspaceTableRegistry()
+      await accountA.delete()
+      await accountB.delete()
+    }
   })
 })
