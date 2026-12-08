@@ -298,6 +298,70 @@ describe("Context Builder", () => {
         expect(context.threadContext!.path[1].anchorMessage!.content).toContain("parent message")
       })
     })
+
+    test("should omit a soft-deleted thread root from history and breadcrumb when the anchor was deleted", async () => {
+      await withTestTransaction(pool, async (client) => {
+        const workosUserId = userId()
+        const wsId = workspaceId()
+        const channelId = streamId()
+        const threadId = streamId()
+        await WorkspaceRepository.insert(client, {
+          id: wsId,
+          name: "Deleted Root Workspace",
+          slug: `deleted-root-ws-${wsId}`,
+          createdBy: workosUserId,
+        })
+        const ownerUserId = (await addTestMember(client, wsId, workosUserId)).id
+        await StreamRepository.insert(client, {
+          id: channelId,
+          workspaceId: wsId,
+          type: StreamTypes.CHANNEL,
+          displayName: "Discussions",
+          slug: "discussions",
+          visibility: Visibilities.PUBLIC,
+          createdBy: ownerUserId,
+        })
+        const parentMsgId = messageId()
+        await MessageRepository.insert(client, {
+          workspaceId: wsId,
+          id: parentMsgId,
+          streamId: channelId,
+          sequence: BigInt(1),
+          authorId: ownerUserId,
+          authorType: "user",
+          ...testMessageContent("Deleted root that must not reach the prompt"),
+        })
+        const thread = await StreamRepository.insert(client, {
+          id: threadId,
+          workspaceId: wsId,
+          type: StreamTypes.THREAD,
+          displayName: "Thread Discussion",
+          visibility: Visibilities.PRIVATE,
+          parentStreamId: channelId,
+          parentAnchorId: parentMsgId,
+          rootStreamId: channelId,
+          createdBy: ownerUserId,
+        })
+        await MessageRepository.insert(client, {
+          workspaceId: wsId,
+          id: messageId(),
+          streamId: threadId,
+          sequence: BigInt(1),
+          authorId: ownerUserId,
+          authorType: "user",
+          ...testMessageContent("Reply in thread"),
+        })
+        await MessageRepository.softDelete(client, wsId, parentMsgId)
+
+        const context = await buildStreamContext(client, thread)
+
+        expect({
+          history: context.conversationHistory.map((m) => m.contentMarkdown),
+          pinnedHistoryPrefix: context.pinnedHistoryPrefix,
+          anchors: context.threadContext!.path.map((entry) => entry.anchorMessage ?? null),
+        }).toEqual({ history: ["Reply in thread"], pinnedHistoryPrefix: 0, anchors: [null, null] })
+      })
+    })
   })
 
   describe("Budgeted window (C-2b)", () => {
