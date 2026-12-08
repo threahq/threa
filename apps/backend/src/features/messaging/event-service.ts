@@ -361,6 +361,20 @@ async function assertNotShared(client: PoolClient, workspaceId: string, stream: 
  */
 const MOVED_MESSAGE_PREVIEW_CHAR_CAP = 200
 
+/**
+ * An attachment id that resolves to no row is the caller's mistake, not a
+ * server failure: a draft restored from another device or workspace can still
+ * carry refs to attachments the reservation sweep deleted. A 400 with a code
+ * lets the client drop the dead chip instead of retrying the send forever.
+ */
+function assertAllAttachmentsFound(found: number, requested: string[]): void {
+  if (found === requested.length) return
+  throw new HttpError("Invalid attachment IDs: not all attachments were found", {
+    status: 400,
+    code: "MESSAGE_INVALID_ATTACHMENT_IDS",
+  })
+}
+
 function canonicalMoveLeasePayload(params: {
   sourceStreamId: string
   targetMessageId: string
@@ -754,9 +768,7 @@ export class EventService {
     const attachmentsToReference: string[] = []
     if (params.attachmentIds && params.attachmentIds.length > 0) {
       const attachments = await AttachmentRepository.findByIds(client, params.workspaceId, params.attachmentIds)
-      if (attachments.length !== params.attachmentIds.length) {
-        throw new Error("Invalid attachment IDs: not all attachments were found")
-      }
+      assertAllAttachmentsFound(attachments.length, params.attachmentIds)
       for (const a of attachments) {
         const isFreshUpload = a.messageId === null && (a.streamId === null || a.streamId === params.streamId)
         // Shareable = scanned-clean OR E2E ciphertext (unscannable, owner's own
@@ -1543,9 +1555,7 @@ export class EventService {
     if (!params.attachmentIds || params.attachmentIds.length === 0) return []
 
     const attachments = await AttachmentRepository.findByIds(client, params.workspaceId, params.attachmentIds)
-    if (attachments.length !== params.attachmentIds.length) {
-      throw new Error("Invalid attachment IDs: not all attachments were found")
-    }
+    assertAllAttachmentsFound(attachments.length, params.attachmentIds)
 
     const validated: string[] = []
     for (const a of attachments) {
