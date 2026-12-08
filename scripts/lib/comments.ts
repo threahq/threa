@@ -68,37 +68,18 @@ function tsComments(path: string, src: string, publishedApi: boolean): CommentSp
   return spans
 }
 
-export function scanComments(
-  src: string,
-  syntax: { line?: string[]; block?: [string, string][]; quotes: string[]; dollar?: boolean }
-): CommentSpan[] {
+function scanComments(src: string, syntax: { block: [string, string][]; quotes: string[] }): CommentSpan[] {
   const spans: CommentSpan[] = []
   let i = 0
   while (i < src.length) {
     const ch = src[i]
     if (syntax.quotes.includes(ch)) {
       i++
-      while (i < src.length && src[i] !== ch) i += src[i] === "\\" && ch !== "'" ? 2 : 1
+      while (i < src.length && src[i] !== ch) i += src[i] === "\\" ? 2 : 1
       i++
       continue
     }
-    if (syntax.dollar && ch === "$") {
-      const tag = /^\$[A-Za-z_]*\$/.exec(src.slice(i, i + 64))
-      if (tag) {
-        const close = src.indexOf(tag[0], i + tag[0].length)
-        i = close === -1 ? src.length : close + tag[0].length
-        continue
-      }
-    }
-    const line = syntax.line?.find((m) => src.startsWith(m, i))
-    if (line) {
-      const end = src.indexOf("\n", i)
-      const stop = end === -1 ? src.length : end
-      spans.push({ start: i, end: stop, text: src.slice(i, stop) })
-      i = stop
-      continue
-    }
-    const block = syntax.block?.find(([open]) => src.startsWith(open, i))
+    const block = syntax.block.find(([open]) => src.startsWith(open, i))
     if (block) {
       const end = src.indexOf(block[1], i + block[0].length)
       const stop = end === -1 ? src.length : end + block[1].length
@@ -109,6 +90,77 @@ export function scanComments(
     i++
   }
   return spans
+}
+
+interface SqlSegment {
+  kind: "comment" | "literal" | "space" | "code"
+  start: number
+  end: number
+}
+
+const SQL_IDENTIFIER_CHAR = /[\w$\u0080-\uffff]/
+const SQL_PUNCTUATION = /[(),;[\]]/
+const SQL_DOLLAR_TAG = /^\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/
+
+function sqlSegments(src: string): SqlSegment[] {
+  const segments: SqlSegment[] = []
+  const push = (kind: SqlSegment["kind"], start: number, end: number) => {
+    const last = segments.at(-1)
+    if (kind === "code" && last?.kind === "code" && last.end === start) last.end = end
+    else segments.push({ kind, start, end })
+  }
+  const identifierCharAt = (index: number) => index >= 0 && SQL_IDENTIFIER_CHAR.test(src[index])
+  let i = 0
+  while (i < src.length) {
+    const start = i
+    const ch = src[i]
+    const dollarTag = ch === "$" && !identifierCharAt(i - 1) ? SQL_DOLLAR_TAG.exec(src.slice(i, i + 128))?.[0] : null
+    if (/\s/.test(ch)) {
+      while (i < src.length && /\s/.test(src[i])) i++
+      push("space", start, i)
+    } else if (src.startsWith("--", i)) {
+      const newline = src.indexOf("\n", i)
+      i = newline === -1 ? src.length : newline
+      push("comment", start, i)
+    } else if (src.startsWith("/*", i)) {
+      let depth = 0
+      do {
+        if (src.startsWith("/*", i)) {
+          depth++
+          i += 2
+        } else if (src.startsWith("*/", i)) {
+          depth--
+          i += 2
+        } else i++
+      } while (depth > 0 && i < src.length)
+      push("comment", start, i)
+    } else if (ch === "'" || ch === '"') {
+      const backslashEscapes = ch === "'" && /[Ee]/.test(src[i - 1] ?? "") && !identifierCharAt(i - 2)
+      i++
+      while (i < src.length) {
+        if (backslashEscapes && src[i] === "\\") i += 2
+        else if (src[i] === ch && src[i + 1] === ch) i += 2
+        else if (src[i] === ch) break
+        else i++
+      }
+      i = Math.min(i + 1, src.length)
+      push("literal", start, i)
+    } else if (dollarTag) {
+      const close = src.indexOf(dollarTag, i + dollarTag.length)
+      i = close === -1 ? src.length : close + dollarTag.length
+      push("literal", start, i)
+    } else {
+      i++
+      push("code", start, i)
+    }
+  }
+  return segments
+}
+
+function sqlComments(src: string): CommentSpan[] {
+  return sqlSegments(src)
+    .filter((segment) => segment.kind === "comment")
+    .map(({ start, end }) => ({ start, end, text: src.slice(start, end) }))
 }
 
 function hashComments(src: string): CommentSpan[] {
@@ -169,9 +221,7 @@ export function findComments(path: string, src: string, publishedApi: boolean): 
     case "ts":
       return tsComments(path, src, publishedApi)
     case "sql":
-      return scanComments(src, { line: ["--"], block: [["/*", "*/"]], quotes: ["'", '"'], dollar: true }).filter(
-        keepLine
-      )
+      return sqlComments(src).filter(keepLine)
     case "css":
       return scanComments(src, { block: [["/*", "*/"]], quotes: ["'", '"'] }).filter(keepLine)
     case "html":
@@ -213,6 +263,17 @@ export function stripComments(src: string, spans: CommentSpan[]): string {
 }
 
 export function sqlExecutableText(sql: string): string {
-  const spans = scanComments(sql, { line: ["--"], block: [["/*", "*/"]], quotes: ["'", '"'], dollar: true })
-  return stripComments(sql, spans).replace(/\s+/g, " ").trim()
+  let text = ""
+  let separated = false
+  for (const segment of sqlSegments(sql)) {
+    if (segment.kind === "comment" || segment.kind === "space") {
+      separated = true
+      continue
+    }
+    const code = sql.slice(segment.start, segment.end)
+    if (separated && text && !SQL_PUNCTUATION.test(text.at(-1)!) && !SQL_PUNCTUATION.test(code[0])) text += " "
+    separated = false
+    text += code
+  }
+  return text
 }

@@ -253,17 +253,11 @@ const INV17_EXEMPT = new Map<string, string>([
   ],
 ])
 
-/**
- * INV-17: migrations are append-only. Compare against the merge-base with the
- * base branch; any migration file Modified or Deleted relative to it is a
- * violation. Best-effort — if the git context isn't available (shallow CI
- * clone with no base ref, not a worktree), skip with a notice rather than
- * failing, since the content checks above are the always-on core.
- */
-async function checkAppendOnly(
-  mergeBase: string
+export async function checkAppendOnly(
+  mergeBase: string,
+  root = REPO_ROOT
 ): Promise<{ violations: string[]; exempted: string[]; skipped: string | null }> {
-  const diff = await git(["diff", "--name-status", `${mergeBase}`, "HEAD", "--", ...MIGRATION_GLOBS])
+  const diff = await git(["diff", "--name-status", mergeBase, "HEAD", "--", ...MIGRATION_GLOBS], root)
   if (diff === null) {
     return { violations: [], exempted: [], skipped: "git diff unavailable" }
   }
@@ -274,15 +268,16 @@ async function checkAppendOnly(
     if (!line.trim()) continue
     const [status, ...rest] = line.split("\t")
     const path = rest[rest.length - 1]
-    // A = added (fine), M = modified, D = deleted, R = renamed.
     const reason = INV17_EXEMPT.get(path)
     if (reason && status === "M") {
       exempted.push(`  ⚠︎ ${path} — INV-17 exemption: ${reason}.`)
       continue
     }
-    if (status.startsWith("M") && (await executableSqlUnchanged(mergeBase, path))) continue
+    if (status.startsWith("M") && (await executableSqlUnchanged(mergeBase, path, root))) continue
     if (status.startsWith("M")) {
-      violations.push(`  ❌ ${path} — INV-17: existing migration modified; migrations are append-only.`)
+      violations.push(
+        `  ❌ ${path} — INV-17: existing migration's executable SQL modified; migrations are append-only.`
+      )
     } else if (status.startsWith("D")) {
       violations.push(`  ❌ ${path} — INV-17: existing migration deleted; migrations are append-only.`)
     } else if (status.startsWith("R")) {
@@ -292,16 +287,18 @@ async function checkAppendOnly(
   return { violations, exempted, skipped: null }
 }
 
-async function executableSqlUnchanged(mergeBase: string, path: string): Promise<boolean> {
-  const before = await git(["show", `${mergeBase}:${path}`])
-  if (before === null) return false
-  const after = await readFile(resolve(REPO_ROOT, path), "utf-8")
+async function executableSqlUnchanged(mergeBase: string, path: string, root: string): Promise<boolean> {
+  const [before, after] = await Promise.all([
+    git(["show", `${mergeBase}:${path}`], root),
+    git(["show", `HEAD:${path}`], root),
+  ])
+  if (before === null || after === null) return false
   return sqlExecutableText(before) === sqlExecutableText(after)
 }
 
-async function git(args: string[]): Promise<string | null> {
+async function git(args: string[], cwd = REPO_ROOT): Promise<string | null> {
   try {
-    const proc = Bun.spawn(["git", ...args], { cwd: REPO_ROOT, stdout: "pipe", stderr: "ignore" })
+    const proc = Bun.spawn(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" })
     const out = await new Response(proc.stdout).text()
     const code = await proc.exited
     return code === 0 ? out.trim() : null
@@ -335,6 +332,12 @@ async function main(): Promise<void> {
     ...appendOnlyViolations,
   ]
 
+  if (skipped && process.env.CI) {
+    violations.push(
+      `  ❌ INV-17: append-only check cannot run in CI (${skipped}); check out full history (fetch-depth: 0).`
+    )
+  }
+
   for (const exemptionNotice of exempted) console.log(exemptionNotice)
 
   if (violations.length > 0) {
@@ -352,7 +355,9 @@ async function main(): Promise<void> {
   if (!added) console.log("  (memory-ownership check skipped: no git base to tell added migrations apart)")
 }
 
-main().catch((err) => {
-  console.error("check-migrations failed:", err)
-  process.exit(1)
-})
+if (import.meta.main) {
+  main().catch((err) => {
+    console.error("check-migrations failed:", err)
+    process.exit(1)
+  })
+}

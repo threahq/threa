@@ -42,6 +42,11 @@ describe("findComments", () => {
     expect(findComments("x.sql", sql, false).map((span) => span.text)).toEqual(["-- real"])
   })
 
+  test("should not treat markers inside SQL escape strings or digit-tagged dollar bodies as comments", () => {
+    const sql = "SELECT E'it\\'s -- not', $f1$ -- body $f1$; -- real\n"
+    expect(findComments("x.sql", sql, false).map((span) => span.text)).toEqual(["-- real"])
+  })
+
   test("should leave hash characters inside YAML block scalars alone", () => {
     const yaml = "run: |\n  echo hi # not yaml\nkey: value # trailing\n"
     expect(findComments("x.yml", yaml, false).map((span) => span.text)).toEqual(["# trailing"])
@@ -76,5 +81,33 @@ describe("sqlExecutableText", () => {
       executable: sqlExecutableText(base) === sqlExecutableText("ALTER TABLE t ADD COLUMN c INTEGER;\n"),
       stringContent: sqlExecutableText("SELECT '-- a';") === sqlExecutableText("SELECT '';"),
     }).toEqual({ commentOnly: true, executable: false, stringContent: false })
+  })
+
+  test("should treat a change inside any literal, or a token joined by removing a comment, as executable", () => {
+    const same = (a: string, b: string) => sqlExecutableText(a) === sqlExecutableText(b)
+    expect({
+      literalWhitespace: same("SELECT 'a  b';", "SELECT 'a b';"),
+      tokenJoin: same("SELECT a/*x*/b;", "SELECT ab;"),
+      taggedDollarBody: same(
+        "CREATE FUNCTION f() RETURNS int AS $f1$ SELECT 1 -- one $f1$ LANGUAGE sql;",
+        "CREATE FUNCTION f() RETURNS int AS $f1$ SELECT 1 -- two $f1$ LANGUAGE sql;"
+      ),
+      escapeString: same("SELECT E'it\\'s -- x', 1;", "SELECT E'it\\'s -- x', 2;"),
+      doubledQuoteInEscapeString: same("SELECT E'a''b\\'c -- x', 1;", "SELECT E'a''b\\'c -- x', 2;"),
+      nestedBlockComment: same("SELECT /* a /* b */ c */ 1;", "SELECT 1;"),
+      reflowedWhitespace: same("SELECT  f( 1,\n\t2 ) ;", "SELECT f(1, 2);"),
+      splitOperator: same("SELECT a < = b;", "SELECT a <= b;"),
+      escapeStringPrefix: same("SELECT E 'x';", "SELECT E'x';"),
+    }).toEqual({
+      literalWhitespace: false,
+      tokenJoin: false,
+      taggedDollarBody: false,
+      escapeString: false,
+      doubledQuoteInEscapeString: false,
+      nestedBlockComment: true,
+      reflowedWhitespace: true,
+      splitOperator: false,
+      escapeStringPrefix: false,
+    })
   })
 })
