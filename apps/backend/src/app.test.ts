@@ -78,6 +78,26 @@ describe("request logging", () => {
   })
 })
 
+describe("response compression", () => {
+  it("should not compress a response when it carries Content-Range and the client accepts br", async () => {
+    const app = createApp({ corsAllowedOrigins: [], isProduction: false })
+    const body = "x".repeat(4096)
+    app.get("/media", (_req, res) => {
+      res.status(206).set({ "Content-Type": "text/plain", "Content-Range": `bytes 0-4095/8192` }).send(body)
+    })
+    app.get("/full", (_req, res) => void res.type("text/plain").send(body))
+
+    const [range, full] = await Promise.all(
+      ["/media", "/full"].map((path) => get(app, path, { "accept-encoding": "br" }))
+    )
+
+    expect({
+      range: range.headers.get("content-encoding"),
+      full: full.headers.get("content-encoding"),
+    }).toEqual({ range: null, full: "br" })
+  })
+})
+
 describe("disallowed CORS origin", () => {
   it("answers 403 and logs the origin at info, without reporting an exception", async () => {
     const captured: unknown[] = []
