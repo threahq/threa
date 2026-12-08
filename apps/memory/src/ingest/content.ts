@@ -1,6 +1,12 @@
 import { parseMarkdown, serializeToMarkdown } from "@threahq/prosemirror"
 import type { JSONContent } from "@threahq/types"
 
+/** What a deleted message holds in place of its text: the parser's empty document and no markdown. */
+export const DELETED_MESSAGE_CONTENT: { contentJson: JSONContent; contentMarkdown: string } = {
+  contentJson: parseMarkdown(""),
+  contentMarkdown: "",
+}
+
 /** A `[@Name](user:<id>)` or `[#name](channel:<id>)` link whose id is the source's own. */
 export interface ContentPointer {
   kind: "user" | "channel"

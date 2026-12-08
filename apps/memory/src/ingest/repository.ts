@@ -10,6 +10,7 @@ import {
   type StreamType,
   type Visibility,
 } from "@threahq/types"
+import { DELETED_MESSAGE_CONTENT } from "./content"
 
 export type IngestRefKind = "container" | "thread" | "message"
 type IngestRefState = "reference" | "live" | "deleted"
@@ -536,6 +537,7 @@ export const IngestRepository = {
     `)
   },
 
+  /** A delete wipes the message's text and embedding; `search_vector` is generated from the text, so it empties too. */
   async markMessagesDeleted(
     db: Querier,
     workspaceId: string,
@@ -544,12 +546,29 @@ export const IngestRepository = {
     if (deletions.length === 0) return
     await db.query(sql`
       UPDATE messages m
-      SET deleted_at = u.deleted_at, revision = m.revision + 1
+      SET deleted_at = u.deleted_at, revision = m.revision + 1,
+          content_json = ${JSON.stringify(DELETED_MESSAGE_CONTENT.contentJson)}::jsonb,
+          content_markdown = ${DELETED_MESSAGE_CONTENT.contentMarkdown},
+          embedding = NULL, embedding_source_hash = NULL
       FROM unnest(
         ${deletions.map((deletion) => deletion.id)}::text[],
         ${deletions.map((deletion) => deletion.deletedAt)}::timestamptz[]
       ) AS u(id, deleted_at)
       WHERE m.workspace_id = ${workspaceId} AND m.id = u.id AND m.deleted_at IS NULL
+    `)
+  },
+
+  /** Empties the text the `message:created` events of deleted messages carry; the events themselves stay. */
+  async scrubDeletedMessageEvents(db: Querier, workspaceId: string, messageIds: string[]): Promise<void> {
+    if (messageIds.length === 0) return
+    await db.query(sql`
+      UPDATE outbox
+      SET payload = jsonb_set(
+        jsonb_set(payload, '{event,payload,contentMarkdown}', to_jsonb(${DELETED_MESSAGE_CONTENT.contentMarkdown}::text)),
+        '{event,payload,contentJson}', ${JSON.stringify(DELETED_MESSAGE_CONTENT.contentJson)}::jsonb
+      )
+      WHERE event_type = 'message:created' AND payload->>'workspaceId' = ${workspaceId}
+        AND payload->'event'->'payload'->>'messageId' = ANY(${messageIds}::text[])
     `)
   },
 

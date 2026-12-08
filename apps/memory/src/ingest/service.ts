@@ -115,6 +115,7 @@ class IngestBatch {
   private readonly threadContainers = new Map<string, string | null>()
   private readonly touchedStreamIds = new Set<string>()
   private readonly outbox: RecordOutboxEntry[] = []
+  private readonly deletedMessageIds: string[] = []
 
   constructor(
     private readonly tx: PoolClient,
@@ -138,6 +139,8 @@ class IngestBatch {
     await IngestRepository.refreshReplyCounts(this.tx, this.workspaceId, [...this.touchedStreamIds])
     await this.applyRevocations(opsOf(this.ops, "user.revoke_keys"), opsOf(this.ops, "source.revoke_keys"))
     await RecordOutboxRepository.insertMany(this.tx, this.outbox)
+    // After the insert, so the create event of a message created and deleted in this batch is emptied too.
+    await IngestRepository.scrubDeletedMessageEvents(this.tx, this.workspaceId, this.deletedMessageIds)
     return [...this.results.values()].sort((a, b) => a.index - b.index)
   }
 
@@ -649,7 +652,10 @@ class IngestBatch {
     return threadId
   }
 
-  /** A delete is terminal: it applies whatever its version, once; a message already deleted answers stale. */
+  /**
+   * A delete is terminal and wipes the message's text: it applies whatever its version, once; a message already
+   * deleted answers stale.
+   */
   private async applyDeletes(entries: Indexed<OpOf<"message.delete">>[]): Promise<void> {
     const deletions: Array<{ id: string; deletedAt: string }> = []
     const refWrites: IngestRefWrite[] = []
@@ -688,6 +694,7 @@ class IngestBatch {
       this.applied(index, recordId)
     }
     await IngestRepository.markMessagesDeleted(this.tx, this.workspaceId, deletions)
+    this.deletedMessageIds.push(...deletions.map((deletion) => deletion.id))
     await this.writeRefs(refWrites)
   }
 

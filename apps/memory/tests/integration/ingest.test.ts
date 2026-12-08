@@ -101,6 +101,36 @@ describe("ingest API", () => {
     })
   }
 
+  /** The text and search columns of a message row, where a delete must leave nothing of what was said. */
+  async function storedText(workspaceId: string, id: string) {
+    const result = await app.db.pool.query<{
+      content_markdown: string
+      content_json: unknown
+      search_vector: string
+      embedded: boolean
+      embedding_source_hash: string | null
+      deleted_at: Date | null
+    }>(sql`
+      SELECT content_markdown, content_json, search_vector::text AS search_vector, embedding IS NOT NULL AS embedded,
+             embedding_source_hash, deleted_at
+      FROM messages WHERE workspace_id = ${workspaceId} AND id = ${id}
+    `)
+    return result.rows[0] ?? null
+  }
+
+  /** Where `phrase` is still stored for the workspace: its message rows and its message events. */
+  async function placesHolding(workspaceId: string, phrase: string) {
+    const result = await app.db.pool.query<{ place: string }>(sql`
+      SELECT 'messages' AS place FROM messages
+      WHERE workspace_id = ${workspaceId} AND to_jsonb(messages)::text LIKE '%' || ${phrase} || '%'
+      UNION ALL
+      SELECT event_type FROM outbox
+      WHERE event_type LIKE 'message:%' AND payload->>'workspaceId' = ${workspaceId}
+        AND payload::text LIKE '%' || ${phrase} || '%'
+    `)
+    return result.rows.map((row) => row.place)
+  }
+
   async function refOf(workspaceId: string, kind: string, externalId: string, source = "slack") {
     const result = await app.db.pool.query<{ record_id: string; state: string; external_version: string }>(sql`
       SELECT record_id, state, external_version FROM ingest_refs
@@ -176,28 +206,73 @@ describe("ingest API", () => {
     expect(await messageEvents(ws.workspaceId)).toEqual([])
   })
 
-  test("3. a delete is terminal: a later upsert with a higher version is stale and the row stays deleted", async () => {
+  test("3. a delete wipes the text and embedding; a later upsert with a higher version is stale and restores neither", async () => {
     const ws = await setUpWorkspace()
-    const original = message(PUBLIC, 10, ADA, "said once")
+    const original = message(PUBLIC, 10, ADA, "said once, then taken back")
 
     const [created] = await ingest(ws, [original])
+    const messageId = recordIdOf(created)!
+    await app.db.pool.query(sql`
+      UPDATE messages SET embedding = array_fill(0.5::real, ARRAY[1536])::vector, embedding_source_hash = 'seeded'
+      WHERE workspace_id = ${ws.workspaceId} AND id = ${messageId}
+    `)
+    expect(await storedText(ws.workspaceId, messageId)).toMatchObject({
+      content_markdown: original.markdown,
+      embedded: true,
+    })
+
     await ingest(ws, [remove(original.externalId, 20)])
     const eventsAfterDelete = await messageEvents(ws.workspaceId)
-    const [upserted] = await ingest(ws, [edit(original, 30, "said again")])
-    const messageId = recordIdOf(created)!
+    const [upserted] = await ingest(ws, [edit(original, 30, "said again, louder")])
 
     expect({
       upserted,
-      row: await messageRow(ws.workspaceId, messageId),
+      text: await storedText(ws.workspaceId, messageId),
+      copies: [
+        ...(await placesHolding(ws.workspaceId, "said once")),
+        ...(await placesHolding(ws.workspaceId, "said again")),
+      ],
       ref: await refOf(ws.workspaceId, "message", original.externalId),
       events: await messageEvents(ws.workspaceId),
     }).toEqual({
       upserted: { index: 0, status: "stale" },
-      row: expect.objectContaining({ content_markdown: "said once", deleted_at: new Date(isoAt(20)) }),
+      text: {
+        content_markdown: "",
+        content_json: { type: "doc", content: [{ type: "paragraph" }] },
+        search_vector: "",
+        embedded: false,
+        embedding_source_hash: null,
+        deleted_at: new Date(isoAt(20)),
+      },
+      copies: [],
       ref: { record_id: messageId, state: "deleted", external_version: String(at(20)) },
       events: eventsAfterDelete,
     })
-    expect(eventsAfterDelete.map(({ type }) => type)).toEqual(["message:created", "message:deleted"])
+    expect(eventsAfterDelete).toEqual([
+      expect.objectContaining({ type: "message:created", messageId, contentMarkdown: "" }),
+      { type: "message:deleted", streamId: ws.streams.public, messageId },
+    ])
+  })
+
+  test("a message created and deleted in one batch leaves no text in its created event", async () => {
+    const ws = await setUpWorkspace()
+    const doomed = message(PUBLIC, 10, ADA, "posted and pulled in one go")
+
+    const results = await ingest(ws, [doomed, remove(doomed.externalId, 20)])
+    const messageId = recordIdOf(results[0])!
+
+    expect({
+      statuses: statuses(results),
+      copies: await placesHolding(ws.workspaceId, "posted and pulled"),
+      events: await messageEvents(ws.workspaceId),
+    }).toEqual({
+      statuses: ["applied", "applied"],
+      copies: [],
+      events: [
+        expect.objectContaining({ type: "message:created", messageId, contentMarkdown: "" }),
+        { type: "message:deleted", streamId: ws.streams.public, messageId },
+      ],
+    })
   })
 
   test("a delete that arrives after a newer edit still applies, and a re-sent edit is then stale", async () => {
@@ -222,7 +297,7 @@ describe("ingest API", () => {
       deleted: { index: 0, status: "applied", recordId: messageId },
       resent: { index: 0, status: "stale" },
       again: { index: 0, status: "stale" },
-      row: expect.objectContaining({ content_markdown: "said twice", deleted_at: new Date(isoAt(20)) }),
+      row: expect.objectContaining({ content_markdown: "", deleted_at: new Date(isoAt(20)) }),
       ref: { record_id: messageId, state: "deleted", external_version: String(at(30)) },
       events: ["message:created", "message:edited", "message:deleted"],
     })
