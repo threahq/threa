@@ -191,6 +191,19 @@ describe("applyStreamReadSet", () => {
     const next = applyStreamReadSet(seeded, "s1", 5)
     expect(next.unreadCounts.s1).toBe(3)
   })
+
+  it("should keep the stream held activity when applyStreamReadSet moves the pointer backward", () => {
+    const mention = act("a_mention", "s1", "mention")
+    const state = makeState({ unreadCounts: { s1: 0 }, unreadActivities: [mention], latestOrdinals: { s1: 8 } })
+
+    const next = applyStreamReadSet(state, "s1", 5)
+
+    expect({
+      unreadActivities: next.unreadActivities,
+      mentionCounts: next.mentionCounts,
+      unreadCount: next.unreadCounts.s1,
+    }).toEqual({ unreadActivities: [mention], mentionCounts: { s1: 1 }, unreadCount: 3 })
+  })
 })
 
 describe("applyStreamsReadAllOrdinals", () => {

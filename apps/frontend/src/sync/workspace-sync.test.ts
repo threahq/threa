@@ -380,6 +380,56 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
     expect(returned.streamReadState?.stream_1?.lastReadSequence).toBe("100")
   })
 
+  it("should keep a lower local frontier touched during the fetch window over a higher snapshot when it was an explicit unread", async () => {
+    const fetchStartedAt = Date.now() - 500
+    await db.streamReadState.put({
+      id: "ws_1:stream_1",
+      workspaceId: "ws_1",
+      streamId: "stream_1",
+      lastReadEventId: "evt_30",
+      lastReadSequence: "30",
+      lastReadAt: null,
+      _cachedAt: fetchStartedAt + 100,
+    })
+
+    const { bootstrap: returned } = await applyWorkspaceBootstrap(
+      "ws_1",
+      makeBootstrap({
+        streamReadState: {
+          stream_1: { lastReadEventId: "evt_50", lastReadSequence: "50", lastReadAt: null },
+        },
+      }),
+      fetchStartedAt
+    )
+
+    const stored = await db.streamReadState.get("ws_1:stream_1")
+    expect({
+      stored: { lastReadEventId: stored?.lastReadEventId, lastReadSequence: stored?.lastReadSequence },
+      returned: returned.streamReadState?.stream_1?.lastReadSequence,
+    }).toEqual({ stored: { lastReadEventId: "evt_30", lastReadSequence: "30" }, returned: "30" })
+  })
+
+  it.each([
+    {
+      path: "applyWorkspaceBootstrap",
+      apply: (bootstrap: WorkspaceBootstrap) => applyWorkspaceBootstrap("ws_1", bootstrap, Date.now()),
+    },
+    {
+      path: "applyReconnectBootstrapBatch",
+      apply: (bootstrap: WorkspaceBootstrap) =>
+        applyReconnectBootstrapBatch("ws_1", bootstrap, new Map(), new Set(), new Set(), Date.now()),
+    },
+  ])(
+    "should keep onboardingStreamId when a bootstrap fetched before the onboarding stream:created carries null via $path",
+    async ({ apply }) => {
+      await applyWorkspaceBootstrap("ws_1", makeBootstrap({ onboardingStreamId: "stream_onboarding" }), Date.now())
+
+      await apply(makeBootstrap({ onboardingStreamId: null }))
+
+      expect((await db.workspaceMetadata.get("ws_1"))?.onboardingStreamId).toBe("stream_onboarding")
+    }
+  )
+
   it("an untouched stream applies the server snapshot over an older local row", async () => {
     const fetchStartedAt = Date.now() - 500
 
@@ -908,6 +958,68 @@ describe("mergeReconnectWorkspaceBootstrap", () => {
     })
 
     expect(merged.streams.map((s) => s.id)).toEqual(["stream_active_fresh"])
+  })
+
+  it("should keep an archived local row out of the active streams list when its stream is stale on reconnect", () => {
+    const merged = mergeReconnectWorkspaceBootstrap({
+      workspaceBootstrap: makeBootstrap({ streams: [] }),
+      successfulStreamBootstraps: new Map(),
+      staleStreamIds: new Set(["stream_archived_stale", "stream_active_stale"]),
+      terminalStreamIds: new Set(),
+      localStreams: [
+        { ...makeStream("stream_archived_stale", { archivedAt: new Date().toISOString() }), _cachedAt: 0 },
+        { ...makeStream("stream_active_stale"), _cachedAt: 0 },
+      ],
+      localMemberships: [],
+      localReadStates: [],
+    })
+
+    expect(merged.streams.map((s) => s.id)).toEqual(["stream_active_stale"])
+  })
+
+  it("should pair a touched stream's read overlay with its local counters and keep server counters for a mute-only touch", () => {
+    const fetchStartedAt = Date.now() - 1000
+    const merged = mergeReconnectWorkspaceBootstrap({
+      workspaceBootstrap: makeBootstrap({
+        unreadCounts: { stream_fresh: 9, stream_muted: 9 },
+        messageCounts: { stream_fresh: 9, stream_muted: 9 },
+        readMessageIds: { stream_fresh: ["msg_server"] },
+      }),
+      successfulStreamBootstraps: new Map(),
+      staleStreamIds: new Set(),
+      terminalStreamIds: new Set(),
+      localStreams: [],
+      localMemberships: [],
+      localReadStates: [],
+      localUnreadState: {
+        id: "ws_1",
+        workspaceId: "ws_1",
+        unreadCounts: { stream_fresh: 2, stream_muted: 1 },
+        mentionCounts: {},
+        activityCounts: {},
+        unreadActivityCount: 0,
+        unreadActivities: [],
+        latestOrdinals: { stream_fresh: 11, stream_muted: 4 },
+        readMessageIds: { stream_fresh: ["msg_a", "msg_b"] },
+        mutedStreamIds: ["stream_muted"],
+        counterTouchedAt: { stream_fresh: fetchStartedAt + 500 },
+        mutedTouchedAt: { stream_muted: fetchStartedAt + 500 },
+        _cachedAt: fetchStartedAt + 500,
+      },
+      fetchStartedAt,
+    })
+
+    expect({
+      unreadCounts: merged.unreadCounts,
+      messageCounts: merged.messageCounts,
+      readMessageIds: merged.readMessageIds,
+      mutedStreamIds: merged.mutedStreamIds,
+    }).toEqual({
+      unreadCounts: { stream_fresh: 2, stream_muted: 9 },
+      messageCounts: { stream_fresh: 11, stream_muted: 9 },
+      readMessageIds: { stream_fresh: ["msg_a", "msg_b"] },
+      mutedStreamIds: ["stream_muted"],
+    })
   })
 
   it("preserves prior local state for visible streams that fail reconnect bootstrap", () => {
@@ -2312,6 +2424,66 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
+  it("should invalidate the workspace bootstrap when feature_flags:updated arrives before the bootstrap is cached", async () => {
+    const queryClient = new QueryClient()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
+      getCurrentStreamId: () => undefined,
+      getCurrentUser: () => ({ id: "workos_1" }),
+      subscribeStream: vi.fn(),
+      refreshWorkspace: vi.fn(),
+    })
+
+    await emitAsync("feature_flags:updated", {
+      workspaceId: "ws_1",
+      targetUserId: "member_1",
+      overrides: { newComposer: "on" },
+    })
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: workspaceKeys.bootstrap("ws_1") })
+    cleanup()
+  })
+
+  it("should keep a persona-test scratchpad out of the sidebar cache and IDB when stream:member_added lands", async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({ users: [makeWorkspaceUser()], streams: [], streamMemberships: [] })
+    )
+    const subscribeStream = vi.fn()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
+      getCurrentStreamId: () => undefined,
+      getCurrentUser: () => ({ id: "workos_1" }),
+      subscribeStream,
+      refreshWorkspace: vi.fn(),
+    })
+
+    await emitAsync("stream:member_added", {
+      workspaceId: "ws_1",
+      streamId: "stream_persona_test",
+      memberId: "member_1",
+      stream: makeStream("stream_persona_test", {
+        type: "scratchpad",
+        visibility: "private",
+        purpose: "persona_test",
+        createdBy: "member_1",
+      }),
+      event: { actorType: "user" },
+    })
+
+    expect({
+      cachedIds: queryClient
+        .getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
+        ?.streams.map((s) => s.id),
+      membership: await db.streamMemberships.get("ws_1:stream_persona_test"),
+      stream: await db.streams.get(["ws_1", "stream_persona_test"]),
+      subscribed: subscribeStream.mock.calls,
+    }).toEqual({ cachedIds: [], membership: undefined, stream: undefined, subscribed: [] })
+    cleanup()
+  })
+
   it("adds a created custom emoji once, ignores another workspace's, removes it on delete, and adds an imported batch", async () => {
     const parrot: EmojiEntry = {
       shortcode: "party_parrot",
@@ -2976,6 +3148,41 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     cleanup()
   })
+
+  it("should keep board rootArchived and descendant archivedAncestor when stream:unarchived lands under a still-archived cached ancestor", async () => {
+    await db.conversations.clear()
+    await db.streams.clear()
+    await db.streams.put({ ...makeStream("chan_root", { archivedAt: "2026-01-01T00:00:00Z" }), _cachedAt: Date.now() })
+    await seedBoardRow("conv_in_thread", "ws_1", "thread_mid", "chan_root")
+    await db.conversations.update(["ws_1", "conv_in_thread"], { rootArchived: true })
+    const sealed = { streamId: "thread_mid", archivedAt: "2026-02-01T00:00:00Z" }
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(
+      streamKeys.bootstrap("ws_1", "thread_deep"),
+      makeStreamBootstrap("thread_deep", { archivedAncestor: sealed })
+    )
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("stream:unarchived", {
+      workspaceId: "ws_1",
+      streamId: "thread_mid",
+      stream: makeStream("thread_mid", {
+        type: "thread",
+        parentStreamId: "chan_root",
+        rootStreamId: "chan_root",
+        archivedAt: null,
+      }),
+      threadStreamIds: ["thread_deep"],
+    })
+
+    expect({
+      rootArchived: (await db.conversations.get(["ws_1", "conv_in_thread"]))?.rootArchived,
+      archivedAncestor: queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap("ws_1", "thread_deep"))
+        ?.archivedAncestor,
+    }).toEqual({ rootArchived: true, archivedAncestor: sealed })
+    cleanup()
+  })
 })
 
 describe("unread counter events (absolute payloads, sync phase 2c)", () => {
@@ -3624,6 +3831,52 @@ describe("agent-activity sidebar socket handlers", () => {
 
     cleanup()
   })
+
+  it.each([
+    {
+      event: "agent_session:activity_started",
+      payload: {
+        sessionId: "sess_early",
+        triggerMessageId: "msg_trigger",
+        personaName: "Ariadne",
+        threadStreamId: "stream_thr_missing",
+        parentMessageId: "msg_parent",
+      },
+    },
+    {
+      event: "agent_session:progress",
+      payload: {
+        workspaceId: "ws_1",
+        streamId: "stream_thr_missing",
+        sessionId: "sess_early",
+        triggerMessageId: "msg_trigger",
+        personaName: "Ariadne",
+        stepCount: 1,
+        messageCount: 0,
+        currentStepType: "thinking",
+        parentMessageId: "msg_parent",
+      },
+    },
+  ])(
+    "should light the parent anchor when $event arrives before the thread row is in IDB",
+    async ({ event, payload }) => {
+      const queryClient = new QueryClient()
+      const { socket, emitAsync } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+      await emitAsync(event, payload)
+
+      expect(
+        getAgentActivityForAnchor("ws_1", "msg_parent").map((s) => ({
+          sessionId: s.sessionId,
+          streamId: s.streamId,
+          rootStreamId: s.rootStreamId,
+        }))
+      ).toEqual([{ sessionId: "sess_early", streamId: "stream_thr_missing", rootStreamId: "stream_thr_missing" }])
+
+      cleanup()
+    }
+  )
 
   it("preserves lifecycle order when a terminal event arrives during started root resolution", async () => {
     await putStream("stream_ch", null)
