@@ -6,7 +6,7 @@ import {
   type DeviceContext,
   type UserPreferences,
 } from "@threahq/types"
-import { buildTemporalPromptSection } from "../../../../lib/temporal"
+import { buildTemporalPromptSection } from "@threahq/backend-common"
 import { buildDeviceContextSection } from "./device-context"
 import { buildHostDocsSection } from "./host-docs"
 import type { Persona } from "../../persona-repository"

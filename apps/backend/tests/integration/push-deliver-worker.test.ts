@@ -19,7 +19,7 @@ import {
   type PrefNotificationLevel,
   type Visibility,
 } from "@threahq/types"
-import { DisabledAnalyticsReporter } from "@threahq/backend-common"
+import { DisabledAnalyticsReporter, QueueRepository } from "@threahq/backend-common"
 import {
   PushClaimLostError,
   PushDeliveryRepository,
@@ -41,7 +41,6 @@ import { EventService } from "../../src/features/messaging"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { UserPreferencesRepository, UserPreferencesService } from "../../src/features/user-preferences"
-import { QueueRepository } from "../../src/lib/queue"
 import type { ActivityCreatedOutboxPayload, SavedReminderFiredOutboxPayload } from "../../src/lib/outbox"
 import { activityId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { setupIsolatedTestDatabase, addTestMember, testMessageContent } from "./setup"

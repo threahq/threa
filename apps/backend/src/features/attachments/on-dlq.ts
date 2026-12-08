@@ -1,5 +1,5 @@
 import { ProcessingStatuses } from "@threahq/types"
-import type { OnDLQHook } from "../../lib/queue"
+import type { OnDLQHook } from "@threahq/backend-common"
 import { AttachmentRepository } from "./repository"
 
 export function createAttachmentFailedOnDLQ<T extends { workspaceId: string; attachmentId: string }>(): OnDLQHook<T> {

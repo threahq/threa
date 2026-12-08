@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { AttachmentSafetyStatuses, StreamConnectionStates } from "@threahq/types"
-import type { JobHandler, OnDLQHook, StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
+import type { JobHandler, OnDLQHook } from "@threahq/backend-common"
+import type { StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import { readInWindows } from "../../lib/storage/windowed-read"

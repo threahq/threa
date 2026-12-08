@@ -1,8 +1,22 @@
 import type { Pool } from "pg"
-import { sql, withTransaction } from "../../db"
+import { sql, withTransaction } from "../db/index"
 import { logger } from "../logger"
-import type { BackfillChunkJobData, JobHandler } from "../queue"
+import type { JobHandler } from "../queue/job"
 import { getBackfill } from "./registry"
+
+/**
+ * Generic backfill chunk job. Carries one chunk descriptor produced by the
+ * plan worker. `chunk` is opaque definition-specific data handed to the named
+ * backfill's `processChunk`. `runId`/`chunkIndex` key the `backfill_chunks`
+ * row used for exactly-once accounting on redelivery.
+ */
+export interface BackfillChunkJobData {
+  workspaceId: string
+  backfillName: string
+  runId: string
+  chunkIndex: number
+  chunk: unknown
+}
 
 export interface BackfillChunkWorkerDeps {
   pool: Pool

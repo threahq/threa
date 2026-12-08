@@ -4,7 +4,8 @@
  * overrides for testing or per-environment configuration.
  */
 
-import type { ConfigResolver, ComponentConfig, AnyComponentConfig } from "./config-resolver"
+import type { ConfigResolver, ComponentConfig } from "@threahq/agent-runtime"
+import type { AnyComponentConfig } from "./config-resolver"
 import { COMPONENT_PATHS } from "./config-resolver"
 
 import {

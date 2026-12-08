@@ -7,7 +7,7 @@ import {
   PUSH_DELIVERY_STATUSES,
   type PlanPushDeliveryParams,
 } from "../../src/features/push/delivery-repository"
-import { QueueRepository } from "../../src/lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
 import { setupTestDatabase, withTransaction } from "./setup"
 import { userId, workspaceId } from "../../src/lib/id"
 

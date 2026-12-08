@@ -1,6 +1,6 @@
 import { linkFaviconHost } from "@threahq/types"
 import { sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import type { LinkFaviconService } from "./favicon-service"
 
 export const LINK_FAVICONS_BACKFILL_NAME = "link-favicons"

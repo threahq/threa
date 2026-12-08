@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test"
 import type { Request, Response } from "express"
 import { createGithubWebhookHandlers } from "./handlers"
-import { JobQueues, type QueueManager } from "../../lib/queue"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 
 function fakeRes() {
   const res = {
@@ -20,7 +20,7 @@ function fakeRes() {
 }
 
 function fakeJobQueue() {
-  return { send: mock(async () => "q_1") } as unknown as QueueManager & { send: ReturnType<typeof mock> }
+  return { send: mock(async () => "q_1") } as unknown as ThreaQueueManager & { send: ReturnType<typeof mock> }
 }
 
 const validBody = {

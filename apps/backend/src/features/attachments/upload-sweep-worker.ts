@@ -1,4 +1,5 @@
-import type { AttachmentUploadSweepJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { AttachmentUploadSweepJobData } from "../../lib/queue"
 import type { AttachmentService } from "./service"
 
 export interface AttachmentUploadSweepWorkerDeps {

@@ -47,7 +47,7 @@ import {
 import type { TurnPurpose } from "../turn-purpose"
 import { SearchRepository } from "../../search"
 import { logger } from "../../../lib/logger"
-import { escapeXmlAttr } from "../../../lib/xml"
+import { escapeXmlAttr } from "@threahq/backend-common"
 
 export interface ContextDeps {
   db: Pool

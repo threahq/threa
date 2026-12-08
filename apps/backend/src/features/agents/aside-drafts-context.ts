@@ -1,7 +1,7 @@
 import { asideDraftScopePrefix } from "@threahq/types"
 import type { Querier } from "../../db"
 import { DraftsRepository, type Draft } from "../drafts"
-import { formatCurrentTime, type TemporalContext } from "../../lib/temporal"
+import { formatCurrentTime, type TemporalContext } from "@threahq/backend-common"
 
 /**
  * How many of an aside's drafts reach the prompt. An aside is a private

@@ -2,8 +2,8 @@ import type { KnowledgeType, MemoRecallOutcome } from "@threahq/types"
 import type { AnalyticsReporter } from "@threahq/backend-common"
 import type { MemoAudience, MemoExplorerService, RelevanceScorerLike } from "../../memos"
 import { logger } from "../../../lib/logger"
-import { formatInstant } from "../../../lib/temporal"
-import { escapeXmlAttr } from "../../../lib/xml"
+import { formatInstant } from "@threahq/backend-common"
+import { escapeXmlAttr } from "@threahq/backend-common"
 import {
   PREPARED_RECALL_CANDIDATE_LIMIT,
   PREPARED_RECALL_MAX_MEMOS,

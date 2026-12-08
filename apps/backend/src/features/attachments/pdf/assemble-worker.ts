@@ -1,4 +1,5 @@
-import type { PdfAssembleJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { PdfAssembleJobData } from "../../../lib/queue"
 import type { PdfProcessingServiceLike } from "./types"
 import { logger } from "../../../lib/logger"
 

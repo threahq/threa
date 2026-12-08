@@ -24,7 +24,8 @@ import {
 import { MessageRepository, ShareService, resolveMessageReferences } from "../messaging"
 import { EventService } from "../messaging"
 import { scheduledMessageId, scheduledMessageQueueId } from "../../lib/id"
-import { JobQueues, QueueRepository, enqueueQueuedJob, type ScheduledMessageSendJobData } from "../../lib/queue"
+import { QueueRepository } from "@threahq/backend-common"
+import { JobQueues, enqueueThreaJob, type ScheduledMessageSendJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { ScheduledMessagesRepository, type ScheduledMessage } from "./repository"
 import { toScheduledMessageView } from "./view"
@@ -694,7 +695,7 @@ export class ScheduledMessagesService {
       userId: row.userId,
       scheduledMessageId: row.id,
     }
-    const queueId = await enqueueQueuedJob(client, {
+    const queueId = await enqueueThreaJob(client, {
       queueName: JobQueues.SCHEDULED_MESSAGE_SEND,
       workspaceId: row.workspaceId,
       payload,

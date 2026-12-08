@@ -1,12 +1,7 @@
 import type { Pool } from "pg"
 import { createPushDeliverWorker, type PushService } from "../../src/features/push"
-import {
-  JobQueues,
-  QueueRepository,
-  type PushDeliverJobData,
-  type PushSessionExpiredJobData,
-  type QueueClaim,
-} from "../../src/lib/queue"
+import { QueueRepository, type QueueClaim } from "@threahq/backend-common"
+import { JobQueues, type PushDeliverJobData, type PushSessionExpiredJobData } from "../../src/lib/queue"
 import { workerId } from "../../src/lib/id"
 
 export interface PushJobRow {

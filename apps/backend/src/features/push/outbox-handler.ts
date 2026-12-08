@@ -1,13 +1,13 @@
 import type { Pool } from "pg"
-import {
-  type ActivityCreatedOutboxPayload,
-  type OutboxEvent,
-  type SavedReminderFiredOutboxPayload,
-  type E2eRewrapNudgeOutboxPayload,
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import type {
+  ActivityCreatedOutboxPayload,
+  OutboxEvent,
+  SavedReminderFiredOutboxPayload,
+  E2eRewrapNudgeOutboxPayload,
 } from "../../lib/outbox"
 import type { PushService } from "./service"
 import { logger } from "../../lib/logger"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "../../lib/outbox"
 
 const HANDLER_CONFIG: DebouncedOutboxHandlerConfig = {
   batchSize: 10,
@@ -27,7 +27,7 @@ interface PushNotificationHandlerDeps {
  * PushService.sendAndEvictStale); dismissal is socket + sweep instead.
  * Infrastructure-only: cursor management, batching, and error handling (INV-34).
  */
-export class PushNotificationHandler extends DebouncedOutboxHandler {
+export class PushNotificationHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly pushService: PushService
 
   constructor(deps: PushNotificationHandlerDeps) {

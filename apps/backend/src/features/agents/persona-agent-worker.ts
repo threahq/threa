@@ -1,8 +1,9 @@
 import type { Pool } from "pg"
-import type { PersonaAgentJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { PersonaAgentJobData } from "../../lib/queue"
 import { JobQueues } from "../../lib/queue"
 import { AgentTriggers } from "@threahq/types"
-import type { QueueManager } from "../../lib/queue"
+import type { ThreaQueueManager } from "../../lib/queue"
 import type { PersonaAgentInput, PersonaAgentResult } from "./persona-agent"
 import { resolveTurnPurpose } from "./turn-purpose"
 import { StreamEventRepository } from "../streams"
@@ -18,7 +19,7 @@ export interface PersonaAgentWorkerDeps {
   /** Pool for checking unseen messages after job completion */
   pool: Pool
   /** Job queue for dispatching follow-up jobs */
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
 }
 
 /**
@@ -135,7 +136,7 @@ export function createPersonaAgentWorker(deps: PersonaAgentWorkerDeps): JobHandl
  */
 export async function checkForUnseenMessages(params: {
   pool: Pool
-  jobQueue: QueueManager
+  jobQueue: ThreaQueueManager
   workspaceId: string
   streamId: string
   personaId: string

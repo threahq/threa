@@ -7,8 +7,8 @@ import {
   type DecisionQuestion,
   type DecisionsAvailability,
   type DecisionsResult,
+  type AIResidencyPolicy,
 } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../../ai-usage"
 import type { RosterPerson } from "../../workspaces"
 import { logger } from "../../../lib/logger"
 import {

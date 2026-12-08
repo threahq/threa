@@ -3,7 +3,7 @@ import { ConversationStatuses, StreamTypes } from "@threahq/types"
 import type { Stream } from "../../streams"
 import { MessageRepository, type Message } from "../../messaging"
 import type { Conversation } from "../../conversations"
-import { formatTime, type TemporalContext } from "../../../lib/temporal"
+import { formatTime, type TemporalContext } from "@threahq/backend-common"
 import { trimToCharBudget } from "../context-builder"
 import { resolveEligibleConversation } from "./conversation-highlight"
 

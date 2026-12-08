@@ -12,7 +12,7 @@ import type { Pool } from "pg"
 import type { JSONContent } from "@threahq/types"
 import { setupTestDatabase, withTransaction } from "./setup"
 import { UserRepository } from "../../src/features/workspaces"
-import { getBackfill } from "../../src/lib/backfill"
+import { getBackfill } from "@threahq/backend-common"
 import { MENTION_BACKFILL_NAME, registerMentionBackfill } from "../../src/features/mentions"
 import {
   draftId,

@@ -2,9 +2,8 @@ import { createHash } from "node:crypto"
 import type { Pool } from "pg"
 import type { AnalyticsReporter } from "@threahq/backend-common"
 import { ANALYTICS_CONSENT_GRANTED, ANALYTICS_CONSENT_KEY, AuthorTypes } from "@threahq/types"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import {
-  DebouncedOutboxHandler,
-  type DebouncedOutboxHandlerConfig,
   type OutboxEvent,
   parseMessagePayload,
   type ReactionOutboxPayload,
@@ -126,7 +125,7 @@ function toCandidate(event: OutboxEvent): Candidate | null {
   }
 }
 
-export class AnalyticsOutboxHandler extends DebouncedOutboxHandler {
+export class AnalyticsOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly reporter: AnalyticsReporter
 
   constructor(db: Pool, reporter: AnalyticsReporter, config?: DebouncedOutboxHandlerConfig) {

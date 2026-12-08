@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import type { CommandExecuteJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { CommandExecuteJobData } from "../../lib/queue"
 import type { CommandRegistry, CommandContext } from "./registry"
 import { withTransaction } from "../../db"
 import { logger } from "../../lib/logger"

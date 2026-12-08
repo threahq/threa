@@ -2,13 +2,14 @@ import type { Pool } from "pg"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 import { PersonaRepository } from "./persona-repository"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { parseMessagePayload } from "../../lib/outbox"
 import { AgentTriggers, AuthorTypes } from "@threahq/types"
 import { collectMentionActorRefs } from "@threahq/prosemirror"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
 import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 export type MentionInvokeHandlerConfig = DebouncedOutboxHandlerConfig
@@ -24,10 +25,10 @@ export type MentionInvokeHandlerConfig = DebouncedOutboxHandlerConfig
  *
  * Note: Thread creation for channels is handled by the PersonaAgent, not this handler.
  */
-export class MentionInvokeHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class MentionInvokeHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: MentionInvokeHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: MentionInvokeHandlerConfig) {
     super(db, { listenerId: "mention-invoke", ...config })
     this.jobQueue = jobQueue
   }

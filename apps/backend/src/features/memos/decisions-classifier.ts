@@ -3,7 +3,7 @@ import { choiceAnswer, noulAnswer } from "@threahq/agent-runtime"
 import { logger } from "../../lib/logger"
 import type { Memo } from "./repository"
 import type { ClassifiableConversation, ClassifierContext, ConversationClassification } from "./classifier"
-import { formatDate } from "../../lib/temporal"
+import { formatDate } from "@threahq/backend-common"
 import {
   ACTION_ITEMS_INSTRUCTIONS,
   MEMO_DECISION_ACTION_ITEMS_FLOOR,

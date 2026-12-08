@@ -1,5 +1,6 @@
 export { OutboxDispatcher, type OutboxHandler, type OutboxDispatcherConfig } from "./dispatcher"
 export { OutboxRetentionWorker, type OutboxRetentionWorkerConfig } from "./retention-worker"
+export { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "./debounced-handler"
 export {
   OutboxRepository,
   OUTBOX_CHANNEL,

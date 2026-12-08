@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import * as cursorLockModule from "@threahq/backend-common"
-import type { ProcessResult } from "@threahq/backend-common"
+import { OutboxRepository, type ProcessResult } from "@threahq/backend-common"
 import { AuthorTypes } from "@threahq/types"
-import { OutboxRepository } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 import { PersonaRepository } from "./persona-repository"
 import { MentionInvokeHandler } from "./mention-invoke-outbox-handler"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
+import type { ThreaQueueManager } from "../../lib/queue"
 import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
@@ -30,7 +29,7 @@ function createHandler() {
   })
   ;(spyOn(cursorLockModule, "CursorLock") as any).mockImplementation(makeFakeCursorLock(() => resolveRan()))
   const send = mock(async () => {})
-  const jobQueue = { send } as unknown as QueueManager
+  const jobQueue = { send } as unknown as ThreaQueueManager
   const handler = new MentionInvokeHandler({} as any, jobQueue)
   return { handler, send, ran }
 }

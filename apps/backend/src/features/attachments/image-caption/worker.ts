@@ -1,4 +1,5 @@
-import type { ImageCaptionJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ImageCaptionJobData } from "../../../lib/queue"
 import type { ImageCaptionServiceLike } from "./types"
 import { logger } from "../../../lib/logger"
 

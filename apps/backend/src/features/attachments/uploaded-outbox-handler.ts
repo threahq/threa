@@ -1,9 +1,10 @@
 import type { Pool } from "pg"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { isOutboxEventType } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
-import type { QueueManager } from "../../lib/queue"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { ThreaQueueManager } from "../../lib/queue"
+import type { OutboxEvent } from "../../lib/outbox"
 import { isImageAttachment } from "./image-caption"
 import { isPdfAttachment } from "./pdf"
 import { isWordAttachment } from "./word"
@@ -22,10 +23,10 @@ export type AttachmentUploadedHandlerConfig = DebouncedOutboxHandlerConfig
  * For PDFs: enqueues PDF_PREPARE job for document extraction
  * For others: enqueues TEXT_PROCESS job (binary detection decides skip vs process)
  */
-export class AttachmentUploadedHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class AttachmentUploadedHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: AttachmentUploadedHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: AttachmentUploadedHandlerConfig) {
     super(db, { listenerId: "attachment-uploaded", ...config })
     this.jobQueue = jobQueue
   }

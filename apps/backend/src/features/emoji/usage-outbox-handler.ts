@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import { type ReactionOutboxPayload } from "../../lib/outbox"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
+import type { ReactionOutboxPayload } from "../../lib/outbox"
 import { EmojiUsageRepository } from "./usage-repository"
 import { parseMessagePayload } from "../../lib/outbox"
 import { AuthorTypes } from "@threahq/types"
@@ -8,7 +9,7 @@ import { emojiUsageId } from "../../lib/id"
 import { isValidShortcode } from "./emoji"
 import { stripColons } from "./custom-emoji"
 import { CustomEmojiRepository } from "./custom-emoji-repository"
-import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig, type OutboxEvent } from "../../lib/outbox"
+import type { OutboxEvent } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 
@@ -41,7 +42,7 @@ async function keepKnownShortcodes(db: Pool, workspaceId: string, shortcodes: st
 }
 
 /** Tracks emoji usage from message/reaction outbox events for personalized ordering. */
-export class EmojiUsageHandler extends DebouncedOutboxHandler {
+export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(db: Pool, config?: EmojiUsageHandlerConfig) {
     super(db, { listenerId: "emoji-usage", ...config })
   }

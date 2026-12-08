@@ -20,7 +20,7 @@ import {
   registerMessageReferencePinsBackfill,
   sliceReferenceContent,
 } from "../../src/features/messaging"
-import { getBackfill } from "../../src/lib/backfill"
+import { getBackfill } from "@threahq/backend-common"
 import { DraftsRepository } from "../../src/features/drafts"
 import { messageId, userId, workspaceId, streamId, draftId as draftIdFor } from "../../src/lib/id"
 

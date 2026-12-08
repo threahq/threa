@@ -1,6 +1,5 @@
-import type { AI } from "@threahq/agent-runtime"
+import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { KnowledgeTypes, type KnowledgeType } from "@threahq/types"
-import type { ConfigResolver } from "../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../lib/ai/config-resolver"
 import { MessageFormatter } from "../../lib/ai/message-formatter"
 import type { Message } from "../messaging"

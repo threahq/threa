@@ -1,4 +1,5 @@
-import type { JobHandler, ScheduledMessageSendJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ScheduledMessageSendJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { ScheduledMessagesService } from "./service"
 

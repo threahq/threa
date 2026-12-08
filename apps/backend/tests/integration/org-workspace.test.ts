@@ -8,7 +8,7 @@ import {
   WorkspaceService,
   type AvatarService,
 } from "../../src/features/workspaces"
-import type { QueueManager } from "../../src/lib/queue"
+import type { ThreaQueueManager } from "../../src/lib/queue"
 import { userId, workspaceId } from "../../src/lib/id"
 import { TestClient } from "../client"
 import { createTestServerPool } from "./setup"
@@ -191,7 +191,7 @@ describe("org workspace ensure endpoint", () => {
     const bea = { name: "Bea", email: null, externalIdentity: identity("U_BEA") }
     await ensure(request([bea]))
     const [removed] = await people(id)
-    await new WorkspaceService(pool, {} as AvatarService, {} as QueueManager).removeUser(id, removed.id)
+    await new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager).removeUser(id, removed.id)
 
     const response = await ensure(request([bea]))
     const users = await people(id)
@@ -214,7 +214,10 @@ describe("org workspace ensure endpoint", () => {
       await blocker.query("SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE", [id])
       const linking = ensure(request([{ ...dee, externalIdentity: identity("U_DEE") }]))
       await untilBlocked(1, "%FROM workspaces WHERE id%FOR UPDATE%")
-      const removal = new WorkspaceService(pool, {} as AvatarService, {} as QueueManager).removeUser(id, removed.id)
+      const removal = new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager).removeUser(
+        id,
+        removed.id
+      )
       await untilBlocked(2, "%FROM workspaces WHERE id%FOR UPDATE%")
       await blocker.query("COMMIT")
       await Promise.all([linking, removal])

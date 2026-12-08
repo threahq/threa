@@ -1,4 +1,5 @@
-import type { JobHandler, StreamConnectionProfilesJobData } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { StreamConnectionProfilesJobData } from "../../lib/queue"
 import type { StreamConnectionProfileService } from "./profiles"
 
 export function createStreamConnectionProfilesWorker(deps: {

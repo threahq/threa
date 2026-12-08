@@ -1,13 +1,26 @@
 import type { Pool } from "pg"
 import { ulid } from "ulid"
-import { sql, withTransaction } from "../../db"
+import { sql, withTransaction } from "../db/index"
 import { logger } from "../logger"
-import type { BackfillPlanJobData, JobHandler } from "../queue"
-import { JobQueues, QueueRepository } from "../queue"
+import type { JobHandler } from "../queue/job"
+import { QueueRepository } from "../queue/repository"
 import { getBackfill } from "./registry"
+
+/**
+ * Generic backfill plan job. One per (backfill, workspace): the plan worker
+ * runs the named backfill's `plan` to compute chunk descriptors, records a
+ * `backfill_runs` row, and fans out one `backfill.chunk` job per descriptor.
+ * `params` is opaque definition-specific input forwarded to `plan`.
+ */
+export interface BackfillPlanJobData {
+  workspaceId: string
+  backfillName: string
+  params?: unknown
+}
 
 export interface BackfillPlanWorkerDeps {
   pool: Pool
+  chunkQueueName: string
 }
 
 /**
@@ -19,7 +32,7 @@ export interface BackfillPlanWorkerDeps {
  * the queue PK and dedupes rather than double-dispatching.
  */
 export function createBackfillPlanWorker(deps: BackfillPlanWorkerDeps): JobHandler<BackfillPlanJobData> {
-  const { pool } = deps
+  const { pool, chunkQueueName } = deps
 
   return async (job) => {
     const { workspaceId, backfillName, params } = job.data
@@ -66,7 +79,7 @@ export function createBackfillPlanWorker(deps: BackfillPlanWorkerDeps): JobHandl
         client,
         chunks.map((chunk, chunkIndex) => ({
           id: `qbf_${runId}_${chunkIndex}`,
-          queueName: JobQueues.BACKFILL_CHUNK,
+          queueName: chunkQueueName,
           workspaceId,
           payload: { workspaceId, backfillName, runId, chunkIndex, chunk },
           processAfter: now,

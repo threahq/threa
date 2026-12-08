@@ -1,5 +1,5 @@
 import { composeSql, sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { hashEmbeddingText, type EmbeddingServiceLike } from "../memos"
 import { ConversationRepository } from "./repository"
 import { loadConversationEmbeddingTexts } from "./embedding-text"

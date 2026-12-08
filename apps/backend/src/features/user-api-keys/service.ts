@@ -1,5 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from "crypto"
+import { randomBytes } from "crypto"
 import type { Pool } from "pg"
+import { hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
 import { withTransaction, sql } from "../../db"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
@@ -10,7 +11,6 @@ import type { ApiVersion } from "../public-api/versions"
 
 const KEY_PREFIX = "threa_uk_"
 const KEY_BYTE_LENGTH = 32 // 256-bit random key
-const STORED_PREFIX_LENGTH = 8 // chars stored for identification (after threa_uk_)
 
 const ELIGIBLE_SCOPES = new Set<WorkspacePermissionSlug>(API_KEY_ELIGIBLE_SCOPES)
 const MAX_ACTIVE_KEYS_PER_USER = 25
@@ -25,10 +25,6 @@ function validateScopes(scopes: WorkspacePermissionSlug[]): void {
   if (scopes.length === 0) {
     throw new HttpError("At least one scope is required", { status: 400, code: "INVALID_SCOPE" })
   }
-}
-
-function hashKey(value: string): string {
-  return createHash("sha256").update(value).digest("hex")
 }
 
 function generateKeyValue(): string {
@@ -63,8 +59,8 @@ export class UserApiKeyService {
     validateScopes(params.scopes)
 
     const value = generateKeyValue()
-    const keyHash = hashKey(value)
-    const keyPrefix = value.slice(KEY_PREFIX.length, KEY_PREFIX.length + STORED_PREFIX_LENGTH)
+    const keyHash = hashApiKey(value)
+    const keyPrefix = splitKeyPrefix(value, KEY_PREFIX)
 
     // Atomic count-check + insert in a transaction with FOR UPDATE to prevent
     // concurrent creates from exceeding the key limit (INV-20).
@@ -162,16 +158,10 @@ export class UserApiKeyService {
   async validateKey(value: string): Promise<ValidatedUserApiKey | null> {
     if (!value.startsWith(KEY_PREFIX)) return null
 
-    const keyPrefix = value.slice(KEY_PREFIX.length, KEY_PREFIX.length + STORED_PREFIX_LENGTH)
-    const candidates = await UserApiKeyRepository.findActiveByPrefix(this.pool, keyPrefix)
+    const candidates = await UserApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, KEY_PREFIX))
     if (candidates.length === 0) return null
 
-    const keyHash = hashKey(value)
-    const keyHashBuf = Buffer.from(keyHash, "hex")
-    const match = candidates.find((k) => {
-      const candidateBuf = Buffer.from(k.keyHash, "hex")
-      return candidateBuf.length === keyHashBuf.length && timingSafeEqual(candidateBuf, keyHashBuf)
-    })
+    const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
     // Fire-and-forget last_used_at update — non-critical, don't block response

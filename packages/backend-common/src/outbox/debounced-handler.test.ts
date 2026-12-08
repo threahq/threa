@@ -1,11 +1,26 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { mockCursorLock } from "./cursor-lock.test-helper"
+import * as cursorLockModule from "./cursor-lock"
+import type { ProcessResult } from "./cursor-lock"
 import { OutboxRepository } from "./repository"
 import type { OutboxEvent } from "./repository"
 import { DebouncedOutboxHandler } from "./debounced-handler"
 
+function mockCursorLock(): Promise<ProcessResult> {
+  const { promise: completed, resolve, reject } = Promise.withResolvers<ProcessResult>()
+  ;(spyOn(cursorLockModule, "CursorLock") as any).mockImplementation(() => ({
+    run: mock(async (processor: (cursor: bigint, processedIds: bigint[]) => Promise<ProcessResult>) => {
+      try {
+        resolve(await processor(0n, []))
+      } catch (error) {
+        reject(error)
+      }
+    }),
+  }))
+  return completed
+}
+
 function makeEvent(id: bigint, eventType: string): OutboxEvent {
-  return { id, eventType, payload: {}, createdAt: new Date() } as unknown as OutboxEvent
+  return { id, eventType, payload: {}, createdAt: new Date() }
 }
 
 // Minimal concrete subclass: records the events it was handed and optionally

@@ -2,12 +2,12 @@ import type { PoolClient } from "pg"
 import { isUniqueViolation } from "../errors"
 import { logger } from "../logger"
 import { QueueRepository } from "./repository"
-import type { JobDataMap, JobQueueName } from "./job-queue"
+import type { QueueJobMap } from "./job"
 
-interface EnqueueQueuedJobParams<Q extends JobQueueName> {
+export interface EnqueueQueuedJobParams<M extends QueueJobMap<M>, Q extends keyof M & string> {
   queueName: Q
   workspaceId: string
-  payload: JobDataMap[Q]
+  payload: M[Q]
   processAfter: Date
   /** Generates a fresh queue id on each attempt — should yield a new ULID each call. */
   generateId: () => string
@@ -28,9 +28,9 @@ const DEFAULT_MAX_RETRIES = 5
  * for writing it back onto the parent domain row (table-specific) — this
  * helper stays scoped to the queue insert.
  */
-export async function enqueueQueuedJob<Q extends JobQueueName>(
+export async function enqueueQueuedJob<M extends QueueJobMap<M>, Q extends keyof M & string>(
   client: PoolClient,
-  params: EnqueueQueuedJobParams<Q>
+  params: EnqueueQueuedJobParams<M, Q>
 ): Promise<string> {
   const max = params.maxRetries ?? DEFAULT_MAX_RETRIES
   const now = new Date()

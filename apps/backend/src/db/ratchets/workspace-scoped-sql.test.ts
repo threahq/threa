@@ -42,7 +42,7 @@ async function countViolations(): Promise<Record<string, number>> {
       },
     ],
   })
-  const results = await eslint.lintFiles(["apps/backend/src/**/*.ts"])
+  const results = await eslint.lintFiles(["apps/backend/src/**/*.ts", "packages/backend-common/src/**/*.ts"])
   const counts: Record<string, number> = {}
   for (const result of results) {
     const fatal = result.messages.find((message) => message.fatal)

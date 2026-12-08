@@ -1,7 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import type { Pool } from "pg"
-import { QueueRepository, QueueRetentionWorker } from "../../src/lib/queue"
-import type { QueueRetentionCategory } from "../../src/lib/queue"
+import { QueueRepository, QueueRetentionWorker, type QueueRetentionCategory } from "@threahq/backend-common"
 import { setupIsolatedTestDatabase } from "./setup"
 
 const DAY_MS = 24 * 60 * 60 * 1000

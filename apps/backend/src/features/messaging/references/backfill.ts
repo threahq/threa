@@ -1,7 +1,7 @@
 import type { ContentRange, JSONContent } from "@threahq/types"
 
 import { sql } from "../../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { deriveContentMarkdown } from "../content"
 import { MessageRepository, type Message } from "../repository"
 import { MessageVersionRepository, type MessageVersion } from "../version-repository"

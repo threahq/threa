@@ -1,5 +1,5 @@
 import { composeSql, withTransaction } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { lockMessageCountStreams, publishStreamMessageCount } from "./message-count"
 import { StreamRepository } from "./repository"
 

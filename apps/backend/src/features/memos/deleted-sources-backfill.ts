@@ -1,5 +1,5 @@
 import { composeSql, withTransaction } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { MessageRepository } from "../messaging"
 import { retireMemosCitingDeletedMessage } from "./accumulator-outbox-handler"
 

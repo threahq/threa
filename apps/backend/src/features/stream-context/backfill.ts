@@ -7,7 +7,7 @@ import {
   type MemoScope,
 } from "@threahq/types"
 import { sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { streamContextItemId } from "../../lib/id"
 import { resolveMemoScopeForStreamId } from "../memos"
 import { contextRowsForMessage, contextSnippet, hostedDocContextRow } from "./extract"

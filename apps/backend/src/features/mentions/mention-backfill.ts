@@ -1,7 +1,7 @@
 import type { JSONContent } from "@threahq/types"
 import { collectUnresolvedChannelLinkSlugs, collectUnresolvedMentionSlugs } from "@threahq/prosemirror"
 import { sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 // Barrel import (INV-52). The messaging barrel exports `deriveContentMarkdown`
 // before `EventService`, so this resolves cleanly despite the messaging↔mentions
 // cycle (event-service imports this feature's resolver) — the binding is only

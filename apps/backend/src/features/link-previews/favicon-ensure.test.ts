@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test"
-import { JobQueues, QueueRepository, type Job } from "../../lib/queue"
+import { QueueRepository, type Job } from "@threahq/backend-common"
+import { JobQueues } from "../../lib/queue"
 import type { LinkFaviconEnsureJobData } from "../../lib/queue/job-queue"
 import * as config from "./config"
 import { createLinkFaviconEnsureWorker, enqueueDocLinkFaviconEnsures, linkFaviconEnsureQueueId } from "./favicon-ensure"

@@ -10,7 +10,7 @@ import {
   WorkspaceService,
   type AvatarService,
 } from "../../src/features/workspaces"
-import type { QueueManager } from "../../src/lib/queue"
+import type { ThreaQueueManager } from "../../src/lib/queue"
 import { workspaceId } from "../../src/lib/id"
 import { TestClient } from "../client"
 import { createTestServerPool } from "./setup"
@@ -75,7 +75,7 @@ describe("org workspace claim", () => {
 
   beforeAll(async () => {
     pool = createTestServerPool()
-    workspaceService = new WorkspaceService(pool, {} as AvatarService, {} as QueueManager)
+    workspaceService = new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager)
     invitations = new InvitationService(pool, workspaceService)
   })
 

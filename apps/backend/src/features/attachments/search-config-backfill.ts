@@ -1,6 +1,6 @@
 import { composeSql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
-import { detectSearchConfig } from "../../lib/text-search-config"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
+import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import { AttachmentExtractionRepository, extractionSearchText } from "./extraction-repository"
 
 export const ATTACHMENT_EXTRACTION_SEARCH_CONFIG_BACKFILL_NAME = "attachment-extraction-search-config"

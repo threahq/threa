@@ -1,10 +1,9 @@
 import type { Pool } from "pg"
 import { logger } from "../../lib/logger"
-import { JobQueues, type QueueManager } from "../../lib/queue"
+import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
+import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import {
   isOutboxEventType,
-  DebouncedOutboxHandler,
-  type DebouncedOutboxHandlerConfig,
   type OutboxEvent,
   type ConversationCreatedOutboxPayload,
   type ConversationUpdatedOutboxPayload,
@@ -18,10 +17,10 @@ import { isConversationEmbeddable } from "./embedding-text"
  * staleness sweep carry no new text and are skipped; the worker's source hash
  * dedupes everything else.
  */
-export class ConversationEmbeddingHandler extends DebouncedOutboxHandler {
-  private readonly jobQueue: QueueManager
+export class ConversationEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
+  private readonly jobQueue: ThreaQueueManager
 
-  constructor(db: Pool, jobQueue: QueueManager, config?: DebouncedOutboxHandlerConfig) {
+  constructor(db: Pool, jobQueue: ThreaQueueManager, config?: DebouncedOutboxHandlerConfig) {
     super(db, { listenerId: "conversation-embedding", ...config })
     this.jobQueue = jobQueue
   }

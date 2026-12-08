@@ -1,5 +1,5 @@
 import { isWithinWorkingHours, type WorkSchedule } from "@threahq/types"
-import { isValidIanaTimezone } from "../../lib/temporal"
+import { isValidIanaTimezone } from "@threahq/backend-common"
 
 /**
  * Whether `now` is outside the user's effective working hours: their own

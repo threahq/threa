@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util"
 import type { PoolClient } from "pg"
-import { serializeBigInt } from "@threahq/backend-common"
+import { serializeBigInt, QueueRepository } from "@threahq/backend-common"
 import {
   AttachmentSafetyStatuses,
   AuthorTypes,
@@ -15,7 +15,7 @@ import {
 import { logger } from "../../lib/logger"
 import { OutboxRepository } from "../../lib/outbox"
 import { eventId, messageVersionId, attachmentReferenceId, attachmentUploadId } from "../../lib/id"
-import { JobQueues, QueueRepository, type StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
+import { JobQueues, type StreamConnectionCopyAttachmentJobData } from "../../lib/queue"
 import {
   AttachmentReferenceRepository,
   AttachmentRepository,

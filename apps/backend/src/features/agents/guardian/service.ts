@@ -8,9 +8,9 @@ import {
   type ToolGuardian,
   type ToolGuardianRequest,
   type ToolGuardianVerdict,
+  type AIResidencyPolicy,
+  type ConfigResolver,
 } from "@threahq/agent-runtime"
-import type { AIResidencyPolicy } from "../../ai-usage"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { logger } from "../../../lib/logger"
 import {

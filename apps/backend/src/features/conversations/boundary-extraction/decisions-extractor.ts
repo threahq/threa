@@ -1,8 +1,7 @@
-import type { AI, DecisionQuestion, DecisionsResult } from "@threahq/agent-runtime"
+import type { AI, DecisionQuestion, DecisionsResult, ConfigResolver } from "@threahq/agent-runtime"
 import { choiceAnswer, noulAnswer, rescaleScore, scoreAnswer } from "@threahq/agent-runtime"
 import type { ConversationStatus } from "@threahq/types"
 import { CONVERSATION_STATUSES } from "@threahq/types"
-import type { ConfigResolver } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import type {
   AttachmentExtractContext,

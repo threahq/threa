@@ -14,7 +14,7 @@ import {
   type KnowledgeType,
   type StreamType,
 } from "@threahq/types"
-import { formatDate } from "../../lib/temporal"
+import { formatDate } from "@threahq/backend-common"
 
 // Re-exported so the edit-validation caps sit with the other memo config the
 // handlers import (source of truth is @threahq/types — INV-33).

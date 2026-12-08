@@ -1,6 +1,6 @@
 import { AuthorTypes } from "@threahq/types"
 import { composeSql, sql } from "../../db"
-import { chunkIds, registerBackfill, type BackfillContext } from "../../lib/backfill"
+import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
 import { logger } from "../../lib/logger"
 import { MessageRepository, type Message } from "../messaging"
 import type { EmbeddingServiceLike } from "./embedding-service"

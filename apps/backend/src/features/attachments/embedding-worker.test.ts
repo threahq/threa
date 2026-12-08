@@ -3,7 +3,8 @@ import { ExtractionContentTypes } from "@threahq/types"
 import { AttachmentExtractionRepository, type AttachmentExtraction } from "./extraction-repository"
 import { createAttachmentEmbeddingWorker } from "./embedding-worker"
 import type { EmbeddingServiceLike } from "../memos"
-import type { Job, AttachmentEmbeddingJobData } from "../../lib/queue"
+import type { Job } from "@threahq/backend-common"
+import type { AttachmentEmbeddingJobData } from "../../lib/queue"
 
 function makeExtraction(overrides: Partial<AttachmentExtraction> = {}): AttachmentExtraction {
   return {

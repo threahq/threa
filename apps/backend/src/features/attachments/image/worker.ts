@@ -1,4 +1,5 @@
-import type { ImageThumbnailJobData, JobHandler } from "../../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { ImageThumbnailJobData } from "../../../lib/queue"
 import type { ImageThumbnailServiceLike } from "./types"
 import { logger } from "../../../lib/logger"
 

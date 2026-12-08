@@ -1,4 +1,5 @@
-import type { DynamicNamingEvaluateJobData, JobHandler } from "../../lib/queue"
+import type { JobHandler } from "@threahq/backend-common"
+import type { DynamicNamingEvaluateJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { DynamicNamingService } from "./service"
 

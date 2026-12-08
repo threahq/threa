@@ -1,7 +1,8 @@
 import { describe, expect, it, mock, afterEach } from "bun:test"
 import { createSavedReminderWorker } from "./worker"
 import type { SavedMessagesService } from "./service"
-import type { Job, SavedReminderFireJobData } from "../../lib/queue"
+import type { Job } from "@threahq/backend-common"
+import type { SavedReminderFireJobData } from "../../lib/queue"
 
 function fakeJob(data: SavedReminderFireJobData): Job<SavedReminderFireJobData> {
   return {
