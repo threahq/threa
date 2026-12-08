@@ -106,7 +106,7 @@ describe("useSharedMessageSource", () => {
     })
   })
 
-  it("falls back to the local IDB event cache when hydration is absent, naming the author from the workspace", async () => {
+  it("falls back to the local IDB event cache when hydration is absent, naming the author from the workspace and keeping its attachments", async () => {
     await seedWorkspaceUser("ws_1", "usr_42", "Grace")
     await db.events.put({
       id: "evt_cached",
@@ -115,7 +115,11 @@ describe("useSharedMessageSource", () => {
       sequence: "1",
       _sequenceNum: 1,
       eventType: "message_created",
-      payload: { messageId: "msg_cached", contentMarkdown: "local snippet" },
+      payload: {
+        messageId: "msg_cached",
+        contentMarkdown: "local snippet",
+        attachments: [{ id: "attach_img", filename: "shot.png", mimeType: "image/png", sizeBytes: 10 }],
+      },
       actorId: "usr_42",
       actorType: "user",
       createdAt: "2026-04-23T10:00:00Z",
@@ -131,6 +135,7 @@ describe("useSharedMessageSource", () => {
         authorId: "usr_42",
         actorType: "user",
         authorName: "Grace",
+        attachments: [{ id: "attach_img", filename: "shot.png", mimeType: "image/png", sizeBytes: 10 }],
       })
     })
   })

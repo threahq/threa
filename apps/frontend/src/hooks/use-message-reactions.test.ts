@@ -358,6 +358,31 @@ describe("useMessageReactions", () => {
     })
   })
 
+  it("should remove the reaction under its stored key when it was stored as an alias or as a deleted custom emoji's :name:", async () => {
+    vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
+      emojis: [],
+      emojiWeights: {},
+      toEmoji: () => "👍",
+      fromEmoticon: () => null,
+      toShortcode: () => null,
+      getEmoji: (name: string) =>
+        name === "+1" || name === "thumbsup" ? ({ shortcode: "+1", aliases: ["thumbsup"] } as never) : undefined,
+    })
+    const added = vi.spyOn(messagesApi, "addReaction").mockResolvedValue(answer(undefined))
+    const removed = vi.spyOn(messagesApi, "removeReaction").mockResolvedValue(answer(undefined))
+    const reactions = setup()
+
+    await act(async () => {
+      await reactions.current.toggleReaction("+1", { ":thumbsup:": ["usr_me"] }, "usr_me")
+      await reactions.current.toggleByEmoji(":party_parrot:", { ":party_parrot:": ["usr_me"] }, "usr_me")
+    })
+
+    expect({
+      removedKeys: removed.mock.calls.map((call) => call[2]),
+      added: added.mock.calls.length,
+    }).toEqual({ removedKeys: [":thumbsup:", ":party_parrot:"], added: 0 })
+  })
+
   it("should show the actor's reaction from the request's answer, before any event from the server", async () => {
     await db.events.put(cachedMessage({ ":fire:": ["usr_other"] }))
     vi.spyOn(messagesApi, "addReaction").mockResolvedValue(

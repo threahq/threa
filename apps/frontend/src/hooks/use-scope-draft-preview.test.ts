@@ -8,6 +8,7 @@ import {
   useBoardDraftPayloadScopes,
   useBoardScopeDraftIndex,
   useBoardCheckedOutDraftScopes,
+  useBoardSubtopicDraftIndex,
   __clearBoardDraftsRegistry,
 } from "./use-scope-draft-preview"
 
@@ -150,6 +151,27 @@ describe("stashed rows (durable stash, chunk 4)", () => {
 
     const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
     await waitFor(() => expect(result.current?.draftId).toBe("d_roamed"))
+  })
+})
+
+describe("sub-topic fork indicator", () => {
+  it("should keep the sub-topic fork indicator when its draft is stashed", async () => {
+    const subtopicScope = "board:subtopic:stream_s:msg_fork"
+    await db.drafts.add({
+      id: "d_put_away",
+      workspaceId,
+      scope: subtopicScope,
+      contentJson: doc("put away"),
+      attachments: [],
+      clientUpdatedAt: 2000,
+      stashedAt: 1500,
+    })
+
+    const { result } = renderHook(() => useBoardSubtopicDraftIndex(workspaceId))
+
+    await waitFor(() =>
+      expect(result.current.get("msg_fork")).toMatchObject({ draftId: "d_put_away", scope: subtopicScope })
+    )
   })
 })
 

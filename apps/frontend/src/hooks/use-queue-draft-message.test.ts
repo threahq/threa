@@ -167,6 +167,27 @@ describe("useQueueDraftMessage", () => {
     )
   })
 
+  it("should write empty latestReply markdown when an encrypted thread reply is queued", async () => {
+    mockUnlockedSession()
+    const replySpy = vi.spyOn(streamSyncModule, "optimisticReplyCountUpdate")
+
+    const { result } = setup()
+    await act(async () => {
+      await result.current.queueDraftMessage(
+        { contentJson: CONTENT },
+        {
+          workspaceId: WORKSPACE_ID,
+          streamId: PANEL_ID,
+          streamCreation: threadCreation,
+          draftId: PANEL_ID,
+          e2e: { rootStreamId: ROOT_STREAM_ID, hasActors: false },
+        }
+      )
+    })
+
+    expect(replySpy.mock.calls.map((call) => call[4]?.latestReply?.contentMarkdown)).toEqual([""])
+  })
+
   it("refuses to queue an encrypted draft when the session is locked", async () => {
     vi.spyOn(e2eSessionModule, "getE2eSessionState").mockReturnValue({
       status: "locked",

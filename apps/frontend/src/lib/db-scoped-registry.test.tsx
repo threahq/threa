@@ -6,7 +6,7 @@ import { ThreaDatabase, accountDbName, getActiveDb, setActiveDb } from "@/db/dat
 import { useBoardCardMessages, __clearBoardRailRegistry } from "@/hooks/use-board-card-messages"
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
-import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
+import { __clearBoardDraftsRegistry, useBoardDraftsReady, useScopeDraftPreview } from "@/hooks/use-scope-draft-preview"
 import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
 import {
   hasSeededWorkspaceCache,
@@ -159,6 +159,34 @@ describe("shared Dexie registries across an account switch", () => {
     await waitFor(() => expect(b.result.current.openingMessage?.contentMarkdown).toBe("B's opening"))
     expect(b.result.current.replies.map((m) => m.id)).toEqual([])
     b.unmount()
+  })
+
+  it("should not hand the next account the previous account's drafts when both are mounted across the switch", async () => {
+    const scope = "board:reply:conv_1"
+    await dbA.drafts.add({
+      id: "draft_a",
+      workspaceId: WS,
+      scope,
+      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A's unsent" }] }] },
+      attachments: [],
+      clientUpdatedAt: 1000,
+    })
+
+    const a = renderHook(() => useScopeDraftPreview(WS, scope))
+    await waitFor(() => expect(a.result.current?.preview).toBe("A's unsent"))
+
+    switchTo(dbB)
+    const seenByB: (string | null)[] = []
+    const b = renderHook(() => {
+      const preview = useScopeDraftPreview(WS, scope)
+      seenByB.push(preview?.preview ?? null)
+      return useBoardDraftsReady(WS)
+    })
+    await waitFor(() => expect(b.result.current).toBe(true))
+    a.unmount()
+    b.unmount()
+
+    expect(seenByB.filter((preview) => preview !== null)).toEqual([])
   })
 })
 

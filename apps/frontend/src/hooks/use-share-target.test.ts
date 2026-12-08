@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderHook } from "@testing-library/react"
 import type { JSONContent } from "@threahq/types"
 import { db, type CachedDraft, type DraftAttachment } from "@/db"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
-import { useShareTarget } from "./use-share-target"
+import { attachmentsApi } from "@/api/attachments"
+import { bumpAccountGeneration } from "@/db/event-writes"
+import { ShareAccountChangedError, useShareTarget } from "./use-share-target"
 
 const scope = "stream:stream_1"
 
@@ -62,5 +64,41 @@ describe("saveShareContent keeps the shared attachments per workspace", () => {
       }),
       draftB,
     ])
+  })
+})
+
+describe("a share whose account switches during the upload", () => {
+  beforeEach(async () => {
+    resetDraftStoreCache()
+    resetDraftResolutionGuard()
+    await db.drafts.clear()
+    await db.composerLoaded.clear()
+    await db.draftScratchpads.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("should write nothing when the account switches during the upload", async () => {
+    vi.spyOn(attachmentsApi, "upload").mockImplementation(async () => {
+      bumpAccountGeneration()
+      return { id: "attach_up", filename: "up.txt", mimeType: "text/plain", sizeBytes: 1 } as never
+    })
+    const { result } = renderHook(() => useShareTarget())
+    const shared = { title: null, text: "shared text", url: null, files: [new File(["x"], "up.txt")] }
+
+    const outcomes = await Promise.allSettled([
+      result.current.createShareDraft("ws_a", shared),
+      result.current.saveShareContent("ws_a", "stream_1", shared),
+    ])
+
+    expect({
+      accountChanged: outcomes.map(
+        (outcome) => outcome.status === "rejected" && outcome.reason instanceof ShareAccountChangedError
+      ),
+      scratchpads: await db.draftScratchpads.toArray(),
+      drafts: await db.drafts.toArray(),
+    }).toEqual({ accountChanged: [true, true], scratchpads: [], drafts: [] })
   })
 })

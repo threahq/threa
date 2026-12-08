@@ -302,6 +302,7 @@ describe("useMessageQueue", () => {
     expect(mockMarkSent).toHaveBeenCalledWith("temp_abc")
     // Queued already marked pending, a first attempt writes nothing before its send.
     expect(mockEventsUpdate.mock.calls).toEqual([[["ws_1", "temp_abc"], { _sentAt: expect.any(Number) }]])
+    expect(mockEventsDelete).not.toHaveBeenCalled()
   })
 
   it("hands the moved optimistic row to the UI before the draft rows are removed", async () => {
@@ -367,6 +368,32 @@ describe("useMessageQueue", () => {
     ])
     expect(order).toEqual(["emit", "deleteDraft", "markSentAt", "deleteQueueRow"])
     expect(deleteStream).toHaveBeenCalledWith(["ws_1", "draft_pad"])
+    expect(mockStreamCreate.mock.calls).toEqual([["ws_1", expect.objectContaining({ draftId: "draft_pad" })]])
+  })
+
+  it("should not create a second stream when a promotion retries with promotedStreamId set", async () => {
+    mockPendingMessages = [
+      {
+        clientId: "temp_retry",
+        workspaceId: "ws_1",
+        streamId: "draft:stream_parent:event_anchor",
+        draftId: "draft:stream_parent:event_anchor",
+        promotedStreamId: "stream_real_retry",
+        content: "Reply",
+        contentFormat: "markdown",
+        createdAt: 1000,
+        retryCount: 1,
+        streamCreation: { type: "thread", parentStreamId: "stream_parent", parentAnchorId: "event_anchor" },
+      } as unknown as MockPendingMessage,
+    ]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_retry"))
+
+    expect({
+      streamCreates: mockStreamCreate.mock.calls,
+      sentTo: mockCreate.mock.calls.map((call) => call[1]),
+    }).toEqual({ streamCreates: [], sentTo: ["stream_real_retry"] })
   })
 
   it("stops a promotion whose account switched away, keeping the created stream for the switch back", async () => {
