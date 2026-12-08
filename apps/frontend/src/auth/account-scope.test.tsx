@@ -407,6 +407,56 @@ describe("AccountScope", () => {
       staleAttemptRemounts: mounts - mountsAfterAdoption,
     }).toEqual({ active: "workos_C", error: "Error: network down", adoptionRemounts: 1, staleAttemptRemounts: 0 })
   })
+
+  it("should resume draining the outgoing account's queue when a switch fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/api/auth/me")) return meResponse("workos_A")
+        throw new Error("network down")
+      })
+    )
+    let mounts = 0
+    function MountCounter() {
+      useEffect(() => {
+        mounts += 1
+      }, [])
+      return null
+    }
+    const { handle } = mountScopeTree({ children: <MountCounter /> })
+    await waitForActive(handle, "workos_A")
+    const mountsBefore = mounts
+
+    let failure: unknown = null
+    await act(async () => {
+      await handle.current!.switchAccount("workos_B").catch((e: unknown) => {
+        failure = e
+      })
+    })
+
+    expect({
+      active: handle.current?.activeWorkosUserId,
+      error: String(failure),
+      resumeRemounts: mounts - mountsBefore,
+    }).toEqual({ active: "workos_A", error: "Error: network down", resumeRemounts: 1 })
+  })
+
+  it("should show the landing failure with a retry when the destination landing never settles", async () => {
+    setLastWorkspaceId("workos_B", "ws_b")
+    const landAt = vi.fn((path: string) => (path === "/w/ws_b" ? new Promise<void>(() => {}) : undefined))
+    const { handle, utils } = mountScopeTree({ landAt, children: <span data-testid="active-subtree">Ready</span> })
+    await waitForActive(handle, "workos_A")
+
+    await act(async () => {
+      await handle.current!.switchAccount("workos_B")
+    })
+    await waitFor(() => expect(utils.getByRole("button", { name: "Try again" })).toBeVisible(), { timeout: 8000 })
+
+    expect({
+      landings: landAt.mock.calls,
+      subtreeShown: utils.queryByTestId("active-subtree") !== null,
+    }).toEqual({ landings: [["/w/ws_b"]], subtreeShown: false })
+  }, 15_000)
   it("should let the outgoing subtree's teardown write to its own database", async () => {
     // Unmount cleanups run under whatever the `db` proxy points at when they
     // fire. Moving the pointer while the outgoing subtree was still mounted put

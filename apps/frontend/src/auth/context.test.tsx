@@ -253,6 +253,42 @@ describe("AuthProvider account assertion", () => {
     })
   })
 
+  it("should publish the server's account once confirmation retries run out", async () => {
+    const meCalls = vi.fn(
+      async () =>
+        ({
+          status: 200,
+          ok: true,
+          json: async () => ({ id: "workos_a", email: "a@example.com", name: "Account A" }),
+        }) as unknown as Response
+    )
+    vi.stubGlobal("fetch", meCalls)
+    const toastError = vi.spyOn(toast, "error").mockImplementation(() => "id")
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>
+    )
+    await waitFor(() => expect(screen.getByTestId("identity")).toHaveTextContent("Account A"))
+    await act(async () => {
+      captureActivateAccount("workos_c")
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId("active")).toHaveTextContent("workos_c")
+
+    await waitFor(() => expect(screen.getByTestId("active")).toHaveTextContent("workos_a"), { timeout: 4000 })
+    expect({
+      asserted: getAssertedAccount(),
+      meCalls: meCalls.mock.calls.length,
+      toasts: toastError.mock.calls,
+    }).toEqual({
+      asserted: "workos_a",
+      meCalls: 4,
+      toasts: [["Couldn't switch accounts. You're still signed in as this one."]],
+    })
+  })
+
   it("should stop asserting an account once the session is gone", async () => {
     vi.stubGlobal(
       "fetch",
