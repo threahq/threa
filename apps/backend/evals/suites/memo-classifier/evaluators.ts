@@ -19,6 +19,9 @@ function captures(output: MemoClassifierOutput): boolean {
 export const worthinessEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
   name: "worthiness",
   evaluate: (output, expected): EvaluatorResult => {
+    if (expected.expectKnowledgeWorthy === undefined) {
+      return { name: "worthiness", score: 1, passed: true, details: "No worthiness requirement" }
+    }
     if (output.error) {
       return { name: "worthiness", score: 0, passed: false, details: `Error: ${output.error}` }
     }
@@ -52,6 +55,32 @@ export const revisionEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierEx
       details: passed
         ? undefined
         : `Expected shouldReviseExisting=${expected.expectReviseExisting}, got ${output.shouldReviseExisting}`,
+    }
+  },
+}
+
+/**
+ * Whether the conversation settles one of the stream's open action items,
+ * asserted only when the case defines it. The classifier has already applied
+ * its own floor, so the field is what production acts on.
+ */
+export const settlesEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
+  name: "settles",
+  evaluate: (output, expected): EvaluatorResult => {
+    if (expected.expectSettlesOpenActionItem === undefined) {
+      return { name: "settles", score: 1, passed: true, details: "No settling requirement" }
+    }
+    if (output.error) {
+      return { name: "settles", score: 0, passed: false, details: `Error: ${output.error}` }
+    }
+    const passed = output.settlesOpenActionItem === expected.expectSettlesOpenActionItem
+    return {
+      name: "settles",
+      score: passed ? 1 : 0,
+      passed,
+      details: passed
+        ? undefined
+        : `Expected settlesOpenActionItem=${expected.expectSettlesOpenActionItem}, got ${output.settlesOpenActionItem}`,
     }
   },
 }

@@ -42,14 +42,27 @@ export class ResidencyRoutedMemoClassifier implements ConversationClassifier {
     conversation: ClassifiableConversation,
     formattedMessages: string,
     existingMemos: Memo[],
+    openActionItems: Memo[],
     context: ClassifierContext
   ): Promise<ConversationClassification> {
     if ((await this.residency.isPinned(context.workspaceId)) || !this.availability.isAvailable) {
-      return this.inference.classifyConversation(conversation, formattedMessages, existingMemos, context)
+      return this.inference.classifyConversation(
+        conversation,
+        formattedMessages,
+        existingMemos,
+        openActionItems,
+        context
+      )
     }
 
     try {
-      return await this.decisions.classifyConversation(conversation, formattedMessages, existingMemos, context)
+      return await this.decisions.classifyConversation(
+        conversation,
+        formattedMessages,
+        existingMemos,
+        openActionItems,
+        context
+      )
     } catch (error) {
       if (error instanceof AISpendDeniedError) throw error
       this.availability.recordFailure(error)
@@ -57,7 +70,13 @@ export class ResidencyRoutedMemoClassifier implements ConversationClassifier {
         { error, workspaceId: context.workspaceId, conversationId: conversation.id },
         "Decision-model memo classification failed, falling back to the inference path"
       )
-      return this.inference.classifyConversation(conversation, formattedMessages, existingMemos, context)
+      return this.inference.classifyConversation(
+        conversation,
+        formattedMessages,
+        existingMemos,
+        openActionItems,
+        context
+      )
     }
   }
 }

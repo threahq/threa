@@ -44,8 +44,17 @@ function memo(): Memo {
   } as Memo
 }
 
-const classify = (ai: AI, existingMemos: Memo[] = []) =>
-  new DecisionsMemoClassifier(ai).classifyConversation(conversation, MESSAGES, existingMemos, {
+function openItem(): Memo {
+  return {
+    id: "memo_open",
+    title: "Pelle renews the staging certificate",
+    abstract: "Pelle took on renewing the staging TLS certificate before it expires.",
+    knowledgeType: "action_item",
+  } as Memo
+}
+
+const classify = (ai: AI, existingMemos: Memo[] = [], openActionItems: Memo[] = []) =>
+  new DecisionsMemoClassifier(ai).classifyConversation(conversation, MESSAGES, existingMemos, openActionItems, {
     workspaceId: "wsp_test",
   })
 
@@ -63,6 +72,7 @@ describe("DecisionsMemoClassifier", () => {
         shouldReviseExisting: false,
         revisionReason: null,
         confidence: 0.94,
+        settlesOpenActionItem: false,
       },
       model: MEMO_DECISIONS_MODEL_ID,
       functionId: "memo-classify-conversation",
@@ -112,6 +122,49 @@ describe("DecisionsMemoClassifier", () => {
       noMemosAsked: ["worth"],
       withMemosAsked: ["revise", "worth"],
       revise: [false, false, true],
+    })
+  })
+
+  test("settling is asked in a call of its own, only when the stream has open items, and lands above its floor", async () => {
+    const none = createAI({ worth: "social", settles: 0.9 })
+    const weak = createAI({ worth: "social", settles: 0.5 })
+    const strong = createAI({ worth: "social", settles: 0.65 })
+
+    const results = {
+      none: await classify(none.ai),
+      weak: await classify(weak.ai, [], [openItem()]),
+      strong: await classify(strong.ai, [], [openItem()]),
+    }
+    const asked = (calls: GenerateDecisionsOptions[]) =>
+      calls.map((call) => ({
+        questions: Object.keys(call.questions),
+        state: Object.keys(call.state as object).sort(),
+      }))
+    const worthCall = {
+      questions: ["worth"],
+      state: ["existingMemos", "messageCount", "messages", "participants", "topic"],
+    }
+
+    expect({
+      noItems: asked(none.calls),
+      withItems: asked(strong.calls),
+      openItemsShown: (strong.calls[1].state as { openActionItems: unknown }).openActionItems,
+      settles: [results.none, results.weak, results.strong].map((r) => r.settlesOpenActionItem),
+      worthy: [results.none, results.weak, results.strong].map((r) => r.isKnowledgeWorthy),
+    }).toEqual({
+      noItems: [worthCall],
+      withItems: [
+        worthCall,
+        { questions: ["settles"], state: ["messageCount", "messages", "openActionItems", "participants", "topic"] },
+      ],
+      openItemsShown: [
+        {
+          title: "Pelle renews the staging certificate",
+          abstract: "Pelle took on renewing the staging TLS certificate before it expires.",
+        },
+      ],
+      settles: [false, false, true],
+      worthy: [false, false, false],
     })
   })
 

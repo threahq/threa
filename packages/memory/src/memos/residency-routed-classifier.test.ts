@@ -8,6 +8,7 @@ const DECISIONS: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.92,
+  settlesOpenActionItem: false,
 }
 const INFERENCE: ConversationClassification = { ...DECISIONS, confidence: 0.97, revisionReason: "new decision" }
 
@@ -28,7 +29,8 @@ function createClassifier(options: { pinned: boolean; decisionsThrows?: Error; a
     availability: options.availability ?? new DecisionsAvailability(),
   })
 
-  const classify = () => classifier.classifyConversation(conversation, "<message/>", [], { workspaceId: "wsp_test" })
+  const classify = () =>
+    classifier.classifyConversation(conversation, "<message/>", [], [], { workspaceId: "wsp_test" })
 
   return { classify, decisions, inference }
 }

@@ -15,6 +15,7 @@
  *
  * - worthiness: Correct isKnowledgeWorthy decision?
  * - revision: Correct shouldReviseExisting decision (revision cases)?
+ * - settles: Correct settlesOpenActionItem decision (cases listing open action items)?
  * - garbage-leak-rate (run-level): share of chatter classified as knowledge
  */
 
@@ -22,7 +23,13 @@ import { isDecisionsModel } from "@threahq/agent-runtime"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { memoClassifierCases } from "./cases"
 import type { MemoClassifierInput, MemoClassifierOutput, MemoClassifierExpected } from "./types"
-import { worthinessEvaluator, revisionEvaluator, accuracyEvaluator, garbageLeakRateEvaluator } from "./evaluators"
+import {
+  worthinessEvaluator,
+  revisionEvaluator,
+  settlesEvaluator,
+  accuracyEvaluator,
+  garbageLeakRateEvaluator,
+} from "./evaluators"
 import { threaActorDirectory } from "../../../src/features/memos"
 import {
   MessageFormatter,
@@ -44,16 +51,24 @@ async function runClassifierTask(input: MemoClassifierInput, ctx: EvalContext): 
   })
   const formattedMessages = formatEvalMessages(input.messages, new Date())
   const existingMemos = (input.existingMemos ?? []).map((m) => toMemo(m, conversation.id))
+  const openActionItems = (input.openActionItems ?? []).map((m) =>
+    toMemo({ ...m, knowledgeType: "action_item" }, `conv_other_${conversation.id}`)
+  )
 
   try {
-    const result = await classifier.classifyConversation(conversation, formattedMessages, existingMemos, {
-      workspaceId: ctx.workspaceId,
-    })
+    const result = await classifier.classifyConversation(
+      conversation,
+      formattedMessages,
+      existingMemos,
+      openActionItems,
+      { workspaceId: ctx.workspaceId }
+    )
     return {
       input,
       isKnowledgeWorthy: result.isKnowledgeWorthy,
       shouldReviseExisting: result.shouldReviseExisting,
       confidence: result.confidence,
+      settlesOpenActionItem: result.settlesOpenActionItem,
     }
   } catch (error) {
     return {
@@ -61,6 +76,7 @@ async function runClassifierTask(input: MemoClassifierInput, ctx: EvalContext): 
       isKnowledgeWorthy: false,
       shouldReviseExisting: false,
       confidence: 0,
+      settlesOpenActionItem: false,
       error: error instanceof Error ? error.message : String(error),
     }
   }
@@ -74,7 +90,7 @@ export const memoClassifierSuite: EvalSuite<MemoClassifierInput, MemoClassifierO
 
   task: runClassifierTask,
 
-  evaluators: [worthinessEvaluator, revisionEvaluator],
+  evaluators: [worthinessEvaluator, revisionEvaluator, settlesEvaluator],
 
   runEvaluators: [accuracyEvaluator, garbageLeakRateEvaluator],
 

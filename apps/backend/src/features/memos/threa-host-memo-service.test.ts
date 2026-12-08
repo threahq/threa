@@ -146,6 +146,7 @@ const classification: ConversationClassification = {
   shouldReviseExisting: false,
   revisionReason: null,
   confidence: 0.95,
+  settlesOpenActionItem: false,
 }
 
 function setupService(options: {
@@ -1663,7 +1664,7 @@ describe("MemoService.processBatch — re-classification change gate", () => {
   it("skips the AI call when the conversation is unchanged since that pass", async () => {
     // The digest the previous pass would have stored, derived from the same
     // fakes this batch will load.
-    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [])
+    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
     const { service, classifyConversation, recordReads } = setupService({
       memoContents: [memoContent],
       pendingItem: { classifiedFingerprint: stored },
@@ -1678,7 +1679,7 @@ describe("MemoService.processBatch — re-classification change gate", () => {
   })
 
   it("still marks a skipped item processed, so it does not re-queue forever", async () => {
-    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [])
+    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
     const { service } = setupService({
       memoContents: [memoContent],
       pendingItem: { classifiedFingerprint: stored },
@@ -1699,5 +1700,112 @@ describe("MemoService.processBatch — re-classification change gate", () => {
     await service.processBatch(WORKSPACE_ID, STREAM_ID)
 
     expect(classifyConversation).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks again when an open action item has appeared in the stream since that pass", async () => {
+    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
+    const { service, classifyConversation, findByStream } = setupService({
+      memoContents: [memoContent],
+      pendingItem: { classifiedFingerprint: stored },
+    })
+    findByStream.mockResolvedValue([
+      fakeMemoRow("memo_open", { knowledgeType: "action_item", sourceConversationId: "conv_other" }),
+    ])
+
+    await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect(classifyConversation).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("MemoService.processBatch — a conversation that settles an open action item of its stream", () => {
+  afterEach(() => mock.restore())
+
+  const openItem = () =>
+    fakeMemoRow("memo_open", {
+      knowledgeType: "action_item",
+      memoType: "conversation",
+      sourceConversationId: "conv_other",
+      sourceMessageId: null,
+    })
+  const settlesOnly = { ...classification, isKnowledgeWorthy: false, confidence: 0.2, settlesOpenActionItem: true }
+
+  it("reaches the memorizer though it holds no memo of its own, and retires the item it was shown", async () => {
+    const item = openItem()
+    const { service, classifyConversation, memorizeConversation, findByStream, captureEvent } = setupService({
+      memoContents: [],
+      retiresMemoIds: ["memo_open"],
+    })
+    findByStream.mockResolvedValue([item, fakeMemoRow("memo_decision", { sourceConversationId: "conv_other" })])
+    classifyConversation.mockResolvedValue(settlesOnly)
+    spyOn(MemoRepository, "lockCardVersions").mockResolvedValue(new Map([["memo_open", item.cardVersion]]))
+    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
+      new Map([["memo_open", { ...item, status: "superseded" }]])
+    )
+    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
+      async (_db, _workspaceId, ids) => ids
+    )
+
+    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect({
+      result,
+      openItemsShown: (classifyConversation.mock.calls[0] as unknown[] | undefined)?.[3],
+      memoryContext: (
+        memorizeConversation.mock.calls[0]?.[1] as unknown as { memoryContext: Memo[] }
+      ).memoryContext.map((memo) => memo.id),
+      retired: markSuperseded.mock.calls.map((call) => call[2]),
+      outcome: captureEvent.mock.calls.map(([event]) => event.properties),
+    }).toEqual({
+      result: { processed: 1, memosCreated: 0 },
+      openItemsShown: [item],
+      memoryContext: ["memo_open", "memo_decision"],
+      retired: [["memo_open"]],
+      outcome: [
+        {
+          outcome: "memorized",
+          isRevision: false,
+          memoCount: 0,
+          retiredCount: 1,
+          settlesOpenActionItem: true,
+          $process_person_profile: false,
+        },
+      ],
+    })
+  })
+
+  it("stops at the gate as before when the stream has no open action item", async () => {
+    const { service, classifyConversation, memorizeConversation, captureEvent } = setupService({
+      memoContents: [],
+      retiresMemoIds: ["memo_open"],
+    })
+    classifyConversation.mockResolvedValue({ ...settlesOnly, settlesOpenActionItem: false })
+
+    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect({
+      result,
+      openItemsShown: (classifyConversation.mock.calls[0] as unknown[] | undefined)?.[3],
+      memorized: memorizeConversation.mock.calls.length,
+      outcomes: captureEvent.mock.calls.map(([event]) => event.properties?.outcome),
+    }).toEqual({
+      result: { processed: 1, memosCreated: 0 },
+      openItemsShown: [],
+      memorized: 0,
+      outcomes: ["not_worthy"],
+    })
+  })
+
+  it("does not list the conversation's own action item as an open item of the stream", async () => {
+    const own = fakeMemoRow("memo_own", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
+    const { service, classifyConversation, findByStream, findActiveBySourceConversation } = setupService({
+      memoContents: [],
+    })
+    findByStream.mockResolvedValue([own])
+    findActiveBySourceConversation.mockResolvedValue([own])
+
+    await service.processBatch(WORKSPACE_ID, STREAM_ID)
+
+    expect((classifyConversation.mock.calls[0] as unknown[] | undefined)?.slice(2, 4)).toEqual([[own], []])
   })
 })

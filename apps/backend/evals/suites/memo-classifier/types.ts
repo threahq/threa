@@ -30,7 +30,18 @@ export interface MemoClassifierInput {
   messages: EvalClassifierMessage[]
   /** Active memos already sourced from this conversation (revision path). */
   existingMemos?: EvalExistingMemo[]
-  category?: "chatter" | "news-reactions" | "logistics" | "knowledge" | "mixed" | "revision" | "transient" | "personal"
+  /** The stream's open action items from other conversations; always typed action_item. */
+  openActionItems?: Omit<EvalExistingMemo, "knowledgeType">[]
+  category?:
+    | "chatter"
+    | "news-reactions"
+    | "logistics"
+    | "knowledge"
+    | "mixed"
+    | "revision"
+    | "transient"
+    | "personal"
+    | "settles"
 }
 
 export interface MemoClassifierOutput {
@@ -38,11 +49,15 @@ export interface MemoClassifierOutput {
   isKnowledgeWorthy: boolean
   shouldReviseExisting: boolean
   confidence: number
+  settlesOpenActionItem: boolean
   error?: string
 }
 
 export interface MemoClassifierExpected {
-  expectKnowledgeWorthy: boolean
+  /** Unasserted when the case scores only settling: either answer sends a settling conversation to the memorizer. */
+  expectKnowledgeWorthy?: boolean
   /** Only asserted when the case provides existingMemos. */
   expectReviseExisting?: boolean
+  /** Only asserted when the case provides openActionItems. */
+  expectSettlesOpenActionItem?: boolean
 }
