@@ -174,6 +174,27 @@ describe("useTypeToFocus card scopes", () => {
     expect(document.activeElement).not.toBe(b)
   })
 
+  it("should swallow the key when the last-clicked card or a rendered panel has no editor", () => {
+    buildDom(
+      '<main data-editor-zone="main">' +
+        '<div data-type-capture-scope id="cardA"><div id="rowA"></div></div>' +
+        '<div data-type-capture-scope id="cardB"><div contenteditable="true" id="b"></div></div>' +
+        "</main>" +
+        '<aside data-editor-zone="panel"><div id="archivedNotice"></div></aside>'
+    )
+    setVisible(document.getElementById("b") as HTMLElement, true)
+
+    clickIn("rowA")
+    press("x")
+    const afterCardClick = document.activeElement?.id ?? null
+
+    clickIn("archivedNotice")
+    press("y")
+    const afterPanelClick = document.activeElement?.id ?? null
+
+    expect({ afterCardClick, afterPanelClick }).toEqual({ afterCardClick: "", afterPanelClick: "" })
+  })
+
   it("opens the clicked card's resting composer and types the swallowed character into it", () => {
     buildDom(
       '<main data-editor-zone="main">' +
