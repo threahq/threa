@@ -186,7 +186,7 @@ const RECENT_INTERACTION_WINDOW_MS = PRESENCE_INTERACTION_WINDOW_MS
  * active sessions are unaffected. Matches the 30-day session cookie TTL and the
  * session GC window in session-cleanup.ts.
  */
-const SESSION_EXPIRY_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000 // 30 days (matches cookie TTL)
+export const SESSION_EXPIRY_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000 // 30 days (matches cookie TTL)
 
 /** Ledger rows are kept this long past their expiry (first-party diagnostics), then deleted. */
 const PUSH_DELIVERY_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000
