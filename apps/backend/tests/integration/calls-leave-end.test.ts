@@ -125,4 +125,36 @@ describe("calls — explicit last-leave ends promptly (fix/calls-auto-end)", () 
     // Exactly one end event — the CAS + status guard prevent a double append.
     expect(await callEndedRows(started.call.id)).toHaveLength(1)
   })
+
+  test("should return without emitting participants_changed or bumping the roster when leaving an ended call", async () => {
+    const s = await seedScenario("leaveended")
+    const started = await calls.startCall({
+      workspaceId: s.workspaceId,
+      streamId: s.streamId,
+      userId: s.aUserId,
+      mode: "video",
+    })
+    await calls.leaveCallAsUser({ workspaceId: s.workspaceId, callId: started.call.id, userId: s.aUserId })
+    const participantsChangedIds = async () => {
+      const res = await pool.query<{ id: string }>(
+        `SELECT id::text FROM outbox WHERE event_type = 'call:participants_changed' AND payload->>'callId' = $1`,
+        [started.call.id]
+      )
+      return res.rows.map((r) => r.id)
+    }
+    const endedCall = await CallRepository.findById(pool, s.workspaceId, started.call.id)
+    const eventsAfterEnd = await participantsChangedIds()
+
+    const result = await calls.leaveCallAsUser({
+      workspaceId: s.workspaceId,
+      callId: started.call.id,
+      userId: s.aUserId,
+    })
+
+    expect({
+      returned: result.call.status,
+      rosterVersion: (await CallRepository.findById(pool, s.workspaceId, started.call.id))?.rosterVersion,
+      events: await participantsChangedIds(),
+    }).toEqual({ returned: "ended", rosterVersion: endedCall?.rosterVersion, events: eventsAfterEnd })
+  })
 })

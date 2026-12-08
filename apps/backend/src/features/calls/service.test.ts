@@ -17,6 +17,7 @@ import * as activityModule from "../activity"
 import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { CALL_PRODUCT_CAP } from "./config"
+import { CloudflareRealtimeError } from "./cloudflare"
 import { CallTransportPolicyRepository } from "./policy-repository"
 
 const NOW = new Date("2026-07-19T12:00:00.000Z")
@@ -885,6 +886,71 @@ describe("CallService.publishTracks", () => {
     expect(result.snapshot.rosterVersion).toBe(4)
   })
 
+  it("should keep the mic track in the registry when a camera publish follows a mic publish", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({
+        id: "callep_1",
+        cfSessionId: "sess_1",
+        mediaIncarnation: "inc_1",
+        publishedTracks: [{ kind: "mic", trackName: "mic0" }],
+      })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    spyOn(CallRepository, "bumpRosterVersion").mockResolvedValue(5)
+    spyOn(CallParticipantRepository, "listRoster").mockResolvedValue([])
+
+    await makeServiceWithCf(fakeCloudflare()).publishTracks({
+      workspaceId: "ws_1",
+      callId: "call_1",
+      userId: "usr_1",
+      endpointId: "callep_1",
+      mediaIncarnation: "inc_1",
+      sdp: { type: "offer", sdp: "o" },
+      tracks: [{ kind: "camera", mid: "1", trackName: "cam0" }],
+    })
+
+    expect(setTracks.mock.calls.map(([, params]) => params.publishedTracks)).toEqual([
+      [
+        { kind: "mic", trackName: "mic0" },
+        { kind: "camera", trackName: "cam0" },
+      ],
+    ])
+  })
+
+  it("should reject a camera track with 409 CALL_CAMERA_NOT_ALLOWED when publishing on an audio_only call", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({ id: "callep_1", cfSessionId: "sess_1", mediaIncarnation: "inc_1" }),
+      fakeCall({ mode: "audio_only" })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    const cf = fakeCloudflare()
+
+    const outcome = await makeServiceWithCf(cf)
+      .publishTracks({
+        workspaceId: "ws_1",
+        callId: "call_1",
+        userId: "usr_1",
+        endpointId: "callep_1",
+        mediaIncarnation: "inc_1",
+        sdp: { type: "offer", sdp: "o" },
+        tracks: [{ kind: "camera", mid: "1", trackName: "cam0" }],
+      })
+      .then(
+        () => null,
+        (err: { status: number; code: string }) => ({ status: err.status, code: err.code })
+      )
+
+    expect({
+      outcome,
+      cfCalls: cf.addLocalTracks.mock.calls.length,
+      registryWrites: setTracks.mock.calls.length,
+    }).toEqual({ outcome: { status: 409, code: "CALL_CAMERA_NOT_ALLOWED" }, cfCalls: 0, registryWrites: 0 })
+  })
+
   it("throws 502 and writes no registry when CF reports a per-track error (S7)", async () => {
     stubWithClient()
     stubTransaction()
@@ -912,6 +978,50 @@ describe("CallService.publishTracks", () => {
     // A failed track is never written into the registry as pullable, and no roster bump fires.
     expect(setTracks).not.toHaveBeenCalled()
     expect(bump).not.toHaveBeenCalled()
+  })
+})
+
+describe("CallService.closeTracks", () => {
+  afterEach(() => mock.restore())
+
+  it("should prune the registry and bump the roster when CF tracks/close fails", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({
+        id: "callep_1",
+        cfSessionId: "sess_1",
+        mediaIncarnation: "inc_1",
+        publishedTracks: [
+          { kind: "mic", trackName: "mic0" },
+          { kind: "camera", trackName: "cam0" },
+        ],
+      })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    spyOn(CallRepository, "bumpRosterVersion").mockResolvedValue(6)
+    spyOn(CallParticipantRepository, "listRoster").mockResolvedValue([])
+    const cf = fakeCloudflare({
+      closeTracks: mock(async () => {
+        throw new CloudflareRealtimeError("close failed", { status: 500, code: "CF_HTTP_ERROR" })
+      }),
+    })
+
+    const result = await makeServiceWithCf(cf).closeTracks({
+      workspaceId: "ws_1",
+      callId: "call_1",
+      userId: "usr_1",
+      endpointId: "callep_1",
+      mediaIncarnation: "inc_1",
+      mids: ["1"],
+      unpublishKinds: ["camera"],
+    })
+
+    expect({
+      cf: result.cf,
+      rosterVersion: result.snapshot?.rosterVersion,
+      registryWrites: setTracks.mock.calls.map(([, params]) => params.publishedTracks),
+    }).toEqual({ cf: null, rosterVersion: 6, registryWrites: [[{ kind: "mic", trackName: "mic0" }]] })
   })
 })
 
@@ -958,7 +1068,10 @@ describe("CallService.joinCall — incarnation rebind", () => {
       expect.objectContaining({ id: "callep_old", mediaIncarnation: "inc_new" })
     )
     expect(insert).not.toHaveBeenCalled()
-    expect(result.endpoint).toMatchObject({ id: "callep_old", epoch: 5, cfSessionId: null })
+    expect({ endpoint: result.endpoint, supersededEndpointId: result.supersededEndpointId }).toMatchObject({
+      endpoint: { id: "callep_old", epoch: 5, cfSessionId: null },
+      supersededEndpointId: null,
+    })
   })
 })
 

@@ -141,6 +141,27 @@ describe("registerCallGateway call:join", () => {
     })
   })
 
+  it("should not emit call:endpoint:closed when the join rebinds the arriving device's endpoint", async () => {
+    const { socket, emit } = setup({
+      callService: {
+        joinCall: mock(async () => ({
+          call: { id: "call_1" },
+          participant: { id: "callp_1" },
+          endpoint: { id: "callep_1", epoch: 2, connectionSeq: 4 },
+          supersededEndpointId: null,
+        })),
+      },
+    })
+
+    await socket.trigger(
+      "call:join",
+      JOIN,
+      mock(() => {})
+    )
+
+    expect(emit.mock.calls.map(([event]) => event).filter((event) => event === "call:endpoint:closed")).toEqual([])
+  })
+
   it("rejects a removed participant with the service's HttpError code", async () => {
     const { socket } = setup({
       callService: {
