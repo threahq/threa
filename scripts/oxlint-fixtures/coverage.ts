@@ -5,6 +5,14 @@ export default {
     source: "import { test } from 'bun:test'\ntest.skip('x', () => {})",
     rule: "threa/no-disabled-tests",
   },
+  "tests/browser/orphaned-helper.spec.ts": {
+    source: "import { test } from '@playwright/test'\ntest('x', async () => {})\npage.evaluate(() => document.title)",
+    rule: "no-undef",
+  },
+  "tests/browser/globals.spec.ts": {
+    source:
+      "import { test } from '@playwright/test'\ntest('x', async ({ page }) => { await page.evaluate(() => [window.innerWidth, new URL(location.href), Bun.version]) })",
+  },
   "tests/browser/fixme.spec.ts": {
     source: "import { test } from '@playwright/test'\ntest.fixme('x', async () => {})",
     rule: "threa/no-disabled-tests",

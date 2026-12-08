@@ -107,37 +107,6 @@ const releaseGlides = (page: Page) =>
     for (const animation of document.getAnimations()) if (animation.id === "pane-glide") animation.finish()
   })
 
-page.evaluate(() => {
-  const main = document.querySelector("[data-testid='main-pane']")!.getBoundingClientRect()
-  const dividers = [...document.querySelectorAll("[data-testid='main-pane'] ~ [role='separator']")]
-  return {
-    main: Math.round(main.width),
-    dividers: dividers.map((divider) => Math.round(Math.abs(divider.getBoundingClientRect().left - main.right))),
-  }
-})
-
-page.evaluate(() => {
-  const host = document.querySelector("[data-testid='main-pane']")!.parentElement!
-  return document
-    .getAnimations()
-    .filter((animation) => animation.id === "pane-glide")
-    .map((animation) => {
-      const target = (animation.effect as KeyframeEffect).target
-      if (target === host) return "host"
-      return host.contains(target) ? "child" : "elsewhere"
-    })
-})
-
-page.evaluate((id) => {
-  const pane = document.querySelector(`[data-panel-tab="${id}"]`)!
-  const top = pane.getBoundingClientRect().top
-  const dividers = [...pane.parentElement!.querySelectorAll(":scope > [aria-orientation='horizontal']")]
-  return {
-    top: Math.round(top - pane.parentElement!.getBoundingClientRect().top),
-    dividers: dividers.map((divider) => Math.round(Math.abs(divider.getBoundingClientRect().top - top))),
-  }
-}, id)
-
 test("should open, split and splice where a sidebar row or a tab is dropped, without remounting main", async ({
   page,
 }) => {
@@ -357,17 +326,3 @@ test("should attach a file dropped anywhere in a pane to that pane's composer, n
   await expect(attachment(composer(tabPane(page, streamB)), "beside.txt")).toBeVisible()
   await expect(attachment(composer(mainPane(page)), "beside.txt")).toHaveCount(0)
 })
-
-editor.evaluate((node, word) => {
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
-    const at = text.data.indexOf(word)
-    if (at === -1) continue
-    const range = document.createRange()
-    range.setStart(text, at)
-    range.setEnd(text, at + 1)
-    const box = range.getBoundingClientRect()
-    return { x: box.left + 1, y: box.top + box.height / 2 }
-  }
-  throw new Error(`"${word}" is not in the editor`)
-}, word)

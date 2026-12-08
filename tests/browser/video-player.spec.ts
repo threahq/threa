@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Response } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import { fileURLToPath } from "url"
 import { loginAndCreateWorkspace, createChannelViaApi, workspaceIdFromUrl } from "./helpers"
 
@@ -19,26 +19,6 @@ const LANDSCAPE = "video-landscape.webm"
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
 const player = (page: Page) => page.locator("[data-media-player]")
-
-const pathOf = (response: Response) => new URL(response.url()).pathname
-
-page.waitForResponse(
-  async (r) =>
-    r.request().method() === "POST" &&
-    /\/attachments\/[^/]+\/storyboard$/.test(pathOf(r)) &&
-    (await r.json().catch(() => null))?.status === "ready",
-  { timeout: 120_000 }
-)
-
-page.waitForResponse(
-  (r) => {
-    for (let req: ReturnType<Response["request"]> | null = r.request(); req; req = req.redirectedFrom()) {
-      if (/\/storyboard\/sprite$/.test(new URL(req.url()).pathname)) return r.status() < 300 || r.status() >= 400
-    }
-    return false
-  },
-  { timeout: 120_000 }
-)
 
 interface VideoState {
   time: number

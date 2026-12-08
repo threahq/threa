@@ -61,6 +61,12 @@ export default {
       files: ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
       rules: { "threa/no-disabled-tests": "error" },
     },
+    {
+      files: ["tests/**/*.{ts,tsx}"],
+      env: { browser: true, node: true, es2024: true },
+      globals: { Bun: "readonly" },
+      rules: { "no-undef": "error" },
+    },
     ...apps.flatMap(([app, config]) => appOverrides(app, config)),
     {
       files: ["apps/memory/src/**"],
