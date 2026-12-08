@@ -20,6 +20,7 @@ import {
   getUploadJobByAttachmentId,
   subscribeUploads,
   resumeUploadFromHandle,
+  resumeUploadWithFile,
 } from "./upload-manager"
 
 const WS = "ws_test"
@@ -342,6 +343,50 @@ describe("upload-manager", () => {
     await retryUpload("attach_manual_retry")
     await waitForJobStatus(job.jobId, "uploaded")
     expect(xhr).toHaveBeenCalledTimes(2)
+  })
+
+  it("should keep a released job and its bytes when its upload fails, so retryUpload can finish it", async () => {
+    mockReserve("attach_sent_fail")
+    vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
+    let rejectUpload!: () => void
+    const xhr = vi
+      .spyOn(xhrTransport, "xhrUpload")
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (rejectUpload = () => resolve({ status: 422, body: { error: "nope" } })))
+      )
+      .mockResolvedValueOnce({ status: 201, body: {} })
+
+    const job = startUpload(WS, makeFile())
+    await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
+    releaseUploads([job.jobId])
+    rejectUpload()
+    await waitForJobStatus(job.jobId, "error")
+    const failed = findUploadJob(job.jobId)
+
+    await retryUpload("attach_sent_fail")
+    await waitForJobStatus(job.jobId, null)
+    expect({ failed, uploads: xhr.mock.calls.length }).toEqual({
+      failed: expect.objectContaining({ status: "error", released: true }),
+      uploads: 2,
+    })
+  })
+
+  it("should keep reserving and settle when the reservation answers 429 before succeeding", async () => {
+    vi.useFakeTimers()
+    const succeed = mockReserve("attach_reserve_paced").getMockImplementation()!
+    const reserve = vi
+      .spyOn(attachmentsApi, "reserve")
+      .mockRejectedValueOnce(new ApiError(429, "RATE_LIMITED", "Rate limit exceeded"))
+      .mockImplementation(succeed)
+    vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
+
+    const job = startUpload(WS, makeFile())
+    await vi.waitFor(() => expect(reserve).toHaveBeenCalledTimes(1))
+    const whileWaiting = findUploadJob(job.jobId)?.status
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect({ whileWaiting, reserves: reserve.mock.calls.length }).toEqual({ whileWaiting: "reserving", reserves: 2 })
   })
 
   it("resumes persisted jobs after a reload: pending and retryably-failed rows restart, terminal ones stay dead", async () => {
@@ -747,6 +792,18 @@ describe("upload-manager multipart", () => {
     return new File([content], "big.bin", { type: "application/octet-stream", lastModified })
   }
 
+  it("should answer mismatch and leave the job needs_file when the re-picked file has the same size but different content", async () => {
+    const { put } = await uploadHalfThenReload("attach_repick", makeDatedFile("abcdefghij"))
+    await waitForJobStatus("attach_repick", "needs_file")
+
+    const result = await resumeUploadWithFile("attach_repick", makeDatedFile("Xbcdefghij"))
+    expect({ result, job: getUploadJobByAttachmentId("attach_repick")?.status, puts: put.mock.calls.length }).toEqual({
+      result: "mismatch",
+      job: "needs_file",
+      puts: 0,
+    })
+  })
+
   describe("device copy", () => {
     const FREE = { quota: 1_000_000, usage: 0 }
 
@@ -782,6 +839,23 @@ describe("upload-manager multipart", () => {
       release()
       await waitForJobStatus(job.jobId, "uploaded")
       expect(await db.uploadJobs.get("attach_copy")).toBeUndefined()
+    })
+
+    it("should not recreate the row when the upload is removed before the device copy lands", async () => {
+      let answerEstimate!: (estimate: StorageEstimate) => void
+      const estimate = vi.fn(() => new Promise<StorageEstimate>((resolve) => (answerEstimate = resolve)))
+      stubEstimate(estimate)
+      mockMultipartReserve("attach_gone")
+      vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
+      holdParts(fakeMultipartServer().put)
+
+      const job = startUpload(WS, makeBigFile())
+      await vi.waitFor(() => expect(estimate).toHaveBeenCalled())
+      removeUpload(job.jobId)
+      await vi.waitFor(async () => expect(await db.uploadJobs.get("attach_gone")).toBeUndefined())
+      answerEstimate(FREE)
+      await settle()
+      expect(await db.uploadJobs.get("attach_gone")).toBeUndefined()
     })
 
     it.each([
