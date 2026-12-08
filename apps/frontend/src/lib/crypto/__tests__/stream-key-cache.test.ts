@@ -149,6 +149,32 @@ describe("rekeyStream", () => {
     })
     expect(ownerKey).toEqual(botKey)
   })
+
+  it("should mint an SSK different from the prior generation when rekeying", async () => {
+    const owner = await generateUIK()
+    const priorKey = generateStreamKey()
+    putStreamKey(WS, STREAM, 0, priorKey)
+    const roll = vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue(undefined)
+
+    await rekeyStream({
+      workspaceId: WS,
+      streamId: STREAM,
+      nextGeneration: 1,
+      ownerKeyId: KEY_ID,
+      ownerPublicKey: owner.publicKey,
+      actorRecipients: [],
+    })
+
+    const [, , input] = roll.mock.calls[0]!
+    const ownerWrap = input.wraps.find((w) => w.recipientKeyId === KEY_ID)!
+    const rolledKey = await unwrapStreamKey({
+      enc: base64ToBytes(ownerWrap.wrapEnc),
+      ct: base64ToBytes(ownerWrap.wrapCt),
+      recipientPrivateKey: owner.privateKey,
+      aad: buildWrapAad({ streamId: STREAM, keyGeneration: 1, recipientKeyId: KEY_ID }),
+    })
+    expect(bytesToBase64(rolledKey)).not.toBe(bytesToBase64(priorKey))
+  })
 })
 
 describe("putStreamKey + resolveCurrentStreamKey", () => {

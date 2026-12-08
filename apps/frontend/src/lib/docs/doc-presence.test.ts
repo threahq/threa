@@ -152,6 +152,68 @@ describe("DocPresence", () => {
     }).toEqual({ peers: [seen(ALICE)], stable: true, notified: true })
   })
 
+  it("should drop a peer colour, undecodable caret, multi-state frame and own-clientID frame when it arrives", () => {
+    const { presence } = createPresence()
+    presence.setLocalUser(ME)
+    vi.advanceTimersByTime(PRESENCE_SEND_WINDOW_MS)
+
+    const alice = createAwareness()
+    const aliceOnWire = { ...ALICE, color: "#000;background:url(https://x)" }
+    const carets = [
+      1,
+      { anchor: {}, head: {} },
+      { anchor: { item: { client: "x", clock: "y" } }, head: caret(1).head },
+      { anchor: { item: { client: 1, clock: -1 } }, head: caret(1).head },
+      { anchor: { item: { client: 1, clock: 0.5 } }, head: caret(1).head },
+    ].map((cursor) => {
+      alice.setLocalState({ user: aliceOnWire, cursor })
+      presence.receive(frameOf(alice))
+      return presence.awareness.getStates().get(alice.clientID)?.cursor
+    })
+
+    const malformedUser = createAwareness()
+    malformedUser.setLocalState({ user: { userId: 1, name: "One" }, cursor: caret(1) })
+    presence.receive(frameOf(malformedUser))
+
+    const carrier = createAwareness()
+    carrier.setLocalStateField("user", BOB)
+    const stowaway = createAwareness()
+    stowaway.setLocalStateField("user", CARA)
+    applyAwarenessUpdate(carrier, encodeAwarenessUpdate(stowaway, [stowaway.clientID]), "test")
+    presence.receive({
+      workspaceId: WORKSPACE_ID,
+      docId: DOC_ID,
+      update: bytesToBase64(encodeAwarenessUpdate(carrier, [carrier.clientID, stowaway.clientID])),
+    })
+
+    const forgedDoc = new Y.Doc()
+    forgedDoc.clientID = presence.awareness.clientID
+    const forged = new Awareness(forgedDoc)
+    cleanups.push(() => forged.destroy())
+    forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
+    forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
+    presence.receive(frameOf(forged))
+
+    const receiveGarbage = () => {
+      presence.receive({ workspaceId: WORKSPACE_ID, docId: DOC_ID, update: "%%% not base64 %%%" })
+      presence.receive({ workspaceId: WORKSPACE_ID, docId: DOC_ID, update: bytesToBase64(new Uint8Array([5, 1])) })
+    }
+    expect(receiveGarbage).not.toThrow()
+    vi.advanceTimersByTime(PRESENCE_SEND_WINDOW_MS)
+
+    expect({
+      peers: presence.peers(),
+      carets,
+      malformedUserKept: presence.awareness.getStates().has(malformedUser.clientID),
+      local: presence.awareness.getLocalState(),
+    }).toEqual({
+      peers: [seen(ALICE)],
+      carets: [null, null, null, null, null],
+      malformedUserKept: false,
+      local: { user: seen(ME) },
+    })
+  })
+
   it("should send the removal synchronously when destroyed", () => {
     const { presence, sent } = createPresence()
     presence.setLocalUser(ME)

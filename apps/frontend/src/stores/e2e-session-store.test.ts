@@ -204,6 +204,19 @@ describe("e2e session store — keep me unlocked on this device", () => {
     expect(() => requireUnlockedPrivateKey(WORKSPACE_ID, USER_ID)).not.toThrow()
   })
 
+  it("should persist only an AES-GCM key and sealed bytes when keeping the device unlocked", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
+    const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
+    const storedKeyAlgorithms = Object.values(row ?? {})
+      .filter((value): value is CryptoKey => value instanceof CryptoKey)
+      .map((key) => key.algorithm.name)
+
+    expect({ storedKeyAlgorithms, sealed: typeof row?.deviceWrappedPrivate }).toEqual({
+      storedKeyAlgorithms: ["AES-GCM"],
+      sealed: "string",
+    })
+  })
+
   it("lock forgets the device key so a reload requires the passphrase again", async () => {
     await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
     expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()

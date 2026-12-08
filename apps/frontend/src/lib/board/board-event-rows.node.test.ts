@@ -256,6 +256,22 @@ describe("resolveBoardEventRows command chips", () => {
     )
     expect(rows).toEqual([])
   })
+
+  it("should draw no command row when another member dispatched the command", () => {
+    const rows = resolveBoardEventRows(
+      [
+        dispatched({ commandId: "cmd_other", conversationId: CONV, actorId: "usr_other" }),
+        cachedEvent({
+          eventType: "command_completed",
+          createdAt: "2026-07-04T10:00:09Z",
+          actorId: "usr_other",
+          payload: { commandId: "cmd_other" },
+        }),
+      ],
+      { conversationId: CONV, memberMessageIds: new Set(), currentUserId: ME }
+    )
+    expect(rows).toEqual([])
+  })
 })
 
 const MEMBER_MESSAGE = "msg_member"

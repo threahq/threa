@@ -426,6 +426,29 @@ describe("useDraftMessage", () => {
       expect(await db.pendingOperations.where("type").equals("upsert_draft").count()).toBe(1)
     })
 
+    it("should show the latest sealed body on remount when an E2E draft is edited twice", async () => {
+      vi.spyOn(sealDraft, "sealDraftContent").mockResolvedValue({
+        ciphertext: "ct_sealed",
+        envelope: { v: 2 },
+        e2eVersion: 2,
+        contentMarkdown: "",
+        attachmentRefs: [],
+      })
+
+      const first = renderHook(() => useDraftMessage(workspaceId, draftKey, e2eStreamId))
+      await act(async () => {
+        await first.result.current.saveDraft(makeDoc("first edit"))
+      })
+      await act(async () => {
+        await first.result.current.saveDraft(makeDoc("second edit"))
+      })
+      first.unmount()
+
+      const remounted = renderHook(() => useDraftMessage(workspaceId, draftKey, e2eStreamId))
+      await waitFor(() => expect(remounted.result.current.isLoaded).toBe(true))
+      expect(remounted.result.current.contentJson).toEqual(makeDoc("second edit"))
+    })
+
     it("reports a locked sealed draft as empty (not stuck), without losing the row", async () => {
       vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(LOCKED_SESSION)
       await putSealedLoaded("draft_sealed")
