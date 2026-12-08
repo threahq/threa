@@ -3,7 +3,7 @@ import * as memosModule from "@threahq/memory"
 import type { PreparedRecallParams } from "@threahq/memory"
 import { DEFAULT_USER_PREFERENCES, StreamTypes, Visibilities, type DeviceContext } from "@threahq/types"
 import { StreamBriefRepository, StreamMemberRepository, type StreamBrief } from "../../streams"
-import { MessageRepository } from "../../messaging"
+import { MessageRepository, SharedMessageRepository } from "../../messaging"
 import { UserDeviceContextRepository } from "../../device-context"
 import { UserRepository } from "../../workspaces"
 import { buildAgentContext } from "./context"
@@ -446,5 +446,79 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
         "## Knowledge"
       ),
     }).toEqual({ roomShared: true, attachmentsListed: 0, knowledgeInPrompt: false })
+  })
+})
+
+describe("buildAgentContext bot-turn source gating", () => {
+  afterEach(() => mock.restore())
+
+  it("should not expand quoted or shared sources from another stream when a bot turn has no invoking user", async () => {
+    const message = (id: string, streamId: string, contentMarkdown: string, content: unknown[] = []) => ({
+      id,
+      streamId,
+      authorType: "user",
+      authorId: "usr_author",
+      contentMarkdown,
+      contentJson: { type: "doc", content },
+      createdAt: new Date("2026-10-01T10:00:00Z"),
+      reactions: {},
+    })
+    const sources = new Map([
+      ["msg_quote_local", message("msg_quote_local", "stream_pad", "LOCAL QUOTE BODY")],
+      ["msg_quote_other", message("msg_quote_other", "stream_other", "OTHER QUOTE BODY")],
+      ["msg_share_local", message("msg_share_local", "stream_pad", "LOCAL SHARE BODY")],
+      ["msg_share_other", message("msg_share_other", "stream_other", "OTHER SHARE BODY")],
+    ])
+    const seed = message("msg_seed", "stream_pad", "seed", [
+      { type: "quoteReply", attrs: { messageId: "msg_quote_local" } },
+      { type: "quoteReply", attrs: { messageId: "msg_quote_other" } },
+      { type: "sharedMessage", attrs: { messageId: "msg_share_local" } },
+      { type: "sharedMessage", attrs: { messageId: "msg_share_other" } },
+    ])
+    const trigger = { ...message("msg_bot", "stream_pad", "bot trigger"), authorType: "persona", authorId: "persona_x" }
+    spyOn(MessageRepository, "findById").mockResolvedValue(trigger as never)
+    const pick = (ids: string[], streamIds?: string[]) =>
+      new Map(
+        ids.flatMap((id) => {
+          const source = sources.get(id)
+          return source && (!streamIds || streamIds.includes(source.streamId)) ? [[id, source]] : []
+        })
+      ) as never
+    spyOn(MessageRepository, "findByIdsInStreams").mockImplementation(async (_db, _ws, ids, streamIds) =>
+      pick(ids, streamIds)
+    )
+    spyOn(MessageRepository, "findByIds").mockImplementation(async (_db, _ws, ids) => pick(ids))
+    spyOn(SharedMessageRepository, "listBySourceMessageIds").mockResolvedValue([])
+    const buildStreamContext = contextBuilder.buildStreamContext
+    spyOn(contextBuilder, "buildStreamContext").mockImplementation(async (...args) => ({
+      ...(await buildStreamContext(...args)),
+      conversationHistory: [seed as never],
+    }))
+
+    const context = await buildAgentContext(deps, {
+      workspaceId: "ws_1",
+      streamId: "stream_pad",
+      stream: {
+        id: "stream_pad",
+        workspaceId: "ws_1",
+        type: StreamTypes.SCRATCHPAD,
+        rootStreamId: null,
+        parentStreamId: null,
+        createdBy: "usr_author",
+      } as never,
+      messageId: "msg_bot",
+      persona,
+      purpose: { kind: "catch_up" },
+      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+    })
+
+    const rendered = context.streamContext.conversationHistory.map((m) => m.contentMarkdown).join("\n")
+    expect({
+      invokingUserId: context.invokingUserId,
+      localQuote: rendered.includes("LOCAL QUOTE BODY"),
+      otherQuote: rendered.includes("OTHER QUOTE BODY"),
+      localShare: rendered.includes("LOCAL SHARE BODY"),
+      otherShare: rendered.includes("OTHER SHARE BODY"),
+    }).toEqual({ invokingUserId: undefined, localQuote: true, otherQuote: false, localShare: true, otherShare: false })
   })
 })
