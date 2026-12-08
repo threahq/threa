@@ -124,4 +124,12 @@ export default [
     ["src/**/*.test.{ts,tsx}", ...scrollPositioningEffectExemptions("apps/frontend")],
     ["threa/no-scroll-positioning-effect"]
   ),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/socket-listener-rearms-on-reconnect": "error" },
+  },
+  exemptionBlock(
+    ["src/sync/**", "src/calls/**", "src/contexts/socket-context.tsx", "src/**/*.test.{ts,tsx}", "src/test/**"],
+    ["threa/socket-listener-rearms-on-reconnect"]
+  ),
 ]

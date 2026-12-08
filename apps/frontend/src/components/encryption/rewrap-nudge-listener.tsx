@@ -64,6 +64,7 @@ export function RewrapNudgeListener({ workspaceId }: { workspaceId: string }): n
         })
     }
 
+    // INV-53-allow: the backend re-emits the nudge every REWRAP_SOCKET_REEMIT_MS until the owner re-wraps, and a locked session heals on its next unlock
     socket.on("e2e:rewrap_needed", handle)
     return () => {
       socket.off("e2e:rewrap_needed", handle)

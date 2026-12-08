@@ -19,6 +19,7 @@ import noScrollPositioningEffect from "./rules/no-scroll-positioning-effect.js"
 import noSqlTextAssertion from "./rules/no-sql-text-assertion.js"
 import requestInputThroughSchema from "./rules/request-input-through-schema.js"
 import preferOneObjectAssertion from "./rules/prefer-one-object-assertion.js"
+import socketListenerRearmsOnReconnect from "./rules/socket-listener-rearms-on-reconnect.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 
 export {
@@ -56,6 +57,7 @@ const threaPlugin = {
     "no-component-stub": noComponentStub,
     "no-broadcast-sequence-arithmetic": noBroadcastSequenceArithmetic,
     "no-scroll-positioning-effect": noScrollPositioningEffect,
+    "socket-listener-rearms-on-reconnect": socketListenerRearmsOnReconnect,
   },
 }
 
