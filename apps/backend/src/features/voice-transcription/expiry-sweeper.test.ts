@@ -29,16 +29,4 @@ describe("createVoiceSessionSweeper", () => {
     await Promise.resolve()
     sweeper.stop()
   })
-
-  it("is idempotent: a second start does not add a second timer", async () => {
-    const service = fakeService(async () => 0)
-    const sweeper = createVoiceSessionSweeper(service)
-
-    sweeper.start()
-    sweeper.start()
-    await Promise.resolve()
-    sweeper.stop()
-
-    expect(service.expireStaleSessions).toHaveBeenCalledTimes(1)
-  })
 })

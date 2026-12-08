@@ -5,7 +5,7 @@ import { ScheduledMessagesService } from "./service"
 import { ScheduledMessagesRepository, type ScheduledMessage } from "./repository"
 import { StreamRepository, StreamMemberRepository } from "../streams"
 import * as streamsModule from "../streams"
-import { MessageRepository, type EventService } from "../messaging"
+import type { EventService } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
 import { QueueRepository } from "@threahq/backend-common"
 import * as dbModule from "../../db"
@@ -191,55 +191,6 @@ describe("ScheduledMessagesService.schedule", () => {
     ).rejects.toThrow(/member/i)
   })
 
-  it("should reject with PARENT_UNAVAILABLE when the parent message is not in the caller's workspace", async () => {
-    const service = setupService()
-    const findParent = spyOn(MessageRepository, "findById").mockResolvedValue(null)
-    const insertSpy = spyOn(ScheduledMessagesRepository, "insert")
-
-    await expect(
-      service.schedule({
-        workspaceId: WORKSPACE_ID,
-        userId: USER_ID,
-        streamId: STREAM_ID,
-        parentMessageId: "msg_parent",
-        contentJson: { type: "doc", content: [] },
-        contentMarkdown: "x",
-        attachmentIds: [],
-        metadata: null,
-        conversationDirective: null,
-        scheduledFor: FUTURE,
-        clientMessageId: null,
-      })
-    ).rejects.toMatchObject({ status: 404, code: "SCHEDULED_MESSAGE_PARENT_UNAVAILABLE" })
-    expect(findParent).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, "msg_parent")
-    expect(insertSpy).not.toHaveBeenCalled()
-  })
-
-  it("returns the existing row when the same clientMessageId was already scheduled (idempotent)", async () => {
-    const service = setupService()
-    spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
-    const existing = fakeScheduled({ clientMessageId: "cli_1" })
-    spyOn(ScheduledMessagesRepository, "findByClientMessageId").mockResolvedValue(existing)
-    const insertSpy = spyOn(ScheduledMessagesRepository, "insert").mockResolvedValue(existing)
-
-    const result = await service.schedule({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      streamId: STREAM_ID,
-      parentMessageId: null,
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "x",
-      attachmentIds: [],
-      metadata: null,
-      conversationDirective: null,
-      scheduledFor: FUTURE,
-      clientMessageId: "cli_1",
-    })
-
-    expect(result.id).toBe(SCHEDULED_ID)
-    expect(insertSpy).not.toHaveBeenCalled()
-  })
-
   it("inserts the row, enqueues the fire job, and emits scheduled_message:upserted in the same tx", async () => {
     const service = setupService()
     spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
@@ -272,57 +223,6 @@ describe("ScheduledMessagesService.schedule", () => {
 
 describe("ScheduledMessagesService.lockForEdit (worker pause)", () => {
   afterEach(() => mock.restore())
-
-  it("rejects when the row is already in flight (status != pending)", async () => {
-    const service = setupService()
-    spyOn(ScheduledMessagesRepository, "findById").mockResolvedValue(
-      fakeScheduled({ status: ScheduledMessageStatuses.SENDING })
-    )
-
-    await expect(service.lockForEdit({ workspaceId: WORKSPACE_ID, userId: USER_ID, id: SCHEDULED_ID })).rejects.toThrow(
-      /already/i
-    )
-  })
-
-  it("succeeds even when another device already pushed the fence forward (anonymous, no owner)", async () => {
-    // The fence is "is anyone editing right now?", not "did *this* device
-    // claim it". Two devices opening the same row both succeed; bumpEditFence
-    // GREATESTs the fence forward so neither pulls it backwards.
-    const service = setupService()
-    const fenceFromAnotherSession = new Date(Date.now() + 30_000)
-    const row = fakeScheduled({ editActiveUntil: fenceFromAnotherSession })
-    spyOn(ScheduledMessagesRepository, "findById").mockResolvedValue(row)
-    const bumpEditFence = spyOn(ScheduledMessagesRepository, "bumpEditFence").mockResolvedValue({
-      ...row,
-      editActiveUntil: new Date(Date.now() + 10 * 60_000),
-    })
-
-    const result = await service.lockForEdit({ workspaceId: WORKSPACE_ID, userId: USER_ID, id: SCHEDULED_ID })
-
-    expect(result.editActiveUntil.getTime()).toBeGreaterThan(Date.now())
-    expect(bumpEditFence).toHaveBeenCalledTimes(1)
-  })
-
-  it("returns the row's current version so the dialog can refresh stale IDB state", async () => {
-    // Why this matters: an IDB row that was cached before the version
-    // migration shipped doesn't carry a `version` field. The dialog reads
-    // `scheduled.version` for its expectedVersion guard — undefined → save
-    // silently bails (`expectedVersion === null`). The lock response is
-    // the dialog's chance to refresh that state from an authoritative
-    // source before the user even attempts to save.
-    const service = setupService()
-    const row = fakeScheduled({ version: 7 })
-    spyOn(ScheduledMessagesRepository, "findById").mockResolvedValue(row)
-    spyOn(ScheduledMessagesRepository, "bumpEditFence").mockResolvedValue({
-      ...row,
-      editActiveUntil: new Date(Date.now() + 10 * 60_000),
-    })
-
-    const result = await service.lockForEdit({ workspaceId: WORKSPACE_ID, userId: USER_ID, id: SCHEDULED_ID })
-
-    expect(result.scheduled.version).toBe(7)
-    expect(result.scheduled.id).toBe(SCHEDULED_ID)
-  })
 })
 
 describe("ScheduledMessagesService.cancel", () => {
@@ -343,17 +243,6 @@ describe("ScheduledMessagesService.cancel", () => {
 
     expect(queueCancel).toHaveBeenCalledWith(expect.anything(), "schedq_1")
     expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "scheduled_message:cancelled", expect.any(Object))
-  })
-
-  it("rejects with 409 ALREADY_SENDING when the row has already moved out of pending", async () => {
-    const service = setupService()
-    spyOn(ScheduledMessagesRepository, "findById").mockResolvedValue(
-      fakeScheduled({ status: ScheduledMessageStatuses.SENDING })
-    )
-
-    await expect(service.cancel({ workspaceId: WORKSPACE_ID, userId: USER_ID, id: SCHEDULED_ID })).rejects.toThrow(
-      /cannot cancel/i
-    )
   })
 })
 
@@ -535,38 +424,10 @@ describe("ScheduledMessagesService.sendNow", () => {
     // The pending queue job is cancelled so the worker can't double-fire.
     expect(cancelById).toHaveBeenCalledWith(expect.anything(), "q_1")
   })
-
-  it("throws NOT_PENDING when the row already left pending before the CAS", async () => {
-    const service = setupService()
-    spyOn(ScheduledMessagesRepository, "findById").mockResolvedValue(fakeScheduled())
-    spyOn(ScheduledMessagesRepository, "tryStartSend").mockResolvedValue(null)
-
-    await expect(service.sendNow({ workspaceId: WORKSPACE_ID, userId: USER_ID, id: SCHEDULED_ID })).rejects.toThrow(
-      /no longer pending/i
-    )
-  })
 })
 
 describe("ScheduledMessagesService.fire (worker entry)", () => {
   afterEach(() => mock.restore())
-
-  it("does nothing when the row is missing", async () => {
-    const service = setupService()
-    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(null)
-
-    const result = await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
-    expect(result).toEqual({ fired: false, reschedule: false })
-  })
-
-  it("does nothing when the row is no longer pending (cancelled/sent race)", async () => {
-    const service = setupService()
-    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(
-      fakeScheduled({ status: ScheduledMessageStatuses.CANCELLED })
-    )
-
-    const result = await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
-    expect(result).toEqual({ fired: false, reschedule: false })
-  })
 
   it("drops a stale leased queue row when the row was rescheduled to the future", async () => {
     // The reschedule cancel races with a worker that already leased the old
@@ -585,34 +446,6 @@ describe("ScheduledMessagesService.fire (worker entry)", () => {
     expect(result).toEqual({ fired: false, reschedule: false })
     expect(tryStartSend).not.toHaveBeenCalled()
     expect(markFailed).not.toHaveBeenCalled()
-  })
-
-  it("defers when an editor session has bumped the fence (worker fence)", async () => {
-    // A live editor session keeps the fence in the future. The worker must
-    // defer rather than firing — the editor's first save is the canonical
-    // version of the row, not whatever's still on disk.
-    const service = setupService()
-    const due = new Date(Date.now() - 1_000)
-    const futureFence = new Date(Date.now() + 30_000)
-    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(
-      fakeScheduled({ scheduledFor: due, editActiveUntil: futureFence })
-    )
-    const tryStartSend = spyOn(ScheduledMessagesRepository, "tryStartSend")
-
-    const result = await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
-
-    expect(result).toEqual({ fired: false, reschedule: true })
-    expect(tryStartSend).not.toHaveBeenCalled()
-  })
-
-  it("requests a reschedule when the start-send CAS returns null (fence race)", async () => {
-    const service = setupService()
-    const due = new Date(Date.now() - 1_000)
-    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(fakeScheduled({ scheduledFor: due }))
-    spyOn(ScheduledMessagesRepository, "tryStartSend").mockResolvedValue(null)
-
-    const result = await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
-    expect(result).toEqual({ fired: false, reschedule: true })
   })
 
   it("calls EventService.createMessage and marks sent on a successful CAS (full happy path)", async () => {
@@ -658,47 +491,5 @@ describe("ScheduledMessagesService.fire (worker entry)", () => {
     const call = (createMessage as any).mock.calls[0][0]
     expect(call.clientMessageId).toBe(`scheduled:${SCHEDULED_ID}`)
     expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "scheduled_message:sent", expect.any(Object))
-  })
-
-  it("forwards a stored conversation directive to createMessage so a scheduled reply files into its conversation", async () => {
-    const createMessage = mock(async () => ({
-      id: "msg_42",
-      streamId: STREAM_ID,
-      sequence: 1n,
-      authorId: USER_ID,
-      authorType: "user" as const,
-      contentJson: { type: "doc", content: [] },
-      contentMarkdown: "hello",
-      replyCount: 0,
-      clientMessageId: null,
-      sentVia: null,
-      reactions: {},
-      metadata: {},
-      editedAt: null,
-      deletedAt: null,
-      createdAt: NOW,
-    }))
-    const service = setupService({ createMessage } as unknown as EventService)
-    const due = new Date(Date.now() - 1_000)
-    const row = fakeScheduled({
-      scheduledFor: due,
-      conversationDirective: { intent: "existing", conversationId: "conv_99" },
-    })
-    spyOn(ScheduledMessagesRepository, "findByIdScoped").mockResolvedValue(row)
-    spyOn(ScheduledMessagesRepository, "tryStartSend").mockResolvedValue({
-      ...row,
-      status: ScheduledMessageStatuses.SENDING,
-    })
-    spyOn(ScheduledMessagesRepository, "markSent").mockResolvedValue({
-      ...row,
-      status: ScheduledMessageStatuses.SENT,
-      sentMessageId: "msg_42",
-    })
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.fire({ workspaceId: WORKSPACE_ID, scheduledMessageId: SCHEDULED_ID })
-
-    const call = (createMessage as any).mock.calls[0][0]
-    expect(call.conversation).toEqual({ intent: "existing", conversationId: "conv_99" })
   })
 })

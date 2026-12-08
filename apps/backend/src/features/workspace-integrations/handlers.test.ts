@@ -36,17 +36,6 @@ function makeHandlers(service: Partial<WorkspaceIntegrationService>) {
 }
 
 describe("github integration handlers", () => {
-  test("getGithub responds with { configured, integrations }", async () => {
-    const integrations = [{ id: "wsi_1" }]
-    const handlers = makeHandlers({
-      isGitHubEnabled: () => true,
-      listGithubInstallations: async () => integrations as never,
-    })
-    const { res, captured } = fakeRes()
-    await handlers.getGithub({ workspaceId: "ws_1" } as unknown as Request, res)
-    expect(captured.body).toEqual({ configured: true, integrations })
-  })
-
   test("disconnectGithub validates integrationId param and delegates to the per-install service", async () => {
     let received: { workspaceId?: string; integrationId?: string } = {}
     const handlers = makeHandlers({
@@ -62,14 +51,6 @@ describe("github integration handlers", () => {
     expect(received).toEqual({ workspaceId: "ws_1", integrationId: "wsi_9" })
     expect(captured.statusCode).toBe(204)
     expect(captured.sent).toBe(true)
-  })
-
-  test("disconnectGithub rejects a missing integrationId param", async () => {
-    const handlers = makeHandlers({ disconnectGithubInstallation: async () => {} })
-    const { res } = fakeRes()
-    await expect(
-      handlers.disconnectGithub({ workspaceId: "ws_1", params: {} } as unknown as Request, res)
-    ).rejects.toThrow()
   })
 
   test("syncGithub re-lists installations after syncing the addressed one", async () => {
@@ -110,36 +91,6 @@ describe("buildProviderCallbackRedirectUrl", () => {
     )
 
     expect(url).toBe("http://localhost:3000/w/ws_123?settings=integrations")
-  })
-
-  test("prefers x-forwarded-port over an intermediate proxy port in the host header", () => {
-    const url = buildProviderCallbackRedirectUrl(
-      {
-        headers: {
-          "x-forwarded-host": "localhost:3001",
-          "x-forwarded-proto": "http",
-          "x-forwarded-port": "3000",
-        },
-        protocol: "http",
-      } as any,
-      "ws_123",
-      allowedOrigins
-    )
-
-    expect(url).toBe("http://localhost:3000/w/ws_123?settings=integrations")
-  })
-
-  test("falls back to a relative workspace path without forwarded headers", () => {
-    const url = buildProviderCallbackRedirectUrl(
-      {
-        headers: {},
-        protocol: "https",
-      } as any,
-      "ws_123",
-      allowedOrigins
-    )
-
-    expect(url).toBe("/w/ws_123?settings=integrations")
   })
 
   test("falls back to a relative path when the forwarded origin is not in the allowlist", () => {

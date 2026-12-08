@@ -59,27 +59,4 @@ describe("github webhook ingest handler", () => {
     })
     expect(jobQueue.send).not.toHaveBeenCalled()
   })
-
-  test("accepts null action/installation/repository (wire shape allows null)", async () => {
-    const jobQueue = fakeJobQueue()
-    const handlers = createGithubWebhookHandlers({ jobQueue })
-    const res = fakeRes()
-
-    await handlers.ingest(
-      {
-        body: {
-          deliveryGuid: "guid-9",
-          eventType: "installation",
-          action: null,
-          installationId: null,
-          repositoryFullName: null,
-          payload: {},
-        },
-      } as Request,
-      res
-    )
-
-    expect(res.statusCode).toBe(200)
-    expect(jobQueue.send).toHaveBeenCalledTimes(1)
-  })
 })

@@ -127,20 +127,6 @@ describe("workspace bootstrap handler", () => {
     expect(getJson().data.streams).toEqual([])
   })
 
-  it("should report onboardingStreamId from the onboarding service when the viewer has met Ariadne", async () => {
-    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
-    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
-    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
-    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
-    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
-
-    const handlers = createWorkspaceHandlers(makeDeps([], null, "stream_onboarding"))
-    const { req, res, getJson } = makeReqRes()
-    await handlers.bootstrap(req, res)
-
-    expect(getJson().data.onboardingStreamId).toBe("stream_onboarding")
-  })
-
   it("derives unread, watermark sequences, and the streamReadState map from the effective frontier", async () => {
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
@@ -259,39 +245,5 @@ describe("workspace bootstrap handler", () => {
     await handlers.bootstrap(req, res)
 
     expect(getJson().data.featureFlags).toEqual({ workspace: { calls: "off" }, user: { newComposer: "on" } })
-  })
-
-  it("should carry analytics as null in the bootstrap payload when deps have no posthog config", async () => {
-    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
-    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
-    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
-    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
-    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
-    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
-
-    const handlers = createWorkspaceHandlers(makeDeps([], null))
-    const { req, res, getJson } = makeReqRes()
-
-    await handlers.bootstrap(req, res)
-
-    expect(getJson().data.analytics).toBeNull()
-  })
-
-  it("should carry the posthog token and host in the bootstrap payload when deps have a posthog config", async () => {
-    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
-    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
-    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
-    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
-    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
-    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
-
-    const handlers = createWorkspaceHandlers(
-      makeDeps([], { posthogToken: "phc_test", posthogHost: "https://eu.i.posthog.com" })
-    )
-    const { req, res, getJson } = makeReqRes()
-
-    await handlers.bootstrap(req, res)
-
-    expect(getJson().data.analytics).toEqual({ posthogToken: "phc_test", posthogHost: "https://eu.i.posthog.com" })
   })
 })

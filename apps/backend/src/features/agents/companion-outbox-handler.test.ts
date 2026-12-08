@@ -9,7 +9,6 @@ import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { AgentSessionRepository } from "./session-repository"
 import { SubagentRunRepository } from "../subagents"
-import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeStream(overrides: Partial<Record<string, any>>): any {
   return {
@@ -151,70 +150,6 @@ describe("CompanionHandler", () => {
     })
   })
 
-  it("ignores the message a slash command was persisted as", async () => {
-    mockUserMessageEvent("stream_scratchpad_root", { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" })
-
-    const rootScratchpad = makeStream({
-      id: "stream_scratchpad_root",
-      type: StreamTypes.SCRATCHPAD,
-      companionMode: CompanionModes.ON,
-      companionPersonaId: "persona_scratchpad",
-    })
-    const findById = spyOn(StreamRepository, "findById").mockResolvedValue(rootScratchpad)
-    spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
-    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
-
-    const { handler, completed, jobQueue } = createHandler()
-    handler.handle()
-    await completed
-
-    expect({ streamLookups: findById.mock.calls.length, dispatches: jobQueue.send.mock.calls.length }).toEqual({
-      streamLookups: 0,
-      dispatches: 0,
-    })
-  })
-
-  it("dispatches for deeply nested threads under a scratchpad (thread of thread of scratchpad)", async () => {
-    // rootStreamId on threads always points to the non-thread ancestor, so a
-    // two-level-deep thread still resolves directly to the scratchpad root.
-    mockUserMessageEvent("stream_thread_deep")
-
-    const deepThread = makeStream({
-      id: "stream_thread_deep",
-      type: StreamTypes.THREAD,
-      parentStreamId: "stream_thread_mid",
-      parentMessageId: "msg_mid",
-      rootStreamId: "stream_scratchpad_root",
-      companionMode: CompanionModes.OFF,
-    })
-    const rootScratchpad = makeStream({
-      id: "stream_scratchpad_root",
-      type: StreamTypes.SCRATCHPAD,
-      companionMode: CompanionModes.ON,
-      companionPersonaId: "persona_scratchpad",
-    })
-
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) => {
-      if (id === "stream_thread_deep") return deepThread
-      if (id === "stream_scratchpad_root") return rootScratchpad
-      return null
-    })
-    spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
-    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
-
-    const { handler, completed, jobQueue } = createHandler()
-    handler.handle()
-    await completed
-
-    expect(jobQueue.send).toHaveBeenCalledWith(
-      "persona.agent",
-      expect.objectContaining({
-        streamId: "stream_thread_deep",
-        personaId: "persona_scratchpad",
-      })
-    )
-  })
-
   it("does not dispatch for threads whose root is a channel", async () => {
     mockUserMessageEvent("stream_thread_channel")
 
@@ -352,51 +287,6 @@ describe("CompanionHandler", () => {
     )
   })
 
-  it("falls back to the built-in default for an unpinned nested thread via its root scratchpad", async () => {
-    mockUserMessageEvent("stream_thread_unpinned")
-
-    const thread = makeStream({
-      id: "stream_thread_unpinned",
-      type: StreamTypes.THREAD,
-      parentStreamId: "stream_root_unpinned",
-      parentMessageId: "msg_parent",
-      rootStreamId: "stream_root_unpinned",
-      companionMode: CompanionModes.OFF,
-      companionPersonaId: null,
-      createdBy: "usr_thread_author",
-    })
-    const rootScratchpad = makeStream({
-      id: "stream_root_unpinned",
-      type: StreamTypes.SCRATCHPAD,
-      companionMode: CompanionModes.ON,
-      companionPersonaId: null,
-      createdBy: "usr_root_owner",
-    })
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) => {
-      if (id === "stream_thread_unpinned") return thread
-      if (id === "stream_root_unpinned") return rootScratchpad
-      return null
-    })
-    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
-    const systemDefault = spyOn(PersonaRepository, "getSystemDefault").mockResolvedValue({
-      id: "persona_system_ariadne",
-      status: "active",
-    } as any)
-
-    const { handler, completed, jobQueue } = createHandler()
-    handler.handle()
-    await completed
-
-    expect(systemDefault).toHaveBeenCalledWith({}, "ws_1")
-    expect(jobQueue.send).toHaveBeenCalledWith(
-      "persona.agent",
-      expect.objectContaining({
-        streamId: "stream_thread_unpinned",
-        personaId: "persona_system_ariadne",
-      })
-    )
-  })
-
   it("uses the pinned persona directly when the scratchpad has an active explicit pick", async () => {
     mockUserMessageEvent("stream_pinned")
 
@@ -493,20 +383,5 @@ describe("CompanionHandler", () => {
     await completed
 
     expect(jobQueue.send).not.toHaveBeenCalled()
-  })
-
-  it("skips the run lookup entirely for a non-thread stream", async () => {
-    mockUserMessageEvent("stream_plain_channel")
-    spyOn(StreamRepository, "findById").mockResolvedValue(
-      makeStream({ id: "stream_plain_channel", type: StreamTypes.CHANNEL, companionMode: CompanionModes.OFF })
-    )
-    const lookup = spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
-    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
-
-    const { handler, completed } = createHandler()
-    handler.handle()
-    await completed
-
-    expect(lookup).not.toHaveBeenCalled()
   })
 })

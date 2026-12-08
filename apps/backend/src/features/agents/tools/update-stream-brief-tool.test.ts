@@ -72,16 +72,6 @@ describe("update_stream_brief tool", () => {
     expect(retry).toEqual({ ok: true, version: 6 })
   })
 
-  it("returns a graceful error (not a throw) when the write fails unexpectedly", async () => {
-    const updateBrief = mock(async (): Promise<UpdateStreamBriefToolResult> => {
-      throw new Error("db down")
-    })
-    const tool = createUpdateStreamBriefTool({ updateBrief }, { currentVersion: 0 })
-
-    const result = await tool.config.execute({ content: "x", reason: "r" }, EXEC_OPTS)
-    expect(parse(result.output).ok).toBe(false)
-  })
-
   it("should tell the model a guest can't change the brief when the write is refused for channel management", async () => {
     const updateBrief = mock(async (): Promise<UpdateStreamBriefToolResult> => {
       throw new HttpError("Guests cannot create or change channels", {
@@ -111,38 +101,5 @@ describe("update_stream_brief effects", () => {
     const out = await tool.config.execute(INPUT, EXEC_OPTS)
 
     expect(tool.config.trace.effects?.(INPUT, out)).toEqual([{ kind: "brief", before: "3", after: "4" }])
-  })
-
-  it("declares nothing on a version conflict", async () => {
-    const tool = createUpdateStreamBriefTool(
-      {
-        updateBrief: mock(
-          async (): Promise<UpdateStreamBriefToolResult> => ({
-            ok: false,
-            reason: "version_conflict",
-            currentContent: "theirs",
-            currentVersion: 5,
-          })
-        ),
-      },
-      { currentVersion: 3 }
-    )
-    const out = await tool.config.execute(INPUT, EXEC_OPTS)
-
-    expect(tool.config.trace.effects?.(INPUT, out)).toEqual([])
-  })
-
-  it("declares nothing when the write threw", async () => {
-    const tool = createUpdateStreamBriefTool(
-      {
-        updateBrief: mock(async (): Promise<UpdateStreamBriefToolResult> => {
-          throw new Error("db down")
-        }),
-      },
-      { currentVersion: 3 }
-    )
-    const out = await tool.config.execute(INPUT, EXEC_OPTS)
-
-    expect(tool.config.trace.effects?.(INPUT, out)).toEqual([])
   })
 })

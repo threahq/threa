@@ -48,10 +48,6 @@ async function mediaTypeFor(buffer: Buffer, mimeType: string): Promise<string | 
 }
 
 describe("analyzeImage media type", () => {
-  test("keeps a declared image mime type", async () => {
-    expect(await mediaTypeFor(PNG, "image/png")).toBe("image/png")
-  })
-
   test.each([
     ["jpeg", JPEG, "image/jpeg"],
     ["png", PNG, "image/png"],

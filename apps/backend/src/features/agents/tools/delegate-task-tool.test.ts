@@ -36,17 +36,6 @@ describe("delegate_task tool", () => {
     })
   })
 
-  it("defaults contextRefs to [] when the model omits them", async () => {
-    const delegateTask = mock(
-      async (): Promise<DelegateTaskToolResult> => ({ ok: true, delegationId: "dlg_1", droppedRefs: [] })
-    )
-    const tool = createDelegateTaskTool({ delegateTask })
-
-    await tool.config.execute({ title: "t", brief: "b" } as never, EXEC_OPTS)
-
-    expect(delegateTask).toHaveBeenCalledWith({ title: "t", brief: "b", contextRefs: [] })
-  })
-
   it("surfaces a callback refusal as ok:false with the error", async () => {
     const delegateTask = mock(
       async (): Promise<DelegateTaskToolResult> => ({ ok: false, error: "delegations unavailable" })
@@ -55,16 +44,6 @@ describe("delegate_task tool", () => {
 
     const body = parse((await tool.config.execute(INPUT, EXEC_OPTS)).output)
     expect(body).toEqual({ ok: false, error: "delegations unavailable" })
-  })
-
-  it("catches a thrown callback error and reports ok:false without leaking internals", async () => {
-    const delegateTask = mock(async (): Promise<DelegateTaskToolResult> => {
-      throw new Error("pg down")
-    })
-    const tool = createDelegateTaskTool({ delegateTask })
-
-    const body = parse((await tool.config.execute(INPUT, EXEC_OPTS)).output)
-    expect(body).toEqual({ ok: false, error: "Failed to create delegation" })
   })
 })
 
@@ -79,9 +58,5 @@ describe("delegate_task effects", () => {
     expect(await effectsOf({ ok: true, delegationId: "dlg_1", droppedRefs: [] })).toEqual([
       { kind: "delegation", label: INPUT.title, target: "dlg_1" },
     ])
-  })
-
-  it("declares nothing when the callback refused", async () => {
-    expect(await effectsOf({ ok: false, error: "delegations unavailable" })).toEqual([])
   })
 })

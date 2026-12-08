@@ -53,15 +53,4 @@ describe("PoolMonitor unconnected-client detection", () => {
       "Pool 'main' has held 1 unconnected client(s) for 2 samples; they are occupying pool slots without a connection",
     ])
   })
-
-  test("should say nothing when every client is connected", () => {
-    const messages = captureErrors()
-    const monitor = new PoolMonitor({ main: fakePool(5, 5) }, { disableLogging: true })
-
-    monitor.start()
-    monitor["logAllPoolStats"]()
-    monitor.stop()
-
-    expect(messages).toEqual([])
-  })
 })

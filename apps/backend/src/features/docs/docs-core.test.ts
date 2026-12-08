@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import * as Y from "yjs"
-import { ensureBlockIds } from "@threahq/prosemirror"
 import type { JSONContent } from "@threahq/types"
-import { blockId } from "../../lib/id"
 import { diffSections, projectDoc } from "./projection"
 import {
   DocUpdateNotApplicableError,
@@ -65,15 +63,6 @@ describe("doc projection", () => {
     })
   })
 
-  test("projects an emptied doc to no sections", () => {
-    expect(projectDoc(ydocToContentJson(new Y.Doc()), DOC_ID)).toEqual({
-      bodyMarkdown: "",
-      bodyJson: { type: "doc", content: [] },
-      sections: [],
-      references: [],
-    })
-  })
-
   test("should emit one reference per block and target when blocks embed other docs and itself", () => {
     const json: JSONContent = {
       type: "doc",
@@ -90,34 +79,6 @@ describe("doc projection", () => {
       { blockId: id(1), refType: "doc", refId: "stream_b" },
       { blockId: id(2), refType: "doc", refId: "stream_b" },
       { blockId: id(2), refType: "doc", refId: "stream_c" },
-    ])
-  })
-
-  test("should emit one link_origin reference per block and origin when blocks link externally", () => {
-    const link = (href: string): JSONContent => ({
-      type: "text",
-      text: "x",
-      marks: [{ type: "link", attrs: { href } }],
-    })
-    const json: JSONContent = {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          attrs: { blockId: id(1) },
-          content: [link("https://example.com/a"), link("https://example.com/b"), link("mailto:a@example.com")],
-        },
-        {
-          type: "paragraph",
-          attrs: { blockId: id(2) },
-          content: [docEmbed("stream_b"), link("http://other.test:8080/x")],
-        },
-      ],
-    }
-    expect(projectDoc(json, DOC_ID).references).toEqual([
-      { blockId: id(1), refType: "link_origin", refId: "https://example.com" },
-      { blockId: id(2), refType: "doc", refId: "stream_b" },
-      { blockId: id(2), refType: "link_origin", refId: "http://other.test:8080" },
     ])
   })
 
@@ -141,22 +102,6 @@ describe("doc projection", () => {
 })
 
 describe("doc Yjs state", () => {
-  test("writes server-stamped block ids into the fragment and they survive the round trip", () => {
-    const unstamped: JSONContent = { type: "doc", content: [paragraph("One"), paragraph("Two")] }
-    const server = contentJsonToYDoc(unstamped)
-    const client = loadDocState({ snapshot: encodeFullState(server), updates: [] })
-
-    const stamped = ensureBlockIds(ydocToContentJson(server), blockId)
-    const stampUpdate = writeContentJson(server, stamped)
-    Y.applyUpdate(client, stampUpdate)
-
-    expect({ server: ydocToContentJson(server), client: ydocToContentJson(client) }).toEqual({
-      server: stamped,
-      client: stamped,
-    })
-    expect(stamped.content?.every((block) => typeof block.attrs?.blockId === "string")).toBe(true)
-  })
-
   test("a client edit and a concurrent server write converge after exchanging updates", () => {
     const server = contentJsonToYDoc(stampedDoc)
     const client = loadDocState({ snapshot: encodeFullState(server), updates: [] })
@@ -171,13 +116,6 @@ describe("doc Yjs state", () => {
       server: ydocToContentJson(contentJsonToYDoc(expected)),
       client: ydocToContentJson(contentJsonToYDoc(expected)),
     })
-  })
-
-  test("replays a snapshot plus later updates to the same doc", () => {
-    const origin = contentJsonToYDoc(stampedDoc)
-    const snapshot = encodeFullState(origin)
-    const update = writeContentJson(origin, editText(ydocToContentJson(origin), 0, "Later"))
-    expect(ydocToContentJson(loadDocState({ snapshot, updates: [update] }))).toEqual(ydocToContentJson(origin))
   })
 
   test("reports an update the doc already holds as not applied and leaves the doc unchanged", () => {

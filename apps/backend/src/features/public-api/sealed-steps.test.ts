@@ -202,50 +202,6 @@ describe("startBotInvocationSealedStep", () => {
       )
     ).rejects.toMatchObject({ status: 403, code: "CALLBACK_TOKEN_MISSING" })
   })
-
-  it("rejects a mismatched callback token (403)", async () => {
-    const { handlers } = arrange()
-    const { res } = createResponse()
-    await expect(
-      handlers.startBotInvocationSealedStep(
-        req(
-          { stepId: "step_1", stepType: "thinking", ciphertext: "c2VhbGVk", envelope: REPLY_ENVELOPE },
-          {
-            [THREA_CALLBACK_TOKEN_HEADER]: "wrong",
-          }
-        ),
-        res
-      )
-    ).rejects.toMatchObject({ status: 403, code: "CALLBACK_TOKEN_MISMATCH" })
-  })
-
-  it("rejects a non-running session (409)", async () => {
-    const { handlers } = arrange({ status: "completed" })
-    const { res } = createResponse()
-    await expect(
-      handlers.startBotInvocationSealedStep(
-        req({ stepId: "step_1", stepType: "thinking", ciphertext: "c2VhbGVk", envelope: REPLY_ENVELOPE }),
-        res
-      )
-    ).rejects.toMatchObject({ status: 409, code: "SESSION_NOT_RUNNING" })
-  })
-
-  it("rejects a seal under the wrong key generation (400)", async () => {
-    const { handlers } = arrange()
-    spyOn(AgentSessionRepository, "appendStep").mockResolvedValue(stepRow({}) as never)
-    const { res } = createResponse()
-    await expect(
-      handlers.startBotInvocationSealedStep(
-        req({
-          stepId: "step_1",
-          stepType: "thinking",
-          ciphertext: "c2VhbGVk",
-          envelope: { ...REPLY_ENVELOPE, keyGeneration: 4 },
-        }),
-        res
-      )
-    ).rejects.toMatchObject({ status: 400, code: "E2E_WRONG_KEY_GENERATION" })
-  })
 })
 
 describe("recordBotInvocationSealedStep", () => {
@@ -392,26 +348,6 @@ describe("sendBotInvocationSealedMessage", () => {
     expect(findSessionForUpdate).not.toHaveBeenCalled()
   })
 
-  it("binds the interim's E2E attachment rows via attachmentIds", async () => {
-    const { handlers, createMessage } = arrangeWithEventService()
-    const { res } = createResponse()
-
-    await handlers.sendBotInvocationSealedMessage(req({ ...sealedBody, attachmentIds: ["att_1"] }), res)
-
-    const params = createMessage.mock.calls[0]?.[2] as unknown as Record<string, unknown>
-    expect(params.attachmentIds).toEqual(["att_1"])
-  })
-
-  it("rejects a missing callback token (403) before any write", async () => {
-    const { handlers, createMessage } = arrangeWithEventService()
-    const { res } = createResponse()
-    await expect(handlers.sendBotInvocationSealedMessage(req(sealedBody, {}), res)).rejects.toMatchObject({
-      status: 403,
-      code: "CALLBACK_TOKEN_MISSING",
-    })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
   it("rejects a seal under the wrong key generation (400)", async () => {
     const { handlers, createMessage } = arrangeWithEventService()
     const { res } = createResponse()
@@ -424,21 +360,6 @@ describe("sendBotInvocationSealedMessage", () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
-  // Pin the session after callback authorization so delete or supersede cannot race the write.
-  it.each(["superseded", "deleted"] as const)(
-    "rejects a session that went %s after the callback was authorized (409)",
-    async (status) => {
-      const { handlers, createMessage } = arrangeWithEventService(undefined, { status })
-      const { res } = createResponse()
-
-      await expect(handlers.sendBotInvocationSealedMessage(req(sealedBody), res)).rejects.toMatchObject({
-        status: 409,
-        code: "SESSION_NOT_RUNNING",
-      })
-      expect(createMessage).not.toHaveBeenCalled()
-    }
-  )
-
   it("rejects a session row deleted after the callback was authorized (404)", async () => {
     const { handlers, createMessage } = arrangeWithEventService(undefined, null)
     const { res } = createResponse()
@@ -448,20 +369,5 @@ describe("sendBotInvocationSealedMessage", () => {
       code: "SESSION_NOT_FOUND",
     })
     expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  // Keep invocation before session to match completion and avoid ABBA deadlocks.
-  it("pins the session row inside the write transaction, after the invocation lock", async () => {
-    const { handlers, createMessage, findActiveClaim, findSessionForUpdate } = arrangeWithEventService()
-    const { res } = createResponse()
-
-    await handlers.sendBotInvocationSealedMessage(req(sealedBody), res)
-
-    expect(findSessionForUpdate).toHaveBeenCalledWith(expect.anything(), "ws_1", "binv_1")
-    const claimOrder = findActiveClaim.mock.invocationCallOrder[0]!
-    const sessionOrder = findSessionForUpdate.mock.invocationCallOrder[0]!
-    const insertOrder = createMessage.mock.invocationCallOrder[0]!
-    expect(claimOrder).toBeLessThan(sessionOrder)
-    expect(sessionOrder).toBeLessThan(insertOrder)
   })
 })

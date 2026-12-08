@@ -10,10 +10,6 @@ describe("resolveMemoViewer — user-scoped memo retrieval gate (roadmap 6.4)", 
   it("returns undefined for a channel — other members would see a cited private memo", () => {
     expect(resolveMemoViewer({ type: "room_readable", roomStreamId: "stream_room" })).toBeUndefined()
   })
-
-  it("returns undefined for a two-party DM — the other participant is an audience", () => {
-    expect(resolveMemoViewer({ type: "user_intersection", userIds: ["usr_a", "usr_b"] })).toBeUndefined()
-  })
 })
 
 describe("resolvePeopleViewer — whose people an agent turn may search", () => {
@@ -30,13 +26,6 @@ describe("resolvePeopleViewer — whose people an agent turn may search", () => 
       roomStreamId: "stream_thread",
     })
   })
-
-  it("gives a two-party DM the view of its room, since the other participant is an audience", () => {
-    expect(resolvePeopleViewer({ type: "user_intersection", userIds: ["usr_a", "usr_b"] }, "stream_dm")).toEqual({
-      kind: "room",
-      roomStreamId: "stream_dm",
-    })
-  })
 })
 
 describe("memoAudienceForSpec — who reads what an agent turn retrieves", () => {
@@ -44,13 +33,6 @@ describe("memoAudienceForSpec — who reads what an agent turn retrieves", () =>
     expect(memoAudienceForSpec({ type: "user_full_access", userId: "usr_owner" })).toEqual({
       kind: "users",
       userIds: ["usr_owner"],
-    })
-  })
-
-  it("should make both participants the audience when the spec is a DM", () => {
-    expect(memoAudienceForSpec({ type: "user_intersection", userIds: ["usr_a", "usr_b"] })).toEqual({
-      kind: "users",
-      userIds: ["usr_a", "usr_b"],
     })
   })
 

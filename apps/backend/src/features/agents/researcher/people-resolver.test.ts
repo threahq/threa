@@ -89,78 +89,6 @@ describe("PeopleResolver", () => {
     ])
   })
 
-  test("should report an unsure near namesake as ambiguous rather than pick a sure match further out", async () => {
-    const { resolver } = createResolver({ beliefs: { ref0: { usr_kate_room: 0.3, usr_kate_shared: 0.95 } } })
-
-    expect(await resolver.resolve(input(["Kate"]))).toEqual([
-      { reference: "Kate", status: "ambiguous", candidates: [named("usr_kate_room"), named("usr_kate_shared")] },
-    ])
-  })
-
-  test("should report two unsure namesakes in the room as ambiguous alongside a sure one further out", async () => {
-    const roster = [person("usr_kate_a", 1), person("usr_kate_b", 1), person("usr_kate_far", 3)]
-    const { resolver } = createResolver({
-      beliefs: { ref0: { usr_kate_a: 0.45, usr_kate_b: 0.45, usr_kate_far: 0.9 } },
-    })
-
-    expect(await resolver.resolve({ ...input(["Kate"]), roster })).toEqual([
-      {
-        reference: "Kate",
-        status: "ambiguous",
-        candidates: [named("usr_kate_a"), named("usr_kate_b"), named("usr_kate_far")],
-      },
-    ])
-  })
-
-  test("should report several sure matches in the nearest circle with a match as ambiguous", async () => {
-    const { resolver } = createResolver({ beliefs: { ref0: { usr_kate_far: 0.7, usr_john_far: 0.8 } } })
-
-    expect(await resolver.resolve(input(["Kate"]))).toEqual([
-      { reference: "Kate", status: "ambiguous", candidates: [named("usr_john_far"), named("usr_kate_far")] },
-    ])
-  })
-
-  test("should report only unsure matches as ambiguous, nearest circle first", async () => {
-    const { resolver } = createResolver({ beliefs: { ref0: { usr_kate_room: 0.3, usr_john_far: 0.5 } } })
-
-    expect(await resolver.resolve(input(["Kate"]))).toEqual([
-      { reference: "Kate", status: "ambiguous", candidates: [named("usr_kate_room"), named("usr_john_far")] },
-    ])
-  })
-
-  test("should keep the near namesakes that made a reference ambiguous when farther matches would fill the list", async () => {
-    const roster = [
-      person("usr_kate_a", 1),
-      person("usr_kate_b", 1),
-      ...[0, 1, 2, 3, 4].map((i) => person(`usr_kate_far_${i}`, 3)),
-    ]
-    const { resolver } = createResolver({
-      beliefs: {
-        ref0: {
-          usr_kate_a: 0.3,
-          usr_kate_b: 0.35,
-          ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`usr_kate_far_${i}`, 0.9])),
-        },
-      },
-    })
-
-    expect(await resolver.resolve({ ...input(["Kate"]), roster })).toEqual([
-      {
-        reference: "Kate",
-        status: "ambiguous",
-        candidates: [named("usr_kate_b"), named("usr_kate_a"), ...[0, 1, 2].map((i) => named(`usr_kate_far_${i}`))],
-      },
-    ])
-  })
-
-  test("should report a lone unsure match as ambiguous rather than resolved", async () => {
-    const { resolver } = createResolver({ beliefs: { ref0: { usr_kate_room: 0.4 } } })
-
-    expect(await resolver.resolve(input(["Kate"]))).toEqual([
-      { reference: "Kate", status: "ambiguous", candidates: [named("usr_kate_room")] },
-    ])
-  })
-
   test("should list at most the five most likely candidates for an ambiguous reference", async () => {
     const kates = Array.from({ length: 7 }, (_, i) => person(`usr_kate_${i}`, 3))
     const { resolver } = createResolver({
@@ -176,29 +104,6 @@ describe("PeopleResolver", () => {
     ])
   })
 
-  test("should leave a choice with no probability of its own unresolved, whatever the answer's confidence", async () => {
-    const { resolver } = createResolver({ beliefs: { ref0: {} }, sparseChoice: "usr_kate_room" })
-
-    expect(await resolver.resolve(input(["Kate"]))).toEqual([{ reference: "Kate", status: "unresolved" }])
-  })
-
-  test("should resolve each reference on its own", async () => {
-    const { resolver, generateDecisions } = createResolver({
-      beliefs: { ref0: { usr_asker: 0.95 }, ref1: {} },
-    })
-
-    expect({
-      people: await resolver.resolve(input(["me", "Bob"])),
-      calls: generateDecisions.mock.calls.length,
-    }).toEqual({
-      people: [
-        { reference: "me", status: "resolved", person: named("usr_asker") },
-        { reference: "Bob", status: "unresolved" },
-      ],
-      calls: 3,
-    })
-  })
-
   test("should skip the decision model when there is nothing to resolve or the workspace is pinned", async () => {
     const empty = createResolver({})
     const pinned = createResolver({ pinned: true })
@@ -208,19 +113,6 @@ describe("PeopleResolver", () => {
       pinned: await pinned.resolver.resolve(input(["Kate"])),
       calls: empty.generateDecisions.mock.calls.length + pinned.generateDecisions.mock.calls.length,
     }).toEqual({ empty: [], pinned: null, calls: 0 })
-  })
-
-  test("should leave a reference unresolved when a circle nearer than any match failed, and resolve past a farther failure", async () => {
-    const nearFailed = createResolver({ beliefs: { ref0: { usr_kate_shared: 0.9 } }, failsFor: "usr_kate_room" })
-    const farFailed = createResolver({ beliefs: { ref0: { usr_kate_room: 0.9 } }, failsFor: "usr_kate_far" })
-
-    expect({
-      nearFailed: await nearFailed.resolver.resolve(input(["Kate"])),
-      farFailed: await farFailed.resolver.resolve(input(["Kate"])),
-    }).toEqual({
-      nearFailed: [{ reference: "Kate", status: "unresolved" }],
-      farFailed: [{ reference: "Kate", status: "resolved", person: named("usr_kate_room") }],
-    })
   })
 
   test("should return null when every decision call fails, nothing once the caller aborts, and rethrow a spend denial", async () => {

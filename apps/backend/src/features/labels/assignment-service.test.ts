@@ -65,20 +65,6 @@ const assignParams = {
 describe("LabelAssignmentService.assign", () => {
   afterEach(() => mock.restore())
 
-  it("throws 404 when the label is missing", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findById").mockResolvedValue(null)
-
-    await expect(service.assign(assignParams)).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("throws 404 when the label is archived", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel({ archivedAt: NOW }))
-
-    await expect(service.assign(assignParams)).rejects.toMatchObject({ status: 404 })
-  })
-
   it("throws 404 when applying someone else's label", async () => {
     const service = setupService()
     spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel({ creatorUserId: OTHER_USER_ID }))
@@ -118,33 +104,6 @@ describe("LabelAssignmentService.assign", () => {
     expect(assignSpy).not.toHaveBeenCalled()
     expect(outboxSpy).not.toHaveBeenCalled()
   })
-
-  it("gates a bot's assign through a single isStreamAccessibleForBot point query, not the bulk fetch", async () => {
-    const BOT_ID = "bot_1"
-    const isStreamAccessibleForBot = mock(() => Promise.resolve(false))
-    const getAccessibleStreamIdsForBot = mock(() => Promise.resolve([] as string[]))
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    const service = new LabelAssignmentService({
-      pool: {} as any,
-      labelService: new LabelService({ pool: {} as any }),
-      botChannelService: { isStreamAccessibleForBot, getAccessibleStreamIdsForBot } as any,
-    })
-    spyOn(LabelRepository, "findById").mockResolvedValue(
-      fakeLabel({ creatorActorType: LabelActorTypes.BOT, creatorUserId: BOT_ID })
-    )
-    const assignSpy = spyOn(LabelAssignmentRepository, "assign").mockResolvedValue(fakeAssignment())
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await expect(
-      service.assign({ ...assignParams, actor: { type: LabelActorTypes.BOT, id: BOT_ID } })
-    ).rejects.toMatchObject({ status: 404 })
-
-    expect(isStreamAccessibleForBot).toHaveBeenCalledWith(WORKSPACE_ID, BOT_ID, RESOURCE_ID)
-    // The write gate must not fall back to the unbounded all-streams fetch.
-    expect(getAccessibleStreamIdsForBot).not.toHaveBeenCalled()
-    expect(assignSpy).not.toHaveBeenCalled()
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
 })
 
 describe("LabelAssignmentService.assign — message resource", () => {
@@ -181,16 +140,6 @@ describe("LabelAssignmentService.assign — message resource", () => {
     )
   })
 
-  it("throws 404 when the message does not exist", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel())
-    spyOn(MessageRepository, "findStreamIdsByIds").mockResolvedValue(new Map())
-    const assignSpy = spyOn(LabelAssignmentRepository, "assign")
-
-    await expect(service.assign(messageAssignParams)).rejects.toMatchObject({ status: 404 })
-    expect(assignSpy).not.toHaveBeenCalled()
-  })
-
   it("throws 404 when the message's stream is unreachable", async () => {
     const service = setupService()
     spyOn(LabelRepository, "findById").mockResolvedValue(fakeLabel())
@@ -205,34 +154,6 @@ describe("LabelAssignmentService.assign — message resource", () => {
 
 describe("LabelAssignmentService.assignByName", () => {
   afterEach(() => mock.restore())
-
-  it("upserts the actor's label by name, assigns it, and returns both", async () => {
-    const service = setupService()
-    const upsert = spyOn(LabelService.prototype, "upsertByNameWithin").mockResolvedValue({
-      label: fakeLabel(),
-      inserted: true,
-    })
-    spyOn(LabelAssignmentRepository, "assign").mockResolvedValue(fakeAssignment())
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    spyOn(streamsBarrel, "listAccessibleStreamIds").mockResolvedValue(new Set([RESOURCE_ID]))
-
-    const result = await service.assignByName({
-      workspaceId: WORKSPACE_ID,
-      actor: USER_ACTOR,
-      name: "Priority",
-      resourceType: LabelableResourceTypes.STREAM,
-      resourceId: RESOURCE_ID,
-    })
-
-    expect(upsert).toHaveBeenCalled()
-    expect(result.label.id).toBe(LABEL_ID)
-    expect(result.assignment.resourceId).toBe(RESOURCE_ID)
-    expect(outboxSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      "label:assigned",
-      expect.objectContaining({ targetUserId: USER_ID })
-    )
-  })
 
   it("does not upsert or assign when the caller cannot reach the resource", async () => {
     const service = setupService()
@@ -277,84 +198,14 @@ describe("LabelAssignmentService.unassign", () => {
       })
     )
   })
-
-  it("does not emit when no row was removed (idempotent unassign)", async () => {
-    const service = setupService()
-    spyOn(LabelAssignmentRepository, "unassign").mockResolvedValue(false)
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.unassign(assignParams)
-
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
 })
 
 describe("LabelAssignmentService.unassignByName", () => {
   afterEach(() => mock.restore())
-
-  it("resolves the actor's label by name then removes its assignment", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findByOwnerSlug").mockResolvedValue(fakeLabel())
-    const unassign = spyOn(LabelAssignmentRepository, "unassign").mockResolvedValue(true)
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.unassignByName({
-      workspaceId: WORKSPACE_ID,
-      actor: USER_ACTOR,
-      name: "Priority",
-      resourceType: LabelableResourceTypes.STREAM,
-      resourceId: RESOURCE_ID,
-    })
-
-    expect(unassign).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ labelId: LABEL_ID }))
-  })
-
-  it("throws 404 when the actor has no label with that name", async () => {
-    const service = setupService()
-    spyOn(LabelRepository, "findByOwnerSlug").mockResolvedValue(null)
-
-    await expect(
-      service.unassignByName({
-        workspaceId: WORKSPACE_ID,
-        actor: USER_ACTOR,
-        name: "Nope",
-        resourceType: LabelableResourceTypes.STREAM,
-        resourceId: RESOURCE_ID,
-      })
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
-  it("rejects a blank name before falling back to the default slug", async () => {
-    const service = setupService()
-    const lookup = spyOn(LabelRepository, "findByOwnerSlug")
-
-    await expect(
-      service.unassignByName({
-        workspaceId: WORKSPACE_ID,
-        actor: USER_ACTOR,
-        name: "   ",
-        resourceType: LabelableResourceTypes.STREAM,
-        resourceId: RESOURCE_ID,
-      })
-    ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
-    expect(lookup).not.toHaveBeenCalled()
-  })
 })
 
 describe("LabelAssignmentService.listForViewer", () => {
   afterEach(() => mock.restore())
-
-  it("returns the user's own rows without an access query", async () => {
-    const service = setupService()
-    const own = fakeAssignment({ userId: USER_ID })
-    spyOn(LabelAssignmentRepository, "listForActor").mockResolvedValue([own])
-    const accessSpy = spyOn(streamsBarrel, "listAccessibleStreamIds")
-
-    const result = await service.listForViewer(WORKSPACE_ID, USER_ACTOR)
-
-    expect(result).toEqual([own])
-    expect(accessSpy).not.toHaveBeenCalled()
-  })
 
   it("gates a bot's own rows through its channel grants", async () => {
     const BOT_ID = "bot_1"

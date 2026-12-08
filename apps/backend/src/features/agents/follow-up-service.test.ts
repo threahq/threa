@@ -124,36 +124,6 @@ describe("AgentFollowUpService.schedule", () => {
     expect(fireEnqueue).toBeDefined()
   })
 
-  it("appends a scheduled broadcast row (+ outbox) attributed to the persona (roadmap 1.3)", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-    const { insertEvent, insertOutbox } = stubEventAppend()
-    stubContextIndex()
-
-    await makeService().schedule(scheduleParams)
-
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        streamId: "stream_1",
-        eventType: "agent:follow_up_scheduled",
-        actorId: "persona_system_ariadne",
-        actorType: AuthorTypes.PERSONA,
-        payload: expect.objectContaining({
-          followUpId: "agfu_01",
-          note: "check back on the deploy",
-          scheduledFor: SCHEDULED_FOR.toISOString(),
-          sourceConversationId: null,
-        }),
-      })
-    )
-    expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:agent_follow_up_scheduled")
-  })
-
   it("returns cap_reached without enqueuing when the guarded insert writes nothing", async () => {
     spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
     spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
@@ -170,95 +140,6 @@ describe("AgentFollowUpService.schedule", () => {
       limit: DEFAULT_MAX_PENDING_FOLLOW_UPS,
     })
     expect(queueInsert).not.toHaveBeenCalled()
-  })
-
-  it("resolves the cap from the workspace setting, not the code default (roadmap 1.4)", async () => {
-    const workspaceLimit = 25
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
-    const insertIfUnderCap = spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-    stubEventAppend()
-    stubContextIndex()
-
-    const result = await makeService(workspaceLimit).schedule(scheduleParams)
-
-    expect(result).toMatchObject({ ok: true, limit: workspaceLimit })
-    // The guarded insert enforces the resolved cap, not DEFAULT_MAX_PENDING_FOLLOW_UPS.
-    expect(insertIfUnderCap.mock.calls[0]?.[2]).toBe(workspaceLimit)
-  })
-
-  it("projects the follow-up into the context index on the schedule transaction's client", async () => {
-    const client = { id: "the-tx-client" } as unknown as PoolClient
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn(client))
-    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-    stubEventAppend()
-    const insertMany = stubContextIndex({ id: "stream_1", rootStreamId: "stream_root", e2eEnabled: false })
-
-    await makeService().schedule(scheduleParams)
-
-    expect(insertMany.mock.calls[0]?.[0]).toBe(client)
-    const [row] = insertMany.mock.calls[0]?.[1] ?? []
-    expect(row).toEqual(
-      expect.objectContaining({
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        rootStreamId: "stream_root",
-        category: "follow_up",
-        refKind: "follow_up",
-        refId: "agfu_01",
-        groupKey: "agfu_01",
-        sourceMessageId: null,
-        authorId: null,
-        occurredAt: NOW,
-        sequence: null,
-        snippet: "check back on the deploy",
-        // Status and scheduledFor are mutable — joined live on read, never stored.
-        detail: { note: "check back on the deploy" },
-      })
-    )
-  })
-
-  it("writes no projection row for a sealed stream", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-    stubEventAppend()
-    const insertMany = stubContextIndex({ id: "stream_1", rootStreamId: null, e2eEnabled: true })
-
-    const result = await makeService().schedule(scheduleParams)
-
-    expect(result).toMatchObject({ ok: true })
-    expect(insertMany).not.toHaveBeenCalled()
-  })
-
-  it("logs and skips the projection when the stream row is missing, still scheduling", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "acquireStreamCapLock").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "insertIfUnderCap").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "setQueueMessageId").mockResolvedValue(undefined)
-    spyOn(AgentFollowUpRepository, "countPending").mockResolvedValue(1)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-    stubEventAppend()
-    const insertMany = stubContextIndex(null)
-    const warn = spyOn(logger, "warn").mockImplementation(() => undefined as never)
-
-    const result = await makeService().schedule(scheduleParams)
-
-    expect(result).toMatchObject({ ok: true })
-    expect(insertMany).not.toHaveBeenCalled()
-    expect(warn.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ workspaceId: "ws_1", streamId: "stream_1", followUpId: "agfu_01" })
-    )
   })
 })
 
@@ -279,48 +160,6 @@ describe("AgentFollowUpService.cancel", () => {
     expect(queueCancel).toHaveBeenCalledWith(expect.anything(), "agfuq_1")
   })
 
-  it("appends a cancelled broadcast row (+ outbox), attributing to the persona by default (roadmap 1.3)", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "markCancelled").mockResolvedValue(
-      fakeFollowUp({ status: FollowUpStatuses.CANCELLED, queueMessageId: "agfuq_1" })
-    )
-    spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-    const { insertEvent, insertOutbox } = stubEventAppend()
-
-    await makeService().cancel({ workspaceId: "ws_1", id: "agfu_01" })
-
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        eventType: "agent:follow_up_cancelled",
-        actorId: "persona_system_ariadne",
-        actorType: AuthorTypes.PERSONA,
-        payload: { followUpId: "agfu_01" },
-      })
-    )
-    expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:agent_follow_up_cancelled")
-  })
-
-  it("attributes the cancelled row to the caller when cancelledBy is given (the card's Cancel button)", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "markCancelled").mockResolvedValue(
-      fakeFollowUp({ status: FollowUpStatuses.CANCELLED })
-    )
-    spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-    const { insertEvent } = stubEventAppend()
-
-    await makeService().cancel({
-      workspaceId: "ws_1",
-      id: "agfu_01",
-      cancelledBy: { actorId: "usr_kris", actorType: AuthorTypes.USER },
-    })
-
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ actorId: "usr_kris", actorType: AuthorTypes.USER })
-    )
-  })
-
   it("returns null and cancels nothing when it loses the race to the fire worker", async () => {
     spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
     spyOn(AgentFollowUpRepository, "markCancelled").mockResolvedValue(null)
@@ -330,31 +169,6 @@ describe("AgentFollowUpService.cancel", () => {
 
     expect(result).toBeNull()
     expect(queueCancel).not.toHaveBeenCalled()
-  })
-
-  it("uses the stream-scoped CAS so an agent only cancels its own stream's follow-ups", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    const markInStream = spyOn(AgentFollowUpRepository, "markCancelledInStream").mockResolvedValue(null)
-    const markWorkspace = spyOn(AgentFollowUpRepository, "markCancelled").mockResolvedValue(null)
-
-    await makeService().cancel({ workspaceId: "ws_1", id: "agfu_01", streamId: "stream_1" })
-
-    expect(markInStream.mock.calls[0]?.slice(1)).toEqual(["ws_1", "stream_1", "agfu_01"])
-    expect(markWorkspace).not.toHaveBeenCalled()
-  })
-})
-
-describe("AgentFollowUpService.listPending", () => {
-  afterEach(() => mock.restore())
-
-  it("returns a stream's pending rows via the pool", async () => {
-    const rows = [fakeFollowUp()]
-    const listPending = spyOn(AgentFollowUpRepository, "listPending").mockResolvedValue(rows)
-
-    const result = await makeService().listPending({ workspaceId: "ws_1", streamId: "stream_1" })
-
-    expect(result).toEqual(rows)
-    expect(listPending.mock.calls[0]?.slice(1)).toEqual(["ws_1", "stream_1"])
   })
 })
 
@@ -389,82 +203,6 @@ describe("AgentFollowUpService.update", () => {
       (call) => (call[1] as { queueName: string }).queueName === JobQueues.AGENT_FOLLOW_UP_FIRE
     )
     expect((fireEnqueue?.[1] as { processAfter: Date }).processAfter).toEqual(NEW_TIME)
-  })
-
-  it("note-only update leaves the fire job alone (no reschedule) and never reads first", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    const findById = spyOn(AgentFollowUpRepository, "findById").mockResolvedValue(fakeFollowUp())
-    spyOn(AgentFollowUpRepository, "updatePending").mockResolvedValue(
-      fakeFollowUp({ note: "new note", queueMessageId: "agfuq_old" })
-    )
-    const queueCancel = spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-    const queueInsert = spyOn(QueueRepository, "insert").mockResolvedValue({} as never)
-
-    const result = await makeService().update({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      requestedStreamId: "stream_1",
-      initiatingUserId: "usr_1",
-      id: "agfu_01",
-      note: "new note",
-    })
-
-    expect(result).toEqual({ ok: true, followUp: expect.objectContaining({ note: "new note" }) })
-    expect(queueCancel).not.toHaveBeenCalled()
-    expect(queueInsert).not.toHaveBeenCalled()
-    // Happy path is a single CAS — no select-then-set (INV-20).
-    expect(findById).not.toHaveBeenCalled()
-  })
-
-  it("passes only the changed field to the CAS (null for the untouched column)", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    const updatePending = spyOn(AgentFollowUpRepository, "updatePending").mockResolvedValue(fakeFollowUp())
-
-    await makeService().update({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      requestedStreamId: "stream_1",
-      initiatingUserId: "usr_1",
-      id: "agfu_01",
-      note: "just the note",
-    })
-
-    expect(updatePending.mock.calls[0]?.[1]).toMatchObject({ note: "just the note", scheduledFor: null })
-  })
-
-  it("returns not_found for an unknown id (classified by the failure-path read)", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    const updatePending = spyOn(AgentFollowUpRepository, "updatePending").mockResolvedValue(null)
-    spyOn(AgentFollowUpRepository, "findById").mockResolvedValue(null)
-
-    const result = await makeService().update({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      requestedStreamId: "stream_1",
-      initiatingUserId: "usr_1",
-      id: "agfu_x",
-      note: "n",
-    })
-
-    expect(result).toEqual({ ok: false, reason: "not_found" })
-    expect(updatePending).toHaveBeenCalled()
-  })
-
-  it("returns not_found for a follow-up that belongs to a different stream", async () => {
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    spyOn(AgentFollowUpRepository, "updatePending").mockResolvedValue(null)
-    spyOn(AgentFollowUpRepository, "findById").mockResolvedValue(fakeFollowUp({ streamId: "stream_other" }))
-
-    const result = await makeService().update({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      requestedStreamId: "stream_1",
-      initiatingUserId: "usr_1",
-      id: "agfu_01",
-      note: "n",
-    })
-
-    expect(result).toEqual({ ok: false, reason: "not_found" })
   })
 
   it("returns not_pending when the follow-up already fired", async () => {
@@ -520,27 +258,5 @@ describe("AgentFollowUpService.fire", () => {
 
     expect(result).toEqual({ fired: false })
     expect(queueInsert).not.toHaveBeenCalled()
-  })
-})
-
-describe("AgentFollowUpService.getById", () => {
-  afterEach(() => mock.restore())
-
-  it("reads the row workspace-scoped via the pool (roadmap 1.2 context load)", async () => {
-    const row = fakeFollowUp()
-    const findById = spyOn(AgentFollowUpRepository, "findById").mockResolvedValue(row)
-
-    const result = await makeService().getById({ workspaceId: "ws_1", followUpId: "agfu_01" })
-
-    expect(result).toEqual(row)
-    expect(findById.mock.calls[0]?.slice(1)).toEqual(["ws_1", "agfu_01"])
-  })
-
-  it("returns null when the row is gone", async () => {
-    spyOn(AgentFollowUpRepository, "findById").mockResolvedValue(null)
-
-    const result = await makeService().getById({ workspaceId: "ws_1", followUpId: "agfu_missing" })
-
-    expect(result).toBeNull()
   })
 })

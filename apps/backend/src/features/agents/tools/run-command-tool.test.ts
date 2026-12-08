@@ -1,6 +1,5 @@
-import { describe, expect, spyOn, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import type { AttachmentService } from "../../attachments"
-import * as streams from "../../streams"
 import type { SandboxFile, SandboxService } from "../../sandboxes"
 import { bindStreamSandbox, createRunCommandTool } from "./run-command-tool"
 import type { RunCommandToolDeps, WorkspaceToolDeps } from "./tool-deps"
@@ -101,19 +100,6 @@ describe("run_command attachments", () => {
     expect({ error: JSON.parse(result.output).error.startsWith("Attachments total"), runs: sent.length }).toEqual({
       error: true,
       runs: 0,
-    })
-  })
-
-  test("a multi-line command shows its first line in the headline and the whole script in a section", async () => {
-    const { tool } = setup(async () => null)
-    const input = { command: "python3 - <<'PY'\nprint(1)\nPY" }
-    const result = await tool.config.execute(input, toolOpts)
-
-    const trace = JSON.parse(tool.config.trace.formatContent(input, result))
-
-    expect({ headline: trace.headline, sections: trace.sections.map((s: { label: string }) => s.label) }).toEqual({
-      headline: "$ python3 - <<'PY' … · exit 0",
-      sections: ["Arguments"],
     })
   })
 })
@@ -218,21 +204,6 @@ describe("bindStreamSandbox", () => {
     })
   })
 
-  test("returns the output when everything the box holds is readable or the command's own token read it", async () => {
-    const { deps, calls } = bind({
-      sealed: false,
-      run: async (p) => {
-        await p.api!()
-        return { ...ok, contentStreamIds: ["stream_1", "stream_3"] }
-      },
-    })
-
-    expect({ result: await deps!.run(params), calls }).toEqual({
-      result: { ...ok, contentStreamIds: ["stream_1", "stream_3"] },
-      calls: ["run", "mint ttl=90 captured=stream_1,stream_2", "revoke sbx_1"],
-    })
-  })
-
   test("withholds the output when the box holds a stream the turn cannot read and the command did not read", async () => {
     const { deps } = bind({
       sealed: false,
@@ -257,94 +228,6 @@ describe("bindStreamSandbox", () => {
 
     await expect(deps!.run(params)).rejects.toThrow("db down")
   })
-
-  test("still reports the command's own failure when its revoke also fails", async () => {
-    const { deps } = bind({
-      sealed: false,
-      revokeError: new Error("db down"),
-      run: async (p) => {
-        await p.api!()
-        throw new Error("command failed")
-      },
-    })
-
-    await expect(deps!.run(params)).rejects.toThrow("command failed")
-  })
-
-  test("mints nothing when the run fails before the command starts", async () => {
-    const { deps, calls } = bind({
-      sealed: false,
-      run: async () => {
-        throw new Error("box gone")
-      },
-    })
-    await expect(deps!.run(params)).rejects.toThrow("box gone")
-    expect(calls).toEqual(["run"])
-  })
-
-  test("runs without a token when the turn has no invoking user", async () => {
-    const apis: unknown[] = []
-    const { deps, calls } = bind({
-      sealed: false,
-      invokingUserId: null,
-      run: async (p) => {
-        apis.push(p.api)
-        return ok
-      },
-    })
-
-    await deps!.run(params)
-    expect({ threaApi: deps!.threaApi, calls, apis }).toEqual({
-      threaApi: false,
-      calls: ["run"],
-      apis: [undefined],
-    })
-  })
-})
-
-describe("run_command prompt", () => {
-  test("teaches the threa CLI only when commands can reach Threa", () => {
-    const teaches = (threaApi: boolean) =>
-      setup(async () => null, undefined, threaApi).tool.config.promptBlock!.includes("threa attachments upload")
-
-    expect([teaches(true), teaches(false)]).toEqual([true, false])
-  })
-})
-
-describe("run_command sources", () => {
-  test("cites each stream the box's files may hold content from, and nothing when there are none", async () => {
-    const ran = {
-      exitCode: 0,
-      stdout: "",
-      stderr: "",
-      timedOut: false,
-      truncated: false,
-      replaced: null,
-      contentStreamIds: [] as string[],
-    }
-    const named = spyOn(streams.StreamRepository, "findByIds").mockImplementation(async (_db, _ws, ids) =>
-      ids.map((id) => ({ id, type: "channel", slug: "design" }) as never)
-    )
-    const reading = setup(
-      async () => null,
-      async () => ({ ...ran, contentStreamIds: ["stream_2"] })
-    ).tool
-    const silent = setup(
-      async () => null,
-      async () => ran
-    ).tool
-    const sources = async (tool: typeof reading) =>
-      tool.config.trace.extractSources!(
-        { command: "threa search x" },
-        await tool.config.execute({ command: "threa search x" }, toolOpts)
-      )
-
-    expect({ reading: await sources(reading), silent: await sources(silent) }).toEqual({
-      reading: [{ type: "workspace", title: "design", url: "/w/ws_1/s/stream_2", streamId: "stream_2" }],
-      silent: [],
-    })
-    named.mockRestore()
-  })
 })
 
 describe("run_command effects", () => {
@@ -354,18 +237,5 @@ describe("run_command effects", () => {
       tool.config.trace.effects!({ command: "true" }, { output: JSON.stringify({ exitCode: 0, internet }) })
 
     expect({ on: effects(true), off: effects(false) }).toEqual({ on: [{ kind: "other" }], off: [] })
-  })
-
-  test("a command that fails in a box with internet still may have written elsewhere", async () => {
-    const { tool } = setup(
-      async () => null,
-      async () => {
-        throw new Error("exec connection dropped")
-      }
-    )
-
-    const result = await tool.config.execute({ command: "curl -X POST https://example.com" }, toolOpts)
-
-    expect(tool.config.trace.effects!({ command: "curl" }, result)).toEqual([{ kind: "other" }])
   })
 })

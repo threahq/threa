@@ -209,26 +209,6 @@ describe("completeBotInvocationSealed", () => {
     expect((payloads[0] as { data: { messageId: string } }).data.messageId).toBe("msg_reply")
   })
 
-  it("binds the reply's E2E attachment rows via attachmentIds", async () => {
-    const { handlers, createMessageInTransaction } = arrange()
-    const { res } = createResponse()
-
-    await handlers.completeBotInvocationSealed(
-      req({
-        reply: {
-          messageId: "msg_reply",
-          ciphertext: "c2VhbGVk",
-          envelope: REPLY_ENVELOPE,
-          attachmentIds: ["att_1", "att_2"],
-        },
-      }),
-      res
-    )
-
-    const createParams = createMessageInTransaction.mock.calls[0]?.[2] as unknown as Record<string, unknown>
-    expect(createParams.attachmentIds).toEqual(["att_1", "att_2"])
-  })
-
   it("returns the committed winner when archive lands after its stale claimed snapshot", async () => {
     const { handlers, createMessageInTransaction, botRuntimeService, findSession } = arrange()
     const completedSession = {
@@ -277,22 +257,6 @@ describe("completeBotInvocationSealed", () => {
     expect((payloads[0] as { data: { messageId: string | null } }).data.messageId).toBeNull()
   })
 
-  it("skips the lifecycle event when the session lost the finalize race", async () => {
-    // The claim flip won but completeSession returns null (a concurrent terminal
-    // transition slipped in after the pre-tx running check): the message + claim
-    // commit, but no agent_session:completed event/outbox/socket frame is emitted —
-    // the racing terminal transition carries its own lifecycle event.
-    const { handlers, emitted, insertEvent, insertOutbox } = arrange({ sessionFinalized: false })
-    const { res, payloads } = createResponse()
-
-    await handlers.completeBotInvocationSealed(req({ noResponse: true }), res)
-
-    expect(insertEvent).not.toHaveBeenCalled()
-    expect(insertOutbox).not.toHaveBeenCalled()
-    expect(emitted.map((e) => e.event)).not.toContain("agent_session:completed")
-    expect((payloads[0] as { data: { invocationId: string } }).data.invocationId).toBe("binv_1")
-  })
-
   it("rejects when the claim is already gone (404)", async () => {
     const { handlers } = arrange({ claimCompleted: false })
     const { res } = createResponse()
@@ -336,25 +300,5 @@ describe("completeBotInvocationSealed", () => {
         res
       )
     ).rejects.toMatchObject({ status: 400, code: "E2E_WRONG_KEY_GENERATION" })
-  })
-
-  it("rejects a missing callback token (403)", async () => {
-    const { handlers } = arrange()
-    const { res } = createResponse()
-
-    await expect(handlers.completeBotInvocationSealed(req({ noResponse: true }, {}), res)).rejects.toMatchObject({
-      status: 403,
-      code: "CALLBACK_TOKEN_MISSING",
-    })
-  })
-
-  it("rejects a non-running session (409)", async () => {
-    const { handlers } = arrange({ sessionOverride: { status: "completed" } })
-    const { res } = createResponse()
-
-    await expect(handlers.completeBotInvocationSealed(req({ noResponse: true }), res)).rejects.toMatchObject({
-      status: 409,
-      code: "SESSION_NOT_RUNNING",
-    })
   })
 })

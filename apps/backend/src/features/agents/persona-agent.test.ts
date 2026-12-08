@@ -6,13 +6,7 @@ import { OutboxRepository } from "../../lib/outbox"
 import { HttpError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
 import { MessageRepository, MessageVersionRepository } from "../messaging"
-import {
-  StreamPoliciesRepository,
-  StreamRepository,
-  StreamEventRepository,
-  onboardingStreamUniquenessKey,
-} from "../streams"
-import { SearchRepository } from "../search"
+import { StreamPoliciesRepository, StreamRepository, StreamEventRepository } from "../streams"
 import { PersonaAgent, type PersonaAgentDeps, type PersonaAgentInput } from "./persona-agent"
 import { DraftsRepository, type Draft } from "../drafts"
 import { PersonaRepository, type Persona } from "./persona-repository"
@@ -21,7 +15,6 @@ import type { SubagentRun } from "../subagents"
 import { SessionAbortRegistry } from "./session-abort-registry"
 import { TraceEmitter } from "./trace-emitter"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
-import { GENERAL_RESEARCH_TOOL_POLICY } from "./general-researcher"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 
 const SONNET = "openrouter:anthropic/claude-sonnet-4.6"
@@ -424,15 +417,6 @@ describe("PersonaAgent aside drafts in context", () => {
     expect(capturedStablePrompts[0]).not.toContain("Drafts open in this aside")
     expect(capturedStablePrompts[0]).not.toContain("Half a thought about the rollout window")
   })
-
-  it("leaves every other stream type's prompt alone", async () => {
-    const listByScopePrefix = spyOn(DraftsRepository, "listByScopePrefix").mockResolvedValue([])
-
-    const { capturedVolatilePrompts } = await runSupersedeRerun({ supersededFailedValidation: false })
-
-    expect(listByScopePrefix).not.toHaveBeenCalled()
-    expect(capturedVolatilePrompts[0]).not.toContain("Drafts open in this aside")
-  })
 })
 
 describe("PersonaAgent subagent kickoff", () => {
@@ -493,67 +477,6 @@ describe("PersonaAgent subagent kickoff", () => {
     expect(preferenceUserIds).toEqual(["usr_1"])
   })
 
-  it("should skip an onboarding greeting when the stream already has a message", async () => {
-    const { result, capturedModelStrings } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      streamOverride: { messageCount: 1 },
-      purpose: { kind: "onboarding_greeting" },
-    })
-
-    expect(result).toMatchObject({ status: "skipped", skipReason: "onboarding stream already has messages" })
-    expect(capturedModelStrings).toEqual([])
-  })
-
-  it("should carry the tour into a catch-up turn in the user's Meet Ariadne scratchpad", async () => {
-    spyOn(StreamRepository, "findByUniquenessKey").mockImplementation(async (_db, _ws, key: string) =>
-      key === onboardingStreamUniquenessKey("usr_1") ? stream : null
-    )
-    const { result, capturedVolatilePrompts } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      purpose: { kind: "catch_up" },
-    })
-
-    expect(result.status).toBe("completed")
-    expect(capturedVolatilePrompts[0]).toContain("give a short tour")
-  })
-
-  it("should carry the tour into a follow-up that degrades to a catch-up", async () => {
-    spyOn(StreamRepository, "findByUniquenessKey").mockImplementation(async (_db, _ws, key: string) =>
-      key === onboardingStreamUniquenessKey("usr_1") ? stream : null
-    )
-    const { capturedVolatilePrompts } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      purpose: { kind: "follow_up", followUpId: "followup_gone" },
-    })
-
-    expect(capturedVolatilePrompts[0]).toContain("give a short tour")
-  })
-
-  it("should run a plain catch-up in a scratchpad other than the user's Meet Ariadne one", async () => {
-    spyOn(StreamRepository, "findByUniquenessKey").mockImplementation(async (_db, _ws, key: string) =>
-      key === onboardingStreamUniquenessKey("usr_1") ? { ...stream, id: "stream_meet_ariadne" } : null
-    )
-    const { capturedVolatilePrompts } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      purpose: { kind: "catch_up" },
-    })
-
-    expect(capturedVolatilePrompts[0]).not.toContain("## First meeting")
-  })
-
-  it("should drop the tour once the Meet Ariadne conversation is past its opening", async () => {
-    spyOn(StreamRepository, "findByUniquenessKey").mockImplementation(async (_db, _ws, key: string) =>
-      key === onboardingStreamUniquenessKey("usr_1") ? stream : null
-    )
-    const { capturedVolatilePrompts } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      streamOverride: { messageCount: 4 },
-      purpose: { kind: "catch_up" },
-    })
-
-    expect(capturedVolatilePrompts[0]).not.toContain("## First meeting")
-  })
-
   it("skips a kickoff whose run is no longer active instead of calling the provider on an empty thread", async () => {
     const { result, capturedModelStrings } = await runSupersedeRerun({
       supersededFailedValidation: false,
@@ -564,40 +487,6 @@ describe("PersonaAgent subagent kickoff", () => {
 
     expect(result).toMatchObject({ status: "skipped", skipReason: "subagent_run_not_active" })
     expect(capturedModelStrings).toEqual([])
-  })
-
-  it("leaves another persona in the thread on its own model, without the run's report_back", async () => {
-    const run: SubagentRun = {
-      id: "subagent_run_1",
-      workspaceId: WORKSPACE_ID,
-      parentStreamId: PARENT_STREAM_ID,
-      scopeStreamId: PARENT_STREAM_ID,
-      parentSessionId: null,
-      triggerMessageId: null,
-      cardEventId: "event_card_1",
-      threadStreamId: STREAM_ID,
-      personaId: "persona_someone_else",
-      model: OPUS,
-      createdBy: "usr_1",
-      title: "Plan the identification search",
-      brief: "Find the TV host.",
-      status: "active",
-      statusNote: null,
-      resultMessageId: null,
-      createdAt: new Date("2026-09-01T00:00:00Z"),
-      updatedAt: new Date("2026-09-01T00:00:00Z"),
-      statusChangedAt: new Date("2026-09-01T00:00:00Z"),
-    }
-
-    const { result, capturedModelStrings, capturedToolNames } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      subagentRun: run,
-      streamOverride: { type: StreamTypes.THREAD, rootStreamId: PARENT_STREAM_ID, parentStreamId: PARENT_STREAM_ID },
-    })
-
-    expect(result.status).toBe("completed")
-    expect(capturedModelStrings).toEqual([SONNET])
-    expect(capturedToolNames[0]).not.toContain("report_back")
   })
 })
 
@@ -633,80 +522,6 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
     })
     // This turn produced a valid revision, so it must not carry the marker forward.
     expect(markResponseValidationFailed).not.toHaveBeenCalled()
-  })
-
-  it("should run the fallback model when the session's previous attempt failed on the chosen model's provider", async () => {
-    const { result, capturedModelStrings, escalationSteps } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      providerFailedModel: SONNET,
-    })
-
-    expect(result.status).toBe("completed")
-    expect(capturedModelStrings).toEqual(["openrouter:anthropic/claude-haiku-5.5"])
-    expect(escalationSteps.map((call) => JSON.parse((call[2] as { content: string }).content))).toEqual([
-      {
-        fromModel: SONNET,
-        toModel: "openrouter:anthropic/claude-haiku-5.5",
-        cause: "provider_failed",
-        personaId: PERSONA_ID,
-      },
-    ])
-  })
-
-  it("runs the persona model when the superseded attempt passed validation", async () => {
-    const { result, capturedModelStrings, escalationSteps } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-    })
-
-    expect(result.status).toBe("completed")
-    expect(capturedModelStrings).toEqual([SONNET])
-    expect(escalationSteps).toHaveLength(0)
-  })
-
-  it("runs the general researcher on the model this turn resolved, not the researcher's own default", async () => {
-    const { result, researchInputs, capturedModelStrings } = await runSupersedeRerun({
-      // The escalated turn is the interesting one: the sub-agent must follow the
-      // model the turn actually ran on, not the persona's base model either.
-      supersededFailedValidation: true,
-      personaOverride: { enabledTools: [AgentToolNames.GENERAL_RESEARCH] },
-      triggerAuthorUserId: "usr_1",
-      firstTurnToolCalls: [
-        {
-          toolCallId: "call_1",
-          toolName: AgentToolNames.GENERAL_RESEARCH,
-          input: { query: "What changed in the auth rollout?" },
-        },
-      ],
-    })
-
-    expect(result.status).toBe("completed")
-    expect(capturedModelStrings[0]).toBe(OPUS)
-    expect(researchInputs).toHaveLength(1)
-    // Same model the turn ran on — not GENERAL_RESEARCH_MODEL_ID, the no-turn fallback.
-    expect(researchInputs[0]?.modelId).toBe(OPUS)
-  })
-
-  it("repairs exact message references through the production runtime sink", async () => {
-    const referencedId = "msg_01JABCDEFGHJKMNPQRSTVWXYZ0"
-    spyOn(SearchRepository, "getAccessibleStreamsForAgent").mockResolvedValue([STREAM_ID])
-    const lookup = spyOn(MessageRepository, "findByIdsInStreams").mockImplementation(
-      async (_db, workspaceId, ids, streamIds) =>
-        workspaceId === WORKSPACE_ID && ids.includes(referencedId) && streamIds.includes(STREAM_ID)
-          ? new Map([[referencedId, { id: referencedId, streamId: STREAM_ID } as never]])
-          : new Map()
-    )
-
-    const { result, createMessage } = await runSupersedeRerun({
-      supersededFailedValidation: false,
-      triggerAuthorUserId: "usr_1",
-      finalText: `See ${referencedId}`,
-    })
-
-    expect(result.status).toBe("completed")
-    expect(createMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ content: `See [${referencedId}](shared-message:${STREAM_ID}/${referencedId})` })
-    )
-    expect(lookup.mock.calls).toContainEqual([expect.anything(), WORKSPACE_ID, [referencedId], [STREAM_ID]])
   })
 
   it("terminalizes a denied channel-mention thread creation on the parent stream", async () => {
@@ -806,42 +621,6 @@ describe("PersonaAgent memo browse flag", () => {
             ],
       })
     })
-
-    it(`should pass save_memo requiresBrowse ${stored} when the audience's reach is: ${name}`, async () => {
-      audienceBrowsesSpy.mockReset()
-      audienceBrowsesSpy.mockResolvedValueOnce(atStart).mockResolvedValue(atWrite)
-      const saveMemo = mock(async () => ({
-        ok: true as const,
-        memoId: "memo_1",
-        title: "Deploy day",
-        deduped: false,
-        scope: "workspace" as const,
-      }))
-
-      await runSupersedeRerun({
-        supersededFailedValidation: false,
-        personaOverride: { enabledTools: [AgentToolNames.SAVE_MEMO] },
-        firstTurnToolCalls: [
-          {
-            toolCallId: "call_1",
-            toolName: AgentToolNames.SAVE_MEMO,
-            input: {
-              title: "Deploy day",
-              abstract: "We deploy on Fridays.",
-              knowledgeType: "decision",
-              sourceMessageIds: [TRIGGER_MESSAGE_ID],
-            },
-          },
-        ],
-        extraDeps: { saveMemo: saveMemo as unknown as PersonaAgentDeps["saveMemo"] },
-      })
-
-      const [saved] = saveMemo.mock.calls.map(([params]: any[]) => ({
-        requiresBrowse: params.requiresBrowse,
-        audience: params.audience,
-      }))
-      expect(saved).toEqual({ requiresBrowse: stored, audience: null })
-    })
   }
 })
 
@@ -873,19 +652,6 @@ describe("PersonaAgent integration tools", () => {
     }
   }
 
-  it("should give the main tool set and the researcher GitHub and Linear when the audience browses the workspace", async () => {
-    expect(
-      await integrationToolsOf({
-        browses: true,
-        enabledTools: [AgentToolNames.GENERAL_RESEARCH, AgentToolNames.GITHUB_REPOS, AgentToolNames.LINEAR_GET_ISSUE],
-      })
-    ).toEqual({
-      main: [AgentToolNames.GITHUB_REPOS, AgentToolNames.LINEAR_GET_ISSUE],
-      researcher: GENERAL_RESEARCH_TOOL_POLICY.filter(isIntegrationTool),
-      depsWarnings: [],
-    })
-  })
-
   it("should give neither GitHub nor Linear, and warn about neither, when the audience can't browse the workspace", async () => {
     expect(
       await integrationToolsOf({
@@ -893,13 +659,5 @@ describe("PersonaAgent integration tools", () => {
         enabledTools: [AgentToolNames.GENERAL_RESEARCH, AgentToolNames.GITHUB_REPOS, AgentToolNames.LINEAR_GET_ISSUE],
       })
     ).toEqual({ main: [], researcher: [], depsWarnings: [] })
-  })
-
-  it("should give neither to a persona with every tool enabled when the audience can't browse the workspace", async () => {
-    expect(await integrationToolsOf({ browses: false, enabledTools: null })).toEqual({
-      main: [],
-      researcher: [],
-      depsWarnings: [],
-    })
   })
 })

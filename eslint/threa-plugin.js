@@ -1114,43 +1114,14 @@ export const viMockRestrictedSyntax = {
  * INV-68 exists to stop.
  */
 export const sqlTextAssertionAllowlist = {
-  "apps/backend/src/features/agents/agent-config-override-repository.test.ts": 4,
-  "apps/backend/src/features/agents/follow-up-repository.test.ts": 16,
-  "apps/backend/src/features/agents/persona-attachment-repository.test.ts": 10,
-  "apps/backend/src/features/agents/persona-config-draft-repository.test.ts": 9,
-  "apps/backend/src/features/agents/persona-config-revision-repository.test.ts": 8,
-  "apps/backend/src/features/agents/persona-repository.test.ts": 22,
-  "apps/backend/src/features/agents/session-repository.test.ts": 18,
-  "apps/backend/src/features/ai-usage/usage-repository.test.ts": 4,
-  "apps/backend/src/features/bot-access-requests/repository.test.ts": 5,
-  "apps/backend/src/features/bot-runtimes/repository.test.ts": 49,
-  "apps/backend/src/features/bot-runtimes/service.test.ts": 2,
-  "apps/backend/src/features/calls/repository.test.ts": 61,
-  "apps/backend/src/features/delegations/repository.test.ts": 19,
-  "apps/backend/src/features/drafts/repository.test.ts": 39,
-  "apps/backend/src/features/e2e-streams/actor-repository.test.ts": 9,
-  "apps/backend/src/features/e2e-streams/key-wrap-repository.test.ts": 11,
-  "apps/backend/src/features/e2e-streams/repository.test.ts": 10,
-  "apps/backend/src/features/e2e-streams/rewrap-notifications-repository.test.ts": 7,
-  "apps/backend/src/features/enclave-runtimes/invocations-repository.test.ts": 37,
-  "apps/backend/src/features/enclave-runtimes/repository.test.ts": 12,
+  "apps/backend/src/features/agents/agent-config-override-repository.test.ts": 2,
+  "apps/backend/src/features/agents/persona-repository.test.ts": 1,
   "apps/backend/src/features/memos/threa-host-memo-service.test.ts": 3,
-  "apps/backend/src/features/messaging/repository.test.ts": 2,
-  "apps/backend/src/features/saved-messages/repository.test.ts": 48,
-  "apps/backend/src/features/scheduled-messages/repository.test.ts": 51,
-  "apps/backend/src/features/search/repository.test.ts": 1,
-  "apps/backend/src/features/streams/brief-repository.test.ts": 8,
-  "apps/backend/src/features/streams/effective-read-state.test.ts": 1,
-  "apps/backend/src/features/streams/policy-repository.test.ts": 8,
-  "apps/backend/src/features/streams/read-state-repository.test.ts": 22,
-  "apps/backend/src/features/streams/repository.test.ts": 1,
-  "apps/backend/src/features/user-e2e-keys/repository.test.ts": 10,
-  "apps/backend/src/features/workspace-integrations/installation-routes.test.ts": 3,
-  "apps/backend/src/features/workspace-integrations/linear-write-guards.test.ts": 2,
-  "apps/backend/src/features/workspace-settings/handlers.test.ts": 1,
+  "apps/backend/src/features/workspace-integrations/installation-routes.test.ts": 1,
+  "apps/backend/src/features/workspace-integrations/linear-write-guards.test.ts": 1,
   // Not debt: `composeSql` builds the statement, so its emitted text IS the unit
   // under test. Nothing here claims a schema is correct.
-  "packages/backend-common/src/db/compose.test.ts": 8,
+  "packages/backend-common/src/db/compose.test.ts": 2,
 }
 
 /** The allowlist's paths, rebased onto a package that lints from its own root. */

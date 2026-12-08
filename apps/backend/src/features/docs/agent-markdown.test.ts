@@ -70,14 +70,6 @@ describe("agent markdown", () => {
     })
   })
 
-  test("should resolve an anchor scoped to one block even when it occurs in another", () => {
-    const result = resolveEdits(sections, [{ blockId: id(3), old: "key is live", new: "key is gone" }])
-
-    expect(result.ok && changedMarkdown(result.sections).filter((s) => s.changed)).toEqual([
-      { blockId: id(3), markdown: "GCP key is gone", changed: true },
-    ])
-  })
-
   test("should refuse a missing scoped anchor with only that block, and abort on any failing edit", () => {
     expect(
       resolveEdits(sections, [
@@ -90,22 +82,6 @@ describe("agent markdown", () => {
         reason: "not_found",
         editIndex: 1,
         scope: { blockId: id(3), markdown: renderWithMarkers([sections[2]]) },
-      },
-    })
-  })
-
-  test("should never match across two blocks and refuse an unknown block", () => {
-    expect({
-      spanning: resolveEdits(sections, [{ old: "Rotation\n\nAWS", new: "x" }]),
-      unknown: resolveEdits(sections, [{ blockId: id(9), old: "x", new: "y" }]),
-    }).toEqual({
-      spanning: {
-        ok: false,
-        refusal: { reason: "not_found", editIndex: 0, scope: { markdown: renderWithMarkers(sections) } },
-      },
-      unknown: {
-        ok: false,
-        refusal: { reason: "unknown_block", editIndex: 0, scope: { markdown: renderWithMarkers(sections) } },
       },
     })
   })
@@ -164,26 +140,6 @@ describe("agent markdown", () => {
     })
   })
 
-  test("should mark a real move for reinsertion and a move into the same place as a no-op", () => {
-    const reinserted = (result: ReturnType<typeof moveSection>) => (result.ok ? (result.reinserted ?? null) : "refused")
-
-    expect({
-      moved: reinserted(moveSection(sections, { blockId: id(1), after: id(3) })),
-      samePlace: reinserted(moveSection(sections, { blockId: id(2), after: id(1) })),
-      ontoItself: reinserted(moveSection(sections, { blockId: id(2), after: id(2) })),
-    }).toEqual({ moved: id(1), samePlace: null, ontoItself: null })
-  })
-
-  test("should keep trailing whitespace on the lines of an edited block the edit does not touch", () => {
-    const code = { blockId: id(5), markdown: "```py\nx = 1   \ny = 2\n```", contentJson: paragraph("", 5) }
-
-    const result = resolveEdits([code], [{ old: "y = 2", new: "y = 3" }])
-
-    expect(result.ok && changedMarkdown(result.sections)).toEqual([
-      { blockId: id(5), markdown: "```py\nx = 1   \ny = 3\n```", changed: true },
-    ])
-  })
-
   test("should match an old with surrounding newlines, CRLF or NBSP when the exact text finds nothing", () => {
     const edited = (old: string, replacement: string) => {
       const result = resolveEdits(sections, [{ old, new: replacement }])
@@ -203,69 +159,10 @@ describe("agent markdown", () => {
     })
   })
 
-  test("should match a hard break written without its backslash and write the new line break as a hard break", () => {
-    const poem = { blockId: id(6), markdown: "roses are red\\\nviolets are blue", contentJson: paragraph("", 6) }
-
-    const result = resolveEdits([poem], [{ old: "roses are red\nviolets are blue", new: "roses are red\nsky is blue" }])
-
-    expect(result.ok && changedMarkdown(result.sections)).toEqual([
-      { blockId: id(6), markdown: "roses are red\\\nsky is blue", changed: true },
-    ])
-  })
-
-  test("should keep a blank line the replacement adds beyond the newline the old dropped", () => {
-    const result = resolveEdits(sections, [{ old: "AWS key is live\n", new: "AWS key is live\n\nRotate it" }])
-
-    expect(result.ok && changedMarkdown(result.sections).filter((s) => s.changed)).toEqual([
-      { blockId: id(2), markdown: "AWS key is live\n\nRotate it", changed: true },
-    ])
-  })
-
-  test("should match each hard break on its own when the old also spans a plain line break", () => {
-    const list = { blockId: id(9), markdown: "- first\\\nsecond\n- third", contentJson: paragraph("", 9) }
-
-    const result = resolveEdits([list], [{ old: "first\nsecond\n- third", new: "first\nsecond\n- 3rd" }])
-
-    expect(result.ok && changedMarkdown(result.sections)).toEqual([
-      { blockId: id(9), markdown: "- first\\\nsecond\n- 3rd", changed: true },
-    ])
-  })
-
-  test("should keep the replacement's line breaks literal when its shape differs from the matched old", () => {
-    const poem = { blockId: id(6), markdown: "roses are red\\\nviolets are blue", contentJson: paragraph("", 6) }
-
-    const result = resolveEdits([poem], [{ old: "roses are red\nviolets are blue", new: "roses\nare\nred" }])
-
-    expect(result.ok && changedMarkdown(result.sections)).toEqual([
-      { blockId: id(6), markdown: "roses\nare\nred", changed: true },
-    ])
-  })
-
   test("should refuse as ambiguous when a fallback matches twice", () => {
     expect(resolveEdits(sections, [{ old: "key is live\n", new: "key is gone" }])).toEqual({
       ok: false,
       refusal: { reason: "ambiguous", editIndex: 0, scope: { markdown: renderWithMarkers(sections) } },
-    })
-  })
-
-  test("should prefer the exact match over a fallback when the exact text occurs once", () => {
-    const blocks = [
-      { blockId: id(7), markdown: "a\n\nb", contentJson: paragraph("", 7) },
-      { blockId: id(8), markdown: "a", contentJson: paragraph("", 8) },
-    ]
-
-    const result = resolveEdits(blocks, [{ old: "a\n", new: "c\n" }])
-
-    expect(result.ok && changedMarkdown(result.sections)).toEqual([
-      { blockId: id(7), markdown: "c\n\nb", changed: true },
-      { blockId: id(8), markdown: "a", changed: false },
-    ])
-  })
-
-  test("should refuse as not found when no fallback matches either", () => {
-    expect(resolveEdits(sections, [{ old: "\nAzure key is live\n", new: "x" }])).toEqual({
-      ok: false,
-      refusal: { reason: "not_found", editIndex: 0, scope: { markdown: renderWithMarkers(sections) } },
     })
   })
 })

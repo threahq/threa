@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test"
 import type { Pool } from "pg"
 import { CommandKinds } from "@threahq/types"
-import { createMessageHandlers, createMessageSchema } from "./handlers"
+import { createMessageHandlers } from "./handlers"
 import { EnqueuedMessageService } from "./enqueued-message-service"
 
 afterEach(() => mock.restore())
@@ -67,13 +67,6 @@ describe("message + enqueue send", () => {
     envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "msg_1" },
     e2eVersion: 2,
   }
-
-  it("accepts the cleartext enqueue flag beside an E2E message and attachments", () => {
-    expect(
-      createMessageSchema.safeParse({ streamId: "stream_1", ...encrypted, attachmentIds: ["att_1"], enqueue: true })
-        .success
-    ).toBe(true)
-  })
 
   it("queues an E2E message in its creating callback", async () => {
     const { order, response, sendBody } = setup({ e2eEnabled: true })

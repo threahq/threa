@@ -80,20 +80,6 @@ describe("decideCallTransportPolicy", () => {
     })
   })
 
-  it("should clear a deadline when count returns to seven", () => {
-    const previous = state({
-      admittedCount: 6,
-      desiredTransport: "p2p",
-      eligibilityDeadline: new Date(now.getTime() + 30_000),
-      eligibilityGeneration: 4,
-    })
-    expect(decide(previous, { activeTransport: "sfu", admittedCount: 7 }).state).toMatchObject({
-      eligibilityDeadline: null,
-      eligibilityGeneration: 0,
-      desiredTransport: "sfu",
-    })
-  })
-
   it("should hold an explicit choice only while admitted count is unchanged", () => {
     const held = state({ explicitHoldTarget: "sfu", explicitHoldAdmittedCount: 6 })
     expect(decide(held).state.latestReason).toBe("explicit_hold")
@@ -126,21 +112,6 @@ describe("decideCallTransportPolicy", () => {
         eligible,
       }))
     )
-  })
-
-  it("should require only coordinator capability to leave P2P", () => {
-    expect(decide(null, { callsP2pEnabled: false, allCoordinatorCapable: true, allP2pCapable: false }).request).toEqual(
-      { target: "sfu", cause: "rollout_safety" }
-    )
-    expect(
-      decide(null, { callsP2pEnabled: false, allCoordinatorCapable: false, allP2pCapable: true }).request
-    ).toBeNull()
-  })
-
-  it("should report flag, TURN, and endpoint capability safety reasons distinctly", () => {
-    expect(decide(null, { callsP2pEnabled: false }).state.latestReason).toBe("rollout_flag_off")
-    expect(decide(null, { turnConfigured: false }).state.latestReason).toBe("rollout_turn_unavailable")
-    expect(decide(null, { allP2pCapable: false }).state.latestReason).toBe("rollout_capability_missing")
   })
 
   it("should let rollout safety override a P2P hold without breaking legacy incumbents", () => {

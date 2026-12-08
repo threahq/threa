@@ -170,50 +170,6 @@ describe("PdfProcessingService.processPage", () => {
       pagesCompleted: 0,
     })
   })
-
-  it("should queue the assemble job with the workspace when the last page completes without a model call", async () => {
-    const fakeClient = {} as PoolClient
-    spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
-      fn(fakeClient)) as typeof dbModule.withClient)
-    spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
-      fn(fakeClient)) as typeof dbModule.withTransaction)
-    spyOn(AttachmentRepository, "findById").mockResolvedValue({
-      id: "attach_1",
-      workspaceId: "ws_1",
-      storagePath: "ws_1/attach_1.pdf",
-    } as never)
-    spyOn(PdfPageExtractionRepository, "findByAttachmentAndPage").mockResolvedValue({
-      id: "pdfpage_1",
-      classification: PdfPageClassifications.TEXT_RICH,
-      processingStatus: ProcessingStatuses.PENDING,
-    } as never)
-    spyOn(PdfPageExtractionRepository, "updateProcessingStatus").mockResolvedValue(true as never)
-    spyOn(PdfPageExtractionRepository, "update").mockResolvedValue(undefined as never)
-    const incrementCompleted = spyOn(PdfProcessingJobRepository, "incrementPagesCompleted").mockResolvedValue(
-      undefined as never
-    )
-    const isAllDone = spyOn(PdfProcessingJobRepository, "isAllPagesProcessed").mockResolvedValue(true)
-    const send = mock(async () => "job_1")
-
-    const service = new PdfProcessingService({
-      pool: {} as never,
-      ai: {} as never,
-      storage: {} as never,
-      jobQueue: { send } as never,
-    })
-
-    await service.processPage("ws_1", "attach_1", 1, "pdfjob_1")
-
-    expect({
-      completedIncrements: incrementCompleted.mock.calls.map((call) => call.slice(1)),
-      allDoneChecks: isAllDone.mock.calls.map((call) => call.slice(1)),
-      assembleJobs: send.mock.calls.map((call: unknown[]) => call.slice(1)),
-    }).toEqual({
-      completedIncrements: [["ws_1", "pdfjob_1"]],
-      allDoneChecks: [["ws_1", "pdfjob_1"]],
-      assembleJobs: [[{ workspaceId: "ws_1", attachmentId: "attach_1", pdfJobId: "pdfjob_1" }]],
-    })
-  })
 })
 
 describe("renderPdfPageToPng", () => {

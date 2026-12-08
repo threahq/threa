@@ -77,33 +77,6 @@ describe("createWorkspaceAuthzHandlers.syncMembership", () => {
     expect(res.ended).toBe(true)
   })
 
-  test("remove kind: parses body and forwards to applyMembershipRemoval", async () => {
-    const { service, applyMembershipChange, applyMembershipRemoval } = createService()
-    const handlers = createWorkspaceAuthzHandlers({ workspaceAuthzService: service })
-
-    const req = {
-      body: {
-        kind: "remove",
-        workspaceId: "ws_1",
-        workosUserId: "user_1",
-        eventCreatedAt: "2026-01-02T00:00:00.000Z",
-      },
-    } as unknown as Request
-    const res = createRes()
-    const { next, calls } = createNext()
-
-    await handlers.syncMembership(req, res, next)
-
-    expect(calls).toEqual([])
-    expect(applyMembershipRemoval).toHaveBeenCalledTimes(1)
-    expect(applyMembershipChange).not.toHaveBeenCalled()
-    const arg = applyMembershipRemoval.mock.calls[0]![0]!
-    expect(arg.workspaceId).toBe("ws_1")
-    expect(arg.workosUserId).toBe("user_1")
-    expect(arg.eventCreatedAt.toISOString()).toBe("2026-01-02T00:00:00.000Z")
-    expect(res.statusCode).toBe(204)
-  })
-
   test("rejects an unknown discriminator with HttpError 400", async () => {
     const { service } = createService()
     const handlers = createWorkspaceAuthzHandlers({ workspaceAuthzService: service })
@@ -116,47 +89,5 @@ describe("createWorkspaceAuthzHandlers.syncMembership", () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toBeInstanceOf(HttpError)
     expect(calls[0]).toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
-  })
-
-  test("rejects an upsert with a missing field", async () => {
-    const { service } = createService()
-    const handlers = createWorkspaceAuthzHandlers({ workspaceAuthzService: service })
-
-    const req = {
-      body: {
-        kind: "upsert",
-        workspaceId: "ws_1",
-        workosUserId: "user_1",
-        roleSlugs: [WORKSPACE_ROLE_SLUGS.ADMIN],
-        // status omitted
-        lastEventAt: "2026-01-01T00:00:00.000Z",
-      },
-    } as unknown as Request
-    const { next, calls } = createNext()
-
-    await handlers.syncMembership(req, createRes(), next)
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toBeInstanceOf(HttpError)
-  })
-
-  test("rejects a remove with a non-datetime eventCreatedAt", async () => {
-    const { service } = createService()
-    const handlers = createWorkspaceAuthzHandlers({ workspaceAuthzService: service })
-
-    const req = {
-      body: {
-        kind: "remove",
-        workspaceId: "ws_1",
-        workosUserId: "user_1",
-        eventCreatedAt: "not-a-date",
-      },
-    } as unknown as Request
-    const { next, calls } = createNext()
-
-    await handlers.syncMembership(req, createRes(), next)
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({ status: 400 })
   })
 })

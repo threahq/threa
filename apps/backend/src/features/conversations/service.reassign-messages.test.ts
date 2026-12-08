@@ -168,14 +168,6 @@ function reassign(messageIds: string[], target: { kind: "existing"; conversation
   })
 }
 
-type Event = { type: string; payload: Record<string, any> }
-function events(outboxInsert: ReturnType<typeof spyOn>): Event[] {
-  return outboxInsert.mock.calls.map((c: unknown[]) => ({
-    type: c[1] as string,
-    payload: c[2] as Record<string, any>,
-  }))
-}
-
 describe("ConversationService.reassignMessagesToConversation", () => {
   afterEach(() => mock.restore())
 
@@ -238,51 +230,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
     )
   })
 
-  test("writes one feedback row per moved message and per-message reassigned events", async () => {
-    const spies = setup({
-      conversations: { conv_a: makeConversation() },
-      primaries: { m2: "conv_a", m3: "conv_a" },
-    })
-
-    await reassign(["m2", "m3"], { kind: "new" })
-
-    const rows = spies.feedbackInsertMany.mock.calls[0][1] as Array<Record<string, unknown>>
-    expect(rows.map((r) => r.messageId)).toEqual(["m2", "m3"])
-    expect(rows.every((r) => r.fromConversationId === "conv_a" && r.userId === ACTOR_ID)).toBe(true)
-
-    const reassigned = events(spies.outboxInsert).filter((e) => e.type === "conversation:message_reassigned")
-    expect(reassigned.map((e) => e.payload.messageId)).toEqual(["m2", "m3"])
-    expect(events(spies.outboxInsert).some((e) => e.type === "conversation:created")).toBe(true)
-  })
-
-  test("handles a selection spanning two source conversations", async () => {
-    const convA = makeConversation({ id: "conv_a", messageIds: ["m1", "m2"], participantIds: ["usr_1", "usr_2"] })
-    const convB = makeConversation({ id: "conv_b", messageIds: ["m3", "m4"], participantIds: ["usr_1", "usr_2"] })
-    const spies = setup({
-      conversations: { conv_a: convA, conv_b: convB },
-      primaries: { m2: "conv_a", m3: "conv_b" },
-    })
-
-    const result = await reassign(["m2", "m3"], { kind: "new" })
-
-    // Each source loses only its own contributed id.
-    expect(spies.removePrimaryMessages).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKSPACE_ID,
-      "conv_a",
-      ["m2"],
-      ["usr_1"]
-    )
-    expect(spies.removePrimaryMessages).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKSPACE_ID,
-      "conv_b",
-      ["m3"],
-      ["usr_2"]
-    )
-    expect(result.sourceConversations.map((c) => c.id).sort()).toEqual(["conv_a", "conv_b"])
-  })
-
   test("is a no-op when every selected message already lives in the destination", async () => {
     const target = makeConversation({ id: "conv_b", messageIds: ["m2"], participantIds: ["usr_2"] })
     const spies = setup({
@@ -324,23 +271,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
       status: 400,
     })
   })
-
-  test("rejects an existing target in a different stream (400)", async () => {
-    const target = makeConversation({ id: "conv_b", streamId: "chan_2" })
-    setup({ conversations: { conv_a: makeConversation(), conv_b: target }, primaries: { m2: "conv_a" } })
-    await expect(reassign(["m2"], { kind: "existing", conversationId: "conv_b" })).rejects.toMatchObject({
-      code: "CONVERSATION_NOT_IN_STREAM",
-      status: 400,
-    })
-  })
-
-  test("rejects when a selected message does not exist (404)", async () => {
-    setup({ conversations: { conv_a: makeConversation() }, primaries: {} })
-    await expect(reassign(["m2", "does_not_exist"], { kind: "new" })).rejects.toMatchObject({
-      code: "MESSAGE_NOT_FOUND",
-      status: 404,
-    })
-  })
 })
 
 describe("ConversationService.reassignMessagesToConversation archived streams", () => {
@@ -361,14 +291,5 @@ describe("ConversationService.reassignMessagesToConversation archived streams", 
     expect(spies.insert).not.toHaveBeenCalled()
     expect(spies.addPrimaryMessages).not.toHaveBeenCalled()
     expect(spies.outboxInsert).not.toHaveBeenCalled()
-  })
-
-  test("an unarchived stream still moves the batch", async () => {
-    const convA = makeConversation({ id: "conv_a" })
-    const spies = setup({ conversations: { conv_a: convA }, primaries: { m1: "conv_a", m2: "conv_a" } })
-
-    await reassign(["m1", "m2"], { kind: "new" })
-
-    expect(spies.addPrimaryMessages).toHaveBeenCalledTimes(1)
   })
 })

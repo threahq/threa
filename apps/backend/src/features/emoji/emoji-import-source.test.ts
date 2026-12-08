@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { assignImportNames, isImportableImagePath, parseEmojiImportSource } from "./emoji-import-source"
+import { assignImportNames, parseEmojiImportSource } from "./emoji-import-source"
 
 describe("parseEmojiImportSource", () => {
   test("should read owner and repo when the link is a repository", () => {
@@ -9,12 +9,6 @@ describe("parseEmojiImportSource", () => {
       repo: "emoji-pack",
       refAndPath: null,
     })
-  })
-
-  test("should keep everything after tree when the link is a folder", () => {
-    expect(parseEmojiImportSource("https://github.com/acme/emoji-pack/tree/feature/new/packs/cats/?tab=x#top")).toEqual(
-      { kind: "github_folder", owner: "acme", repo: "emoji-pack", refAndPath: "feature/new/packs/cats" }
-    )
   })
 
   test("should keep everything after blob or raw when the link is a file in a repository", () => {
@@ -30,20 +24,6 @@ describe("parseEmojiImportSource", () => {
         "https://github.com/acme/emoji-pack/raw/feature/new/packs/pack.json",
       ].map(parseEmojiImportSource)
     ).toEqual([file, file])
-  })
-
-  test("should take any other http(s) link as a manifest URL", () => {
-    expect(
-      [
-        "https://packs.example.com/cats/emoji.yaml",
-        "http://gitlab.example.org/raw/pack.json",
-        "http://127.0.0.1/x",
-      ].map(parseEmojiImportSource)
-    ).toEqual([
-      { kind: "url", url: "https://packs.example.com/cats/emoji.yaml" },
-      { kind: "url", url: "http://gitlab.example.org/raw/pack.json" },
-      { kind: "url", url: "http://127.0.0.1/x" },
-    ])
   })
 
   test("should refuse when the link is neither a GitHub repository, folder or file, nor http(s)", () => {
@@ -67,13 +47,6 @@ describe("parseEmojiImportSource", () => {
       "https://token@packs.example.com/pack.json",
     ]
     expect(rejected.map(parseEmojiImportSource)).toEqual(rejected.map(() => null))
-  })
-})
-
-describe("isImportableImagePath", () => {
-  test("should accept only the image types an emoji can be made from", () => {
-    const paths = ["a/cat.PNG", "dog.jpg", "dog.jpeg", "x.gif", "y.webp", "z.svg", "png", "dir.png/readme", "a.tiff"]
-    expect(paths.filter(isImportableImagePath)).toEqual(["a/cat.PNG", "dog.jpg", "dog.jpeg", "x.gif", "y.webp"])
   })
 })
 

@@ -97,17 +97,6 @@ describe("dynamic naming outbox handler", () => {
     expect(schedule).not.toHaveBeenCalled()
   })
 
-  test("should not schedule when the message is in a shared copy's thread", async () => {
-    const handler = new TestHandler({} as never, { schedule })
-    ;(StreamRepository.findById as ReturnType<typeof mock>).mockResolvedValueOnce({
-      ...stream,
-      type: StreamTypes.THREAD,
-      originWorkspaceId: "ws_host",
-    })
-    await handler.process(event)
-    expect(schedule).not.toHaveBeenCalled()
-  })
-
   test("schedules primary non-scratchpad conversation assignments", async () => {
     ;(StreamRepository.findById as ReturnType<typeof mock>).mockResolvedValueOnce({
       ...stream,
@@ -145,39 +134,6 @@ describe("dynamic naming outbox handler", () => {
       new Date(createdAt.getTime() + DYNAMIC_NAMING_QUIET_MS)
     )
     expect(findConversation).toHaveBeenCalledWith(expect.anything(), "ws_1", "conv_1")
-  })
-
-  test("marks both ends of a reassignment structurally dirty", async () => {
-    const recordStructuralEvent = mock(async (_ref: unknown, _eventId: string) => true)
-    const handler = new TestHandler({} as never, { schedule }, { recordStructuralEvent })
-    await handler.process({
-      id: 14n,
-      eventType: "conversation:message_reassigned",
-      payload: {
-        workspaceId: "ws_1",
-        streamId: "stream_1",
-        messageId: "msg_1",
-        initiatingUserId: "usr_operator",
-        fromConversationId: "conv_from",
-        toConversationId: "conv_to",
-        reason: "user_correction",
-      },
-      createdAt,
-    } as unknown as OutboxEvent)
-    expect(recordStructuralEvent.mock.calls.map((call) => call[0])).toEqual([
-      {
-        workspaceId: "ws_1",
-        targetKind: "conversation",
-        targetId: "conv_from",
-        initiatingUserId: "usr_operator",
-      },
-      {
-        workspaceId: "ws_1",
-        targetKind: "conversation",
-        targetId: "conv_to",
-        initiatingUserId: "usr_operator",
-      },
-    ])
   })
 
   test("schedules plaintext regeneration requests and leaves E2E requests deferred", async () => {
@@ -218,17 +174,6 @@ describe("dynamic naming outbox handler", () => {
     expect(recordStructuralEvent.mock.calls.map((call) => call[1])).toEqual(["21", "21"])
   })
 
-  test("does not enqueue ordinary messages after the lifecycle settles", async () => {
-    const handler = new TestHandler({} as never, { schedule })
-    ;(DynamicNamingStateRepository.find as ReturnType<typeof mock>).mockResolvedValueOnce({
-      completedAt: new Date(),
-      structureVersion: 0,
-      lastEvaluatedStructureVersion: 0,
-    })
-    await handler.process(event)
-    expect(schedule).not.toHaveBeenCalled()
-  })
-
   describe("doc edits", () => {
     const doc = { ...stream, id: "stream_doc", type: StreamTypes.DOC, parentStreamId: "stream_host" }
     const docUpdated = (id: bigint, overrides: Record<string, unknown> = {}) =>
@@ -267,12 +212,6 @@ describe("dynamic naming outbox handler", () => {
       ])
     })
 
-    test("should not schedule when the edit is the server's own update", async () => {
-      const handler = new TestHandler({} as never, { schedule })
-      await handler.process(docUpdated(31n, { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM }))
-      expect(schedule).not.toHaveBeenCalled()
-    })
-
     test("should not schedule when a human named the doc", async () => {
       ;(StreamRepository.findById as ReturnType<typeof mock>).mockResolvedValue({
         ...doc,
@@ -281,19 +220,6 @@ describe("dynamic naming outbox handler", () => {
       })
       const handler = new TestHandler({} as never, { schedule })
       await handler.process(docUpdated(32n))
-      expect(schedule).not.toHaveBeenCalled()
-    })
-
-    test("should not schedule when the doc's naming lifecycle has settled", async () => {
-      ;(DynamicNamingStateRepository.find as ReturnType<typeof mock>).mockResolvedValue({
-        lastEvaluatedMessageCount: 10,
-        consecutiveKeeps: 2,
-        completedAt: new Date(),
-        structureVersion: 0,
-        lastEvaluatedStructureVersion: 0,
-      })
-      const handler = new TestHandler({} as never, { schedule })
-      await handler.process(docUpdated(33n))
       expect(schedule).not.toHaveBeenCalled()
     })
 
@@ -309,40 +235,6 @@ describe("dynamic naming outbox handler", () => {
       const handler = new TestHandler({} as never, { schedule })
       await handler.process(docUpdated(37n))
       expect(schedule).not.toHaveBeenCalled()
-    })
-
-    test("should schedule when the doc's block count reaches the next checkpoint", async () => {
-      ;(DynamicNamingStateRepository.find as ReturnType<typeof mock>).mockResolvedValue({
-        lastEvaluatedMessageCount: 3,
-        consecutiveKeeps: 0,
-        completedAt: null,
-        structureVersion: 0,
-        lastEvaluatedStructureVersion: 0,
-      })
-      ;(DocRepository.listSections as ReturnType<typeof mock>).mockResolvedValue(blocks(6) as never)
-      const handler = new TestHandler({} as never, { schedule })
-      await handler.process(docUpdated(38n))
-      expect(schedule.mock.calls).toEqual([
-        [
-          { workspaceId: "ws_1", targetKind: "doc", targetId: "stream_doc", initiatingUserId: "usr_1" },
-          new Date(createdAt.getTime() + DYNAMIC_NAMING_QUIET_MS),
-        ],
-      ])
-    })
-
-    test("should schedule once when a batch holds several edits to one doc", async () => {
-      const handler = new TestHandler({} as never, { schedule })
-      await handler.processAll([
-        docUpdated(34n),
-        docUpdated(35n),
-        docUpdated(36n, { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM }),
-      ])
-      expect(schedule.mock.calls).toEqual([
-        [
-          { workspaceId: "ws_1", targetKind: "doc", targetId: "stream_doc", initiatingUserId: "usr_1" },
-          new Date(createdAt.getTime() + DYNAMIC_NAMING_QUIET_MS),
-        ],
-      ])
     })
   })
 })

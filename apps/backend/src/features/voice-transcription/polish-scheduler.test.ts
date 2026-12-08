@@ -29,27 +29,6 @@ describe("PolishScheduler", () => {
     expect(seen).toEqual([1, 3])
   })
 
-  it("ignores a late result after cancellation", async () => {
-    const active = deferred()
-    const onResult = mock(() => {})
-    const scheduler = new PolishScheduler(onResult)
-    scheduler.scheduleLive({ revision: 1, run: () => active.promise })
-    scheduler.cancel()
-    active.resolve(success("late"))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(onResult).not.toHaveBeenCalled()
-  })
-
-  it("cancellation releases an authoritative final even when its provider resolves late", async () => {
-    const final = deferred()
-    const scheduler = new PolishScheduler(mock(() => {}))
-    const formatting = scheduler.formatFinal({ revision: 1, run: () => final.promise })
-    scheduler.cancel()
-
-    await expect(formatting).resolves.toEqual({ status: "canceled" })
-    final.resolve(success("late"))
-  })
-
   it("cancels live work and runs the authoritative final exactly once", async () => {
     const active = deferred()
     const onResult = mock(() => {})

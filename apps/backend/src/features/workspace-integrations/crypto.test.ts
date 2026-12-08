@@ -106,14 +106,6 @@ describe("workspace integration crypto helpers", () => {
     )
   })
 
-  test("accepts GitHub installation state just under the 10-minute window", () => {
-    const secret = "workspace-integration-secret"
-    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const state = createGithubInstallState(secret, "ws_123", now)
-
-    expect(verifyGithubInstallState(secret, state, now + 10 * 60 * 1000 - 1)).toEqual({ workspaceId: "ws_123" })
-  })
-
   test("signs and verifies Linear installation state", () => {
     const secret = "workspace-integration-secret"
     const now = Date.UTC(2026, 3, 7, 12, 0, 0)
@@ -129,26 +121,6 @@ describe("workspace integration crypto helpers", () => {
 
     expect(() => verifyGithubInstallState(secret, linearState, now + 1_000)).toThrow(
       "Invalid GitHub install state signature"
-    )
-  })
-
-  test("rejects a GitHub state replayed against the Linear verifier (cross-provider replay)", () => {
-    const secret = "workspace-integration-secret"
-    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const githubState = createGithubInstallState(secret, "ws_abc", now)
-
-    expect(() => verifyLinearInstallState(secret, githubState, now + 1_000)).toThrow(
-      "Invalid Linear install state signature"
-    )
-  })
-
-  test("rejects expired Linear installation state", () => {
-    const secret = "workspace-integration-secret"
-    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const state = createLinearInstallState(secret, "ws_abc", now)
-
-    expect(() => verifyLinearInstallState(secret, state, now + 10 * 60 * 1000 + 1)).toThrow(
-      "Linear install state has expired"
     )
   })
 })

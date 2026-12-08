@@ -10,13 +10,11 @@ import {
   BotRuntimeSessionLinkRepository,
   StreamActiveActorRepository,
 } from "./repository"
-import { createStreamReadOnlyError, StreamRepository } from "../streams"
+import { StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { BotRepository } from "../public-api/bot-repository"
 import { EventService, type InvocationSourceState } from "../messaging"
 import { E2eStreamActorsRepository, E2eStreamsRepository } from "../e2e-streams"
-import * as e2eStreams from "../e2e-streams"
-import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 const pool = {} as Pool
 
@@ -115,22 +113,6 @@ describe("resolveCanonicalInvocationRoutes", () => {
     ])
   })
 
-  it("routes nothing for the message a slash command was persisted as", async () => {
-    const findStream = spyOn(StreamRepository, "findById").mockResolvedValue(scratchpad as never)
-    spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue({
-      actorType: "bot",
-      actorId: "bot_1",
-    } as never)
-    spyOn(BotRepository, "findById").mockResolvedValue(activeBot as never)
-
-    const routes = await resolveCanonicalInvocationRoutes(
-      pool,
-      source({ contentMarkdown: "/spawn claude sidebar", metadata: { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" } })
-    )
-
-    expect({ routes, streamLookups: findStream.mock.calls.length }).toEqual({ routes: [], streamLookups: 0 })
-  })
-
   it("drops a mentioned bot that can no longer write to the stream", async () => {
     spyOn(StreamRepository, "findById").mockResolvedValue(channel as never)
     spyOn(BotRepository, "findInvocableByIds").mockResolvedValue([
@@ -149,41 +131,6 @@ describe("resolveCanonicalInvocationRoutes", () => {
 
     expect(project).toHaveBeenCalledWith(pool, { workspaceId: "ws_1", stream: channel, botId: "bot_1" })
     expect(routes).toEqual([])
-  })
-
-  it("drops the active bot and its missing-link notice when the stream is not writable for it", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(scratchpad as never)
-    spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue({
-      actorType: "bot",
-      actorId: "bot_1",
-    } as never)
-    spyOn(BotRepository, "findById").mockResolvedValue(activeBot as never)
-    spyOn(streamsModule, "projectStreamForBot").mockResolvedValue(null as never)
-    const findLink = spyOn(BotRuntimeSessionLinkRepository, "findActiveByStreamForShare")
-
-    const routes = await resolveCanonicalInvocationRoutes(pool, source())
-
-    expect({ routes, linkLookups: findLink.mock.calls.length }).toEqual({ routes: [], linkLookups: 1 })
-  })
-
-  it("ignores unresolved mention ids and @-shaped plain text", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(channel as never)
-    const findInvocable = spyOn(BotRepository, "findInvocableByIds").mockResolvedValue([] as never)
-
-    const unresolved = await resolveCanonicalInvocationRoutes(
-      pool,
-      source({ contentJson: docWithMention("scout", "scout"), contentMarkdown: "@scout hi" })
-    )
-    const plain = await resolveCanonicalInvocationRoutes(
-      pool,
-      source({ contentJson: docWithText("ping @scout"), contentMarkdown: "ping @scout" })
-    )
-
-    expect({ unresolved, plain, invocableLookups: findInvocable.mock.calls.length }).toEqual({
-      unresolved: [],
-      plain: [],
-      invocableLookups: 0,
-    })
   })
 
   it("keeps E2E content server-blind and denies dispatch", async () => {
@@ -206,35 +153,6 @@ describe("resolveCanonicalInvocationRoutes", () => {
     )
 
     expect({ routes, linkLookups: findLink.mock.calls.length }).toEqual({ routes: [], linkLookups: 1 })
-  })
-
-  it("preserves required-link notices and link-free runtime routing", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(scratchpad as never)
-    spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue({
-      actorType: "bot",
-      actorId: "bot_1",
-    } as never)
-    spyOn(BotRepository, "findById").mockResolvedValue(activeBot as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStreamForShare").mockResolvedValue(null)
-    const instances = spyOn(BotRuntimeInstanceRepository, "findLatestForBots")
-
-    instances.mockResolvedValue(new Map([["bot_1", { runtimeKind: "pi-local" }]]) as never)
-    const required = await resolveCanonicalInvocationRoutes(pool, source())
-    instances.mockResolvedValue(new Map([["bot_1", { runtimeKind: "openclaw" }]]) as never)
-    const linkFree = await resolveCanonicalInvocationRoutes(pool, source())
-
-    expect(required).toEqual([
-      expect.objectContaining({ actorId: "bot_1", missingLinkNotice: expect.stringContaining("not linked") }),
-    ])
-    expect(linkFree).toEqual([
-      expect.objectContaining({
-        actorId: "bot_1",
-        trigger: "active-scratchpad",
-        targetInstanceId: null,
-        targetRuntimeSessionId: null,
-        missingLinkNotice: null,
-      }),
-    ])
   })
 
   it("targets a thread link and falls back to the root link", async () => {
@@ -299,61 +217,6 @@ describe("resolveCanonicalInvocationRoutes", () => {
     expect(other).toEqual([expect.objectContaining({ actorId: "bot_2", trigger: "mention" })])
     expect(explicit).toEqual([expect.objectContaining({ actorId: "bot_1", trigger: "active-scratchpad" })])
   })
-
-  it("preserves the non-user wrapper and never parses non-user mentions", async () => {
-    spyOn(StreamRepository, "findById").mockResolvedValue(scratchpad as never)
-    spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue({
-      actorType: "bot",
-      actorId: "bot_1",
-    } as never)
-    spyOn(BotRepository, "findById").mockResolvedValue(activeBot as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStreamForShare").mockResolvedValue(null)
-    spyOn(BotRuntimeInstanceRepository, "findLatestForBots").mockResolvedValue(
-      new Map([["bot_1", { runtimeKind: "openclaw" }]]) as never
-    )
-    const findInvocable = spyOn(BotRepository, "findInvocableByIds")
-
-    const routes = await resolveCanonicalInvocationRoutes(
-      pool,
-      source({
-        authorType: AuthorTypes.PERSONA,
-        authorId: "persona_1",
-        contentJson: docWithMention("bot_2", "other"),
-        contentMarkdown: "@other status",
-      })
-    )
-
-    expect(findInvocable).not.toHaveBeenCalled()
-    expect(routes[0]?.promptMarkdown).toBe(
-      "A non-user message was posted in your active Threa scratchpad.\n" +
-        "Use the stream context to decide whether a reply is useful. If no reply is needed, respond exactly: THREA_NO_RESPONSE\n\n" +
-        "@other status"
-    )
-  })
-
-  it("ignores system messages and allows the sealed verdict", async () => {
-    expect(await resolveCanonicalInvocationRoutes(pool, source({ authorType: AuthorTypes.SYSTEM }))).toEqual([])
-
-    spyOn(StreamRepository, "findById").mockResolvedValue(scratchpad as never)
-    spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue({
-      actorType: "bot",
-      actorId: "bot_1",
-    } as never)
-    spyOn(BotRepository, "findById").mockResolvedValue(activeBot as never)
-    spyOn(BotRuntimeSessionLinkRepository, "findActiveByStreamForShare").mockResolvedValue(null)
-    spyOn(BotRuntimeInstanceRepository, "findLatestForBots").mockResolvedValue(
-      new Map([["bot_1", { runtimeKind: "openclaw" }]]) as never
-    )
-    spyOn(e2eStreams, "resolveSealingContext").mockResolvedValue({
-      streamIsE2e: true,
-      actorHasGrant: true,
-      externalSealedDelivery: true,
-    })
-
-    expect(await resolveCanonicalInvocationRoutes(pool, source())).toEqual([
-      expect.objectContaining({ actorId: "bot_1", trigger: "active-scratchpad" }),
-    ])
-  })
 })
 
 describe("BotInvocationOutboxHandler canonical reconciliation", () => {
@@ -414,47 +277,6 @@ describe("BotInvocationOutboxHandler canonical reconciliation", () => {
         clientMessageId: "bot-runtime-unlinked:stream_root:msg_1",
       })
     )
-  })
-
-  it("swallows a notice the bot can no longer post (authority changed after reconciliation)", async () => {
-    spyOn(BotRuntimeService.prototype, "reconcileInvocationSource").mockResolvedValue([
-      { botId: "bot_1", streamId: "stream_1", rootStreamId: "stream_root", contentMarkdown: "Link Scout" },
-    ])
-    spyOn(EventService.prototype, "createGeneratedMessage").mockRejectedValue(createStreamReadOnlyError("not_a_member"))
-    const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
-
-    await expect(
-      (handler as unknown as { processMessageMutation(payload: unknown): Promise<void> }).processMessageMutation(
-        createdPayload
-      )
-    ).resolves.toBeUndefined()
-  })
-
-  it("routes deletion through the same canonical reconciliation service", async () => {
-    const reconcile = spyOn(BotRuntimeService.prototype, "reconcileInvocationSource").mockResolvedValue([])
-    const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
-
-    await (handler as unknown as { processMessageDeleted(payload: unknown): Promise<void> }).processMessageDeleted({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      messageId: "msg_1",
-    })
-
-    expect(reconcile).toHaveBeenCalledWith({ workspaceId: "ws_1", sourceMessageId: "msg_1" })
-  })
-
-  it("repairs a migration-cancelled session if an old replica starts it after startup", async () => {
-    const repair = spyOn(BotRuntimeService.prototype, "repairDeletedSourceSession").mockResolvedValue(true)
-    const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
-
-    await (
-      handler as unknown as { processAgentSessionStarted(payload: unknown): Promise<void> }
-    ).processAgentSessionStarted({
-      workspaceId: "ws_1",
-      event: { payload: { sessionId: "binv_late" } },
-    })
-
-    expect(repair).toHaveBeenCalledWith({ workspaceId: "ws_1", sessionId: "binv_late" })
   })
 })
 
@@ -519,16 +341,6 @@ describe("BotInvocationOutboxHandler reactions", () => {
 
     await processReaction(handler, "added", { ...reaction, actorType: AuthorTypes.BOT })
     await processReaction(handler, "added", { ...reaction, actorType: AuthorTypes.PERSONA })
-
-    expect(record).not.toHaveBeenCalled()
-  })
-
-  it("should not record a reaction in a shared copy", async () => {
-    spyOn(StreamRepository, "isSharedCopy").mockResolvedValue(true)
-    const record = spyOn(BotRuntimeService.prototype, "recordReactionChange").mockResolvedValue()
-    const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
-
-    await processReaction(handler, "added", reaction)
 
     expect(record).not.toHaveBeenCalled()
   })

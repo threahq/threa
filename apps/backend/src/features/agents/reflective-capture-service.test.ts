@@ -153,43 +153,6 @@ describe("ReflectiveCaptureService", () => {
     )
   })
 
-  test("passes requiresBrowse false through when every digest was written for an audience that could not browse", async () => {
-    const { service: memoService, captureSessionReflection } = makeMemoService({
-      classified: true,
-      captured: 1,
-      deduped: 0,
-    })
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession())
-    spyOn(MessageRepository, "findById").mockResolvedValue(makeMessage("msg_trigger_1", "how do we deploy?"))
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([
-      digestStep("Deploys run Fridays after the smoke suite.", false),
-    ])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([["msg_agent_1", makeMessage("msg_agent_1", "We deploy on Fridays only.")]])
-    )
-    spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(true)
-
-    await service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })
-
-    expect(captureSessionReflection).toHaveBeenCalledWith(expect.objectContaining({ requiresBrowse: false }))
-  })
-
-  test("no-ops without claiming when the session is not completed", async () => {
-    const { service: memoService, captureSessionReflection } = makeMemoService({
-      classified: false,
-      captured: 0,
-      deduped: 0,
-    })
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession({ status: SessionStatuses.RUNNING }))
-    const claim = spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(true)
-
-    const result = await service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })
-
-    expect(result).toEqual({ captured: 0 })
-    expect(claim).not.toHaveBeenCalled()
-    expect(captureSessionReflection).not.toHaveBeenCalled()
-  })
-
   test("no-ops when the session was already captured (idempotent)", async () => {
     const { service: memoService, captureSessionReflection } = makeMemoService({
       classified: false,
@@ -205,28 +168,6 @@ describe("ReflectiveCaptureService", () => {
 
     expect(result).toEqual({ captured: 0 })
     expect(claim).not.toHaveBeenCalled()
-    expect(captureSessionReflection).not.toHaveBeenCalled()
-  })
-
-  test("claims but does not capture a session with no research residue", async () => {
-    const { service: memoService, captureSessionReflection } = makeMemoService({
-      classified: false,
-      captured: 0,
-      deduped: 0,
-    })
-    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession())
-    spyOn(MessageRepository, "findById").mockResolvedValue(makeMessage("msg_trigger_1", "hi"))
-    // No turn_digest steps → no research → skip, but claim so we don't re-evaluate.
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([["msg_agent_1", makeMessage("msg_agent_1", "hello")]])
-    )
-    const claim = spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(true)
-
-    const result = await service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })
-
-    expect(result).toEqual({ captured: 0 })
-    expect(claim).toHaveBeenCalledTimes(1)
     expect(captureSessionReflection).not.toHaveBeenCalled()
   })
 

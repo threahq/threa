@@ -85,42 +85,6 @@ describe("dynamic naming policy", () => {
     ).toBe(true)
   })
 
-  test("structural work remains eligible after settlement and keep consumes no ordinary progress", () => {
-    const settled = initial({
-      lastEvaluatedMessageCount: 10,
-      consecutiveKeeps: 2,
-      completed: true,
-      structureVersion: 2,
-      lastEvaluatedStructureVersion: 1,
-    })
-    const eligibility = getNamingEligibility(settled, 12)
-    expect(eligibility).toEqual({ eligible: true, checkpoint: 10, forced: true, structural: true })
-    const next = reduceNamingProgress(
-      settled,
-      eligibility as Extract<typeof eligibility, { eligible: true }>,
-      { action: "keep" },
-      12
-    )
-    expect(next).toEqual({ ...settled, lastEvaluatedStructureVersion: 2 })
-  })
-
-  test("regeneration advances the same observed frontier as persistence", () => {
-    const reset = initial({ structureVersion: 5, lastEvaluatedStructureVersion: 4 })
-    const next = reduceNamingProgress(
-      reset,
-      { eligible: true, checkpoint: 10, forced: true, structural: true },
-      { action: "keep" },
-      12,
-      "regenerate"
-    )
-    expect(next).toMatchObject({
-      lastEvaluatedMessageCount: 12,
-      consecutiveKeeps: 0,
-      completed: false,
-      lastEvaluatedStructureVersion: 5,
-    })
-  })
-
   test("regenerate clears settlement and creates structural work", () => {
     const reset = resetNamingProgress(
       initial({

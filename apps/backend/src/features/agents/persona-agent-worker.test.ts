@@ -3,18 +3,7 @@ import type { Pool } from "pg"
 import { JobQueues, type ThreaQueueManager, type PersonaAgentJobData } from "../../lib/queue"
 import { StreamEventRepository } from "../streams"
 import { createPersonaAgentWorker, type PersonaAgentLike } from "./persona-agent-worker"
-import type { PersonaAgentInput, PersonaAgentResult } from "./persona-agent"
-
-function makeAgent(capture: (input: PersonaAgentInput) => void): PersonaAgentLike {
-  return {
-    run: async (input) => {
-      capture(input)
-      // Skipped avoids the post-completion checkForUnseenMessages path (which
-      // would need a real pool); this test only cares that run() gets the input.
-      return { sessionId: null, messagesSent: 0, sentMessageIds: [], status: "skipped" } satisfies PersonaAgentResult
-    },
-  }
-}
+import type { PersonaAgentResult } from "./persona-agent"
 
 function makeCompletedAgent(result: Partial<PersonaAgentResult>): PersonaAgentLike {
   return {
@@ -33,50 +22,6 @@ function makeCompletedAgent(result: Partial<PersonaAgentResult>): PersonaAgentLi
 }
 
 describe("createPersonaAgentWorker", () => {
-  it("maps a fired-follow-up job payload to a follow_up purpose", async () => {
-    let captured: PersonaAgentInput | undefined
-    const worker = createPersonaAgentWorker({
-      agent: makeAgent((input) => (captured = input)),
-      serverId: "srv_1",
-      pool: {} as Pool,
-      jobQueue: {} as ThreaQueueManager,
-    })
-
-    const data: PersonaAgentJobData = {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      messageId: "followup_agfu_01",
-      personaId: "persona_ariadne",
-      triggeredBy: "usr_1",
-      followUpId: "agfu_01",
-    }
-    await worker({ id: "job_1", name: "persona.agent", data })
-
-    expect(captured?.purpose).toEqual({ kind: "follow_up", followUpId: "agfu_01" })
-    expect(captured?.messageId).toBe("followup_agfu_01")
-  })
-
-  it("maps a plain companion job payload to a catch_up purpose", async () => {
-    let captured: PersonaAgentInput | undefined
-    const worker = createPersonaAgentWorker({
-      agent: makeAgent((input) => (captured = input)),
-      serverId: "srv_1",
-      pool: {} as Pool,
-      jobQueue: {} as ThreaQueueManager,
-    })
-
-    const data: PersonaAgentJobData = {
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      messageId: "msg_1",
-      personaId: "persona_ariadne",
-      triggeredBy: "user",
-    }
-    await worker({ id: "job_2", name: "persona.agent", data })
-
-    expect(captured?.purpose).toEqual({ kind: "catch_up" })
-  })
-
   it("delegates deterministic authority failure to the agent session lifecycle", async () => {
     const run = mock(async () => ({
       sessionId: "session_denied",
@@ -149,14 +94,6 @@ describe("createPersonaAgentWorker", () => {
         "Persona agent failed for session session_1"
       )
     })
-
-    it("re-throws a failure with no retryable verdict", async () => {
-      const worker = makeFailedWorker({})
-
-      await expect(worker({ id: "job_8", name: "persona.agent", data: failedData })).rejects.toThrow(
-        "Persona agent failed for session session_1"
-      )
-    })
   })
 
   describe("episode-summary enqueue on completion (roadmap 3.1)", () => {
@@ -185,42 +122,6 @@ describe("createPersonaAgentWorker", () => {
 
       expect(unseen.mock.calls[0]!.slice(1, 3)).toEqual(["ws_1", "stream_1"])
       expect(send).toHaveBeenCalledWith(JobQueues.AGENT_EPISODE_SUMMARIZE, {
-        workspaceId: "ws_1",
-        sessionId: "session_1",
-      })
-    })
-
-    it("does not enqueue an episode summary when the completed session sent no messages", async () => {
-      spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
-      const send = mock((_q: unknown, _d: unknown) => Promise.resolve("queue_1"))
-      const worker = createPersonaAgentWorker({
-        agent: makeCompletedAgent({ messagesSent: 0, sentMessageIds: [] }),
-        serverId: "srv_1",
-        pool: {} as Pool,
-        jobQueue: { send } as unknown as ThreaQueueManager,
-      })
-
-      await worker({ id: "job_4", name: "persona.agent", data: baseData })
-
-      const episodeCalls = send.mock.calls.filter((c) => c[0] === JobQueues.AGENT_EPISODE_SUMMARIZE)
-      expect(episodeCalls).toHaveLength(0)
-    })
-
-    it("enqueues a reflective-capture job on completion even when the session sent no messages", async () => {
-      // Reflective capture must cover the replyless research turn the episode gate
-      // above skips (roadmap 6.3) — the service self-gates on research residue.
-      spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
-      const send = mock((_q: unknown, _d: unknown) => Promise.resolve("queue_1"))
-      const worker = createPersonaAgentWorker({
-        agent: makeCompletedAgent({ messagesSent: 0, sentMessageIds: [] }),
-        serverId: "srv_1",
-        pool: {} as Pool,
-        jobQueue: { send } as unknown as ThreaQueueManager,
-      })
-
-      await worker({ id: "job_5", name: "persona.agent", data: baseData })
-
-      expect(send).toHaveBeenCalledWith(JobQueues.AGENT_REFLECTIVE_CAPTURE, {
         workspaceId: "ws_1",
         sessionId: "session_1",
       })

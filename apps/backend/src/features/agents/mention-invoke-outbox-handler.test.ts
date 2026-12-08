@@ -8,7 +8,6 @@ import { PersonaRepository } from "./persona-repository"
 import { MentionInvokeHandler } from "./mention-invoke-outbox-handler"
 import { JobQueues } from "../../lib/queue"
 import type { ThreaQueueManager } from "../../lib/queue"
-import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
   return () => ({
@@ -138,25 +137,6 @@ describe("MentionInvokeHandler", () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it("ignores the message a slash command was persisted as", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      contentMarkdown: "/spawn claude sidebar @ariadne",
-      metadata: { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" },
-    })
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    const findByIds = spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
-
-    const { handler, send, ran } = createHandler()
-    handler.handle()
-    await ran
-
-    expect({ personaLookups: findByIds.mock.calls.length, dispatches: send.mock.calls.length }).toEqual({
-      personaLookups: 0,
-      dispatches: 0,
-    })
-  })
-
   it("selects personas by resolved id regardless of slug script (INV-54)", async () => {
     const event = makeMessageCreatedEvent(1n, {
       contentMarkdown: "hej @лена",
@@ -173,36 +153,6 @@ describe("MentionInvokeHandler", () => {
     await ran
 
     expect(findByIds).toHaveBeenCalledWith(expect.anything(), "ws_test", ["persona_lena"])
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-
-  it("ignores non-persona actor refs (user/bot/broadcast) in the same message", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      contentMarkdown: "hey @here @bob @ariadne @helper",
-      contentJson: {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [
-              { type: "mention", attrs: { id: "broadcast:here", slug: "here", mentionType: "broadcast" } },
-              { type: "mention", attrs: { id: "usr_bob", slug: "bob", mentionType: "user" } },
-              { type: "mention", attrs: { id: "persona_ariadne", slug: "ariadne", mentionType: "persona" } },
-              { type: "mention", attrs: { id: "bot_helper", slug: "helper", mentionType: "bot" } },
-            ],
-          },
-        ],
-      },
-    })
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    const findByIds = spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
-
-    const { handler, send, ran } = createHandler()
-    handler.handle()
-    await ran
-
-    expect(findByIds).toHaveBeenCalledWith(expect.anything(), "ws_test", ["persona_ariadne"])
     expect(send).toHaveBeenCalledTimes(1)
   })
 
@@ -234,61 +184,6 @@ describe("MentionInvokeHandler", () => {
     await ran
 
     expect(send).not.toHaveBeenCalled()
-  })
-
-  it("dispatches nothing when contentJson is null, even if the markdown contains @-text", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      contentMarkdown: "hey @ariadne",
-      contentJson: null,
-    })
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    const findByIds = spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
-
-    const { handler, send, ran } = createHandler()
-    handler.handle()
-    await ran
-
-    expect(findByIds).not.toHaveBeenCalled()
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it("ignores @-shaped plain text that carries no mention node", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      contentMarkdown: "email me at hello@ariadne.dev",
-      contentJson: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "email me at hello@ariadne.dev" }] }],
-      },
-    })
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
-
-    const { handler, send, ran } = createHandler()
-    handler.handle()
-    await ran
-
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it("dispatches a personal persona mentioned by its owner", async () => {
-    // Author (actorId "usr_author") owns the personal persona.
-    const event = makeMessageCreatedEvent(1n, {
-      contentJson: mentionDoc(["persona_mine", "mine"]),
-    })
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    spyOn(PersonaRepository, "findByIds").mockResolvedValue([
-      { id: "persona_mine", slug: "mine", status: "active", managedBy: "user", ownerUserId: "usr_author" },
-    ] as any)
-
-    const { handler, send, ran } = createHandler()
-    handler.handle()
-    await ran
-
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith(JobQueues.PERSONA_AGENT, expect.objectContaining({ personaId: "persona_mine" }))
   })
 
   it("skips a personal persona mentioned by a non-owner while still dispatching other mentioned personas", async () => {

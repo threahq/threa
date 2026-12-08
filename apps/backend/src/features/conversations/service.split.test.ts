@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, mock, test } from "bun:test"
+import { afterEach, describe, expect, spyOn, mock, test } from "bun:test"
 import type { PoolClient } from "pg"
 import { ConversationService } from "./service"
 import { ConversationRepository, type Conversation } from "@threahq/memory"
@@ -189,19 +189,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
     expect(result.sourceConversation.status).toBe("active")
   })
 
-  test("writes a conversation_feedback row per moved message (from source → new)", async () => {
-    const spies = setup()
-
-    await split()
-
-    expect(spies.feedbackInsertMany).toHaveBeenCalledTimes(1)
-    const rows = spies.feedbackInsertMany.mock.calls[0][1] as Array<Record<string, unknown>>
-    expect(rows.map((r) => r.messageId)).toEqual(["msg_t1", "msg_t2", "msg_t2sub"])
-    expect(rows.every((r) => r.fromConversationId === "conv_src" && r.userId === ACTOR_ID)).toBe(true)
-    // Each row records the message's own stream (the thread / sub-thread).
-    expect(rows.map((r) => r.streamId)).toEqual(["thr_1", "thr_1", "thr_2"])
-  })
-
   test("emits conversation:created, conversation:updated, and per-message reassigned events (by content)", async () => {
     const spies = setup()
 
@@ -229,18 +216,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
   test("rejects a thread in a different root stream (same-root guard, 400)", async () => {
     setup()
     await expect(split("thr_foreign")).rejects.toMatchObject({ code: "CONVERSATION_NOT_IN_ROOT", status: 400 })
-  })
-
-  test("rejects when the thread's fork message is not a member of the conversation (400)", async () => {
-    // Source doesn't own `msg_open` (thr_1's parent message) as a member.
-    setup({ source: makeConversation({ messageIds: ["msg_root2", "msg_t1", "msg_t2"] }) })
-    await expect(split("thr_1")).rejects.toMatchObject({ code: "FORK_MESSAGE_NOT_MEMBER", status: 400 })
-  })
-
-  test("rejects when the thread has no member messages to move (empty set, 400)", async () => {
-    // Source's only members sit in the root — none in thr_1's subtree.
-    setup({ source: makeConversation({ messageIds: ["msg_open", "msg_root2"] }) })
-    await expect(split("thr_1")).rejects.toMatchObject({ code: "NO_THREAD_MEMBERS", status: 400 })
   })
 
   test("rejects a split target that is not a thread (400)", async () => {

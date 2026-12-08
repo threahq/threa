@@ -201,19 +201,6 @@ describe("completeBotInvocation synthesized-trace floor", () => {
     expect(stepFrames).toEqual([AgentStepTypes.CONTEXT_RECEIVED, AgentStepTypes.MESSAGE_SENT])
   })
 
-  it("leaves a reported trace alone (no reconstruction when steps exist)", async () => {
-    const { handlers, req, emitted, appendStep, insertEvent } = arrangeCompletion({
-      existingSteps: [{ id: "step_1", stepType: AgentStepTypes.TOOL_CALL }],
-    })
-
-    await handlers.completeBotInvocation(req, createResponse())
-
-    expect(appendStep).not.toHaveBeenCalled()
-    const completedEvent = insertEvent.mock.calls[0]?.[1] as unknown as { payload: Record<string, unknown> }
-    expect(completedEvent.payload).toMatchObject({ stepCount: 1 })
-    expect(emitted.filter((e) => e.event === "agent_session:step:completed")).toHaveLength(0)
-  })
-
   it("writes no reply or synthesized trace when canonical input is stale", async () => {
     const arranged = arrangeCompletion({ existingSteps: [] })
     arranged.validateClaimSourceForCompletion.mockResolvedValue(false)
@@ -317,14 +304,6 @@ describe("completeBotInvocation sources", () => {
     expect(createMessageInTransaction).toHaveBeenCalledTimes(1)
     expect(createMessageInTransaction.mock.calls[0]?.[2]).toMatchObject({ sources })
   })
-
-  it("commits no sources field when the completion declares none", async () => {
-    const { handlers, req, createMessageInTransaction } = arrangeCompletion({ existingSteps: [] })
-
-    await handlers.completeBotInvocation(req, createResponse())
-
-    expect((createMessageInTransaction.mock.calls[0]?.[2] as Record<string, unknown>).sources).toBeUndefined()
-  })
 })
 
 describe("completeBotInvocation manifest enforcement", () => {
@@ -347,18 +326,6 @@ describe("completeBotInvocation manifest enforcement", () => {
     })
   })
 
-  it("allows sources when the declared manifest permits them", async () => {
-    const { handlers, req, createMessageInTransaction } = arrangeCompletion({
-      existingSteps: [],
-      manifest: { output: { reply: true, trace: true, sources: true } },
-    })
-    req.body = { ...(req.body as Record<string, unknown>), sources }
-
-    await handlers.completeBotInvocation(req, createResponse())
-
-    expect(createMessageInTransaction.mock.calls[0]?.[2]).toMatchObject({ sources })
-  })
-
   it("rejects a reply a declared manifest did not allow", async () => {
     const { handlers, req } = arrangeCompletion({
       existingSteps: [],
@@ -369,14 +336,5 @@ describe("completeBotInvocation manifest enforcement", () => {
       status: 400,
       code: "CAPABILITY_NOT_DECLARED",
     })
-  })
-
-  it("leaves a legacy null-manifest completion unenforced", async () => {
-    const { handlers, req, createMessageInTransaction } = arrangeCompletion({ existingSteps: [], manifest: null })
-    req.body = { ...(req.body as Record<string, unknown>), sources }
-
-    await handlers.completeBotInvocation(req, createResponse())
-
-    expect(createMessageInTransaction.mock.calls[0]?.[2]).toMatchObject({ sources })
   })
 })

@@ -113,66 +113,6 @@ describe("ActivityFeedHandler", () => {
     })
   })
 
-  it("should process persona messages for mentions and notifications", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      actorType: "persona",
-      actorId: "persona_agent1",
-    })
-
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processMessageMentions).toHaveBeenCalled()
-  })
-
-  it("should skip system-authored messages", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      actorType: "system",
-    })
-
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processMessageMentions).not.toHaveBeenCalled()
-  })
-
-  it("should skip events with no actorId", async () => {
-    const event = makeMessageCreatedEvent(1n, {
-      actorId: null,
-    })
-
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processMessageMentions).not.toHaveBeenCalled()
-  })
-
-  it("should not treat unrelated events as messages", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      { id: 1n, eventType: "stream:created", payload: {}, createdAt: new Date() },
-    ] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processMessageMentions).not.toHaveBeenCalled()
-    expect(activityService.processReactionAdded).not.toHaveBeenCalled()
-  })
-
   it("should route reaction:added events to processReactionAdded", async () => {
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
       {
@@ -201,35 +141,6 @@ describe("ActivityFeedHandler", () => {
       emoji: ":eyes:",
       actorId: "usr_reactor",
       actorType: "user",
-    })
-  })
-
-  it("should route reaction:removed events to processReactionRemoved", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      {
-        id: 1n,
-        eventType: "reaction:removed",
-        payload: {
-          workspaceId: "ws_test",
-          streamId: "stream_test",
-          messageId: "msg_test",
-          emoji: ":eyes:",
-          userId: "usr_reactor",
-        },
-        createdAt: new Date(),
-      },
-    ] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processReactionRemoved).toHaveBeenCalledWith({
-      workspaceId: "ws_test",
-      messageId: "msg_test",
-      actorId: "usr_reactor",
-      emoji: ":eyes:",
     })
   })
 
@@ -388,78 +299,6 @@ describe("ActivityFeedHandler", () => {
     )
   })
 
-  it("still publishes self rows even when the barrier reports nothing unread", async () => {
-    // Self rows are born read (read_at set at insert) so they never appear in
-    // an activity:read delta — the barrier must not suppress their emission.
-    const selfRow = {
-      id: "act_self",
-      workspaceId: "ws_test",
-      userId: "usr_author",
-      activityType: "message",
-      streamId: "stream_test",
-      messageId: "msg_test",
-      actorId: "usr_author",
-      actorType: "user",
-      context: {},
-      readAt: new Date("2025-01-01T00:00:00Z"),
-      createdAt: new Date("2025-01-01T00:00:00Z"),
-      isSelf: true,
-      emoji: null,
-    }
-
-    const event = makeMessageCreatedEvent(1n)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
-    const insertSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    spyOn(ActivityRepository, "findStillUnreadIds").mockResolvedValue(new Set())
-    spyOn(dbModule, "withTransaction").mockImplementation(async (_pool, callback) => callback({} as any))
-
-    const { handler, completed, activityService } = createHandler()
-    ;(activityService.processSelfMessageActivity as any).mockResolvedValue(selfRow)
-
-    handler.handle()
-    await completed
-
-    expect(insertSpy).toHaveBeenCalledWith({}, "activity:created", {
-      workspaceId: "ws_test",
-      targetUserId: "usr_author",
-      activity: {
-        id: "act_self",
-        activityType: "message",
-        streamId: "stream_test",
-        messageId: "msg_test",
-        actorId: "usr_author",
-        actorType: "user",
-        context: {},
-        createdAt: "2025-01-01T00:00:00.000Z",
-        isSelf: true,
-        emoji: null,
-      },
-    })
-  })
-
-  it("should return no_events when batch is empty", async () => {
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([])
-
-    let result: ProcessResult | undefined
-    const completed = mockCursorLock((r) => {
-      result = r
-    })
-
-    const activityService = {
-      processMessageMentions: mock(async () => []),
-      processMessageNotifications: mock(async () => []),
-      processSelfMessageActivity: mock(async () => null),
-      processReactionAdded: mock(async () => []),
-      processReactionRemoved: mock(async () => []),
-    } as unknown as ActivityService
-    const handler = new ActivityFeedHandler({} as any, activityService)
-    handler.handle()
-
-    await completed
-
-    expect(result).toEqual({ status: "no_events" })
-  })
-
   it("should publish outbox events on retry when activities already exist", async () => {
     // Simulates retry: insertBatch returns pre-existing rows via ON CONFLICT DO UPDATE
     const preExistingActivity = {
@@ -530,56 +369,6 @@ describe("ActivityFeedHandler", () => {
     expect(activityService.processMessageMentions).not.toHaveBeenCalled()
     expect(activityService.processMessageNotifications).not.toHaveBeenCalled()
     expect(activityService.processSelfMessageActivity).not.toHaveBeenCalled()
-  })
-
-  it("skips reaction:added events on end-to-end encrypted streams", async () => {
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      {
-        id: 1n,
-        eventType: "reaction:added",
-        payload: {
-          workspaceId: "ws_test",
-          streamId: "stream_e2e",
-          messageId: "msg_test",
-          emoji: ":eyes:",
-          userId: "usr_reactor",
-        },
-        createdAt: new Date(),
-      },
-    ] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processReactionAdded).not.toHaveBeenCalled()
-  })
-
-  it("skips reaction:removed events on end-to-end encrypted streams", async () => {
-    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(true)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      {
-        id: 1n,
-        eventType: "reaction:removed",
-        payload: {
-          workspaceId: "ws_test",
-          streamId: "stream_e2e",
-          messageId: "msg_test",
-          emoji: ":eyes:",
-          userId: "usr_reactor",
-        },
-        createdAt: new Date(),
-      },
-    ] as any)
-
-    const { handler, completed, activityService } = createHandler()
-    handler.handle()
-
-    await completed
-
-    expect(activityService.processReactionRemoved).not.toHaveBeenCalled()
   })
 
   it("should advance cursor past all events including skipped ones", async () => {

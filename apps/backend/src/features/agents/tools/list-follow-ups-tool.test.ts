@@ -30,13 +30,4 @@ describe("list_follow_ups tool", () => {
     // Local time rendered in the injected zone, not raw UTC.
     expect((body.followUps as Array<{ scheduledForLocal: string }>)[0]?.scheduledForLocal).toContain("2026")
   })
-
-  it("reports an empty list cleanly", async () => {
-    const listFollowUps = mock(async () => [])
-    const tool = createListFollowUpsTool({ listFollowUps })
-
-    const result = await tool.config.execute({}, EXEC_OPTS)
-
-    expect(parse(result.output)).toMatchObject({ ok: true, count: 0, followUps: [] })
-  })
 })

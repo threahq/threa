@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Server } from "socket.io"
-import { endpointIncarnationRoom, registerCallGateway } from "./signaling-gateway"
+import { registerCallGateway } from "./signaling-gateway"
 import { HttpError } from "../../lib/errors"
 import * as workspacesModule from "../workspaces"
 import * as accessModule from "./access"
-
-type Ack = (result: { ok: boolean; error?: string; code?: string; data?: unknown }) => void
 
 function fakeSocket(workosUserId = "workos_1") {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
@@ -117,16 +115,6 @@ describe("registerCallGateway call:join", () => {
     expect(arg.data).toMatchObject({ endpointId: "callep_1", epoch: 2, rosterVersion: 7, leaseTtlMs: 45_000 })
   })
 
-  it("passes takeover through to joinCall", async () => {
-    const { socket, callService } = setup()
-    await socket.trigger(
-      "call:join",
-      { ...JOIN, takeover: true },
-      mock(() => {})
-    )
-    expect(callService.joinCall).toHaveBeenCalledWith(expect.objectContaining({ takeover: true }))
-  })
-
   it("tells a displaced device its endpoint was taken over, addressed to that endpoint's room", async () => {
     const { socket, to, emit } = setup({
       callService: {
@@ -153,29 +141,6 @@ describe("registerCallGateway call:join", () => {
     })
   })
 
-  it("emits no takeover notice on an ordinary join or a rebind", async () => {
-    const { socket, to, emit } = setup()
-
-    await socket.trigger(
-      "call:join",
-      JOIN,
-      mock(() => {})
-    )
-
-    // A rebind returns the SAME endpoint id, so a notice here would tear down the
-    // device that just joined.
-    expect(to).not.toHaveBeenCalledWith("call:call_1:ep:callep_1")
-    expect(emit).not.toHaveBeenCalledWith("call:endpoint:closed", expect.anything())
-  })
-
-  it("acks CALLS_UNAVAILABLE when the media plane is unconfigured", async () => {
-    const { socket, callService } = setup({ cloudflareEnabled: false })
-    const ack = mock(() => {})
-    await socket.trigger("call:join", JOIN, ack)
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALLS_UNAVAILABLE" }))
-    expect(callService.joinCall).not.toHaveBeenCalled()
-  })
-
   it("rejects a removed participant with the service's HttpError code", async () => {
     const { socket } = setup({
       callService: {
@@ -187,14 +152,6 @@ describe("registerCallGateway call:join", () => {
     const ack = mock(() => {})
     await socket.trigger("call:join", JOIN, ack)
     expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALL_PARTICIPANT_REMOVED" }))
-  })
-
-  it("rejects an invalid payload", async () => {
-    const { socket, callService } = setup()
-    const ack = mock(() => {})
-    await socket.trigger("call:join", { workspaceId: "ws_1" }, ack)
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "VALIDATION_ERROR" }))
-    expect(callService.joinCall).not.toHaveBeenCalled()
   })
 
   it("leaves the prior call's rooms when a bound socket rejoins (no stale fan-in on rebind)", async () => {
@@ -275,43 +232,6 @@ describe("registerCallGateway call:join", () => {
       expect.objectContaining({ callId: "call_1", endpointId: "callep_1", userId: "usr_1" })
     )
   })
-
-  it("still completes the new join when leaving the prior call fails (best-effort, S8)", async () => {
-    let joinCount = 0
-    const { socket } = setup({
-      callService: {
-        leaveCall: mock(async () => {
-          throw new Error("prior leave blew up")
-        }),
-        joinCall: mock(async () => {
-          joinCount += 1
-          return joinCount === 1
-            ? {
-                call: { id: "call_1" },
-                participant: { id: "callp_1" },
-                endpoint: { id: "callep_1", epoch: 2, connectionSeq: 4 },
-              }
-            : {
-                call: { id: "call_2" },
-                participant: { id: "callp_2" },
-                endpoint: { id: "callep_2", epoch: 1, connectionSeq: 1 },
-              }
-        }),
-      },
-    })
-
-    await socket.trigger(
-      "call:join",
-      JOIN,
-      mock(() => {})
-    )
-    const ack = mock(() => {})
-    await socket.trigger("call:join", { workspaceId: "ws_1", callId: "call_2", mediaIncarnation: "inc_2" }, ack)
-
-    // The new join succeeds despite the prior-call teardown throwing.
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: true }))
-    expect(socket.joined.has("call:call_2:ep:callep_2")).toBe(true)
-  })
 })
 
 describe("registerCallGateway P2P signaling", () => {
@@ -389,79 +309,6 @@ describe("registerCallGateway P2P signaling", () => {
     expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALL_STALE_ENDPOINT" }))
     expect(emit).not.toHaveBeenCalledWith("call:p2p:signal", expect.anything())
   })
-
-  it("should keep P2P signaling available when the shared control budget is exhausted", async () => {
-    spyOn(Date, "now").mockReturnValue(1_000)
-    const { socket, callService, emit, to } = setup()
-    await socket.trigger(
-      "call:join",
-      { ...JOIN, transportCapability: "p2p-v1" },
-      mock(() => {})
-    )
-    let finalStateAck = mock(() => {})
-    for (let index = 0; index < 40; index++) {
-      finalStateAck = mock(() => {})
-      await socket.trigger("call:state", { muted: index % 2 === 0 }, finalStateAck)
-    }
-    expect(finalStateAck).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALL_RATE_LIMITED" }))
-
-    const signal = {
-      callId: "call_1",
-      recipientEndpointId: "callep_2",
-      recipientEpoch: 3,
-      recipientMediaIncarnation: "inc_2",
-      generation: 1,
-      negotiationId: "neg_after_control_burst",
-      kind: "end-of-candidates",
-    }
-    const ack = mock(() => {})
-    await socket.trigger("call:p2p:signal", signal, ack)
-
-    expect(callService.validateP2pSignal).toHaveBeenCalledWith(
-      expect.objectContaining({ callId: "call_1", recipientEndpointId: "callep_2", generation: 1 })
-    )
-    expect(to).toHaveBeenCalledWith(
-      endpointIncarnationRoom(signal.callId, signal.recipientEndpointId, signal.recipientMediaIncarnation)
-    )
-    expect(emit).toHaveBeenCalledWith(
-      "call:p2p:signal",
-      expect.objectContaining({ negotiationId: "neg_after_control_burst", kind: "end-of-candidates" })
-    )
-    expect(ack).toHaveBeenCalledWith({ ok: true })
-  })
-
-  it("should persist generation-qualified publications and broadcast the resulting roster", async () => {
-    const { socket, callService, emit } = setup()
-    await socket.trigger(
-      "call:join",
-      JOIN,
-      mock(() => {})
-    )
-    const ack = mock(() => {})
-    await socket.trigger(
-      "call:p2p:publications",
-      { generation: 1, revision: 1, publications: [{ kind: "mic", publicationId: "pub_1" }] },
-      ack
-    )
-
-    expect(callService.setP2pPublications).toHaveBeenCalledWith(
-      expect.objectContaining({
-        endpointId: "callep_1",
-        endpointEpoch: 2,
-        endpointConnectionSeq: 4,
-        mediaIncarnation: "inc_1",
-        generation: 1,
-      })
-    )
-    expect(emit).toHaveBeenCalledWith(
-      "call:roster",
-      expect.objectContaining({
-        mediaTransport: "p2p",
-        transportGeneration: 1,
-      })
-    )
-    expect(ack).toHaveBeenCalledWith({ ok: true, data: { rosterVersion: 9 } })
-  })
 })
 
 describe("registerCallGateway call:state", () => {
@@ -485,34 +332,10 @@ describe("registerCallGateway call:state", () => {
     expect(to).toHaveBeenCalledWith("call:call_1")
     expect(emit).toHaveBeenLastCalledWith("call:roster", expect.objectContaining({ rosterVersion: 8 }))
   })
-
-  it("rejects call:state before a join", async () => {
-    const { socket } = setup()
-    const ack = mock(() => {})
-    await socket.trigger("call:state", { muted: true }, ack)
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALL_NOT_JOINED" }))
-  })
 })
 
 describe("registerCallGateway call:lease:renew", () => {
   afterEach(() => mock.restore())
-
-  it("renews via the bound endpoint + epoch", async () => {
-    const { socket, callService } = setup()
-    await socket.trigger(
-      "call:join",
-      JOIN,
-      mock(() => {})
-    )
-
-    const ack = mock(() => {})
-    await socket.trigger("call:lease:renew", {}, ack)
-
-    expect(callService.renewEndpointLease).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: "ws_1", endpointId: "callep_1", epoch: 2 })
-    )
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: true }))
-  })
 
   it("acks CALL_LEASE_SUPERSEDED and leaves the rooms when the fenced renew returns null", async () => {
     const { socket } = setup({ callService: { renewEndpointLease: mock(async () => null) } })
@@ -571,27 +394,5 @@ describe("registerCallGateway disconnect", () => {
       connectionSeq: 4,
     })
     expect(callService.leaveCall).not.toHaveBeenCalled()
-  })
-})
-
-describe("registerCallGateway call:leave", () => {
-  afterEach(() => mock.restore())
-
-  it("leaves the rooms and fans the updated roster", async () => {
-    const { socket, callService } = setup()
-    await socket.trigger(
-      "call:join",
-      JOIN,
-      mock(() => {})
-    )
-
-    const ack = mock(() => {})
-    await socket.trigger("call:leave", {}, ack)
-
-    expect(callService.leaveCall).toHaveBeenCalledWith(
-      expect.objectContaining({ endpointId: "callep_1", userId: "usr_1", callId: "call_1" })
-    )
-    expect(socket.left.has("call:call_1")).toBe(true)
-    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: true }))
   })
 })

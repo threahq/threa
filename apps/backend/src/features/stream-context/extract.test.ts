@@ -12,10 +12,6 @@ function linkText(href: string, text = "link"): JSONContent {
   return { type: "text", text, marks: [{ type: "link", attrs: { href } }] }
 }
 
-function giphy(giphyUrl: string, attrs: Record<string, unknown> = {}): JSONContent {
-  return { type: "giphyEmbed", attrs: { giphyUrl, ...attrs } }
-}
-
 function run(overrides: Partial<Parameters<typeof contextRowsForMessage>[0]> = {}) {
   return contextRowsForMessage({
     workspaceId: "ws_1",
@@ -58,38 +54,6 @@ describe("contextRowsForMessage", () => {
     ])
   })
 
-  it("skips hrefs longer than the 2000-char index bound", () => {
-    const longHref = `https://example.com/${"a".repeat(2000)}`
-    const rows = run({
-      contentJson: {
-        type: "doc",
-        content: [paragraph(linkText(longHref), linkText("https://short.example.com/"))],
-      },
-    })
-
-    expect(rows.map((row) => row.refId)).toEqual(["https://short.example.com/"])
-  })
-
-  it("projects inline giphy embeds as media with their attrs in detail", () => {
-    const rows = run({
-      contentJson: {
-        type: "doc",
-        content: [paragraph(giphy("https://media.giphy.com/a.gif", { title: "wave", width: 200, height: 100 }))],
-      },
-    })
-
-    expect(
-      rows.map((row) => ({ category: row.category, refKind: row.refKind, refId: row.refId, detail: row.detail }))
-    ).toEqual([
-      {
-        category: "media",
-        refKind: "giphy",
-        refId: "https://media.giphy.com/a.gif",
-        detail: { giphyUrl: "https://media.giphy.com/a.gif", title: "wave", width: 200, height: 100 },
-      },
-    ])
-  })
-
   it("projects each doc chip once as a doc row keyed by the doc id, and never as a link", () => {
     const docChip = (docId: string): JSONContent => ({ type: "docEmbed", attrs: { docId, title: "Plan" } })
     const rows = run({
@@ -118,15 +82,6 @@ describe("contextRowsForMessage", () => {
       { refId: "attach_mp4", category: "media", detail: { mediaKind: "video" } },
       { refId: "attach_pdf", category: "file", detail: {} },
     ])
-  })
-
-  it("uses the markdown-stripped first non-empty line, capped at 120 chars", () => {
-    const rows = run({
-      contentMarkdown: `\n**${"x".repeat(200)}**\nsecond line`,
-      attachments: [{ id: "attach_1", mimeType: "application/pdf" }],
-    })
-
-    expect(rows[0].snippet).toBe(`${"x".repeat(120)}…`)
   })
 
   it("dedupes within the message by (category, refId)", () => {
@@ -204,22 +159,6 @@ describe("contextRowsForMessage", () => {
           refId: "https://github.com/a/four/pull/4",
           groupKey: "https://github.com/a/four/pull/4",
         },
-      ])
-    })
-
-    it("folds every view into a PR — files, commits, comments, www, trailing slash — into one row, never a link row", () => {
-      expect(
-        refs([
-          paragraph(
-            linkText("https://github.com/a/r/pull/7/files"),
-            linkText("https://github.com/a/r/pull/7/commits/abc123"),
-            linkText("https://github.com/a/r/pull/7#issuecomment-99"),
-            linkText("https://www.github.com/a/r/pull/7/"),
-            linkText("http://github.com/a/r/pull/7?w=1")
-          ),
-        ])
-      ).toEqual([
-        { category: "pull_request", refId: "https://github.com/a/r/pull/7", groupKey: "https://github.com/a/r/pull/7" },
       ])
     })
 

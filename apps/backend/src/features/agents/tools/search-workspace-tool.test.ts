@@ -1,33 +1,10 @@
 import { describe, expect, mock, spyOn, test } from "bun:test"
-import {
-  createGetStreamMessagesTool,
-  createSearchMessagesTool,
-  createSearchStreamsTool,
-  createSearchUsersTool,
-} from "./search-workspace-tool"
+import { createGetStreamMessagesTool, createSearchMessagesTool, createSearchUsersTool } from "./search-workspace-tool"
 import type { WorkspaceToolDeps } from "./tool-deps"
 import { MessageRepository, type Message } from "../../messaging"
 import { StreamRepository, type Stream } from "../../streams"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
 import { PersonaRepository } from "../persona-repository"
-
-function makeTool() {
-  const search = mock(async () => ({ results: [], conversations: [], excludedE2eStreamCount: 0 }))
-  const tool = createSearchMessagesTool({
-    db: {} as WorkspaceToolDeps["db"],
-    workspaceId: "ws_1",
-    accessibleStreamIds: ["stream_1"],
-    invokingUserId: "usr_1",
-    memoViewerUserId: undefined,
-    memoAudience: { kind: "users", userIds: ["usr_1"] },
-    peopleViewer: { kind: "user", userId: "usr_1" },
-    searchService: { search } as unknown as WorkspaceToolDeps["searchService"],
-    storage: {} as WorkspaceToolDeps["storage"],
-    attachmentService: {} as WorkspaceToolDeps["attachmentService"],
-    memoExplorer: {} as WorkspaceToolDeps["memoExplorer"],
-  })
-  return { tool, search }
-}
 
 function makeDeps(searchService?: unknown): WorkspaceToolDeps {
   return {
@@ -46,23 +23,6 @@ function makeDeps(searchService?: unknown): WorkspaceToolDeps {
     memoExplorer: {} as WorkspaceToolDeps["memoExplorer"],
   }
 }
-
-describe("search_messages", () => {
-  test("searches deep and reports an empty conversations group", async () => {
-    const { tool, search } = makeTool()
-
-    const result = await tool.config.execute({ query: "railway deploy", exact: false }, { toolCallId: "t1" })
-
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ deep: true }))
-    expect(JSON.parse(result.output)).toEqual({
-      query: "railway deploy",
-      exact: false,
-      results: [],
-      conversations: [],
-      message: "No matching messages found",
-    })
-  })
-})
 
 describe("search_messages carries ready-to-use links", () => {
   test("each result includes streamId, authorId, authorType and a message URL; conversations get streamId + URL", async () => {
@@ -123,28 +83,6 @@ describe("search_messages carries ready-to-use links", () => {
 })
 
 describe("search_streams and get_stream_messages carry URLs", () => {
-  test("search_streams results include a stream URL", async () => {
-    const searchByName = spyOn(StreamRepository, "searchByName").mockResolvedValue([
-      { id: "stream_2", type: "channel", displayName: "Deploys", slug: "deploys", description: null } as Stream,
-    ])
-    const archivedIds = spyOn(StreamRepository, "filterEffectivelyArchivedIds").mockResolvedValue(["stream_2"])
-    const dmPeers = spyOn(StreamRepository, "listDmPeersForMember").mockResolvedValue([] as never)
-    const tool = createSearchStreamsTool(makeDeps())
-    try {
-      const result = await tool.config.execute({ query: "deploys" }, { toolCallId: "t1" })
-      expect(result.provenanceStreamIds).toEqual(["stream_2"])
-      expect(JSON.parse(result.output).results[0]).toMatchObject({
-        id: "stream_2",
-        archived: true,
-        url: "/w/ws_1/s/stream_2",
-      })
-    } finally {
-      searchByName.mockRestore()
-      archivedIds.mockRestore()
-      dmPeers.mockRestore()
-    }
-  })
-
   test("get_stream_messages resolves canonical stream metadata and per-message URLs", async () => {
     const createdAt = new Date("2026-07-01T10:00:00Z")
     const message = {

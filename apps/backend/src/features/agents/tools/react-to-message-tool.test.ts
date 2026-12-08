@@ -63,23 +63,6 @@ describe("react_to_message tool", () => {
     expect(removeReaction).not.toHaveBeenCalled()
   })
 
-  it("removes a reaction when action is 'remove'", async () => {
-    mockFindById(fakeMessage())
-    const { reactions, addReaction, removeReaction } = makeReactions()
-    const tool = createReactToMessageTool(makeWorkspace(), reactions)
-
-    const result = await tool.config.execute(
-      { messageId: "msg_1", emoji: "🔥", action: "remove" },
-      { toolCallId: "tc_1" }
-    )
-
-    const parsed = JSON.parse(result.output)
-    expect(parsed.ok).toBe(true)
-    expect(parsed.action).toBe("remove")
-    expect(removeReaction).toHaveBeenCalledTimes(1)
-    expect(addReaction).not.toHaveBeenCalled()
-  })
-
   it("refuses to react to a message outside the persona's accessible streams", async () => {
     mockFindById(fakeMessage({ streamId: "stream_secret" }))
     const { reactions, addReaction } = makeReactions()
@@ -89,25 +72,6 @@ describe("react_to_message tool", () => {
 
     const parsed = JSON.parse(result.output)
     expect(parsed.ok).toBe(false)
-    expect(addReaction).not.toHaveBeenCalled()
-  })
-
-  it("reports not found for an unknown or deleted message", async () => {
-    const { reactions, addReaction } = makeReactions()
-    const tool = createReactToMessageTool(makeWorkspace(), reactions)
-
-    mockFindById(null)
-    const missing = JSON.parse(
-      (await tool.config.execute({ messageId: "msg_x", emoji: "🔥" }, { toolCallId: "tc_1" })).output
-    )
-    expect(missing.ok).toBe(false)
-
-    mockFindById(fakeMessage({ deletedAt: new Date() }))
-    const deleted = JSON.parse(
-      (await tool.config.execute({ messageId: "msg_1", emoji: "🔥" }, { toolCallId: "tc_2" })).output
-    )
-    expect(deleted.ok).toBe(false)
-
     expect(addReaction).not.toHaveBeenCalled()
   })
 

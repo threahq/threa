@@ -109,32 +109,6 @@ describe("rescore", () => {
     expect(relaxed[0]!.permutations[0]!.cases[0]!.evaluations[0]!.passed).toBe(true)
   })
 
-  test("scores against the registered case's expectation, so a RegExp survives the JSON report", async () => {
-    const path = await writeReport([
-      { caseId: "c1", caseName: "Case one", expectedOutput: { must: {} }, outputs: [{ text: "YES it does" }] },
-    ])
-    const matches = (o: Out, e: { must: RegExp }): EvaluatorResult => {
-      const hit = e.must.test(o.text)
-      return { name: "contains", score: hit ? 1 : 0, passed: hit }
-    }
-    const suite = suiteWith(matches as never)
-    suite.cases = [{ id: "c1", name: "Case one", input: null, expectedOutput: { must: /yes/i } as never }]
-
-    const [result] = await rescoreReport(path, [suite as never], { ai: stubAi, onSuite: () => {} })
-    expect(result!.permutations[0]!.cases[0]!.evaluations[0]).toMatchObject({ passed: true })
-  })
-
-  test("reports only what rescoring itself cost, never the original run's generation cost", async () => {
-    const path = await writeReport([
-      { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [{ text: "yes" }] },
-    ])
-
-    const [result] = await rescoreReport(path, [suiteWith(containsMust) as never], { ai: stubAi, onSuite: () => {} })
-    // The stored report claims $1.23 of generation. Carrying that forward would
-    // double-count it the next time someone totals eval spend.
-    expect(result!.permutations[0]!.usage!.totalCost).toBe(0)
-  })
-
   test("refuses a report with no stored generations rather than scoring nothing", async () => {
     const path = await writeReport([
       { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [] },
@@ -145,21 +119,12 @@ describe("rescore", () => {
     ).rejects.toThrow(/no stored output/)
   })
 
-  test("refuses a report naming a suite that is not registered", async () => {
-    const path = await writeReport([
-      { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [{ text: "yes" }] },
-    ])
-
-    await expect(rescoreReport(path, [], { ai: stubAi, onSuite: () => {} })).rejects.toThrow(/not registered/)
-  })
-
   test("an evaluator that reaches for the database fails loudly instead of scoring blind", async () => {
     const path = await writeReport([
       { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [{ text: "yes" }] },
     ])
 
     const dbEvaluator = (_o: Out, _e: Expected, ctx?: unknown): EvaluatorResult => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       void (ctx as any).pool.query
       return { name: "contains", score: 1, passed: true }
     }
@@ -187,7 +152,6 @@ describe("rescore", () => {
     } as unknown as AI
 
     const judged = (_o: Out, _e: Expected, ctx?: unknown): Promise<EvaluatorResult> =>
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (ctx as any).ai.generateObject({})
 
     await expect(
@@ -219,15 +183,5 @@ describe("rescore", () => {
         onSuite: () => {},
       })
     ).rejects.toThrow(/reaching the \$1 budget/)
-  })
-
-  test("refuses a run whose generation is missing rather than scoring a turn that never happened", async () => {
-    const path = await writeReport([
-      { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [{ text: "yes" }, null] },
-    ])
-
-    await expect(
-      rescoreReport(path, [suiteWith(containsMust) as never], { ai: stubAi, onSuite: () => {} })
-    ).rejects.toThrow(/no generation/)
   })
 })

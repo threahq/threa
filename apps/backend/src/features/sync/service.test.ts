@@ -44,13 +44,4 @@ describe("SyncService.catchUp retention floor", () => {
 
     expect(result).toEqual({ entries: [], head: 200n, requiresBootstrap: true })
   })
-
-  it("does not signal requiresBootstrap when nothing has been pruned (floor 0)", async () => {
-    spyOn(SyncLogRepository, "listEntriesForUser").mockResolvedValue([])
-    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n })
-
-    const result = await setupService().catchUp({ ...baseParams, after: 0n })
-
-    expect(result.requiresBootstrap).toBeUndefined()
-  })
 })

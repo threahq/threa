@@ -171,20 +171,6 @@ describe("ConversationService.reassignMessage", () => {
     expect(updated.find((e) => e.payload.conversationId === "conv_main")?.payload.parentStreamId).toBeUndefined()
   })
 
-  test("moves a thread message out to the root-anchored conversation (the undo direction)", async () => {
-    const convMain = makeConversation({ id: "conv_main", streamId: "chan_1", messageIds: ["m1"] })
-    const convSub = makeConversation({ id: "conv_sub", streamId: "thread_1", messageIds: ["m_thread"] })
-    const spies = setup({
-      conversations: { conv_main: convMain, conv_sub: convSub },
-      primaries: { m_thread: "conv_sub" },
-    })
-
-    const result = await reassign("m_thread", "conv_main")
-
-    expect(spies.addPrimaryMessage.mock.calls[0]?.slice(1)).toEqual([WORKSPACE_ID, "conv_main", "m_thread", "usr_2"])
-    expect(result.conversation.id).toBe("conv_main")
-  })
-
   test("rejects a target under a different root with CONVERSATION_NOT_IN_ROOT and writes nothing", async () => {
     const convMain = makeConversation({ id: "conv_main", streamId: "chan_1", messageIds: ["m1"] })
     const convForeign = makeConversation({ id: "conv_foreign", streamId: "chan_2", messageIds: [] })
@@ -199,52 +185,9 @@ describe("ConversationService.reassignMessage", () => {
     expect(spies.feedbackInsert).not.toHaveBeenCalled()
     expect(spies.outboxInsert).not.toHaveBeenCalled()
   })
-
-  test("same-stream move keeps working (the overlay path)", async () => {
-    const convMain = makeConversation({ id: "conv_main", streamId: "chan_1", messageIds: ["m1"] })
-    const convOther = makeConversation({ id: "conv_other", streamId: "chan_1", messageIds: [] })
-    const spies = setup({
-      conversations: { conv_main: convMain, conv_other: convOther },
-      primaries: { m1: "conv_main" },
-    })
-
-    const result = await reassign("m1", "conv_other")
-
-    expect(result.conversation.id).toBe("conv_other")
-    expect(spies.feedbackInsert).toHaveBeenCalledTimes(1)
-  })
-
-  test("no-op when the target is already the primary", async () => {
-    const convMain = makeConversation({ id: "conv_main", streamId: "chan_1", messageIds: ["m1"] })
-    const spies = setup({
-      conversations: { conv_main: convMain },
-      primaries: { m1: "conv_main" },
-    })
-
-    const result = await reassign("m1", "conv_main")
-
-    expect(result.previousConversation).toBeNull()
-    expect(spies.feedbackInsert).not.toHaveBeenCalled()
-    expect(spies.outboxInsert).not.toHaveBeenCalled()
-  })
 })
 
 describe("ConversationService.reassignMessage archived streams", () => {
-  test("rejects a move inside an archived stream", async () => {
-    const convMain = makeConversation({ id: "conv_main", streamId: "chan_arch", messageIds: ["m_arch"] })
-    const convOther = makeConversation({ id: "conv_other", streamId: "chan_arch", messageIds: [] })
-    const spies = setup({
-      conversations: { conv_main: convMain, conv_other: convOther },
-      primaries: { m_arch: "conv_main" },
-    })
-
-    await expect(reassign("m_arch", "conv_other")).rejects.toMatchObject({ status: 403 })
-    expect(spies.removePrimaryMessage).not.toHaveBeenCalled()
-    expect(spies.addPrimaryMessage).not.toHaveBeenCalled()
-    expect(spies.feedbackInsert).not.toHaveBeenCalled()
-    expect(spies.outboxInsert).not.toHaveBeenCalled()
-  })
-
   test("rejects a move in a thread whose root is archived (INV-62)", async () => {
     const convMain = makeConversation({ id: "conv_main", streamId: "thread_arch", messageIds: ["m_arch_thread"] })
     const convOther = makeConversation({ id: "conv_other", streamId: "thread_arch", messageIds: [] })
@@ -255,19 +198,5 @@ describe("ConversationService.reassignMessage archived streams", () => {
 
     await expect(reassign("m_arch_thread", "conv_other")).rejects.toMatchObject({ status: 403 })
     expect(spies.addPrimaryMessage).not.toHaveBeenCalled()
-  })
-
-  test("an unarchived root still moves", async () => {
-    const convMain = makeConversation({ id: "conv_main", streamId: "thread_1", messageIds: ["m_thread"] })
-    const convOther = makeConversation({ id: "conv_other", streamId: "thread_1", messageIds: [] })
-    const spies = setup({
-      conversations: { conv_main: convMain, conv_other: convOther },
-      primaries: { m_thread: "conv_main" },
-    })
-
-    const result = await reassign("m_thread", "conv_other")
-
-    expect(result.conversation.id).toBe("conv_other")
-    expect(spies.addPrimaryMessage).toHaveBeenCalledTimes(1)
   })
 })

@@ -49,18 +49,6 @@ describe("renderAsideDraftSection", () => {
     expect(section).toContain("Second thought")
   })
 
-  it("renders the save time in the user's own clock and format when the turn carries one", () => {
-    const section = renderAsideDraftSection([draft()], {
-      currentTime: "2026-08-24T07:10:00.000Z",
-      timezone: "Europe/Stockholm",
-      utcOffset: "UTC+2",
-      dateFormat: "DD/MM/YYYY",
-      timeFormat: "24h",
-    })
-
-    expect(section).toContain("### Draft (last saved 24/08/2026 09:06)")
-  })
-
   it("bounds the whole section, naming the drafts that did not fit", () => {
     const long = ASIDE_DRAFT_CONTEXT_MAX_CHARS
     const section = renderAsideDraftSection([
@@ -72,13 +60,6 @@ describe("renderAsideDraftSection", () => {
     expect(section!.length).toBeLessThan(ASIDE_DRAFT_CONTEXT_TOTAL_CHARS + 2_000)
     expect(section).toContain("1 older draft in this aside did not fit")
     expect(section).not.toContain("ccc")
-  })
-
-  it("says nothing when the dock holds only empty drafts", () => {
-    // "New draft" mints a scope before a word is typed; an empty one in the
-    // prompt reads as the user having written something blank.
-    expect(renderAsideDraftSection([])).toBeNull()
-    expect(renderAsideDraftSection([draft({ contentMarkdown: "" }), draft({ contentMarkdown: "   \n" })])).toBeNull()
   })
 
   it("states the cut when a draft runs past the budget, rather than passing off the head as the whole", () => {

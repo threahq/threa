@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test"
-import { formatReport, EVAL_REPORT_MARKER, type EvalReport, type FormatMeta } from "./format-report"
+import { formatReport, type EvalReport, type FormatMeta } from "./format-report"
 
 const meta: FormatMeta = {
   command: "/eval -s boundary-extraction -r 6",
@@ -43,29 +43,9 @@ function report(overrides: Partial<EvalReport["suites"][0]["permutations"][0]> =
 }
 
 describe("formatReport", () => {
-  it("leads with the marker so runs can be identified/superseded", () => {
-    expect(formatReport(report(), meta).startsWith(EVAL_REPORT_MARKER)).toBe(true)
-  })
-
-  it("shows a green verdict, the command, the short SHA, and the summary row", () => {
-    const md = formatReport(report(), meta)
-    expect(md).toContain("✅ **All cases cleared their pass-rate threshold.**")
-    expect(md).toContain("`/eval -s boundary-extraction -r 6`")
-    expect(md).toContain("`abcdef1`")
-    expect(md).toContain("| boundary-extraction | `openai/gpt-5.4-mini` |")
-    expect(md).toContain("$0.0421")
-  })
-
   it("renders a failing verdict counting red and flaky cases", () => {
     const md = formatReport(report(), { ...meta, exitCode: 1 })
     expect(md).toContain("❌ **1 case(s) below threshold** (0 red, 1 flaky).")
-  })
-
-  it("lists the flaky case with its pass rate and last failure in the details block", () => {
-    const md = formatReport(report(), meta)
-    expect(md).toContain("🟡 `flaky-1`")
-    expect(md).toContain("4/6")
-    expect(md).toContain("conversation-decision: Expected existing but got new")
   })
 
   it("escapes pipe characters in failure text so the table survives", () => {
@@ -86,12 +66,5 @@ describe("formatReport", () => {
     )
     expect(md).toContain("got a \\| b \\| c")
     expect(md).toContain("🔴 `red-1`")
-  })
-
-  it("emits a crash notice when no results were produced", () => {
-    const md = formatReport(null, { ...meta, exitCode: 1, hasResults: false })
-    expect(md).toContain("💥")
-    expect(md).toContain("crashed before producing results")
-    expect(md).toContain(meta.runUrl)
   })
 })

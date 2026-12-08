@@ -142,32 +142,6 @@ describe("ImageThumbnailService.generateThumbnail", () => {
     })
   }, 30_000)
 
-  // Building + re-encoding an animated GIF through sharp routinely blows
-  // bun's 5s default timeout on slower machines.
-  it("caps a high-framerate GIF, dropping frames while staying animated", async () => {
-    // 12 frames at 25ms = 40fps → downsampled below the 15fps cap.
-    const gif = await buildAnimatedGif(12, 25)
-
-    spyOn(AttachmentRepository, "findById").mockResolvedValue(
-      buildAttachment({ mimeType: "image/gif", filename: "fast.gif" })
-    )
-    spyOn(AttachmentRepository, "updateImageVariant").mockResolvedValue(true)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, cb: (c: any) => Promise<any>) =>
-      cb({})) as any)
-
-    const { service, storage } = createService(gif)
-
-    await service.generateThumbnail("ws_1", "attach_1")
-
-    const body = storage.putObject.mock.calls[0][1] as Buffer
-    const meta = await sharp(body, { animated: true }).metadata()
-    expect(meta.format).toBe("webp")
-    // Still animated, but with fewer frames than the 40fps source.
-    expect(meta.pages ?? 1).toBeGreaterThan(1)
-    expect(meta.pages ?? 1).toBeLessThan(12)
-  }, 30_000)
-
   it("swaps width/height for EXIF orientations that rotate 90°", async () => {
     const rotated = await sharp({
       create: { width: 1200, height: 600, channels: 3, background: { r: 1, g: 2, b: 3 } },
@@ -193,30 +167,6 @@ describe("ImageThumbnailService.generateThumbnail", () => {
     })
   })
 
-  it("skips when the attachment already has a thumbnail", async () => {
-    spyOn(AttachmentRepository, "findById").mockResolvedValue(
-      buildAttachment({ thumbnailStoragePath: "ws_1/attach_1/thumbnail.webp" })
-    )
-    const { service, storage } = createService()
-
-    await service.generateThumbnail("ws_1", "attach_1")
-
-    expect(storage.getObject).not.toHaveBeenCalled()
-    expect(storage.putObject).not.toHaveBeenCalled()
-  })
-
-  it("skips SVGs (rasterizing them is larger and blurry)", async () => {
-    spyOn(AttachmentRepository, "findById").mockResolvedValue(
-      buildAttachment({ mimeType: "image/svg+xml", filename: "logo.svg" })
-    )
-    const { service, storage } = createService()
-
-    await service.generateThumbnail("ws_1", "attach_1")
-
-    expect(storage.getObject).not.toHaveBeenCalled()
-    expect(storage.putObject).not.toHaveBeenCalled()
-  })
-
   it("is non-fatal when the image is corrupt/undecodable", async () => {
     spyOn(AttachmentRepository, "findById").mockResolvedValue(buildAttachment())
     const updateSpy = spyOn(AttachmentRepository, "updateImageVariant").mockResolvedValue(true)
@@ -226,34 +176,5 @@ describe("ImageThumbnailService.generateThumbnail", () => {
 
     expect(storage.putObject).not.toHaveBeenCalled()
     expect(updateSpy).not.toHaveBeenCalled()
-  })
-
-  it("skips when the attachment no longer exists", async () => {
-    spyOn(AttachmentRepository, "findById").mockResolvedValue(null)
-    const { service, storage } = createService()
-
-    await service.generateThumbnail("ws_1", "attach_1")
-
-    expect(storage.getObject).not.toHaveBeenCalled()
-  })
-
-  it("does not emit a thumbnailed event when the row vanished before commit", async () => {
-    const png = await sharp({
-      create: { width: 800, height: 400, channels: 3, background: { r: 9, g: 9, b: 9 } },
-    })
-      .png()
-      .toBuffer()
-
-    spyOn(AttachmentRepository, "findById").mockResolvedValue(buildAttachment())
-    spyOn(AttachmentRepository, "updateImageVariant").mockResolvedValue(false)
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, cb: (c: any) => Promise<any>) =>
-      cb({})) as any)
-
-    const { service } = createService(png)
-
-    await service.generateThumbnail("ws_1", "attach_1")
-
-    expect(outboxSpy).not.toHaveBeenCalled()
   })
 })

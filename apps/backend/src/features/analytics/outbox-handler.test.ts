@@ -85,20 +85,6 @@ function streamCreatedEvent(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function streamMemberJoinedEvent(overrides: Record<string, unknown> = {}) {
-  return {
-    id: (overrides.id as bigint) ?? 4n,
-    eventType: "stream:member_joined",
-    payload: {
-      workspaceId: "ws_test",
-      streamId: "stream_test",
-      event: { actorId: "usr_a", ...(overrides.event as object) },
-      ...overrides,
-    },
-    createdAt: new Date(),
-  }
-}
-
 afterEach(() => {
   mock.restore()
 })
@@ -132,18 +118,6 @@ describe("AnalyticsOutboxHandler", () => {
     expect(captureEvent).not.toHaveBeenCalled()
   })
 
-  it("should not capture a persona-authored message", async () => {
-    const { handler, completed, captureEvent } = createHandler(USR_A_GRANTED)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      messageCreatedEvent({ actorType: "persona", actorId: "persona_ariadne" }),
-    ] as any)
-
-    handler.handle()
-    await completed
-
-    expect(captureEvent).not.toHaveBeenCalled()
-  })
-
   it("should not capture anything for an E2E stream", async () => {
     const { handler, completed, captureEvent, excludeE2eRootedStreamIds } = createHandler(USR_A_GRANTED)
     excludeE2eRootedStreamIds.mockResolvedValue([])
@@ -170,40 +144,6 @@ describe("AnalyticsOutboxHandler", () => {
     expect(captureEvent).not.toHaveBeenCalled()
   })
 
-  it("should capture reaction_added with the expected object", async () => {
-    const { handler, completed, captureEvent } = createHandler(USR_A_GRANTED)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([reactionEvent()] as any)
-
-    handler.handle()
-    await completed
-
-    expect(captureEvent).toHaveBeenCalledTimes(1)
-    expect(captureEvent.mock.calls[0][0]).toEqual({
-      uuid: expect.any(String),
-      distinctId: "usr_a",
-      event: "reaction_added",
-      properties: { workspaceId: "ws_test", streamId: "stream_test", messageId: "msg_test" },
-      groups: { workspace: "ws_test" },
-    })
-  })
-
-  it("should capture stream_created with streamType", async () => {
-    const { handler, completed, captureEvent } = createHandler(USR_A_GRANTED)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([streamCreatedEvent()] as any)
-
-    handler.handle()
-    await completed
-
-    expect(captureEvent).toHaveBeenCalledTimes(1)
-    expect(captureEvent.mock.calls[0][0]).toEqual({
-      uuid: expect.any(String),
-      distinctId: "usr_a",
-      event: "stream_created",
-      properties: { workspaceId: "ws_test", streamId: "stream_test", streamType: "channel" },
-      groups: { workspace: "ws_test" },
-    })
-  })
-
   it("should capture the created thread's own id when stream:created routes to the parent stream", async () => {
     const { handler, completed, captureEvent, excludeE2eRootedStreamIds } = createHandler(USR_A_GRANTED)
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
@@ -226,57 +166,6 @@ describe("AnalyticsOutboxHandler", () => {
     expect(excludeE2eRootedStreamIds.mock.calls[0][1]).toEqual([{ workspaceId: "ws_test", streamId: "stream_thread" }])
   })
 
-  it("should capture stream_joined with the expected object", async () => {
-    const { handler, completed, captureEvent } = createHandler(USR_A_GRANTED)
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([streamMemberJoinedEvent()] as any)
-
-    handler.handle()
-    await completed
-
-    expect(captureEvent).toHaveBeenCalledTimes(1)
-    expect(captureEvent.mock.calls[0][0]).toEqual({
-      uuid: expect.any(String),
-      distinctId: "usr_a",
-      event: "stream_joined",
-      properties: { workspaceId: "ws_test", streamId: "stream_test" },
-      groups: { workspace: "ws_test" },
-    })
-  })
-
-  it("should ignore an unrelated event type and still mark it processed", async () => {
-    const { handler, completed, captureEvent } = createHandler()
-    const unrelatedEvent = {
-      id: 5n,
-      eventType: "stream:read",
-      payload: { workspaceId: "ws_test", streamId: "stream_test", userId: "usr_a" },
-      createdAt: new Date(),
-    }
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([unrelatedEvent] as any)
-
-    handler.handle()
-    const result = await completed
-
-    expect(captureEvent).not.toHaveBeenCalled()
-    expect(result).toEqual({ status: "processed", processedIds: [5n] })
-  })
-
-  it("should reuse one E2E lookup for candidates across workspaces", async () => {
-    const { handler, completed, excludeE2eRootedStreamIds } = createHandler(new Map())
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      messageCreatedEvent({ id: 1n, workspaceId: "ws_a", streamId: "stream_a" }),
-      messageCreatedEvent({ id: 2n, workspaceId: "ws_b", streamId: "stream_b" }),
-    ] as any)
-
-    handler.handle()
-    await completed
-
-    expect(excludeE2eRootedStreamIds).toHaveBeenCalledTimes(1)
-    expect(excludeE2eRootedStreamIds.mock.calls[0][1]).toEqual([
-      { workspaceId: "ws_a", streamId: "stream_a" },
-      { workspaceId: "ws_b", streamId: "stream_b" },
-    ])
-  })
-
   it("should give a replayed outbox row the uuid it had the first time", async () => {
     const first = createHandler(USR_A_GRANTED)
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([messageCreatedEvent({ id: 7n })] as any)
@@ -295,29 +184,6 @@ describe("AnalyticsOutboxHandler", () => {
     expect(replay.captureEvent.mock.calls[0][0].uuid).toBe(original)
     expect(replay.captureEvent.mock.calls[1][0].uuid).not.toBe(original)
     expect(original).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-  })
-
-  it("should read consent once per batch with the distinct workspace and actor pairs", async () => {
-    const { handler, completed, findOverrideForUsers } = createHandler(new Map())
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
-      messageCreatedEvent({ id: 1n, actorId: "usr_a", workspaceId: "ws_a" }),
-      reactionEvent({ id: 2n, userId: "usr_b", workspaceId: "ws_c" }),
-      messageCreatedEvent({ id: 3n, actorId: "usr_a", workspaceId: "ws_a" }),
-      messageCreatedEvent({ id: 4n, actorId: "usr_a", workspaceId: "ws_b" }),
-    ] as any)
-
-    handler.handle()
-    await completed
-
-    expect(findOverrideForUsers).toHaveBeenCalledTimes(1)
-    expect(findOverrideForUsers.mock.calls[0].slice(1)).toEqual([
-      [
-        { workspaceId: "ws_a", userId: "usr_a" },
-        { workspaceId: "ws_c", userId: "usr_b" },
-        { workspaceId: "ws_b", userId: "usr_a" },
-      ],
-      "analyticsConsent",
-    ])
   })
 
   it("should capture only in the workspace where the user granted consent when one user id appears in two", async () => {

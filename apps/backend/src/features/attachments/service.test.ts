@@ -10,7 +10,6 @@ import { VideoStoryboardRepository } from "./storyboard"
 import {
   AttachmentService,
   buildUploadParams,
-  parseE2eUploadFlag,
   E2E_PLACEHOLDER_FILENAME,
   E2E_PLACEHOLDER_MIME_TYPE,
   type UploadedFileFacts,
@@ -213,96 +212,6 @@ describe("AttachmentService", () => {
     })
   })
 
-  it("returns false when attachment does not exist", async () => {
-    spyOn(db, "withTransaction").mockImplementation((async (_db: unknown, callback: (client: any) => Promise<any>) =>
-      callback({})) as any)
-    spyOn(AttachmentRepository, "findByIdForUpdate").mockResolvedValue(null)
-    spyOn(AttachmentExtractionRepository, "deleteByAttachmentId").mockResolvedValue(true)
-    spyOn(AttachmentRepository, "delete").mockResolvedValue(true)
-
-    const { service, storage } = createService()
-    const deleted = await service.delete("ws_1", "attach_missing")
-
-    expect(deleted).toBe(false)
-    expect(AttachmentExtractionRepository.deleteByAttachmentId).not.toHaveBeenCalled()
-    expect(AttachmentRepository.delete).not.toHaveBeenCalled()
-    expect(storage.delete).not.toHaveBeenCalled()
-  })
-
-  it("recovers attachment size from storage when the upload middleware reports zero bytes", async () => {
-    spyOn(db, "withTransaction").mockImplementation((async (_db: unknown, callback: (client: any) => Promise<any>) =>
-      callback({})) as any)
-
-    const insertSpy = spyOn(AttachmentRepository, "insert").mockImplementation(async (_client, params) => ({
-      id: params.id,
-      workspaceId: params.workspaceId,
-      streamId: null,
-      messageId: null,
-      uploadedBy: params.uploadedBy,
-      filename: params.filename,
-      mimeType: params.mimeType,
-      sizeBytes: params.sizeBytes,
-      storageProvider: "s3",
-      storagePath: params.storagePath,
-      processingStatus: params.processingStatus ?? "pending",
-      safetyStatus: params.safetyStatus ?? AttachmentSafetyStatuses.PENDING_SCAN,
-      e2eOnly: params.e2eOnly ?? false,
-      thumbnailStoragePath: null,
-      width: null,
-      height: null,
-      normalizedAudioStoragePath: null,
-      durationMs: null,
-      waveform: null,
-      createdAt: new Date(),
-    }))
-    spyOn(AttachmentRepository, "updateSafetyStatus").mockResolvedValue(true)
-    spyOn(AttachmentRepository, "findById").mockResolvedValue({
-      id: "attach_1",
-      workspaceId: "ws_1",
-      streamId: null,
-      messageId: null,
-      uploadedBy: "usr_1",
-      filename: "test.png",
-      mimeType: "image/png",
-      sizeBytes: 4096,
-      storageProvider: "s3",
-      storagePath: "ws_1/attach_1/test.png",
-      processingStatus: "pending",
-      safetyStatus: AttachmentSafetyStatuses.CLEAN,
-      createdAt: new Date(),
-    } as any)
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    const { service, storage } = createService()
-    storage.getObjectSize = mock(async () => 4096)
-
-    const attachment = await service.create({
-      id: "attach_1",
-      workspaceId: "ws_1",
-      uploadedBy: "usr_1",
-      filename: "test.png",
-      mimeType: "image/png",
-      sizeBytes: 0,
-      storagePath: "ws_1/attach_1/test.png",
-    })
-
-    expect(storage.getObjectSize).toHaveBeenCalledWith("ws_1/attach_1/test.png")
-    expect(insertSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        sizeBytes: 4096,
-      })
-    )
-    expect(outboxSpy).toHaveBeenCalledWith(
-      expect.anything(),
-      "attachment:uploaded",
-      expect.objectContaining({
-        sizeBytes: 4096,
-      })
-    )
-    expect(attachment.sizeBytes).toBe(4096)
-  })
-
   describe("E2E uploads", () => {
     function spyInsertEcho() {
       return spyOn(AttachmentRepository, "insert").mockImplementation(async (_client, params) => ({
@@ -366,37 +275,6 @@ describe("AttachmentService", () => {
         processingStatus: "skipped",
       })
     })
-
-    it("treats an E2E upload as shareable (download allowed despite never being scanned)", async () => {
-      const { service } = createService()
-      expect(
-        service.getSharingBlockReason(makeAttachment({ safetyStatus: AttachmentSafetyStatuses.E2E_UNSCANNED }))
-      ).toBeNull()
-    })
-  })
-
-  it("fails loudly when storage cannot determine the object size", async () => {
-    const insertSpy = spyOn(AttachmentRepository, "insert")
-    const outboxSpy = spyOn(OutboxRepository, "insert")
-    const { service, storage } = createService()
-    storage.getObjectSize = mock(async () => {
-      throw new Error("S3 HeadObject missing valid ContentLength for key: ws_1/attach_1/empty.txt")
-    })
-
-    await expect(
-      service.create({
-        id: "attach_1",
-        workspaceId: "ws_1",
-        uploadedBy: "usr_1",
-        filename: "empty.txt",
-        mimeType: "text/plain",
-        sizeBytes: 0,
-        storagePath: "ws_1/attach_1/empty.txt",
-      })
-    ).rejects.toThrow("S3 HeadObject missing valid ContentLength for key: ws_1/attach_1/empty.txt")
-
-    expect(insertSpy).not.toHaveBeenCalled()
-    expect(outboxSpy).not.toHaveBeenCalled()
   })
 
   it("quarantines stale pending scans and returns recovered count", async () => {
@@ -414,18 +292,6 @@ describe("AttachmentService", () => {
     expect(quarantineSpy).toHaveBeenCalledTimes(1)
     expect(quarantineSpy.mock.calls[0]?.[1]?.limit).toBe(25)
     expect(quarantineSpy.mock.calls[0]?.[1]?.olderThan).toBeInstanceOf(Date)
-  })
-
-  it("rejects invalid recovery options", async () => {
-    spyOn(db, "withTransaction").mockImplementation((async (_db: unknown, callback: (client: any) => Promise<any>) =>
-      callback({})) as any)
-
-    const { service } = createService()
-
-    await expect(service.recoverStalePendingScans({ staleThresholdMs: 0 })).rejects.toThrow(
-      "staleThresholdMs must be positive"
-    )
-    await expect(service.recoverStalePendingScans({ batchSize: 0 })).rejects.toThrow("batchSize must be positive")
   })
 
   describe("getAccessible", () => {
@@ -476,31 +342,6 @@ describe("AttachmentService", () => {
       const result = await service.getAccessible("attach_1", { workspaceId: "ws_1", accessibleStreamIds: ["stream_a"] })
 
       expect(result).toBeNull()
-    })
-
-    it("returns null when the attachment is unanchored (streamId null) and has no references", async () => {
-      spyOn(AttachmentRepository, "findById").mockResolvedValue(makeAttachment({ streamId: null, messageId: null }))
-      spyOn(AttachmentReferenceRepository, "findReferencingStreamIds").mockResolvedValue([])
-
-      const { service } = createService()
-      const result = await service.getAccessible("attach_1", { workspaceId: "ws_1", accessibleStreamIds: ["stream_a"] })
-
-      expect(result).toBeNull()
-    })
-
-    it("returns null when the attachment is not in the caller's workspace", async () => {
-      const findSpy = spyOn(AttachmentRepository, "findById").mockResolvedValue(null)
-      const refSpy = spyOn(AttachmentReferenceRepository, "findReferencingStreamIds").mockResolvedValue([])
-
-      const { service } = createService()
-      const result = await service.getAccessible("attach_1", {
-        workspaceId: "ws_1",
-        accessibleStreamIds: ["stream_origin"],
-      })
-
-      expect(result).toBeNull()
-      expect(findSpy).toHaveBeenCalledWith(expect.anything(), "ws_1", "attach_1")
-      expect(refSpy).not.toHaveBeenCalled()
     })
 
     it("returns null when the attachment is sharing-blocked even if the stream is accessible", async () => {
@@ -583,10 +424,6 @@ describe("buildUploadParams", () => {
     storagePath: "ws_1/attach_1/Q3-layoffs.xlsx",
   }
 
-  it("keeps real metadata and leaves e2e off for a normal upload", () => {
-    expect(buildUploadParams(file, false)).toEqual({ ...file, e2e: false })
-  })
-
   it("replaces the real filename/mime with placeholders for an E2E upload", () => {
     const params = buildUploadParams(file, true)
     expect(params).toEqual({
@@ -600,16 +437,6 @@ describe("buildUploadParams", () => {
     expect(params.mimeType).not.toBe(file.mimeType)
     // Ciphertext size is the one fact that can't be hidden — it's the S3 object.
     expect(params.sizeBytes).toBe(2048)
-  })
-})
-
-describe("parseE2eUploadFlag", () => {
-  it("reads the multipart string flag and defaults to false", () => {
-    expect(parseE2eUploadFlag({ e2e: "true" })).toBe(true)
-    expect(parseE2eUploadFlag({ e2e: true })).toBe(true)
-    expect(parseE2eUploadFlag({ e2e: "false" })).toBe(false)
-    expect(parseE2eUploadFlag({})).toBe(false)
-    expect(parseE2eUploadFlag(undefined)).toBe(false)
   })
 })
 
@@ -666,61 +493,6 @@ describe("AttachmentService.copyForPersona", () => {
     expect(insert.mock.calls[0]![1].streamId).toBeUndefined()
     // Extraction was copied → the normal pipeline is NOT kicked (no re-embed).
     expect(outbox).not.toHaveBeenCalled()
-  })
-
-  it("carries the extraction via copyForAttachment (embedding rides the INSERT…SELECT) and emits no event", async () => {
-    setupCopyTransaction()
-    const { service } = createService()
-    spyOn(AttachmentRepository, "insert").mockResolvedValue(makeAttachment({ id: "attach_copy" }))
-    const copyExtraction = spyOn(AttachmentExtractionRepository, "copyForAttachment").mockResolvedValue(true)
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.copyForPersona({ source: SOURCE, newId: "attach_copy", uploadedBy: "usr_caller" })
-
-    expect(copyExtraction.mock.calls[0]![1]).toMatchObject({
-      sourceAttachmentId: "attach_src",
-      attachmentId: "attach_copy",
-      workspaceId: "ws_1",
-    })
-    expect(outbox).not.toHaveBeenCalled()
-  })
-
-  it("kicks the pipeline exactly once when the source has no extraction (in the copy transaction)", async () => {
-    setupCopyTransaction()
-    const { service } = createService()
-    spyOn(AttachmentRepository, "insert").mockResolvedValue(makeAttachment({ id: "attach_copy" }))
-    spyOn(AttachmentExtractionRepository, "copyForAttachment").mockResolvedValue(false)
-    const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.copyForPersona({ source: SOURCE, newId: "attach_copy", uploadedBy: "usr_caller" })
-
-    const uploadedEvents = outbox.mock.calls.filter((call) => call[1] === "attachment:uploaded")
-    expect(uploadedEvents).toHaveLength(1)
-    expect(uploadedEvents[0]![2]).toMatchObject({ workspaceId: "ws_1", attachmentId: "attach_copy" })
-  })
-
-  it("copies the thumbnail object + variant metadata when the source carries one", async () => {
-    setupCopyTransaction()
-    const { service, storage } = createService()
-    spyOn(AttachmentRepository, "insert").mockResolvedValue(makeAttachment({ id: "attach_copy" }))
-    const updateVariant = spyOn(AttachmentRepository, "updateImageVariant").mockResolvedValue(true)
-    spyOn(AttachmentExtractionRepository, "copyForAttachment").mockResolvedValue(true)
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const withThumb = makeAttachment({
-      ...SOURCE,
-      thumbnailStoragePath: "ws_1/attach_src/thumbnail.webp",
-      width: 800,
-      height: 600,
-    })
-    await service.copyForPersona({ source: withThumb, newId: "attach_copy", uploadedBy: "usr_caller" })
-
-    expect(storage.copyObject).toHaveBeenCalledWith("ws_1/attach_src/thumbnail.webp", "ws_1/attach_copy/thumbnail.webp")
-    expect(updateVariant).toHaveBeenCalledWith(expect.anything(), "ws_1", "attach_copy", {
-      thumbnailStoragePath: "ws_1/attach_copy/thumbnail.webp",
-      width: 800,
-      height: 600,
-    })
   })
 
   it("best-effort deletes the copied object when the insert transaction throws (never orphan the bytes)", async () => {

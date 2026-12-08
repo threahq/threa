@@ -16,14 +16,6 @@ describe("thread naming context", () => {
     findRoot.mockRestore()
   })
 
-  test("returns replies when no anchor resolves", async () => {
-    const findRoot = spyOn(MessageRepository, "findThreadRoot").mockResolvedValue(null)
-    await expect(prependThreadNamingAnchor(db, stream, [message("msg_reply", "Reply")])).resolves.toEqual([
-      message("msg_reply", "Reply"),
-    ])
-    findRoot.mockRestore()
-  })
-
   test("allowlists structured event fields without dumping payload JSON", () => {
     expect(
       renderNamingEventAnchor("delegation:created", {

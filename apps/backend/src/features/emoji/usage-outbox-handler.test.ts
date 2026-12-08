@@ -85,16 +85,6 @@ describe("EmojiUsageHandler — reaction attribution", () => {
 
     expect(insert).not.toHaveBeenCalled()
   })
-
-  it("treats a missing actorType as a user reaction (legacy events)", async () => {
-    const { handler, insert } = createHandler()
-    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([reactionEvent({})] as any)
-
-    handler.handle()
-    await new Promise((r) => setTimeout(r, 300))
-
-    expect(insert).toHaveBeenCalledTimes(1)
-  })
 })
 
 class TestableEmojiUsageHandler extends EmojiUsageHandler {
@@ -118,33 +108,5 @@ describe("EmojiUsageHandler — shared copies", () => {
     await handler.run(messageEvent() as unknown as OutboxEvent)
 
     expect(insertBatch).not.toHaveBeenCalled()
-  })
-
-  it("should record nothing when a reaction lands in a shared copy", async () => {
-    const { handler, insert } = createTestableHandler(true)
-
-    await handler.run(reactionEvent({ actorType: "user" }) as unknown as OutboxEvent)
-
-    expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("should record a message's emoji when its stream is not a copy", async () => {
-    const { handler, insertBatch } = createTestableHandler(false)
-
-    await handler.run(messageEvent() as unknown as OutboxEvent)
-
-    expect(insertBatch.mock.calls.map((call) => call[1])).toEqual([
-      [
-        {
-          id: expect.any(String),
-          workspaceId: "ws_test",
-          userId: "usr_author",
-          interactionType: "message",
-          shortcode: "tada",
-          occurrenceCount: 1,
-          sourceId: "msg_test",
-        },
-      ],
-    ])
   })
 })

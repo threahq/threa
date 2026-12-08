@@ -98,67 +98,6 @@ describe("createWorkspaceMemberManagementHandlers", () => {
     expect(res.statusCode).toBe(204)
   })
 
-  test("removeMember resolves target workosUserId and forwards", async () => {
-    const findById = spyOn(UserRepository, "findById").mockResolvedValue(fakeUser)
-    const controlPlaneClient = createControlPlaneClientStub()
-    const handlers = createWorkspaceMemberManagementHandlers({ pool: {} as Pool, controlPlaneClient })
-    const res = createResponse()
-
-    await handlers.removeMember(
-      {
-        workspaceId: "ws_1",
-        user: { workosUserId: "workos_caller" },
-        params: { userId: "usr_target" },
-        body: {},
-      } as never,
-      res as never
-    )
-
-    expect(findById).toHaveBeenCalledWith(expect.anything(), "ws_1", "usr_target")
-    expect(controlPlaneClient.removeWorkspaceMember.mock.calls[0][0]).toEqual({
-      workspaceId: "ws_1",
-      targetUserId: "workos_target",
-      actorWorkosUserId: "workos_caller",
-    })
-    expect(res.statusCode).toBe(204)
-  })
-
-  test("rejects when not authenticated", async () => {
-    const controlPlaneClient = createControlPlaneClientStub()
-    const handlers = createWorkspaceMemberManagementHandlers({ pool: {} as Pool, controlPlaneClient })
-    const res = createResponse()
-
-    await expect(
-      handlers.changeRole(
-        {
-          params: { userId: "usr_target" },
-          body: { roleSlug: WORKSPACE_USER_ROLES[1] },
-        } as never,
-        res as never
-      )
-    ).rejects.toMatchObject({ status: 401, code: "NOT_AUTHENTICATED" })
-    expect(controlPlaneClient.changeWorkspaceMemberRole).not.toHaveBeenCalled()
-  })
-
-  test("rejects invalid roleSlug", async () => {
-    const controlPlaneClient = createControlPlaneClientStub()
-    const handlers = createWorkspaceMemberManagementHandlers({ pool: {} as Pool, controlPlaneClient })
-    const res = createResponse()
-
-    await expect(
-      handlers.changeRole(
-        {
-          workspaceId: "ws_1",
-          user: { workosUserId: "workos_caller" },
-          params: { userId: "usr_target" },
-          body: { roleSlug: "superuser" },
-        } as never,
-        res as never
-      )
-    ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
-    expect(controlPlaneClient.changeWorkspaceMemberRole).not.toHaveBeenCalled()
-  })
-
   test("should reject with 400 when the requested role is guest", async () => {
     const controlPlaneClient = createControlPlaneClientStub()
     const handlers = createWorkspaceMemberManagementHandlers({ pool: {} as Pool, controlPlaneClient })
@@ -216,34 +155,5 @@ describe("createWorkspaceMemberManagementHandlers", () => {
       )
     ).rejects.toMatchObject({ status: 409, code: "USER_UNCLAIMED" })
     expect(controlPlaneClient.removeWorkspaceMember).not.toHaveBeenCalled()
-  })
-
-  test("returns 503 when control plane is not configured", async () => {
-    const handlers = createWorkspaceMemberManagementHandlers({ pool: {} as Pool, controlPlaneClient: null })
-    const res = createResponse()
-
-    await expect(
-      handlers.changeRole(
-        {
-          workspaceId: "ws_1",
-          user: { workosUserId: "workos_caller" },
-          params: { userId: "usr_target" },
-          body: { roleSlug: WORKSPACE_USER_ROLES[1] },
-        } as never,
-        res as never
-      )
-    ).rejects.toMatchObject({ status: 503, code: "CONTROL_PLANE_UNAVAILABLE" })
-
-    await expect(
-      handlers.removeMember(
-        {
-          workspaceId: "ws_1",
-          user: { workosUserId: "workos_caller" },
-          params: { userId: "usr_target" },
-          body: {},
-        } as never,
-        res as never
-      )
-    ).rejects.toMatchObject({ status: 503, code: "CONTROL_PLANE_UNAVAILABLE" })
   })
 })

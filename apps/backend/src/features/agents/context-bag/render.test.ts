@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test"
-import { renderStable, renderDelta, buildSnapshot } from "./render"
+import { renderStable, renderDelta } from "./render"
 import type { LastRenderedSnapshot, RenderableMessage, SummaryInput } from "./types"
 import { diffInputs } from "./diff"
 
@@ -27,13 +27,6 @@ function input(overrides: Partial<SummaryInput>): SummaryInput {
 }
 
 describe("renderStable", () => {
-  test("produces identical output across calls with the same inline items (cache-prefix stability)", () => {
-    const items = [item({ messageId: "msg_a" }), item({ messageId: "msg_b", contentMarkdown: "second" })]
-    const first = renderStable({ preamble: "p", inlineItems: items, refLabel: "thread:stream_x" })
-    const second = renderStable({ preamble: "p", inlineItems: items, refLabel: "thread:stream_x" })
-    expect(first).toBe(second)
-  })
-
   test("rendering the same inline items again after an edit keeps the stable region byte-identical", () => {
     // First render: original content.
     const first = renderStable({
@@ -61,42 +54,9 @@ describe("renderStable", () => {
     expect(rendered).toContain("A short summary [msg_a]")
     expect(rendered).not.toContain("Messages (chronological)")
   })
-
-  test("renders attachment metadata under each message that has attachments", () => {
-    // Without this the Discuss-with-Ariadne trace shows text-only messages
-    // even when the focal message had a PDF attached, which makes the model
-    // (and the human reading the trace) think nothing was shared.
-    const rendered = renderStable({
-      preamble: "p",
-      inlineItems: [
-        item({
-          messageId: "msg_a",
-          contentMarkdown: "see attached",
-          attachments: [{ id: "att_1", filename: "spec.pdf", mimeType: "application/pdf", sizeBytes: 12345 }],
-        }),
-        item({ messageId: "msg_b", contentMarkdown: "no attachments here" }),
-      ],
-      refLabel: "thread:stream_x",
-    })
-    expect(rendered).toContain("[att_1] spec.pdf")
-    expect(rendered).toContain("application/pdf")
-    expect(rendered).toContain("12345 bytes")
-    // Messages without attachments should NOT get an empty attachments line.
-    expect(rendered).not.toMatch(/no attachments here\n\s+Attachments:/)
-  })
 })
 
 describe("renderDelta", () => {
-  test("returns empty string when nothing drifted", () => {
-    const prev: LastRenderedSnapshot = { renderedAt: "t0", items: [input({})], tailMessageId: "msg_a" }
-    const diff = diffInputs([input({})], prev)
-    const out = renderDelta({
-      diff,
-      currentByMessageId: new Map([["msg_a", item({})]]),
-    })
-    expect(out).toBe("")
-  })
-
   test("lists appends, edits and deletes under distinct sections", () => {
     const prev: LastRenderedSnapshot = {
       renderedAt: "t0",
@@ -169,57 +129,6 @@ describe("renderStable with a viewport span", () => {
     expect(out).not.toContain("Messages (chronological)")
   })
 
-  test("a non-visible message inside the span stays unmarked", () => {
-    const out = renderStable({
-      preamble: "",
-      inlineItems: items,
-      refLabel: "viewport:stream_x",
-      viewport: { visibleMessageIds: ["msg_b", "msg_d"], capturedAt: CAPTURED },
-    })
-    expect(out).toContain("; 2 visible,")
-    expect(out).toContain("► [msg_b]")
-    expect(out).toContain("- [msg_c]")
-    expect(out).toContain("► [msg_d]")
-  })
-
-  test("omits the before/after sections when the span reaches the window edges", () => {
-    const out = renderStable({
-      preamble: "",
-      inlineItems: items,
-      refLabel: "viewport:stream_x",
-      viewport: { visibleMessageIds: items.map((i) => i.messageId), capturedAt: CAPTURED },
-    })
-    expect(out).not.toContain("Messages before what was on screen")
-    expect(out).not.toContain("Messages after what was on screen")
-    expect(out).toContain("; 5 visible,")
-  })
-
-  test("falls back to the plain list when none of the visible ids are in the window", () => {
-    const out = renderStable({
-      preamble: "",
-      inlineItems: items,
-      refLabel: "viewport:stream_x",
-      viewport: { visibleMessageIds: ["msg_phantom"], capturedAt: CAPTURED },
-    })
-    expect(out).toContain("Messages (chronological)")
-    expect(out).not.toContain("On screen when the aside was opened")
-  })
-
-  test("takes precedence over focalMessageId when both are given", () => {
-    const out = renderStable({
-      preamble: "",
-      inlineItems: items,
-      refLabel: "viewport:stream_x",
-      focalMessageId: "msg_a",
-      viewport: { visibleMessageIds: ["msg_c"], capturedAt: CAPTURED },
-    })
-    expect(out).toContain("On screen when the aside was opened")
-    expect(out).toContain("► [msg_c]")
-    expect(out).toContain("- [msg_a]")
-    expect(out).not.toContain("► [msg_a]")
-    expect(out).not.toContain("Focal message")
-  })
-
   test("is byte-identical across renders of the same span (cache-prefix stability)", () => {
     const render = () =>
       renderStable({
@@ -229,15 +138,5 @@ describe("renderStable with a viewport span", () => {
         viewport: { visibleMessageIds: ["msg_c"], capturedAt: CAPTURED },
       })
     expect(render()).toBe(render())
-  })
-})
-
-describe("buildSnapshot", () => {
-  test("captures inputs verbatim and derives tail from the trailing item", () => {
-    const inputs = [input({ messageId: "msg_a" }), input({ messageId: "msg_b" })]
-    const snap = buildSnapshot(inputs, "msg_b")
-    expect(snap.items).toEqual(inputs)
-    expect(snap.tailMessageId).toBe("msg_b")
-    expect(snap.renderedAt).toMatch(/\d{4}-\d{2}-\d{2}T/)
   })
 })

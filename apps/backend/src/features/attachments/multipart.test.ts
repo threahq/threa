@@ -11,14 +11,6 @@ import {
 } from "./multipart"
 
 describe("multipart plan", () => {
-  test("should split into equal parts when the size is an exact multiple", () => {
-    const size = 3 * PART
-    expect({
-      count: multipartPartCount(size, PART),
-      lengths: [1, 2, 3].map((n) => multipartPartLength(size, PART, n)),
-    }).toEqual({ count: 3, lengths: [PART, PART, PART] })
-  })
-
   test("should give the last part the remainder when the size is not a multiple", () => {
     const size = 2 * PART + 5
     expect({

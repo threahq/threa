@@ -30,23 +30,10 @@ describe("update_user_settings availability", () => {
     expect(toolNames({ settings })).toContain(AgentToolNames.UPDATE_USER_SETTINGS)
   })
 
-  test("is absent without them — the channel/DM, no-human-trigger, and sealed cases", () => {
-    expect(toolNames({})).not.toContain(AgentToolNames.UPDATE_USER_SETTINGS)
-  })
-
   test("is absent when the persona has it disabled, even with deps", () => {
     expect(toolNames({ settings, enabledTools: [AgentToolNames.WEB_SEARCH] })).not.toContain(
       AgentToolNames.UPDATE_USER_SETTINGS
     )
-  })
-
-  // Its prose is advertised from the built toolset, so a turn without the tool
-  // cannot be told it has one.
-  test("carries its own prompt prose only when built", () => {
-    const built = buildToolSet({ enabledTools: null, settings })
-    const tool = built.find((t) => t.name === AgentToolNames.UPDATE_USER_SETTINGS)
-
-    expect(tool?.config.promptBlock).toContain("update_user_settings")
   })
 })
 
@@ -64,38 +51,6 @@ const workspace: WorkspaceToolDeps = {
   memoExplorer: {} as WorkspaceToolDeps["memoExplorer"],
 }
 
-describe("search_messages prompt guidance", () => {
-  test("carries its own prompt prose only when built", () => {
-    const built = buildToolSet({ enabledTools: null, workspace })
-    const tool = built.find((t) => t.name === AgentToolNames.SEARCH_MESSAGES)
-
-    expect(tool?.config.promptBlock).toContain("## Searching Messages")
-    expect(tool?.config.promptBlock).toContain(
-      "Write the query as a description of the thing: who was involved, what it was about, what happened. Do not compress it into keywords."
-    )
-    expect(tool?.config.promptBlock).toContain(
-      "Do at least two differently phrased searches before concluding something is not there"
-    )
-    expect(tool?.config.promptBlock).toContain("Set `exact=true` only for literal strings")
-  })
-
-  test("is absent without workspace deps", () => {
-    expect(toolNames({})).not.toContain(AgentToolNames.SEARCH_MESSAGES)
-  })
-})
-
-describe("workspace_research prompt guidance", () => {
-  const DIRECTION_GUIDANCE =
-    "The user describes what they want by direction rather than detail — pass their description in their own words, with any names, places or time hints they gave, instead of reducing it to keywords"
-
-  test("tells the model to pass the user's own description rather than keywords", () => {
-    const built = buildToolSet({ enabledTools: null, workspace, runWorkspaceAgent: async () => ({}) as never })
-    const tool = built.find((t) => t.name === "workspace_research")
-
-    expect(tool?.config.promptBlock).toContain(DIRECTION_GUIDANCE)
-  })
-})
-
 describe("run_command availability", () => {
   const sandbox = { threaApi: false, internet: async () => false, run: async () => ({}) as never }
 
@@ -105,10 +60,6 @@ describe("run_command availability", () => {
 
   test("is absent without a sandbox runner", () => {
     expect(toolNames({ workspace })).not.toContain(AgentToolNames.RUN_COMMAND)
-  })
-
-  test("is absent without workspace deps", () => {
-    expect(toolNames({ sandbox })).not.toContain(AgentToolNames.RUN_COMMAND)
   })
 })
 

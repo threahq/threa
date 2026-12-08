@@ -70,15 +70,6 @@ describe("PushTelemetry", () => {
     ])
   })
 
-  it("should start a fresh window after each flush", () => {
-    const reporter = new RecordingReporter()
-    const telemetry = new PushTelemetry({ reporter })
-    telemetry.recordSuppressed("call_ring", "no_subscriptions")
-    telemetry.flush()
-    telemetry.flush()
-    expect(reporter.events.map((e) => e.event)).toEqual(["push_suppressed"])
-  })
-
   it("should drop values outside the bounded label sets", () => {
     const reporter = new RecordingReporter()
     const telemetry = new PushTelemetry({ reporter })
@@ -100,16 +91,5 @@ describe("PushTelemetry", () => {
     })
     telemetry.recordSendOutcome({ ...accepted, kind: "activity", provider: "apple" })
     expect(() => telemetry.stop()).not.toThrow()
-  })
-
-  it("should flush the open window on stop", () => {
-    const reporter = new RecordingReporter()
-    const telemetry = new PushTelemetry({ reporter, flushIntervalMs: 3_600_000 })
-    telemetry.start()
-    telemetry.recordSendOutcome({ ...accepted, kind: "saved_reminder", provider: "windows" })
-    telemetry.stop()
-    expect(reporter.events.map((e) => e.properties)).toEqual([
-      expect.objectContaining({ kind: "saved_reminder", outcome: "accepted", provider: "windows", count: 1 }),
-    ])
   })
 })

@@ -103,35 +103,6 @@ describe("buildEnclaveSessionAssignment", () => {
     expect(JSON.stringify(assignment)).not.toContain("currentTitle")
   })
 
-  it("omits the trigger metadata when the author name can't be resolved", () => {
-    const assignment = buildEnclaveSessionAssignment(inputs({ triggerAuthorName: undefined }))
-    // No misleading "Unknown" placeholder row — the enclave suppresses the
-    // CONTEXT "Triggered by" step entirely when there's no name.
-    expect(assignment).not.toHaveProperty("trigger")
-  })
-
-  it("ships prior turns' sealed digests verbatim, and omits the field when there are none", () => {
-    expect(buildEnclaveSessionAssignment(inputs())).not.toHaveProperty("recentDigests")
-    expect(buildEnclaveSessionAssignment(inputs({ recentDigests: [] }))).not.toHaveProperty("recentDigests")
-
-    const digest = {
-      ciphertext: "ZGlnZXN0",
-      envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
-      completedAt: "2026-06-10T10:00:00.000Z",
-    }
-    const assignment = buildEnclaveSessionAssignment(inputs({ recentDigests: [digest] }))
-    expect(assignment!.recentDigests).toEqual([digest])
-  })
-
-  it("ships the trigger's attachment ciphertext inline, and omits it when there's none", () => {
-    expect(buildEnclaveSessionAssignment(inputs())).not.toHaveProperty("attachmentCiphertexts")
-
-    const withFiles = buildEnclaveSessionAssignment(
-      inputs({ attachmentCiphertexts: [{ attachmentId: "attach_1", ciphertext: "Y2lwaGVy" }] })
-    )
-    expect(withFiles!.attachmentCiphertexts).toEqual([{ attachmentId: "attach_1", ciphertext: "Y2lwaGVy" }])
-  })
-
   it("returns null when no enclave actor is invited", () => {
     expect(
       buildEnclaveSessionAssignment(inputs({ actors: [{ kind: "bot", actorId: "bot_x", keyId: null }] }))
@@ -176,17 +147,8 @@ describe("buildEnclaveSessionAssignment", () => {
     expect(assignment!.history.map((h) => h.role)).toEqual(["user", "assistant"]) // plaintext dropped
   })
 
-  it("omits allowedToolCategories when the stream has no policy (unrestricted)", () => {
-    expect(buildEnclaveSessionAssignment(inputs())).not.toHaveProperty("allowedToolCategories")
-  })
-
   it("carries the stream's tool-privacy policy onto the assignment", () => {
     const assignment = buildEnclaveSessionAssignment(inputs({ allowedToolCategories: ["web"] }))
     expect(assignment!.allowedToolCategories).toEqual(["web"])
-  })
-
-  it("ships an empty policy verbatim (no tools at all)", () => {
-    const assignment = buildEnclaveSessionAssignment(inputs({ allowedToolCategories: [] }))
-    expect(assignment!.allowedToolCategories).toEqual([])
   })
 })

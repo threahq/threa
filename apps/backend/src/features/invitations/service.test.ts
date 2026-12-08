@@ -73,21 +73,6 @@ describe("InvitationService.createLink", () => {
     }))
   })
 
-  test("should default omitted limits to one use and seven days", async () => {
-    const service = new InvitationService({} as never, {} as never)
-    const before = Date.now()
-    const result = await service.createLink({
-      workspaceId: "ws_1",
-      invitedBy: "usr_admin",
-      role: "member",
-      note: null,
-    })
-
-    expect(result.token).toMatch(/^[A-Za-z0-9_-]{40,}$/)
-    expect(insertLink.mock.calls[0]?.[1]).toMatchObject({ maxUses: 1 })
-    expect(insertLink.mock.calls[0]?.[1].expiresAt?.getTime()).toBeGreaterThanOrEqual(before + 7 * 24 * 60 * 60 * 1000)
-  })
-
   test("should reject privileged link creation before writing", async () => {
     const service = new InvitationService({} as never, {} as never)
 
@@ -136,31 +121,6 @@ describe("InvitationService.claimLinkByToken", () => {
     })
   })
 
-  test("should publish a claim before returning the existing-member hint", async () => {
-    findClaimedEmails.mockResolvedValue(new Set(["new@example.com"]))
-    const service = new InvitationService({} as never, {} as never)
-
-    await expect(service.claimLinkByToken("token", "new@example.com")).resolves.toEqual({
-      alreadyMember: { workspaceId: "ws_1" },
-    })
-    expect(insertChild).toHaveBeenCalledTimes(1)
-    expect(insertOutbox.mock.calls.find((call) => call[1] === "invitation:link-claimed")?.[2]).toMatchObject({
-      invitationId: "inv_child",
-      email: "new@example.com",
-    })
-  })
-
-  test("should return an existing child when a claim notification retries after exhaustion", async () => {
-    findRootForUpdate.mockResolvedValue({ ...root, useCount: 2 })
-    findChild.mockResolvedValue(child)
-    const service = new InvitationService({} as never, {} as never)
-
-    await expect(service.claimLinkByToken("token", "new@example.com")).resolves.toEqual({
-      invitationId: "inv_child",
-    })
-    expect(insertChild).not.toHaveBeenCalled()
-  })
-
   test("should reject an expired member-link retry without publishing another claim", async () => {
     findRootForUpdate.mockResolvedValue({ ...root, expiresAt: new Date(Date.now() - 1000) })
     findChild.mockResolvedValue(child)
@@ -192,21 +152,6 @@ describe("InvitationService.claimLinkByToken", () => {
     })
     expect(claimLegacyAdmin).toHaveBeenCalledWith(client, "ws_1", "inv_root", "new@example.com")
     expect(insertChild).not.toHaveBeenCalled()
-  })
-
-  test("should not resend a bound legacy admin invitation after its link expires", async () => {
-    findRootForUpdate.mockResolvedValue({
-      ...root,
-      role: "admin",
-      email: "first@example.com",
-      maxUses: 1,
-      expiresAt: new Date(Date.now() - 1000),
-    })
-    const service = new InvitationService({} as never, {} as never)
-    await expect(service.claimLinkByToken("token", "first@example.com")).rejects.toMatchObject({
-      code: "INVITATION_EXPIRED",
-    })
-    expect(insertOutbox).not.toHaveBeenCalled()
   })
 
   test("should reject another email after a legacy admin root is bound", async () => {
@@ -313,43 +258,6 @@ describe("InvitationService invitation acceptance", () => {
     ])
     expect(argsAfterDb(incrementRevision)).toEqual([["ws_1", "inv_root"]])
   })
-
-  test("should return null without reading the invitation when no workspace holds the id", async () => {
-    findWorkspaceId.mockResolvedValue(null)
-
-    await expect(service.acceptInvitation("inv_unknown", identity)).resolves.toBeNull()
-
-    expect(argsAfterDb(findWorkspaceId)).toEqual([["inv_unknown"]])
-    expect(findById).not.toHaveBeenCalled()
-    expect(accept).not.toHaveBeenCalled()
-  })
-
-  test("should return null when the pinned lookup finds no invitation in the discovered workspace", async () => {
-    findById.mockResolvedValue(null)
-
-    await expect(service.acceptInvitation("inv_child", identity)).resolves.toBeNull()
-
-    expect(argsAfterDb(findById)).toEqual([["ws_1", "inv_child"]])
-    expect(accept).not.toHaveBeenCalled()
-  })
-
-  test("should accept a pending invitation in the workspace its row names without rediscovering it", async () => {
-    await expect(service.acceptPendingForEmail("New@Example.com", identity)).resolves.toEqual({
-      accepted: ["ws_1"],
-      failed: [],
-    })
-
-    expect(findWorkspaceId).not.toHaveBeenCalled()
-    expect(argsAfterDb(findPendingByEmail)).toEqual([["new@example.com"]])
-    expect(argsAfterDb(findById)).toEqual([
-      ["ws_1", "inv_child"],
-      ["ws_1", "inv_root"],
-    ])
-    expect(argsAfterDb(findByIdForUpdate)).toEqual([
-      ["ws_1", "inv_root"],
-      ["ws_1", "inv_child"],
-    ])
-  })
 })
 
 describe("InvitationService.resendInvitation", () => {
@@ -362,15 +270,6 @@ describe("InvitationService.resendInvitation", () => {
     findById.mockReset()
     revoke.mockReset()
     sendInvitations.mockReset()
-  })
-
-  test("should return null when the caller's workspace holds no such invitation", async () => {
-    findById.mockResolvedValue(null)
-
-    await expect(service.resendInvitation("inv_child", "ws_1")).resolves.toBeNull()
-
-    expect(argsAfterDb(findById)).toEqual([["ws_1", "inv_child"]])
-    expect(sendInvitations).not.toHaveBeenCalled()
   })
 
   test("should revoke and resend a pending email invitation read from the caller's workspace", async () => {

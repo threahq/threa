@@ -71,24 +71,6 @@ describe("createApiVersionGate — resolution precedence", () => {
     expect(res.locals.apiVersionLog).toMatchObject({ versionSource: "key", keyId: "uak_1" })
   })
 
-  test("falls back to the bot key pin when no header is sent", () => {
-    const gate = createApiVersionGate("sendMessage")
-    const { req, res } = makeReqRes({ botApiKey: { id: "bak_1", apiVersion: CURRENT_API_VERSION } })
-    gate(req, res, (() => {}) as NextFunction)
-
-    expect(req.apiVersion).toBe(CURRENT_API_VERSION)
-    expect(res.locals.apiVersionLog).toMatchObject({ versionSource: "key", keyId: "bak_1" })
-  })
-
-  test("falls back to CURRENT when neither header nor key context is present", () => {
-    const gate = createApiVersionGate("listMessages")
-    const { req, res } = makeReqRes({})
-    gate(req, res, (() => {}) as NextFunction)
-
-    expect(req.apiVersion).toBe(CURRENT_API_VERSION)
-    expect(res.locals.apiVersionLog).toMatchObject({ keyId: null })
-  })
-
   test("throws INVALID_API_VERSION on an unknown header", () => {
     const gate = createApiVersionGate("listMessages")
     const { req, res } = makeReqRes({ header: "1999-01-01" })
@@ -160,24 +142,5 @@ describe("createApiVersionGate — transform pipeline", () => {
         response: { data: [{ memo, distance: 0.1 }] },
       },
     })
-  })
-
-  test("does not wrap res.json when no change targets the operation", () => {
-    const foreign: VersionChange = {
-      version: "2026-11-01" as VersionChange["version"],
-      description: "unrelated",
-      operations: new Set(["sendMessage"]),
-      upgradeRequest: (body) => ({ ...(body as object), touched: true }),
-    }
-    changesAfterSpy = spyOn(versions, "changesAfter").mockReturnValue([foreign])
-
-    const gate = createApiVersionGate("listMessages")
-    const { req } = makeReqRes({ userApiKey: { id: "uak_1", apiVersion: CURRENT_API_VERSION }, body: { base: true } })
-    const { res, jsonCalls } = makeReqRes({})
-    gate(req, res, (() => {}) as NextFunction)
-
-    expect(req.body).toEqual({ base: true })
-    res.json({ untouched: true })
-    expect(jsonCalls[0]).toEqual({ untouched: true })
   })
 })

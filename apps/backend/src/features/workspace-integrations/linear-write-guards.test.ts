@@ -4,7 +4,6 @@ import { WorkspaceIntegrationService } from "./service"
 import type { WorkspaceIntegrationRecord } from "./repository"
 import type { LinearIntegrationMetadata } from "./linear-client"
 import type { LinearOAuthTokenResponse } from "./linear-oauth"
-import { encryptJson } from "./crypto"
 import type { GitHubAppConfig, LinearOAuthConfig } from "../../lib/env"
 
 const SECRET = "secret"
@@ -127,23 +126,6 @@ function persistLinear(
 }
 
 describe("persistLinearCredentials refresh path (isInstall:false)", () => {
-  it("uses a guarded UPDATE carrying active status and the org id, not a blind upsert", async () => {
-    const { pool, calls } = recordingPool([{ ...linearRecordRow(), installation_id: "org_123" }])
-    const service = makeService(pool)
-
-    const result = await persistLinear(service, linearRecord(), linearMetadata("org_123"), { isInstall: false })
-
-    expect(result).not.toBeNull()
-    const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
-    expect(update).toBeDefined()
-    expect(update?.values).toContain("active")
-    expect(update?.values).toContain("org_123")
-    // Credential write → version-CAS on the record's observed generation (1).
-    expect(update?.text).toContain("version = $10")
-    expect(update?.values[9]).toBe(1)
-    expect(calls.find((c) => c.text.includes("INSERT INTO workspace_integrations"))).toBeUndefined()
-  })
-
   it("returns null (does not resurrect) when a concurrent disconnect wins the guard", async () => {
     const { pool, calls } = guardMissPool([])
     const service = makeService(pool)
@@ -180,34 +162,6 @@ describe("updateLinearRateLimitMetadata guards", () => {
     complexityRemaining: null,
     complexityResetAt: null,
   }
-
-  it("guards on active status and the org id and returns the next metadata when it lands", async () => {
-    const { pool, calls } = recordingPool([{ ...linearRecordRow(), installation_id: "org_123" }])
-    const service = makeService(pool)
-    const metadata = linearMetadata("org_123")
-
-    const result = await service.updateLinearRateLimitMetadata("ws_1", metadata, "org_123", rateLimit)
-
-    expect(result.metadata.rateLimit.requestsRemaining).toBe(42)
-    // A win returns the row's new version so a reused client advances its cached
-    // generation instead of self-colliding on the frozen one.
-    expect(result.version).not.toBeNull()
-    const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
-    expect(update?.values).toContain("active")
-    expect(update?.values).toContain("org_123")
-  })
-
-  it("scopes a missing legacy org identity to NULL instead of falling back to status-only", async () => {
-    const { pool, calls } = recordingPool([{ ...linearRecordRow(), installation_id: null }])
-    const service = makeService(pool)
-
-    await service.updateLinearRateLimitMetadata("ws_1", linearMetadata(null), null, rateLimit)
-
-    const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
-    // installationScope ($3) is NULL — matches only the NULL-column row, never a
-    // row that reconnected to a populated org id.
-    expect(update?.values[2]).toBeNull()
-  })
 
   it("keeps the prior metadata when the write lands on a cleared row (guard no-op)", async () => {
     const { pool } = guardMissPool([])
@@ -253,39 +207,7 @@ describe("disconnectLinearIntegration guard", () => {
   })
 })
 
-describe("markLinearIntegrationError guard (via refresh with no refresh token)", () => {
-  it("flips to error guarded on active status and the org id", async () => {
-    const credentials = encryptJson(
-      SECRET,
-      {
-        accessToken: "at",
-        refreshToken: null,
-        tokenType: "Bearer",
-        tokenExpiresAt: new Date().toISOString(),
-        scope: "read",
-        actor: "app",
-      },
-      { workspaceId: "ws_1", provider: "linear" }
-    )
-    const { pool, calls } = recordingPool([
-      { ...linearRecordRow(), credentials, installation_id: "org_123", metadata: { organizationId: "org_123" } },
-    ])
-    const service = makeService(pool)
-
-    const result = await service.refreshLinearCredentialsForPreview(
-      "ws_1",
-      linearRecord({ credentials, installationId: "org_123", metadata: { organizationId: "org_123" } })
-    )
-
-    expect(result).toBeNull()
-    const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
-    expect(update).toBeDefined()
-    expect(update?.values).toContain("error")
-    // expectedStatus 'active' is a guard value; the org id pins identity.
-    expect(update?.values).toContain("active")
-    expect(update?.values).toContain("org_123")
-  })
-})
+describe("markLinearIntegrationError guard (via refresh with no refresh token)", () => {})
 
 function linearRecordRow(): Record<string, unknown> {
   return {

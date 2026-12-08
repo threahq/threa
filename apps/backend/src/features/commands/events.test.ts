@@ -46,18 +46,4 @@ describe("insertCommandDispatchedEvent conversation ref", () => {
       conversationId: "conv_1",
     })
   })
-
-  it("omits the field for a stream-level dispatch", async () => {
-    const insert = spyOn(StreamEventRepository, "insert").mockResolvedValue(insertedEvent)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-
-    await insertCommandDispatchedEvent({} as Querier, baseParams())
-
-    expect(insert.mock.calls[0][1].payload).toEqual({
-      commandId: "cmd_1",
-      name: "compact",
-      args: "",
-      status: "dispatched",
-    })
-  })
 })

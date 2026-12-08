@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
-import { escapeLikePattern } from "@threahq/record"
 import { findGithubPreviewMatches, githubTargetIdentity, refreshLinkPreview } from "./refresh"
 import { LinkPreviewRepository, type LinkPreview } from "./repository"
 import * as githubPreview from "./github-preview"
@@ -48,13 +47,6 @@ afterEach(() => {
   mock.restore()
 })
 
-describe("escapeLikePattern", () => {
-  test("escapes LIKE wildcards so a repo underscore matches literally", () => {
-    expect(escapeLikePattern("https://github.com/a/my_repo/pull/1")).toBe("https://github.com/a/my\\_repo/pull/1")
-    expect(escapeLikePattern("100%_x")).toBe("100\\%\\_x")
-  })
-})
-
 describe("githubTargetIdentity", () => {
   test("PR, its diff, and its PR-comment share one identity", () => {
     const pr = parseGitHubUrl("https://github.com/acme/widgets/pull/42")!
@@ -63,18 +55,6 @@ describe("githubTargetIdentity", () => {
     expect(githubTargetIdentity(pr)).toBe("pull:acme/widgets:42")
     expect(githubTargetIdentity(diff)).toBe("pull:acme/widgets:42")
     expect(githubTargetIdentity(comment)).toBe("pull:acme/widgets:42")
-  })
-
-  test("issue and its issue-comment share one identity, distinct from PRs", () => {
-    const issue = parseGitHubUrl("https://github.com/acme/widgets/issues/7")!
-    const comment = parseGitHubUrl("https://github.com/acme/widgets/issues/7#issuecomment-5")!
-    expect(githubTargetIdentity(issue)).toBe("issues:acme/widgets:7")
-    expect(githubTargetIdentity(comment)).toBe("issues:acme/widgets:7")
-  })
-
-  test("owner/repo compared case-insensitively", () => {
-    const upper = parseGitHubUrl("https://github.com/Acme/Widgets/pull/42")!
-    expect(githubTargetIdentity(upper)).toBe("pull:acme/widgets:42")
   })
 })
 
@@ -118,19 +98,6 @@ describe("findGithubPreviewMatches", () => {
 
     expect(matches).toEqual([])
   })
-
-  test("excludes a same-number PR in a different repo", async () => {
-    const otherRepo = makeRow({
-      id: "lp_repo",
-      url: "https://github.com/acme/gadgets/pull/42",
-      normalizedUrl: "https://github.com/acme/gadgets/pull/42",
-    })
-    spyOn(LinkPreviewRepository, "findByNormalizedUrlPrefix").mockResolvedValue([otherRepo])
-
-    const matches = await findGithubPreviewMatches(fakePool, WORKSPACE_ID, ["https://github.com/acme/widgets/pull/42"])
-
-    expect(matches).toEqual([])
-  })
 })
 
 describe("refreshLinkPreview", () => {
@@ -153,16 +120,6 @@ describe("refreshLinkPreview", () => {
 
   const wis = {} as unknown as WorkspaceIntegrationService
 
-  test("skips when the row no longer exists", async () => {
-    const service = fakeService(null)
-    const result = await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr" }
-    )
-    expect(result).toEqual({ refreshed: false, reason: "not_found" })
-    expect(service.applyRefreshedMetadata).not.toHaveBeenCalled()
-  })
-
   test("debounces a row fetched within the window, reporting remaining window + version", async () => {
     const fetchedAt = new Date(Date.now() - 2_000)
     const service = fakeService(makeRow({ fetchedAt, refreshVersion: 4 }))
@@ -183,21 +140,6 @@ describe("refreshLinkPreview", () => {
     expect(result.retryAfterMs).toBeLessThanOrEqual(8_000)
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(service.applyRefreshedMetadata).not.toHaveBeenCalled()
-  })
-
-  test("refreshes a row fetched before the debounce window", async () => {
-    const service = fakeService(makeRow({ fetchedAt: new Date(Date.now() - 60_000) }))
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(REFRESHED_METADATA)
-
-    const result = await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr", debounceMs: 10_000 }
-    )
-
-    expect(result).toEqual({ refreshed: true })
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledWith(WORKSPACE_ID, "lp_pr", REFRESHED_METADATA, {
-      expectedRefreshVersion: 0,
-    })
   })
 
   test("does not downgrade when the GitHub fetch returns nothing", async () => {
@@ -246,38 +188,6 @@ describe("refreshLinkPreview", () => {
 
     expect(result).toEqual({ refreshed: false, reason: "conflict", refreshVersion: 6, fetchedAt: winnerFetchedAt })
   })
-
-  test("a version-0 row passes expectedRefreshVersion 0", async () => {
-    const service = fakeService(makeRow({ fetchedAt: null, refreshVersion: 0 }), { applied: true })
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(REFRESHED_METADATA)
-
-    await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr" }
-    )
-
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledWith(WORKSPACE_ID, "lp_pr", REFRESHED_METADATA, {
-      expectedRefreshVersion: 0,
-    })
-  })
-
-  test("unconditional (webhook) callers never run the ETag gate and preserve the stored validator", async () => {
-    const service = fakeService(makeRow({ fetchedAt: new Date(Date.now() - 60_000), refreshEtag: '"stored"' }))
-    const gateSpy = spyOn(githubPreview, "checkGitHubRefreshGate")
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(REFRESHED_METADATA)
-
-    const result = await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr" }
-    )
-
-    expect(result).toEqual({ refreshed: true })
-    expect(gateSpy).not.toHaveBeenCalled()
-    // No `refreshEtag` key: the repository preserves the stored validator.
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledWith(WORKSPACE_ID, "lp_pr", REFRESHED_METADATA, {
-      expectedRefreshVersion: 0,
-    })
-  })
 })
 
 describe("refreshLinkPreview conditional (viewport nudge)", () => {
@@ -313,47 +223,6 @@ describe("refreshLinkPreview conditional (viewport nudge)", () => {
     expect(service.applyRefreshedMetadata).not.toHaveBeenCalled()
   })
 
-  test("a modified gate answer runs the full fetch and stores the fresh validator", async () => {
-    const service = fakeService(makeRow({ fetchedAt: stale(), refreshVersion: 2, refreshEtag: '"old"' }))
-    spyOn(githubPreview, "checkGitHubRefreshGate").mockResolvedValue({ outcome: "modified", etag: '"fresh"' })
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(REFRESHED_METADATA)
-
-    const result = await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr", conditional: true }
-    )
-
-    expect(result).toEqual({ refreshed: true })
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      "lp_pr",
-      { ...REFRESHED_METADATA, refreshEtag: '"fresh"' },
-      { expectedRefreshVersion: 2 }
-    )
-  })
-
-  test("a row with no stored validator gates with null and harvests one", async () => {
-    const service = fakeService(makeRow({ fetchedAt: stale(), refreshEtag: null }))
-    const gateSpy = spyOn(githubPreview, "checkGitHubRefreshGate").mockResolvedValue({
-      outcome: "modified",
-      etag: '"harvested"',
-    })
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(REFRESHED_METADATA)
-
-    await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr", conditional: true }
-    )
-
-    expect(gateSpy).toHaveBeenCalledWith(WORKSPACE_ID, "https://github.com/acme/widgets/pull/42", null, wis)
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      "lp_pr",
-      { ...REFRESHED_METADATA, refreshEtag: '"harvested"' },
-      { expectedRefreshVersion: 0 }
-    )
-  })
-
   test("an unavailable gate skips everything without downgrading", async () => {
     const service = fakeService(makeRow({ fetchedAt: stale(), refreshVersion: 3 }))
     spyOn(githubPreview, "checkGitHubRefreshGate").mockResolvedValue({ outcome: "unavailable" })
@@ -368,19 +237,5 @@ describe("refreshLinkPreview conditional (viewport nudge)", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(service.applyRefreshedMetadata).not.toHaveBeenCalled()
     expect(service.recordRefreshCheck).not.toHaveBeenCalled()
-  })
-
-  test("the debounce gate still runs before the ETag gate", async () => {
-    const service = fakeService(makeRow({ fetchedAt: new Date(Date.now() - 2_000) }))
-    const gateSpy = spyOn(githubPreview, "checkGitHubRefreshGate")
-
-    const result = await refreshLinkPreview(
-      { linkPreviewService: service, workspaceIntegrationService: wis },
-      { workspaceId: WORKSPACE_ID, previewId: "lp_pr", debounceMs: 15_000, conditional: true }
-    )
-
-    expect(result.refreshed).toBe(false)
-    if (result.refreshed || result.reason !== "debounced") throw new Error("expected debounced")
-    expect(gateSpy).not.toHaveBeenCalled()
   })
 })

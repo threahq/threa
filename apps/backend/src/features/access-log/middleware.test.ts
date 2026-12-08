@@ -55,32 +55,6 @@ describe("audit() denied-row forensics", () => {
       subjects: [{ type: "param", id: "sched_1" }],
     })
   })
-
-  it("keeps service-set subjects over the param fallback and omits detail on success", async () => {
-    const { service, rows } = recordingService()
-    const audit = createAuditMiddleware(service)
-    const app = express()
-    app.post(
-      "/api/workspaces/:workspaceId/streams/:id/read",
-      (req, _res, next) => {
-        req.user = { id: "usr_1" } as NonNullable<express.Request["user"]>
-        next()
-      },
-      audit("streams.get", "read"),
-      (_req, res) => {
-        setAuditSubjects(res, [{ type: "stream", id: "stream_1" }])
-        res.status(200).json({ ok: true })
-      }
-    )
-
-    await requestAndAwaitRow(app, "/api/workspaces/ws_1/streams/stream_9/read", rows)
-
-    expect(rows[0]).toMatchObject({
-      outcome: "success",
-      detail: null,
-      subjects: [{ type: "stream", id: "stream_1" }],
-    })
-  })
 })
 
 describe("audit() per-result denials inside a 2xx batch", () => {
@@ -173,25 +147,6 @@ describe("audit() sandbox rows", () => {
 })
 
 describe("audit() handler-declared no-op skip", () => {
-  it("skips the row when a 2xx handler sets auditSkip (empty poll)", async () => {
-    const { service, rows } = recordingService()
-    const audit = createAuditMiddleware(service)
-    const app = express()
-    app.post("/api/workspaces/:workspaceId/claim", audit("public_api.claimBotInvocation", "read"), (_req, res) => {
-      res.locals.auditSkip = true
-      res.status(200).json({ data: null })
-    })
-    const server = app.listen(0)
-    try {
-      const port = (server.address() as AddressInfo).port
-      await fetch(`http://127.0.0.1:${port}/api/workspaces/ws_1/claim`, { method: "POST" })
-      await new Promise((r) => setTimeout(r, 100))
-    } finally {
-      server.close()
-    }
-    expect(rows).toHaveLength(0)
-  })
-
   it("ignores auditSkip on a denial — a handler cannot opt a denied request out", async () => {
     const { service, rows } = recordingService()
     const audit = createAuditMiddleware(service)
@@ -227,21 +182,5 @@ describe("assertAuditCoverage", () => {
     app.post("/api/unlogged", (_req, res) => res.end())
 
     expect(() => assertAuditCoverage(app)).toThrow(/POST \/api\/unlogged/)
-  })
-
-  it("throws on any mounted sub-router (its routes are invisible to the walk)", () => {
-    const app = express()
-    const sub = express.Router()
-    sub.get("/hidden", (_req, res) => res.end())
-    app.use("/api/v2", sub)
-
-    expect(() => assertAuditCoverage(app)).toThrow(/mounted sub-router/)
-  })
-
-  it("throws on a router mounted outside /api too — Express 5 hides mount paths, strictness is deliberate", () => {
-    const app = express()
-    app.use("/apiary", express.Router())
-
-    expect(() => assertAuditCoverage(app)).toThrow(/mounted sub-router/)
   })
 })

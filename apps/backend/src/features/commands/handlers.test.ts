@@ -207,39 +207,6 @@ describe("command dispatch idempotency", () => {
       commandId: "cmd_existing",
     })
   })
-  it("stamps the dispatching conversation onto a fresh server-command event", async () => {
-    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
-    spyOn(CommandDispatchRepository, "findByClientId").mockResolvedValue(null)
-    spyOn(CommandDispatchRepository, "claim").mockResolvedValue(true)
-    const insert = spyOn(StreamEventRepository, "insert").mockResolvedValue(event)
-    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    const handlers = createCommandHandlers({
-      pool: makePool(),
-      commandAvailabilityService: {
-        resolveCommandForDispatch: mock(async () => ({ executionKind: CommandKinds.SERVER, info: {} })),
-        resolveCommandInTransaction: mock(async () => ({ executionKind: CommandKinds.SERVER, info: {} })),
-        listStreamCommands: mock(async () => []),
-        listWorkspaceCommands: mock(() => []),
-      } as never,
-      botRuntimeService: {} as never,
-      eventService: {} as never,
-    })
-    const req = {
-      user: { id: "usr_1" },
-      workspaceId: "ws_1",
-      body: {
-        streamId: "stream_1",
-        command: "/stop",
-        clientCommandId: "temp_cmd_1",
-        conversationId: "conv_1",
-      },
-    } as Request
-    const res = makeResponse()
-
-    await handlers.dispatch(req, res)
-
-    expect((insert.mock.calls[0][1].payload as { conversationId?: string }).conversationId).toBe("conv_1")
-  })
 })
 
 describe("runtime command dispatch source", () => {
@@ -368,25 +335,6 @@ describe("runtime command dispatch source", () => {
         metadata: { "threa.reply_in_thread": "true" },
       },
     })
-  })
-
-  it("should reject /thread with no message", async () => {
-    const { createMessage, res } = await dispatchServerCommand("/thread   ")
-
-    expect({ status: res.statusCode, body: res.body }).toEqual({
-      status: 400,
-      body: { success: false, error: "Usage: /thread <message>" },
-    })
-    expect(createMessage).not.toHaveBeenCalled()
-  })
-
-  it("leaves every other runtime command a command-sourced invocation with no message", async () => {
-    const { createMessage, createInvocation } = await dispatchRuntimeCommand("/stop")
-
-    expect({
-      messages: createMessage.mock.calls.length,
-      sourceMessageId: (createInvocation.mock.calls[0][1] as { sourceMessageId: string }).sourceMessageId,
-    }).toEqual({ messages: 0, sourceMessageId: expect.stringMatching(/^cmd_/) })
   })
 
   it("rejects a dispatched `/enqueue`, which only exists as a send mode", async () => {

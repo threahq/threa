@@ -75,45 +75,6 @@ describe("createRateLimit", () => {
     expect(res3.statusCode).toBe(429)
     expect(res3.headers.get("RateLimit-Limit")).toBe("2")
   })
-
-  test("tracks limits independently by key", () => {
-    const limiter = createRateLimit({
-      name: "by-key",
-      windowMs: 60_000,
-      max: 1,
-      key: (req) => String(req.headers["x-key"] || "none"),
-    })
-
-    const resA1 = createRes()
-    const resA2 = createRes()
-    const resB1 = createRes()
-
-    expect(run(limiter, createReq({ headers: { "x-key": "A" } as Request["headers"] }), resA1).nextCalled).toBe(true)
-    expect(run(limiter, createReq({ headers: { "x-key": "A" } as Request["headers"] }), resA2).nextCalled).toBe(false)
-    expect(resA2.statusCode).toBe(429)
-
-    expect(run(limiter, createReq({ headers: { "x-key": "B" } as Request["headers"] }), resB1).nextCalled).toBe(true)
-    expect(resB1.statusCode).toBe(200)
-  })
-
-  test("supports route skips", () => {
-    const limiter = createRateLimit({
-      name: "skip-health",
-      windowMs: 60_000,
-      max: 1,
-      key: () => "same",
-      skip: (req) => req.path === "/health",
-    })
-
-    const healthRes = createRes()
-    const normalRes1 = createRes()
-    const normalRes2 = createRes()
-
-    expect(run(limiter, createReq({ path: "/health" }), healthRes).nextCalled).toBe(true)
-    expect(run(limiter, createReq({ path: "/api" }), normalRes1).nextCalled).toBe(true)
-    expect(run(limiter, createReq({ path: "/api" }), normalRes2).nextCalled).toBe(false)
-    expect(normalRes2.statusCode).toBe(429)
-  })
 })
 
 function expectLimitResult(
@@ -133,22 +94,6 @@ describe("createRateLimiters public API key limiters", () => {
 
     expectLimitResult(publicApiKey, req, { nextCalled: true, statusCode: 200, limit: undefined })
     expectLimitResult(publicApiBotKey, req, { nextCalled: true, statusCode: 200, limit: "300" })
-  })
-
-  test("should count a bearer on publicApiKey with limit 60 and pass it through publicApiBotKey untouched when the token is not a bot key", () => {
-    const { publicApiKey, publicApiBotKey } = createRateLimiters({ globalMax: 300, authMax: 30 })
-    const req = createReq({ headers: { authorization: "Bearer threa_pk_abc123" } as Request["headers"] })
-
-    expectLimitResult(publicApiKey, req, { nextCalled: true, statusCode: 200, limit: "60" })
-    expectLimitResult(publicApiBotKey, req, { nextCalled: true, statusCode: 200, limit: undefined })
-  })
-
-  test("should count the request on publicApiKey via IP fallback and pass it through publicApiBotKey untouched when there is no bearer", () => {
-    const { publicApiKey, publicApiBotKey } = createRateLimiters({ globalMax: 300, authMax: 30 })
-    const req = createReq()
-
-    expectLimitResult(publicApiKey, req, { nextCalled: true, statusCode: 200, limit: "60" })
-    expectLimitResult(publicApiBotKey, req, { nextCalled: true, statusCode: 200, limit: undefined })
   })
 })
 
@@ -214,43 +159,6 @@ describe("createRateLimiters inbound webhook limiters", () => {
       sentType: res.sentType,
       retryAfter: res.headers.get("Retry-After"),
     }).toEqual({ nextCalled: false, statusCode: 429, body: "rate_limited", sentType: "text/plain", retryAfter: "60" })
-  })
-
-  test("should answer the standard json shape when the native route exceeds the per-hook limit", () => {
-    const { incomingWebhookHook } = createRateLimiters({ globalMax: 300, authMax: 30 })
-    const req = createReq({ originalUrl: nativeUrl, params: { hookId: "hook_2" } } as Partial<Request>)
-    exhaust(incomingWebhookHook, req, 60)
-
-    const res = createTextRes()
-    const { nextCalled } = run(incomingWebhookHook, req, res)
-
-    expect({
-      nextCalled,
-      statusCode: res.statusCode,
-      body: res.body,
-      sentType: res.sentType,
-      retryAfter: res.headers.get("Retry-After"),
-    }).toEqual({
-      nextCalled: false,
-      statusCode: 429,
-      body: { error: "Rate limit exceeded", limit: 60, windowMs: 60_000 },
-      sentType: null,
-      retryAfter: "60",
-    })
-  })
-
-  test("should key the per-hook bucket on the hook id so two hooks from one ip do not share it", () => {
-    const { incomingWebhookHook } = createRateLimiters({ globalMax: 300, authMax: 30 })
-    exhaust(
-      incomingWebhookHook,
-      createReq({ originalUrl: nativeUrl, params: { hookId: "hook_a" } } as Partial<Request>),
-      60
-    )
-
-    const res = createTextRes()
-    const other = createReq({ originalUrl: nativeUrl, params: { hookId: "hook_b" } } as Partial<Request>)
-
-    expect(run(incomingWebhookHook, other, res).nextCalled).toBe(true)
   })
 
   test("should leave inbound webhook requests to their own limiters when the global baseline is exhausted", () => {

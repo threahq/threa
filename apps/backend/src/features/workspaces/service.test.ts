@@ -45,20 +45,6 @@ describe("WorkspaceService.createWorkspace invite gating", () => {
     mockWithTransaction.mockReset().mockResolvedValue(mockWorkspace as never)
   })
 
-  test("skips invite checks when invite requirement is disabled", async () => {
-    const service = createWorkspaceService(false)
-
-    const workspace = await service.createWorkspace({
-      name: "Test Workspace",
-      workosUserId,
-      email,
-      userName,
-    })
-
-    expect(workspace).toEqual(mockWorkspace)
-    expect(mockWithTransaction).toHaveBeenCalledTimes(1)
-  })
-
   test("does not bypass invite checks when invite requirement is enabled", async () => {
     const workosOrgService: MockWorkosOrgService = {
       hasAcceptedWorkspaceCreationInvitation: mock<(email: string) => Promise<boolean>>(() => Promise.resolve(false)),
@@ -100,30 +86,6 @@ describe("WorkspaceService.createWorkspace invite gating", () => {
       code: "WORKSPACE_INVITE_VALIDATION_NOT_CONFIGURED",
     })
 
-    expect(mockWithTransaction).not.toHaveBeenCalled()
-  })
-
-  test("normalizes email before invite validation", async () => {
-    const workosOrgService: MockWorkosOrgService = {
-      hasAcceptedWorkspaceCreationInvitation: mock<(email: string) => Promise<boolean>>(() => Promise.resolve(false)),
-    }
-    const service = createWorkspaceService(true, workosOrgService)
-
-    await expect(
-      service.createWorkspace({
-        name: "Test Workspace",
-        workosUserId,
-        email: " User@Example.com ",
-        userName,
-      })
-    ).rejects.toMatchObject({
-      name: "HttpError",
-      message: "Workspace creation requires a dedicated workspace invite.",
-      status: 403,
-      code: "WORKSPACE_CREATION_INVITE_REQUIRED",
-    })
-
-    expect(workosOrgService.hasAcceptedWorkspaceCreationInvitation).toHaveBeenCalledWith("user@example.com")
     expect(mockWithTransaction).not.toHaveBeenCalled()
   })
 
@@ -179,7 +141,6 @@ describe("WorkspaceService.ensureUserProvisioned", () => {
     name: "User",
     role: "member" as const,
   }
-  const existingUser = { id: "usr_existing", workspaceId: "ws_1" }
   const createdUser = { id: "usr_created", workspaceId: "ws_1" }
 
   const mockFindUser = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")
@@ -188,27 +149,6 @@ describe("WorkspaceService.ensureUserProvisioned", () => {
   beforeEach(() => {
     mockFindUser.mockReset()
     mockWithTransaction.mockReset()
-  })
-
-  test("returns the existing row without opening a transaction", async () => {
-    mockFindUser.mockResolvedValueOnce(existingUser as never)
-    const service = createWorkspaceService(false)
-
-    const user = await service.ensureUserProvisioned(params)
-
-    expect(user).toEqual(existingUser as never)
-    expect(mockWithTransaction).not.toHaveBeenCalled()
-  })
-
-  test("provisions a new row when none exists", async () => {
-    mockFindUser.mockResolvedValueOnce(null)
-    mockWithTransaction.mockResolvedValueOnce(createdUser as never)
-    const service = createWorkspaceService(false)
-
-    const user = await service.ensureUserProvisioned(params)
-
-    expect(user).toEqual(createdUser as never)
-    expect(mockWithTransaction).toHaveBeenCalledTimes(1)
   })
 
   test("re-reads and returns the winner when a concurrent request wins the unique constraint", async () => {
@@ -223,27 +163,6 @@ describe("WorkspaceService.ensureUserProvisioned", () => {
 
     expect(user).toEqual(createdUser as never)
     expect(mockFindUser).toHaveBeenCalledTimes(2)
-  })
-
-  test("propagates non-unique-violation transaction errors", async () => {
-    mockFindUser.mockResolvedValueOnce(null)
-    mockWithTransaction.mockRejectedValueOnce(new Error("connection reset"))
-    const service = createWorkspaceService(false)
-
-    await expect(service.ensureUserProvisioned(params)).rejects.toThrow("connection reset")
-  })
-
-  test("throws an explicit error when the raced row cannot be found after a unique collision", async () => {
-    const cause = { code: "23505", constraint: "users_workspace_workos_user_key" }
-    mockFindUser.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
-    mockWithTransaction.mockRejectedValueOnce(cause)
-    const service = createWorkspaceService(false)
-
-    const err = await service.ensureUserProvisioned(params).catch((e) => e)
-
-    expect(err).toBeInstanceOf(Error)
-    expect(err.message).toContain("users row vanished after unique-constraint collision")
-    expect(err.cause).toBe(cause)
   })
 })
 

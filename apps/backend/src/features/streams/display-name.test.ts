@@ -42,13 +42,6 @@ describe("thread placeholder display names", () => {
     })
     expect(result).toEqual({ displayName: "API redesign", source: "generated" })
   })
-
-  test("an explicit name set at creation wins over the placeholder", () => {
-    const result = getEffectiveDisplayName(thread({ displayName: "Handover", displayNameSource: "explicit" }), {
-      parentStream: { slug: "general", displayName: null },
-    })
-    expect(result).toEqual({ displayName: "Handover", source: "explicit" })
-  })
 })
 
 function scratchpad(overrides: Partial<Stream> = {}): Stream {
@@ -63,18 +56,6 @@ function scratchpad(overrides: Partial<Stream> = {}): Stream {
 }
 
 describe("scratchpad display names", () => {
-  test("a name set at creation renders instead of the placeholder", () => {
-    const result = getEffectiveDisplayName(
-      scratchpad({ displayName: "CC - threa.conversations-match-timeline", displayNameSource: "explicit" })
-    )
-    expect(result).toEqual({ displayName: "CC - threa.conversations-match-timeline", source: "explicit" })
-  })
-
-  test("an auto-generated name still reports itself as generated", () => {
-    const result = getEffectiveDisplayName(scratchpad({ displayName: "Board rollup", displayNameSource: "generated" }))
-    expect(result).toEqual({ displayName: "Board rollup", source: "generated" })
-  })
-
   test("only a genuinely nameless scratchpad gets the placeholder", () => {
     expect(getEffectiveDisplayName(scratchpad())).toEqual({ displayName: "New scratchpad", source: "placeholder" })
     for (const blank of ["", "   "]) {

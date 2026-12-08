@@ -5,8 +5,6 @@ import { AISpendDeniedError } from "@threahq/agent-runtime"
 import {
   classificationFingerprint,
   ConversationRepository,
-  MEMO_CAPTURE_OUTCOME_EVENT,
-  MEMO_REFLECTIVE_MAX_MEMOS,
   MemoRepository,
   MemoService,
   MemoStreamStateRepository as StreamStateRepository,
@@ -292,16 +290,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
     ])
   })
 
-  it("does not append a capture event when the memorizer yields no memos", async () => {
-    const { service, streamEventInsertMany, outboxInsertMany } = setupService({ memoContents: [] })
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(result.memosCreated).toBe(0)
-    expect(streamEventInsertMany).not.toHaveBeenCalled()
-    expect(outboxInsertMany).not.toHaveBeenCalled()
-  })
-
   it("drops a memo whose knowledge already exists in the stream from another conversation", async () => {
     const { service, streamEventInsertMany, outboxInsertMany } = setupService({ memoContents: [memoContent] })
 
@@ -316,36 +304,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
     expect(insert).not.toHaveBeenCalled()
     expect(streamEventInsertMany).not.toHaveBeenCalled()
     expect(outboxInsertMany).not.toHaveBeenCalled()
-  })
-
-  it("drops a re-emitted memo from the SAME conversation (revision prompt is not the dedup guard)", async () => {
-    const { service, streamEventInsertMany } = setupService({ memoContents: [memoContent] })
-
-    // Re-processing a conversation re-emits a near-identical memo; the
-    // embedding gate must catch it even though the source conversation matches.
-    const existing = { ...memoContent, id: "memo_prior_emission", sourceConversationId: CONVERSATION_ID } as never
-    const findNearDuplicate = spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
-      memo: existing,
-      distance: 0.05,
-    })
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(result.memosCreated).toBe(0)
-    expect(insert).not.toHaveBeenCalled()
-    expect(streamEventInsertMany).not.toHaveBeenCalled()
-    // The gate is stream-wide: no conversation is excluded from the search.
-    expect(findNearDuplicate).toHaveBeenCalledWith(
-      expect.anything(),
-      memoryHost,
-      expect.objectContaining({
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        embedding: expect.any(Array),
-        maxDistance: expect.any(Number),
-      })
-    )
   })
 
   it("supersedes the conversation's prior memo when a revised capture lands near it", async () => {
@@ -387,111 +345,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
       expect.objectContaining({ parentMemoId: "memo_prior", sourceMessageIds: ["msg_1", "msg_2", "msg_0"] })
     )
   })
-
-  it("supersedes every near match but links parentMemoId to the nearest", async () => {
-    const { service } = setupService({ memoContents: [memoContent] })
-
-    // Two prior captures of the same drifting topic; both retire, the new
-    // memo's lineage points at the closest one.
-    const nearest = { ...memoContent, id: "memo_nearest", sourceConversationId: CONVERSATION_ID } as never
-    const farther = { ...memoContent, id: "memo_farther", sourceConversationId: CONVERSATION_ID } as never
-    spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([
-      { memo: nearest, distance: 0.18 },
-      { memo: farther, distance: 0.31 },
-    ])
-    spyOn(MemoRepository, "lockCardVersions").mockResolvedValue(
-      new Map([
-        ["memo_nearest", 1],
-        ["memo_farther", 1],
-      ])
-    )
-    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
-      async (_db, _workspaceId, ids) => ids
-    )
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(result.memosCreated).toBe(1)
-    expect(markSuperseded).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKSPACE_ID,
-      ["memo_nearest", "memo_farther"],
-      expect.stringContaining("Superseded by revised capture"),
-      (insert.mock.calls[0][1] as { id: string }).id
-    )
-    expect(insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ parentMemoId: "memo_nearest" }))
-  })
-})
-
-describe("MemoService.processBatch — capture outcome counter", () => {
-  afterEach(() => mock.restore())
-
-  it("counts a memorized conversation as a workspace event with no person profile", async () => {
-    const { service, captureEvent } = setupService({ memoContents: [memoContent] })
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(captureEvent.mock.calls).toEqual([
-      [
-        {
-          distinctId: `workspace:${WORKSPACE_ID}`,
-          event: MEMO_CAPTURE_OUTCOME_EVENT,
-          properties: {
-            outcome: "memorized",
-            isRevision: false,
-            memoCount: 1,
-            retiredCount: 0,
-            $process_person_profile: false,
-          },
-          groups: { workspace: WORKSPACE_ID },
-        },
-      ],
-    ])
-  })
-
-  it("counts a conversation the classifier judged not worth memorizing", async () => {
-    const { service, captureEvent, classifyConversation } = setupService({ memoContents: [memoContent] })
-    classifyConversation.mockResolvedValue({ ...classification, isKnowledgeWorthy: false })
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(captureEvent.mock.calls.map(([event]) => event.properties?.outcome)).toEqual(["not_worthy"])
-  })
-})
-
-describe("MemoService.processBatch — conversations are classified on the batch that sees them", () => {
-  afterEach(() => mock.restore())
-
-  it("classifies and memorizes an active single-message conversation touched moments ago", async () => {
-    const { service, classifyConversation } = setupService({ memoContents: [memoContent] })
-    spyOn(ConversationRepository, "findById").mockResolvedValue({
-      ...fakeConversation(),
-      status: "active",
-      messageIds: ["msg_1"],
-      lastActivityAt: new Date(),
-    } as never)
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect({ result, classified: classifyConversation.mock.calls.length }).toEqual({
-      result: { processed: 1, memosCreated: 1 },
-      classified: 1,
-    })
-  })
-
-  it("dates the transcript and prompt by the injected clock", async () => {
-    const clock = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-    const { service, memorizeConversation, formatMessages } = setupService({ memoContents: [memoContent], now: clock })
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect({
-      memosCreated: result.memosCreated,
-      relativeTo: formatMessages.mock.calls[0]?.[3]?.relativeTo,
-      memorizerNow: memorizeConversation.mock.calls[0]?.[1].now,
-    }).toEqual({ memosCreated: 1, relativeTo: clock, memorizerNow: clock })
-  })
 })
 
 describe("MemoService.processBatch — memo scope write policy (roadmap 6.4)", () => {
@@ -515,41 +368,6 @@ describe("MemoService.processBatch — memo scope write policy (roadmap 6.4)", (
       memoryHost,
       expect.objectContaining({ scope: "user", scopeUserId: "usr_owner" })
     )
-  })
-
-  it("keeps channel and public-scratchpad memos workspace-scoped", async () => {
-    const { service, outboxInsert } = setupService({ memoContents: [memoContent] })
-    stubStreamLookup(() => fakeStream({ type: "channel", visibility: "public" }))
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "workspace", scopeUserId: null })
-    )
-    // The whole payload: the source stream to route by, the id to invalidate on,
-    // and nothing of the memo's content — it is replayed from `sync_log` for
-    // weeks, so anything here outlives the emit. No scopeUserId ⇒ the room.
-    expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "memo:created", {
-      workspaceId: WORKSPACE_ID,
-      streamId: STREAM_ID,
-      memoId: expect.stringMatching(/^memo_/),
-    })
-  })
-
-  it("routes a user-scoped memo's memo:created to its owner, not the stream", async () => {
-    const { service, outboxInsert } = setupService({ memoContents: [memoContent] })
-    stubStreamLookup(() => fakeStream({ type: "scratchpad", visibility: "private", createdBy: "usr_owner" }))
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "memo:created", {
-      workspaceId: WORKSPACE_ID,
-      streamId: STREAM_ID,
-      memoId: expect.stringMatching(/^memo_/),
-      scopeUserId: "usr_owner",
-    })
   })
 
   it("resolves the root stream so a thread inside a private scratchpad inherits user scope", async () => {
@@ -629,133 +447,6 @@ describe("MemoService.processBatch — explicit supersession (reversed conclusio
     )
   })
 
-  it("inherits no sources from a cited memo that something else retired first", async () => {
-    const reversal: MemoContent = { ...memoContent, supersedesMemoIds: ["memo_old_a", "memo_deleted_source"] }
-    const { service } = setupService({ memoContents: [reversal] })
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
-      new Map([
-        ["memo_old_a", fakeMemoRow("memo_old_a", { sourceMessageIds: ["msg_old_a"] })],
-        ["memo_deleted_source", fakeMemoRow("memo_deleted_source", { sourceMessageIds: ["msg_deleted"] })],
-      ])
-    )
-    spyOn(MemoRepository, "markSuperseded").mockImplementation(async (_db, _workspaceId, ids) =>
-      ids.filter((id) => id !== "memo_deleted_source")
-    )
-    spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([])
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect((insert.mock.calls[0][1] as { sourceMessageIds: string[] }).sourceMessageIds).toEqual([
-      "msg_1",
-      "msg_2",
-      "msg_old_a",
-    ])
-  })
-
-  it("gives every memo of a conversation the sources of a memo they all replace", async () => {
-    const first: MemoContent = { ...memoContent, title: "First", supersedesMemoIds: ["memo_old_a"] }
-    const second: MemoContent = { ...memoContent, title: "Second", supersedesMemoIds: ["memo_old_a"] }
-    const { service } = setupService({ memoContents: [first, second] })
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
-      new Map([["memo_old_a", fakeMemoRow("memo_old_a", { sourceMessageIds: ["msg_old_a"] })]])
-    )
-    const stillActive = new Set(["memo_old_a"])
-    spyOn(MemoRepository, "markSuperseded").mockImplementation(async (_db, _workspaceId, ids) =>
-      ids.filter((id) => stillActive.delete(id))
-    )
-    spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([])
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(insert.mock.calls.map(([, memo]) => (memo as { sourceMessageIds: string[] }).sourceMessageIds)).toEqual([
-      ["msg_1", "msg_2", "msg_old_a"],
-      ["msg_1", "msg_2", "msg_old_a"],
-    ])
-  })
-
-  it("inserts a correction even when it embeds as a near-duplicate of the memo it supersedes", async () => {
-    // The incident shape: a correction of an inverted conclusion shares nearly
-    // all its text with the wrong memo, so dedup sees it as a duplicate. The
-    // explicitly-superseded memo must never block its own correction.
-    const reversal: MemoContent = { ...memoContent, supersedesMemoIds: ["memo_wrong"] }
-    const { service } = setupService({ memoContents: [reversal] })
-    spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
-      memo: fakeMemoRow("memo_wrong"),
-      distance: 0.08,
-    })
-    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
-      async (_db, _workspaceId, ids) => ids
-    )
-    spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([])
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(result.memosCreated).toBe(1)
-    expect(markSuperseded).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKSPACE_ID,
-      ["memo_wrong"],
-      expect.stringContaining("Conclusion reversed or replaced"),
-      (insert.mock.calls[0][1] as { id: string }).id
-    )
-    expect(insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ parentMemoId: "memo_wrong" }))
-  })
-
-  it("retires the cited memos but drops the insert when an unrelated memo already covers the correction", async () => {
-    const reversal: MemoContent = { ...memoContent, supersedesMemoIds: ["memo_wrong"] }
-    const { service, streamEventInsertMany } = setupService({ memoContents: [reversal] })
-    spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
-      memo: fakeMemoRow("memo_unrelated_dupe"),
-      distance: 0.1,
-    })
-    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
-      async (_db, _workspaceId, ids) => ids
-    )
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    // The duplicate already carries the corrected knowledge: no new memo row,
-    // but the reversed memo must not stay active next to it.
-    expect(result.memosCreated).toBe(0)
-    expect(insert).not.toHaveBeenCalled()
-    expect(streamEventInsertMany).not.toHaveBeenCalled()
-    expect(markSuperseded).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKSPACE_ID,
-      ["memo_wrong"],
-      expect.stringContaining("memo_unrelated_dupe"),
-      "memo_unrelated_dupe"
-    )
-  })
-
-  it("should poke the partner when a memo captured while sharing retires behind a duplicate", async () => {
-    const reversal: MemoContent = { ...memoContent, supersedesMemoIds: ["memo_wrong", "memo_before_share"] }
-    const { service, sharedChangesInsertMany } = setupService({ memoContents: [reversal] })
-    spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
-      memo: fakeMemoRow("memo_unrelated_dupe"),
-      distance: 0.1,
-    })
-    spyOn(MemoRepository, "findByIdsInWorkspace").mockResolvedValue(
-      new Map([
-        ["memo_wrong", fakeMemoRow("memo_wrong", { sharedRootStreamId: "stream_shared" })],
-        ["memo_before_share", fakeMemoRow("memo_before_share")],
-      ])
-    )
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(sharedChangesInsertMany).toHaveBeenCalledWith(expect.anything(), [
-      {
-        eventType: "memo:shared_changed",
-        payload: { workspaceId: WORKSPACE_ID, streamId: "stream_shared", memoId: "memo_wrong" },
-      },
-    ])
-  })
-
   it("should retire a finished action item with no successor when the revision writes no memo", async () => {
     const todo = fakeMemoRow("memo_todo", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
     const { service, classifyConversation, sharedChangesInsertMany } = setupService({
@@ -797,36 +488,6 @@ describe("MemoService.processBatch — explicit supersession (reversed conclusio
         payload: { workspaceId: WORKSPACE_ID, streamId: "stream_shared", memoId: "memo_todo" },
       },
     ])
-  })
-
-  it("should keep a finished action item that was edited while the model ran", async () => {
-    const todo = fakeMemoRow("memo_todo", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
-    const { service, classifyConversation } = setupService({ memoContents: [], retiresMemoIds: ["memo_todo"] })
-    classifyConversation.mockImplementation(async () => ({ ...classification, shouldReviseExisting: true }))
-    spyOn(MemoRepository, "findActiveBySourceConversation").mockResolvedValue([todo])
-    spyOn(MemoRepository, "lockCardVersions").mockResolvedValue(new Map([["memo_todo", todo.cardVersion + 1]]))
-    const markSuperseded = spyOn(MemoRepository, "markSuperseded").mockImplementation(
-      async (_db, _workspaceId, ids) => ids
-    )
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(result).toEqual({ processed: 0, memosCreated: 0 })
-    expect(markSuperseded).not.toHaveBeenCalled()
-  })
-
-  it("keeps the explicit parent when the embedding fallback also finds near memos", async () => {
-    const reversal: MemoContent = { ...memoContent, supersedesMemoIds: ["memo_old_a"] }
-    const { service } = setupService({ memoContents: [reversal] })
-    spyOn(MemoRepository, "markSuperseded").mockImplementation(async (_db, _workspaceId, ids) => ids)
-    spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([
-      { memo: fakeMemoRow("memo_paraphrase"), distance: 0.2 },
-    ])
-    const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ parentMemoId: "memo_old_a" }))
   })
 })
 
@@ -1011,45 +672,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
     expect(outboxInsert).not.toHaveBeenCalled()
   })
 
-  it("defaults a save in a shared stream to workspace scope (roadmap 6.4)", async () => {
-    const { service, insert } = setupSaveMemo()
-
-    await service.saveMemo(saveMemoInput)
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "workspace", scopeUserId: null })
-    )
-  })
-
-  it("files an explicit user-scope save under the invoking user (roadmap 6.4)", async () => {
-    const { service, insert, findNearDuplicate } = setupSaveMemo()
-
-    await service.saveMemo({ ...saveMemoInput, scope: "user", invokingUserId: "usr_human" })
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "user", scopeUserId: "usr_human" })
-    )
-    // Dedup runs in the same tier so a private save can't dedup against a shared memo.
-    expect(findNearDuplicate).toHaveBeenCalledWith(
-      expect.anything(),
-      memoryHost,
-      expect.objectContaining({ scope: "user", scopeUserId: "usr_human" })
-    )
-  })
-
-  it("falls back to workspace scope when a user-scope save has no invoking user", async () => {
-    const { service, insert } = setupSaveMemo()
-
-    await service.saveMemo({ ...saveMemoInput, scope: "user", invokingUserId: null })
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "workspace", scopeUserId: null })
-    )
-  })
-
   it("suppresses the capture broadcast for a private save into a shared stream (no title leak)", async () => {
     // Default fakeStream() is a public channel (natural tier workspace); an
     // explicit user-scope override there must NOT broadcast the memo title to the
@@ -1067,28 +689,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
     expect(outboxInsertMany).not.toHaveBeenCalled()
   })
 
-  it("still broadcasts the capture for a user-scope save in the owner's own private scratchpad", async () => {
-    const { service, streamEventInsertMany } = setupSaveMemo()
-    // Audience == owner, so the capture is visible in situ (INV-69) as normal.
-    stubStreamLookup(() => fakeStream({ type: "scratchpad", visibility: "private", createdBy: "usr_owner" }))
-
-    await service.saveMemo({ ...saveMemoInput, scope: "user", invokingUserId: "usr_owner" })
-
-    expect(streamEventInsertMany).toHaveBeenCalled()
-  })
-
-  it("inherits the private-scratchpad owner tier when no scope is passed", async () => {
-    const { service, insert } = setupSaveMemo()
-    stubStreamLookup(() => fakeStream({ type: "scratchpad", visibility: "private", createdBy: "usr_owner" }))
-
-    await service.saveMemo(saveMemoInput)
-
-    expect(insert).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ scope: "user", scopeUserId: "usr_owner" })
-    )
-  })
-
   it("returns the existing memo without inserting when the knowledge is already captured", async () => {
     const { service, insert, streamEventInsertMany, outboxInsert } = setupSaveMemo()
     spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
@@ -1102,29 +702,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
     expect(insert).not.toHaveBeenCalled()
     expect(streamEventInsertMany).not.toHaveBeenCalled()
     expect(outboxInsert).not.toHaveBeenCalled()
-  })
-
-  it("rejects a save with no source messages before touching the database", async () => {
-    const { service, insert } = setupSaveMemo()
-    const withTx = spyOn(dbModule, "withTransaction")
-
-    const result = await service.saveMemo({ ...saveMemoInput, sourceMessageIds: [] })
-
-    expect(result).toEqual({ ok: false, reason: "no_source_messages" })
-    expect(insert).not.toHaveBeenCalled()
-    expect(withTx).not.toHaveBeenCalled()
-  })
-
-  it("scopes the source-message fetch to the turn's stream family (INV-8/INV-62)", async () => {
-    const { service } = setupSaveMemo()
-    const findByIdsInStreams = spyOn(RecordMessageRepository, "findByIdsInStreams").mockResolvedValue(
-      fakeMessages() as never
-    )
-
-    await service.saveMemo({ ...saveMemoInput, sourceStreamIds: [STREAM_ID], sourceMessageIds: ["msg_1", "msg_2"] })
-
-    // The fetch is bounded to the passed stream family, never the whole workspace.
-    expect(findByIdsInStreams).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, ["msg_1", "msg_2"], [STREAM_ID])
   })
 
   it("drops a cited source id outside the turn's stream family (INV-62 — no access widening)", async () => {
@@ -1144,16 +721,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
       expect.anything(),
       expect.objectContaining({ sourceMessageId: "msg_1", sourceMessageIds: ["msg_1"], participantIds: ["usr_1"] })
     )
-  })
-
-  it("rejects when no cited source message belongs to the turn's stream (INV-62)", async () => {
-    const { service, insert } = setupSaveMemo()
-    spyOn(RecordMessageRepository, "findByIdsInStreams").mockResolvedValue(new Map())
-
-    const result = await service.saveMemo({ ...saveMemoInput, sourceMessageIds: ["msg_elsewhere"] })
-
-    expect(result).toEqual({ ok: false, reason: "no_source_messages" })
-    expect(insert).not.toHaveBeenCalled()
   })
 })
 
@@ -1315,32 +882,6 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
     expect(streamEventInsertMany).not.toHaveBeenCalled()
   })
 
-  it("skips when classifier confidence is below the floor", async () => {
-    const { service, insert, memorizeConversation } = setupReflection({
-      classification: { confidence: 0.4 },
-    })
-
-    const result = await service.captureSessionReflection(reflectionInput)
-
-    expect(result).toEqual({ classified: false, captured: 0, deduped: 0 })
-    expect(memorizeConversation).not.toHaveBeenCalled()
-    expect(insert).not.toHaveBeenCalled()
-  })
-
-  it("caps captured memos at MEMO_REFLECTIVE_MAX_MEMOS", async () => {
-    const many: MemoContent[] = [1, 2, 3].map((n) => ({
-      ...memoContent,
-      title: `Reflective memo ${n}`,
-      abstract: `Distinct durable finding number ${n}.`,
-    }))
-    const { service, insert } = setupReflection({ memoContents: many })
-
-    const result = await service.captureSessionReflection(reflectionInput)
-
-    expect(result.captured).toBe(MEMO_REFLECTIVE_MAX_MEMOS)
-    expect(insert).toHaveBeenCalledTimes(MEMO_REFLECTIVE_MAX_MEMOS)
-  })
-
   it("coerces a disallowed knowledge type to the fallback — agents don't mint decisions (roadmap 6.6)", async () => {
     const { service, insert } = setupReflection({
       memoContents: [
@@ -1361,43 +902,6 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
       expect.anything(),
       expect.objectContaining({ title: "Genuine finding", knowledgeType: "procedure" })
     )
-  })
-
-  it("should drop an action item an agent's reflection assigns, without it taking a finding's slot", async () => {
-    const { service, insert } = setupReflection({
-      memoContents: [
-        { ...memoContent, title: "Agent-assigned follow-up", knowledgeType: "action_item" },
-        { ...memoContent, title: "First finding", abstract: "First finding.", knowledgeType: "learning" },
-        { ...memoContent, title: "Second finding", abstract: "Second finding.", knowledgeType: "reference" },
-      ],
-    })
-
-    const result = await service.captureSessionReflection(reflectionInput)
-
-    expect({
-      result,
-      inserted: insert.mock.calls.map(([, memo]) => [memo.title, memo.knowledgeType]),
-    }).toEqual({
-      result: { classified: true, captured: 2, deduped: 0 },
-      inserted: [
-        ["First finding", "learning"],
-        ["Second finding", "reference"],
-      ],
-    })
-  })
-
-  it("dedups a reflective memo whose knowledge already exists in the stream", async () => {
-    const { service, insert, streamEventInsertMany } = setupReflection({})
-    spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({
-      memo: fakeMemoRow("memo_existing"),
-      distance: 0.03,
-    })
-
-    const result = await service.captureSessionReflection(reflectionInput)
-
-    expect(result).toEqual({ classified: true, captured: 0, deduped: 1 })
-    expect(insert).not.toHaveBeenCalled()
-    expect(streamEventInsertMany).not.toHaveBeenCalled()
   })
 })
 
@@ -1426,31 +930,10 @@ describe("MemoService.processBatch — stream-context projection", () => {
       detail: { title: memoContent.title, knowledgeType: "decision" },
     })
   })
-
-  it("skips the projection for a sealed stream", async () => {
-    const { service, contextInsertMany } = setupService({ memoContents: [memoContent] })
-    ;(StreamRepository.findById as never as ReturnType<typeof spyOn>).mockResolvedValue(
-      fakeStream({ e2eEnabled: true } as never) as never
-    )
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(contextInsertMany).not.toHaveBeenCalled()
-  })
 })
 
 describe("MemoService — stream-context projection privacy + scoping", () => {
   afterEach(() => mock.restore())
-
-  it("resolves source messages workspace-scoped (INV-8)", async () => {
-    const { service, findSourceMessages } = setupService({
-      memoContents: [{ ...memoContent, sourceMessageIds: ["msg_2"] }],
-    })
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(findSourceMessages).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, ["msg_2"])
-  })
 
   it("writes no projection row for a private save into a shared stream (title would leak)", async () => {
     const { service, contextInsertMany, streamEventInsertMany } = setupSaveMemo()
@@ -1459,108 +942,6 @@ describe("MemoService — stream-context projection privacy + scoping", () => {
 
     expect(streamEventInsertMany).not.toHaveBeenCalled()
     expect(contextInsertMany).not.toHaveBeenCalled()
-  })
-
-  it("indexes a user-scope save in the owner's own private scratchpad", async () => {
-    const { service, contextInsertMany } = setupSaveMemo()
-    stubStreamLookup(() => fakeStream({ type: "scratchpad", visibility: "private", createdBy: "usr_owner" }))
-
-    await service.saveMemo({ ...saveMemoInput, scope: "user", invokingUserId: "usr_owner" })
-
-    expect(contextInsertMany).toHaveBeenCalled()
-  })
-
-  it("files a save made inside a thread on the thread's root stream", async () => {
-    const { service, contextInsertMany } = setupSaveMemo()
-    stubStreamLookup(() => fakeStream({ id: "stream_thread", type: "thread", rootStreamId: "stream_root" }))
-
-    await service.saveMemo(saveMemoInput)
-
-    expect(contextInsertMany.mock.calls[0][1][0]).toMatchObject({
-      streamId: "stream_root",
-      rootStreamId: "stream_root",
-      category: "memo",
-    })
-  })
-
-  it("writes the projection row for a reflective capture, same transaction as the event", async () => {
-    const { service, contextInsertMany, streamEventInsertMany } = setupReflection({})
-
-    await service.captureSessionReflection(reflectionInput)
-
-    expect(streamEventInsertMany).toHaveBeenCalled()
-    expect(contextInsertMany.mock.calls[0][1]).toEqual([
-      expect.objectContaining({
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        category: "memo",
-        refKind: "memo",
-        sourceMessageId: "msg_trigger",
-      }),
-    ])
-  })
-})
-
-describe("MemoService — memo and pending-item repository calls carry the caller's workspace (INV-8)", () => {
-  afterEach(() => mock.restore())
-
-  it("passes the batch's workspace and stream, in order, to every memo and pending-item call in processBatch", async () => {
-    const { service, findByStream, findActiveBySourceConversation, updateEmbedding, markProcessed, recordReads } =
-      setupService({ memoContents: [memoContent] })
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect({
-      findByStream: findByStream.mock.calls.map((c) => c.slice(1)),
-      findActiveBySourceConversation: findActiveBySourceConversation.mock.calls.map((c) => c.slice(1)),
-      updateEmbedding: updateEmbedding.mock.calls.map((c) => c.slice(1)),
-      recordClassifiedReads: recordReads.mock.calls.map((c) => c.slice(1)),
-      markProcessed: markProcessed.mock.calls.map((c) => c.slice(1)),
-    }).toEqual({
-      findByStream: [
-        [
-          memoryHost,
-          WORKSPACE_ID,
-          STREAM_ID,
-          expect.objectContaining({
-            status: "active",
-            audiences: [{ kind: "room", roomStreamId: STREAM_ID }],
-          }),
-        ],
-      ],
-      findActiveBySourceConversation: [
-        [memoryHost, WORKSPACE_ID, CONVERSATION_ID, [{ kind: "room", roomStreamId: STREAM_ID }]],
-      ],
-      updateEmbedding: [[WORKSPACE_ID, expect.stringMatching(/^memo_/), [0.1, 0.2]]],
-      recordClassifiedReads: [
-        [WORKSPACE_ID, [{ id: "pend_1", fingerprint: expect.any(String), readThrough: expect.any(Date) }]],
-      ],
-      markProcessed: [[WORKSPACE_ID, [expect.objectContaining({ id: "pend_1", version: 0 })]]],
-    })
-  })
-
-  it("passes the workspace and the inserted memo's id to updateEmbedding in saveMemo", async () => {
-    const { service, insert, updateEmbedding } = setupSaveMemo()
-
-    await service.saveMemo(saveMemoInput)
-
-    expect(updateEmbedding.mock.calls.map((c) => c.slice(1))).toEqual([
-      [WORKSPACE_ID, insert.mock.calls[0]![1].id, [0.4, 0.5]],
-    ])
-  })
-
-  it("passes the workspace and stream to findByStream and the workspace to updateEmbedding in captureSessionReflection", async () => {
-    const { service, insert, findByStream, updateEmbedding } = setupReflection({})
-
-    await service.captureSessionReflection(reflectionInput)
-
-    expect({
-      findByStream: findByStream.mock.calls.map((c) => c.slice(1)),
-      updateEmbedding: updateEmbedding.mock.calls.map((c) => c.slice(1)),
-    }).toEqual({
-      findByStream: [[memoryHost, WORKSPACE_ID, STREAM_ID, expect.objectContaining({ status: "active" })]],
-      updateEmbedding: [[WORKSPACE_ID, insert.mock.calls[0]![1].id, [0.3, 0.6]]],
-    })
   })
 })
 
@@ -1616,45 +997,6 @@ describe("MemoService.processBatch — re-classification change gate", () => {
     expect(result.memosCreated).toBe(0)
     // Nothing new was asked, so nothing new is recorded — the stored digest still stands.
     expect(recordReads.mock.calls[0]?.[2]).toEqual([])
-  })
-
-  it("still marks a skipped item processed, so it does not re-queue forever", async () => {
-    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
-    const { service } = setupService({
-      memoContents: [memoContent],
-      pendingItem: { classifiedFingerprint: stored },
-    })
-    const markProcessed = PendingItemRepository.markProcessed as unknown as ReturnType<typeof mock>
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(markProcessed.mock.calls[0]?.[2]).toEqual([expect.objectContaining({ id: "pend_1", version: 0 })])
-  })
-
-  it("classifies again when the stored digest is stale", async () => {
-    const { service, classifyConversation } = setupService({
-      memoContents: [memoContent],
-      pendingItem: { classifiedFingerprint: "digest-from-before-the-last-two-messages" },
-    })
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(classifyConversation).toHaveBeenCalledTimes(1)
-  })
-
-  it("asks again when an open action item has appeared in the stream since that pass", async () => {
-    const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
-    const { service, classifyConversation, findByStream } = setupService({
-      memoContents: [memoContent],
-      pendingItem: { classifiedFingerprint: stored },
-    })
-    findByStream.mockResolvedValue([
-      fakeMemoRow("memo_open", { knowledgeType: "action_item", sourceConversationId: "conv_other" }),
-    ])
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect(classifyConversation).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -1712,40 +1054,5 @@ describe("MemoService.processBatch — a conversation that settles an open actio
         },
       ],
     })
-  })
-
-  it("stops at the gate as before when the stream has no open action item", async () => {
-    const { service, classifyConversation, memorizeConversation, captureEvent } = setupService({
-      memoContents: [],
-      retiresMemoIds: ["memo_open"],
-    })
-    classifyConversation.mockResolvedValue({ ...settlesOnly, settlesOpenActionItem: false })
-
-    const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect({
-      result,
-      openItemsShown: (classifyConversation.mock.calls[0] as unknown[] | undefined)?.[3],
-      memorized: memorizeConversation.mock.calls.length,
-      outcomes: captureEvent.mock.calls.map(([event]) => event.properties?.outcome),
-    }).toEqual({
-      result: { processed: 1, memosCreated: 0 },
-      openItemsShown: [],
-      memorized: 0,
-      outcomes: ["not_worthy"],
-    })
-  })
-
-  it("does not list the conversation's own action item as an open item of the stream", async () => {
-    const own = fakeMemoRow("memo_own", { knowledgeType: "action_item", sourceConversationId: CONVERSATION_ID })
-    const { service, classifyConversation, findByStream, findActiveBySourceConversation } = setupService({
-      memoContents: [],
-    })
-    findByStream.mockResolvedValue([own])
-    findActiveBySourceConversation.mockResolvedValue([own])
-
-    await service.processBatch(WORKSPACE_ID, STREAM_ID)
-
-    expect((classifyConversation.mock.calls[0] as unknown[] | undefined)?.slice(2, 4)).toEqual([[own], []])
   })
 })

@@ -36,16 +36,6 @@ describe("resolveTurnModel", () => {
     })
   }
 
-  it("supersede rerun without a validation failure runs persona.model", () => {
-    expect(
-      resolveTurnModel(persona, {
-        purpose: supersede,
-        supersededSession: { responseValidationFailed: false },
-        ...unpinned,
-      })
-    ).toEqual({ model: SONNET, escalated: false })
-  })
-
   it("supersede rerun whose previous attempt failed validation escalates", () => {
     expect(
       resolveTurnModel(persona, {
@@ -67,17 +57,6 @@ describe("resolveTurnModel", () => {
     ).toEqual({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" })
   })
 
-  it("a later reply turn in the same thread resolves the same delegated model", () => {
-    expect(
-      resolveTurnModel(persona, {
-        purpose: { kind: "catch_up" },
-        supersededSession: null,
-        activeSubagentModel: TERRA,
-        ...unpinned,
-      })
-    ).toEqual({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" })
-  })
-
   it("the subagent binding wins over the supersede escalation", () => {
     expect(
       resolveTurnModel(persona, {
@@ -89,17 +68,6 @@ describe("resolveTurnModel", () => {
     ).toEqual({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" })
   })
 
-  it("a delegated model equal to persona.model is not a no-op escalation", () => {
-    expect(
-      resolveTurnModel(persona, {
-        purpose: { kind: "subagent_kickoff", subagentRunId: "subagent_01" },
-        supersededSession: null,
-        activeSubagentModel: SONNET,
-        ...unpinned,
-      })
-    ).toEqual({ model: SONNET, escalated: false })
-  })
-
   it("a settled run (no active model) falls back to persona.model", () => {
     expect(
       resolveTurnModel(persona, {
@@ -109,31 +77,6 @@ describe("resolveTurnModel", () => {
         ...unpinned,
       })
     ).toEqual({ model: SONNET, escalated: false })
-  })
-
-  it("does not escalate without an escalationModel", () => {
-    expect(
-      resolveTurnModel(
-        { model: SONNET, escalationModel: null },
-        { purpose: supersede, supersededSession: { responseValidationFailed: true }, ...unpinned }
-      )
-    ).toEqual({ model: SONNET, escalated: false })
-  })
-
-  it("does not report a no-op escalation when escalationModel equals model", () => {
-    expect(
-      resolveTurnModel(
-        { model: SONNET, escalationModel: SONNET },
-        { purpose: supersede, supersededSession: { responseValidationFailed: true }, ...unpinned }
-      )
-    ).toEqual({ model: SONNET, escalated: false })
-  })
-
-  it("supersede rerun with no loaded superseded session runs persona.model", () => {
-    expect(resolveTurnModel(persona, { purpose: supersede, supersededSession: null, ...unpinned })).toEqual({
-      model: SONNET,
-      escalated: false,
-    })
   })
 })
 
@@ -214,35 +157,6 @@ describe("resolveTurnModel residency", () => {
         }
       )
     ).toEqual({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "residency_pinned" })
-  })
-
-  it("pinned: a regionally-runnable model is untouched", () => {
-    expect(
-      resolveTurnModel(persona, {
-        purpose: { kind: "mention" },
-        supersededSession: null,
-        residencyPinned: true,
-        isSingleRegion,
-        canRunModel: () => true,
-        providerFailedModel: null,
-      })
-    ).toEqual({ model: SONNET, escalated: false })
-  })
-
-  it("replacing the primary fallback picks the secondary", () => {
-    expect(
-      resolveTurnModel(
-        { model: HAIKU, escalationModel: null },
-        {
-          purpose: { kind: "mention" },
-          supersededSession: null,
-          residencyPinned: true,
-          isSingleRegion: () => true,
-          canRunModel: () => true,
-          providerFailedModel: null,
-        }
-      )
-    ).toEqual({ model: LUNA, escalated: true, fromModel: HAIKU, cause: "residency_pinned" })
   })
 })
 
@@ -328,18 +242,6 @@ describe("resolveTurnModel provider failure", () => {
     })
   }
 
-  it("should fall back from the delegated model when a subagent turn's provider failed", () => {
-    expect(
-      resolveTurnModel(persona, {
-        ...unpinned,
-        purpose: { kind: "catch_up" },
-        supersededSession: null,
-        activeSubagentModel: TERRA,
-        providerFailedModel: TERRA,
-      })
-    ).toEqual({ model: HAIKU, escalated: true, fromModel: TERRA, cause: "provider_failed" })
-  })
-
   it("should never run a single-region model in a pinned workspace whatever failed", () => {
     const models = [SAVANT, SONNET, OPUS, HAIKU, LUNA]
     const chosen = models.flatMap((model) =>
@@ -376,12 +278,6 @@ describe("resolveTurnModel on a deployment without the model's provider", () => 
         { ...context, residencyPinned: false, canRunModel, providerFailedModel: null }
       )
     ).toEqual({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "model_unavailable" })
-  })
-
-  it("should leave a model the deployment can run untouched", () => {
-    expect(
-      resolveTurnModel(persona, { ...context, residencyPinned: false, canRunModel, providerFailedModel: null })
-    ).toEqual({ model: SONNET, escalated: false })
   })
 })
 

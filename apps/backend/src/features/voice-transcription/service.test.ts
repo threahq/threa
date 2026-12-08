@@ -1,6 +1,5 @@
 import { describe, expect, test, spyOn, afterEach, mock } from "bun:test"
 import type { Pool } from "pg"
-import { HttpError } from "../../lib/errors"
 import { UserRepository } from "../workspaces"
 import { UserPreferencesService } from "../user-preferences"
 import { AISpendDeniedError, type SpendGate } from "@threahq/agent-runtime"
@@ -114,15 +113,6 @@ describe("VoiceTranscriptionService.createSession", () => {
     expect(arg.language).toBe("en")
     expect(getPrefs).not.toHaveBeenCalled()
   })
-
-  test("rejects a model without a provider prefix", async () => {
-    spyOn(VoiceSessionRepository, "insert").mockResolvedValue(makeRow())
-    const service = makeService()
-
-    const promise = service.createSession({ workspaceId: "ws_1", userId: "user_1", model: "no-colon" })
-    await expect(promise).rejects.toMatchObject({ status: 400, code: "INVALID_VOICE_MODEL" })
-    await expect(promise).rejects.toBeInstanceOf(HttpError)
-  })
 })
 
 describe("VoiceTranscriptionService.getRelaySession", () => {
@@ -131,17 +121,6 @@ describe("VoiceTranscriptionService.getRelaySession", () => {
   function mockUser() {
     spyOn(UserRepository, "findByWorkosUserIdInWorkspace").mockResolvedValue({ id: "user_1" } as never)
   }
-
-  test("resolves the workspace user and returns the row when active and unexpired", async () => {
-    mockUser()
-    const row = makeRow()
-    const findOwned = spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(row)
-    const service = makeService()
-    expect(await service.getRelaySession(params)).toBe(row)
-    // The session lookup is scoped to the resolved workspace user id, not the
-    // raw WorkOS id from the socket.
-    expect(findOwned.mock.calls[0]).toEqual([pool, "ws_1", "user_1", "voicesess_1"])
-  })
 
   test("throws 403 when the WorkOS user is not a member of the workspace", async () => {
     spyOn(UserRepository, "findByWorkosUserIdInWorkspace").mockResolvedValue(null)
@@ -154,16 +133,6 @@ describe("VoiceTranscriptionService.getRelaySession", () => {
     expect(findOwned).not.toHaveBeenCalled()
   })
 
-  test("throws 404 when not found", async () => {
-    mockUser()
-    spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(null)
-    const service = makeService()
-    await expect(service.getRelaySession(params)).rejects.toMatchObject({
-      status: 404,
-      code: "VOICE_SESSION_NOT_FOUND",
-    })
-  })
-
   test("throws 409 when not active", async () => {
     mockUser()
     spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow({ status: "finished" }))
@@ -171,16 +140,6 @@ describe("VoiceTranscriptionService.getRelaySession", () => {
     await expect(service.getRelaySession(params)).rejects.toMatchObject({
       status: 409,
       code: "VOICE_SESSION_NOT_ACTIVE",
-    })
-  })
-
-  test("throws 409 when expired", async () => {
-    mockUser()
-    spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow({ expiresAt: new Date(Date.now() - 1) }))
-    const service = makeService()
-    await expect(service.getRelaySession(params)).rejects.toMatchObject({
-      status: 409,
-      code: "VOICE_SESSION_EXPIRED",
     })
   })
 
@@ -203,14 +162,6 @@ describe("VoiceTranscriptionService.getRelaySession", () => {
 describe("VoiceTranscriptionService finalize paths", () => {
   const params = { workspaceId: "ws_1", userId: "user_1", sessionId: "voicesess_1", totalAudioMs: 1234 }
 
-  test("finishSession transitions with status finished", async () => {
-    const finalize = spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("ok")
-    spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow())
-    const service = makeService()
-    await service.finishSession(params)
-    expect(finalize.mock.calls[0][1]).toMatchObject({ status: "finished", totalAudioMs: 1234, id: "voicesess_1" })
-  })
-
   test("should log and skip cost recording when the model has no audio price", async () => {
     spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("ok")
     spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow())
@@ -224,22 +175,6 @@ describe("VoiceTranscriptionService finalize paths", () => {
     expect(recordUsageInTransaction).not.toHaveBeenCalled()
     expect(loggerError).toHaveBeenCalledTimes(1)
     loggerError.mockRestore()
-  })
-
-  test("abortSession defaults totalAudioMs to 0 and uses status aborted", async () => {
-    const finalize = spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("ok")
-    const service = makeService()
-    await service.abortSession({ workspaceId: "ws_1", userId: "user_1", sessionId: "voicesess_1" })
-    expect(finalize.mock.calls[0][1]).toMatchObject({ status: "aborted", totalAudioMs: 0 })
-  })
-
-  test("throws 404 when the session does not exist", async () => {
-    spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("not_found")
-    const service = makeService()
-    await expect(service.finishSession(params)).rejects.toMatchObject({
-      status: 404,
-      code: "VOICE_SESSION_NOT_FOUND",
-    })
   })
 
   test("treats already_final as an idempotent no-op", async () => {

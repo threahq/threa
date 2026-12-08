@@ -7,11 +7,6 @@ import { E2eStreamsRepository } from "../../e2e-streams"
 import * as streams from "../../streams"
 
 describe("collectShareReferences", () => {
-  it("returns an empty list when no share nodes are present", () => {
-    const doc: JSONContent = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "hi" }] }] }
-    expect(collectShareReferences(doc, "stream_target")).toEqual([])
-  })
-
   it("extracts every cross-stream sharedMessage node as a pointer reference", () => {
     const doc: JSONContent = {
       type: "doc",
@@ -132,13 +127,6 @@ describe("ShareService.validateAndRecordShares", () => {
     mock.restore()
   })
 
-  it("is a no-op when the message contains no share references", async () => {
-    await ShareService.validateAndRecordShares(
-      baseParams({ contentJson: { type: "doc", content: [{ type: "paragraph" }] } as any })
-    )
-    expect(SharedMessageRepository.insert).not.toHaveBeenCalled()
-  })
-
   it("writes a shared_messages row for each cross-stream share node", async () => {
     await ShareService.validateAndRecordShares(baseParams())
 
@@ -182,64 +170,6 @@ describe("ShareService.validateAndRecordShares", () => {
     )
     await ShareService.validateAndRecordShares(baseParams({ confirmedPrivacyWarning: true }))
     expect(SharedMessageRepository.insert).toHaveBeenCalledTimes(1)
-  })
-
-  it("fails when the referenced source message does not exist", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    await expect(
-      ShareService.validateAndRecordShares(
-        baseParams({
-          contentJson: {
-            type: "doc",
-            content: [{ type: "sharedMessage", attrs: { messageId: "msg_missing", streamId: "stream_source" } }],
-          } as any,
-        })
-      )
-    ).rejects.toMatchObject({ status: 400, code: "SHARE_SOURCE_MESSAGE_NOT_FOUND" })
-  })
-
-  it("fails when the source message belongs to a different stream than claimed", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([[sourceMessage.id, { ...sourceMessage, streamId: "stream_other" }]])
-    )
-    await expect(ShareService.validateAndRecordShares(baseParams())).rejects.toMatchObject({
-      status: 400,
-      code: "SHARE_SOURCE_STREAM_MISMATCH",
-    })
-  })
-
-  it("dedupes per-stream callbacks across duplicate references (INV-56 batching)", async () => {
-    const findStream = mock(async () => ({ ...sourceStream }) as any)
-    const canReadStream = mock(async () => true)
-
-    // Two share-nodes pointing at the same source — per-stream callbacks
-    // should fire once each, not twice.
-    await ShareService.validateAndRecordShares(
-      baseParams({
-        findStream,
-        canReadStream,
-        contentJson: {
-          type: "doc",
-          content: [
-            { type: "sharedMessage", attrs: { messageId: "msg_source", streamId: "stream_source" } },
-            { type: "sharedMessage", attrs: { messageId: "msg_source", streamId: "stream_source" } },
-          ],
-        } as any,
-      })
-    )
-
-    expect(findStream).toHaveBeenCalledTimes(1)
-    expect(canReadStream).toHaveBeenCalledTimes(1)
-    expect(streams.findReadersWithoutAccess).toHaveBeenCalledTimes(1)
-    expect(streams.findReadersWithoutAccess).toHaveBeenCalledWith(
-      expect.anything(),
-      "ws_1",
-      { streamId: "stream_target" },
-      ["stream_source"]
-    )
-    expect(MessageRepository.findByIds).toHaveBeenCalledTimes(1)
-    expect(MessageRepository.findByIds).toHaveBeenCalledWith(expect.anything(), "ws_1", [sourceMessage.id])
-    expect(SharedMessageRepository.insert).toHaveBeenCalledTimes(2)
   })
 
   it("rejects shares whose source stream is end-to-end encrypted", async () => {

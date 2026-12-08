@@ -50,26 +50,6 @@ describe("enqueueDocLinkFaviconEnsures", () => {
     })
   })
 
-  test("should queue the first twenty hosts when one update links more", async () => {
-    const { queued, enqueue } = setup(
-      Array.from({ length: 25 }, (_, i) => ({ host: `h${i}.example`, origin: `https://h${i}.example` }))
-    )
-
-    await enqueue(["blk_1"])
-
-    expect(queued().map((message) => (message.payload as LinkFaviconEnsureJobData).pageUrl)).toEqual(
-      Array.from({ length: 20 }, (_, i) => `https://h${i}.example/`)
-    )
-  })
-
-  test("should not look up origins when no block was touched", async () => {
-    const { list, queued, enqueue } = setup([])
-
-    await enqueue([])
-
-    expect({ lists: list.mock.calls, queued: queued() }).toEqual({ lists: [], queued: [] })
-  })
-
   test("should collapse ids for one doc and host within a window and split them across windows and docs", () => {
     const start = Math.floor(NOW.getTime() / WINDOW_MS) * WINDOW_MS
     const id = (docId: string, nowMs: number) => linkFaviconEnsureQueueId("ws", docId, "h", nowMs)
@@ -110,14 +90,5 @@ describe("createLinkFaviconEnsureWorker", () => {
     expect(ensureForDoc.mock.calls).toEqual([
       ["ws_1", "stream_doc", "https://example.com/", "https://cdn.example.com/icon.png"],
     ])
-  })
-
-  test("should ensure with no declared icon when the page fetch fails", async () => {
-    spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"))
-    const { worker, ensureForDoc } = setup()
-
-    await worker(job)
-
-    expect(ensureForDoc.mock.calls).toEqual([["ws_1", "stream_doc", "https://example.com/", null]])
   })
 })

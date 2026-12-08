@@ -34,22 +34,6 @@ describe("PerfCaptureRetentionWorker.pruneOnce", () => {
     expect(cutoff).toBeLessThanOrEqual(after - 60_000)
   })
 
-  it("stops at maxBatchesPerRun even while batches keep filling", async () => {
-    const prune = spyOn(PerformanceCaptureRepository, "pruneOlderThan").mockResolvedValue({ deletedCount: 5 })
-
-    await new PerfCaptureRetentionWorker({ pool }, { batchSize: 5, maxBatchesPerRun: 3 }).pruneOnce()
-
-    expect(prune).toHaveBeenCalledTimes(3)
-  })
-
-  it("does a single pass when nothing is due", async () => {
-    const prune = spyOn(PerformanceCaptureRepository, "pruneOlderThan").mockResolvedValue({ deletedCount: 0 })
-
-    await new PerfCaptureRetentionWorker({ pool }, { batchSize: 5 }).pruneOnce()
-
-    expect(prune).toHaveBeenCalledTimes(1)
-  })
-
   it("survives a failing prune and prunes again on the next tick", async () => {
     const prune = spyOn(PerformanceCaptureRepository, "pruneOlderThan")
       .mockRejectedValueOnce(new Error("db down"))

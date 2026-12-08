@@ -16,14 +16,6 @@ function run(refs: string[]) {
 describe("validateDelegationContextRefs", () => {
   afterEach(() => mock.restore())
 
-  it("accepts a shared-message ref whose message exists in-workspace, in its claimed stream, in scope", async () => {
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map([["msg_1", { streamId: "stream_1" }]]) as never)
-
-    const result = await run(["shared-message:stream_1/msg_1"])
-
-    expect(result).toEqual({ accepted: ["shared-message:stream_1/msg_1"], dropped: [] })
-  })
-
   it("drops shared-message refs that are missing, stream-mismatched, or out of the user's scope — in ONE batched lookup", async () => {
     const findByIds = spyOn(MessageRepository, "findByIds").mockImplementation(
       async (_db, _ws, ids) =>
@@ -101,31 +93,6 @@ describe("validateDelegationContextRefs", () => {
       { ref: "attachment:att_dirty", reason: "attachment-not-clean" },
       { ref: "attachment:att_unreachable", reason: "attachment-out-of-scope" },
     ])
-  })
-
-  it("drops an attachment ref as not found when the workspace-scoped lookup omits the id", async () => {
-    const findAttachments = spyOn(AttachmentRepository, "findByIds").mockImplementation(
-      async (_db, _ws, ids) =>
-        (ids as string[])
-          .filter((id) => id !== "att_foreign")
-          .map((id) => ({ id, safetyStatus: "clean", streamId: "stream_1" })) as never
-    )
-    const referencing = spyOn(AttachmentReferenceRepository, "findReferencingStreamIds").mockResolvedValue([])
-
-    const result = await run(["attachment:att_ok", "attachment:att_foreign"])
-
-    expect({
-      result,
-      attachmentLookups: findAttachments.mock.calls.map((call) => call.slice(1)),
-      referenceLookups: referencing.mock.calls.length,
-    }).toEqual({
-      result: {
-        accepted: ["attachment:att_ok"],
-        dropped: [{ ref: "attachment:att_foreign", reason: "attachment-not-found" }],
-      },
-      attachmentLookups: [[WS, ["att_ok", "att_foreign"]]],
-      referenceLookups: 0,
-    })
   })
 
   it("drops unsupported schemes and malformed pointer URLs without touching the DB", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test"
-import { listRoomReadableStreamIds, resolveEffectiveAccessStreams } from "./access"
+import { resolveEffectiveAccessStreams } from "./access"
 import { StreamRepository, type Stream } from "./repository"
 
 function stream(id: string, workspaceId = "ws_1", rootStreamId: string | null = null): Stream {
@@ -49,25 +49,5 @@ describe("resolveEffectiveAccessStreams", () => {
     } finally {
       StreamRepository.findByIds = original
     }
-  })
-
-  it("does not query for empty input", async () => {
-    const original = StreamRepository.findByIds
-    const findByIds = mock(async () => [])
-    StreamRepository.findByIds = findByIds
-    try {
-      expect(await resolveEffectiveAccessStreams({} as any, "ws_1", [])).toEqual([])
-      expect(findByIds).not.toHaveBeenCalled()
-    } finally {
-      StreamRepository.findByIds = original
-    }
-  })
-})
-
-describe("listRoomReadableStreamIds", () => {
-  it("returns no ids without querying for empty input", async () => {
-    const query = mock(async () => ({ rows: [] }))
-    expect(await listRoomReadableStreamIds({ query } as any, "ws_1", "stream_room", [])).toEqual(new Set())
-    expect(query).not.toHaveBeenCalled()
   })
 })

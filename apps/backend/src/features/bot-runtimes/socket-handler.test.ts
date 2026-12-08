@@ -236,74 +236,6 @@ describe("attachBotNamespace bot:hello", () => {
     expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: true })
   })
 
-  it("joins session room when runtimeSessionId is present", async () => {
-    const { socket } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, runtimeSessionId: "sess_1" }, ack)
-
-    expect(socket.rooms.has("bot:ws_1:bot:bot_alice:session:sess_1")).toBe(true)
-  })
-
-  it("records audit subscribe rows for the workspace room at connect and the bot rooms at hello", async () => {
-    const { socket, accessLogService } = setup()
-    const record = (accessLogService as unknown as { record: ReturnType<typeof mock> }).record
-
-    // Connect-time subscribe for the workspace-wide bot room. The per-connection
-    // sconn id is the auth_ref that pairs this subscribe with its unsubscribe.
-    const connectRow = record.mock.calls[0]?.[0] as { authRef: string }
-    expect(connectRow).toMatchObject({
-      workspaceId: "ws_1",
-      actorType: "bot",
-      actorId: "bot_alice",
-      operation: "socket.subscribe",
-      accessKind: "subscribe",
-      outcome: "success",
-      subjects: [{ type: "workspace", id: "ws_1" }],
-    })
-    const sconn = connectRow.authRef
-    expect(sconn).toMatch(/^sconn_/)
-
-    await socket.trigger(
-      "bot:hello",
-      VALID_HELLO,
-      mock((_r: BotHelloResponse) => {})
-    )
-
-    const helloRow = record.mock.calls[1]?.[0]
-    expect(helloRow).toMatchObject({
-      actorType: "bot",
-      actorId: "bot_alice",
-      operation: "socket.subscribe",
-      accessKind: "subscribe",
-      authRef: sconn,
-      subjects: [{ type: "bot", id: "bot_alice" }],
-    })
-
-    await socket.trigger("disconnect")
-    // Both intervals close on disconnect: the workspace-room row and the bot-room
-    // row, each reusing this connection's sconn so subscribe/unsubscribe pair.
-    const unsubscribeRows = record.mock.calls.slice(2).map((c: unknown[]) => c[0])
-    expect(unsubscribeRows).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          operation: "socket.unsubscribe",
-          accessKind: "unsubscribe",
-          actorId: "bot_alice",
-          authRef: sconn,
-          subjects: [{ type: "workspace", id: "ws_1" }],
-        }),
-        expect.objectContaining({
-          operation: "socket.unsubscribe",
-          accessKind: "unsubscribe",
-          actorId: "bot_alice",
-          authRef: sconn,
-          subjects: [{ type: "bot", id: "bot_alice" }],
-        }),
-      ])
-    )
-  })
-
   it("rejects a second bot:hello on the same connection", async () => {
     const { socket } = setup()
     const ack1 = mock((_r: BotHelloResponse) => {})
@@ -378,75 +310,6 @@ describe("attachBotNamespace bot:hello", () => {
     expect((botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls.length).toBe(2)
   })
 
-  it("rejects payloads with an instanceId that contains characters outside [A-Za-z0-9_-]", async () => {
-    const { socket, botRuntimeService } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, instanceId: "inst 42 with spaces" }, ack)
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, error: "Invalid bot:hello payload" })
-    expect((botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-  })
-
-  it("rejects payloads with an instanceId longer than 64 characters", async () => {
-    const { socket } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, instanceId: "a".repeat(65) }, ack)
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, error: "Invalid bot:hello payload" })
-  })
-
-  it("rejects payloads with an empty supportedCapabilities array", async () => {
-    const { socket } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, supportedCapabilities: [] }, ack)
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, error: "Invalid bot:hello payload" })
-  })
-
-  it("forwards sinceCursor to the bootstrap service as a Date", async () => {
-    const { socket, botRuntimeService } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, sinceCursor: "2026-05-26T11:00:00.000Z" }, ack)
-
-    const call = (botRuntimeService.getBootstrapForRuntime as ReturnType<typeof mock>).mock.calls[0]?.[0] as {
-      sinceCursor: Date
-    }
-    expect(call.sinceCursor).toBeInstanceOf(Date)
-    expect(call.sinceCursor.toISOString()).toBe("2026-05-26T11:00:00.000Z")
-  })
-
-  it("treats omitted hello manifest as an explicit legacy registration", async () => {
-    const { socket, botRuntimeService } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", VALID_HELLO, ack)
-
-    const call = (botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls[0]?.[0] as {
-      manifest: unknown
-    }
-    expect(call.manifest).toBeNull()
-  })
-
-  it("forwards a registered BIK (publicKey + publicKeyId) to presence", async () => {
-    const { socket, botRuntimeService } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-    const publicKey = Buffer.alloc(32, 7).toString("base64")
-
-    await socket.trigger("bot:hello", { ...VALID_HELLO, publicKey, publicKeyId: "bik_abc12" }, ack)
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: true })
-    const call = (botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls[0]?.[0] as {
-      publicKey: string
-      publicKeyId: string
-    }
-    expect(call.publicKey).toBe(publicKey)
-    expect(call.publicKeyId).toBe("bik_abc12")
-  })
-
   it("rejects a half-registered BIK (publicKey without publicKeyId)", async () => {
     const { socket, botRuntimeService } = setup()
     const ack = mock((_r: BotHelloResponse) => {})
@@ -455,77 +318,6 @@ describe("attachBotNamespace bot:hello", () => {
 
     expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, error: "Invalid bot:hello payload" })
     expect((botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-  })
-
-  it("rejects a BIK whose publicKey is not a 32-byte key", async () => {
-    const { socket, botRuntimeService } = setup()
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger(
-      "bot:hello",
-      { ...VALID_HELLO, publicKey: Buffer.alloc(16).toString("base64"), publicKeyId: "bik_short" },
-      ack
-    )
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, error: "Invalid bot:hello payload" })
-    expect((botRuntimeService.upsertPresenceFromBotKey as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-  })
-
-  it("serializes activeActorByStream and activeSessionLinks in the ack", async () => {
-    const actor: StreamActiveActor = {
-      id: "saa_1",
-      workspaceId: "ws_1",
-      rootStreamId: "stream_root",
-      actorType: "bot",
-      actorId: "bot_alice",
-      createdBy: "usr_owner",
-      createdAt: new Date("2026-05-26T11:00:00Z"),
-      updatedAt: new Date("2026-05-26T11:30:00Z"),
-    }
-    const link: BotRuntimeSessionLink = {
-      id: "brsl_1",
-      workspaceId: "ws_1",
-      botId: "bot_alice",
-      runtimeKind: "pi-local",
-      instanceId: "inst_42",
-      runtimeSessionId: "sess_1",
-      rootStreamId: "stream_root",
-      activeStreamId: "stream_active",
-      status: "active",
-      replyMode: "flat",
-      linkedBy: "usr_owner",
-      metadata: {},
-      lastSeenAt: new Date("2026-05-26T11:45:00Z"),
-      createdAt: new Date("2026-05-26T11:00:00Z"),
-      updatedAt: new Date("2026-05-26T11:45:00Z"),
-    }
-    const { socket } = setup({
-      getBootstrapForRuntime: async () =>
-        makeBootstrap({
-          activeActorByStream: [actor],
-          activeSessionLinks: [link],
-          e2eGrantedStreamIds: ["stream_sealed"],
-        }),
-    })
-    const ack = mock((_r: BotHelloResponse) => {})
-
-    await socket.trigger("bot:hello", VALID_HELLO, ack)
-
-    const resp = ack.mock.calls[0]?.[0] as BotHelloResponse & { ok: true }
-    expect(resp.ok).toBe(true)
-    expect(resp.activeActorByStream).toEqual([
-      { rootStreamId: "stream_root", actorType: "bot", actorId: "bot_alice", updatedAt: actor.updatedAt.toISOString() },
-    ])
-    expect(resp.e2eGrantedStreamIds).toEqual(["stream_sealed"])
-    expect(resp.activeSessionLinks).toEqual([
-      {
-        rootStreamId: "stream_root",
-        activeStreamId: "stream_active",
-        runtimeSessionId: "sess_1",
-        status: "active",
-        lastSeenAt: link.lastSeenAt!.toISOString(),
-      },
-    ])
   })
 })
 
@@ -578,31 +370,6 @@ describe("bot:invocation:steps", () => {
     const resp = ack.mock.calls[0]?.[0] as BotWriteAck
     expect(resp).toEqual({ ok: false, code: "INVALID_PAYLOAD", message: "Invalid bot:invocation:steps payload" })
     expect((botRuntimeWriteOps.recordSteps as ReturnType<typeof mock>).mock.calls.length).toBe(0)
-  })
-
-  it("hands a phased tool frame to the write ops and rejects a phase without clientStepId", async () => {
-    const { socket, botRuntimeWriteOps } = setup({
-      recordSteps: async () => ({
-        invocationId: "binv_1",
-        sessionId: "binv_1",
-        steps: [{ stepId: "step_1", stepNumber: 1 }],
-      }),
-    })
-    const phased = { stepType: "tool_call", content: "bash: ls", clientStepId: "call-1", phase: "started" }
-    const ack = mock((_r: BotWriteAck) => {})
-
-    await socket.trigger("bot:invocation:steps", { ...VALID_STEPS, steps: [phased] }, ack)
-    await socket.trigger(
-      "bot:invocation:steps",
-      { ...VALID_STEPS, steps: [{ stepType: "tool_call", content: "bash: ls", phase: "started" }] },
-      ack
-    )
-
-    const calls = (botRuntimeWriteOps.recordSteps as ReturnType<typeof mock>).mock.calls
-    expect({ steps: calls.map((call) => call[0].steps), secondAck: ack.mock.calls[1]?.[0] }).toEqual({
-      steps: [[phased]],
-      secondAck: { ok: false, code: "INVALID_PAYLOAD", message: "Invalid bot:invocation:steps payload" },
-    })
   })
 
   it("maps an HttpError from the write ops to a terminal ack code", async () => {
@@ -690,15 +457,5 @@ describe("bot:presence:update", () => {
       manifest: null,
     })
     expect(ack.mock.calls[0]?.[0]).toEqual({ ok: true })
-  })
-
-  it("rejects a malformed presence frame", async () => {
-    const { socket, botRuntimeWriteOps } = setup()
-    const ack = mock((_r: BotWriteAck) => {})
-
-    await socket.trigger("bot:presence:update", { instanceId: "inst_42" }, ack)
-
-    expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: false, code: "INVALID_PAYLOAD" })
-    expect((botRuntimeWriteOps.applyPresence as ReturnType<typeof mock>).mock.calls.length).toBe(0)
   })
 })

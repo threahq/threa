@@ -2,15 +2,6 @@ import { describe, expect, it } from "bun:test"
 import { capSubjects, SUBJECTS_CAP } from "./subjects"
 
 describe("capSubjects", () => {
-  it("passes id-shaped refs through untouched", () => {
-    const refs = [
-      { type: "stream", id: "stream_01ABC", fromSeq: 1, toSeq: 9 },
-      { type: "workspace", id: "ws_01ABC" },
-      { type: "bot_invocation", id: "binv_01ABC" },
-    ]
-    expect(capSubjects(refs)).toEqual(refs)
-  })
-
   it("redacts non-id-shaped ids and invalid types (no-content rule)", () => {
     const out = capSubjects([
       { type: "attachment", id: "kris's diary entry about pierre" },

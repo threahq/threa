@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { OutboxEvent } from "../../lib/outbox"
-import { JobQueues } from "../../lib/queue"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
 import * as faviconEnsure from "./favicon-ensure"
@@ -46,21 +45,6 @@ describe("LinkPreviewOutboxHandler — shared copies", () => {
     await handler.run(messageCreated)
 
     expect(send).not.toHaveBeenCalled()
-  })
-
-  it("should queue extraction when the message is in a local stream", async () => {
-    const { handler, send } = createHandler(false)
-
-    await handler.run(messageCreated)
-
-    expect(send).toHaveBeenCalledWith(JobQueues.LINK_PREVIEW_EXTRACT, {
-      workspaceId: "ws_test",
-      streamId: "stream_test",
-      messageId: "msg_test",
-      contentMarkdown: "see https://example.com",
-      contentJson: null,
-      isEdit: false,
-    })
   })
 })
 

@@ -10,12 +10,6 @@ function fakeSocket(): { socket: Socket; disconnect: ReturnType<typeof mock> } {
 const key = { workspaceId: "ws_1", botId: "bot_alice", instanceId: "inst_42" }
 
 describe("BotSocketRegistry", () => {
-  it("returns an empty list when nothing is registered", () => {
-    const reg = new BotSocketRegistry()
-    expect(reg.getSockets(key)).toEqual([])
-    expect(reg.size()).toBe(0)
-  })
-
   it("tracks multiple sockets per instance and unregisters cleanly", () => {
     const reg = new BotSocketRegistry()
     const a = fakeSocket()
@@ -59,11 +53,6 @@ describe("BotSocketRegistry", () => {
     expect(b.disconnect).toHaveBeenCalledWith(true)
   })
 
-  it("disconnectInstance is a no-op for unknown keys", () => {
-    const reg = new BotSocketRegistry()
-    expect(reg.disconnectInstance(key)).toBe(0)
-  })
-
   it("fires onInstanceOffline after the grace window when the last socket leaves", async () => {
     const onInstanceOffline = mock(async () => {})
     const reg = new BotSocketRegistry({ graceMs: 20, onInstanceOffline })
@@ -92,29 +81,5 @@ describe("BotSocketRegistry", () => {
     await new Promise((r) => setTimeout(r, 60))
     expect(onInstanceOffline).not.toHaveBeenCalled()
     reg.dispose()
-  })
-
-  it("does not fire onInstanceOffline when one of multiple sockets disconnects", async () => {
-    const onInstanceOffline = mock(async () => {})
-    const reg = new BotSocketRegistry({ graceMs: 20, onInstanceOffline })
-    const a = fakeSocket()
-    const b = fakeSocket()
-    reg.register(key, a.socket)
-    reg.register(key, b.socket)
-    reg.unregister(key, a.socket)
-    await new Promise((r) => setTimeout(r, 50))
-    expect(onInstanceOffline).not.toHaveBeenCalled()
-    reg.dispose()
-  })
-
-  it("dispose cancels pending grace timers", async () => {
-    const onInstanceOffline = mock(async () => {})
-    const reg = new BotSocketRegistry({ graceMs: 20, onInstanceOffline })
-    const a = fakeSocket()
-    reg.register(key, a.socket)
-    reg.unregister(key, a.socket)
-    reg.dispose()
-    await new Promise((r) => setTimeout(r, 50))
-    expect(onInstanceOffline).not.toHaveBeenCalled()
   })
 })

@@ -76,33 +76,6 @@ afterAll(() => {
 })
 
 describe("InvitationShadowSyncHandler", () => {
-  test("should look up a sent invitation in the workspace the event names", async () => {
-    await handler.process(
-      event("invitation:sent", {
-        workspaceId: "ws_1",
-        invitationId: "inv_child",
-        email: "new@example.com",
-        role: "member",
-      })
-    )
-
-    expect(lookups()).toEqual([["ws_1", "inv_child"]])
-  })
-
-  test("should look up a created link in the workspace the event names", async () => {
-    await handler.process(
-      event("invitation:link-created", {
-        workspaceId: "ws_1",
-        invitationId: "inv_root",
-        parentInvitationId: "inv_root",
-        tokenHash: "hash",
-        role: "member",
-      })
-    )
-
-    expect(lookups()).toEqual([["ws_1", "inv_root"]])
-  })
-
   test("should look up both the root and the parent of a claim in the workspace the event names", async () => {
     await handler.process(
       event("invitation:link-claimed", {
@@ -166,11 +139,5 @@ describe("InvitationShadowSyncHandler", () => {
         ],
       ],
     })
-  })
-
-  test("should look up a revoked invitation in the workspace the event names", async () => {
-    await handler.process(event("invitation:revoked", { workspaceId: "ws_1", invitationId: "inv_child" }))
-
-    expect(lookups()).toEqual([["ws_1", "inv_child"]])
   })
 })

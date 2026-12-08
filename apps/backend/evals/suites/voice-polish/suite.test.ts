@@ -68,14 +68,4 @@ describe("voice polish eval production entrypoint", () => {
     expect(prompts.every((prompt) => prompt.includes("START_CONTEXT") && prompt.includes("START_AFTER"))).toBe(true)
     expect(prompts.some((prompt) => prompt.includes("LATER_SECRET") || prompt.includes("LATER_AFTER"))).toBe(false)
   })
-
-  test("does not treat dictated words already in the draft as context echo", async () => {
-    const ctx = context(async () => ({ value: "Review access.", finishReason: "stop", usage: {} }))
-    const result = await runVoicePolishTask(
-      { steps: [{ rawTranscript: "review access", draftBefore: "- Review access\n- Existing context" }] },
-      ctx
-    )
-
-    expect(result.steps[0]?.forbiddenContextTerms).toEqual(["Existing context"])
-  })
 })

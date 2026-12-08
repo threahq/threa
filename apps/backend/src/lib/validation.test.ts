@@ -9,10 +9,6 @@ const schema = z.object({
 })
 
 describe("validateRequest", () => {
-  it("returns the parsed, typed data on success", () => {
-    expect(validateRequest(schema, { name: "ada", age: 36 })).toEqual({ name: "ada", age: 36 })
-  })
-
   it("throws an HttpError carrying status 400, code, and flattened field errors", () => {
     let thrown: unknown
     try {

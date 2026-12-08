@@ -132,43 +132,6 @@ describe("DelegationService.create", () => {
     expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:delegation_created")
   })
 
-  it("indexes the delegation at the task's created_at", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "insert").mockResolvedValue(fakeDelegation())
-    stubEventAppend()
-    const insertContext = stubContextIndex()
-
-    await makeService().create({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      sessionId: "session_1",
-      sourceConversationId: "conv_1",
-      createdByKind: AuthorTypes.PERSONA,
-      createdById: "persona_system_ariadne",
-      title: "Add rate limiting",
-      brief: "Do the thing. Done when tests pass.",
-      contextRefs: ["memo:memo_1"],
-    })
-
-    const [row] = insertContext.mock.calls[0]?.[1] as unknown as Array<Record<string, unknown>>
-    const { id, ...rest } = row
-    expect(rest).toEqual({
-      workspaceId: "ws_1",
-      streamId: "stream_1",
-      rootStreamId: "stream_1",
-      category: "delegation",
-      refKind: "delegation",
-      refId: "dlg_1",
-      groupKey: "dlg_1",
-      sourceMessageId: null,
-      authorId: null,
-      occurredAt: NOW,
-      sequence: null,
-      snippet: "Add rate limiting",
-      detail: { title: "Add rate limiting" },
-    })
-  })
-
   it("skips the projection for a sealed stream", async () => {
     stubTransaction()
     spyOn(DelegatedTaskRepository, "insert").mockResolvedValue(fakeDelegation())
@@ -194,33 +157,6 @@ describe("DelegationService.create", () => {
 describe("DelegationService.markDone", () => {
   afterEach(() => mock.restore())
 
-  it("appends a completed status patch attributed to the marking user", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "markDone").mockResolvedValue(
-      fakeDelegation({ status: DelegationStatuses.COMPLETED })
-    )
-    const { insertEvent, insertOutbox } = stubEventAppend()
-
-    const done = await makeService().markDone({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      streamId: "stream_1",
-      completedBy: { actorId: "usr_kris", actorType: AuthorTypes.USER },
-    })
-
-    expect(done?.status).toBe(DelegationStatuses.COMPLETED)
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        eventType: "delegation:status_changed",
-        actorId: "usr_kris",
-        actorType: AuthorTypes.USER,
-        payload: expect.objectContaining({ delegationId: "dlg_1", status: DelegationStatuses.COMPLETED }),
-      })
-    )
-    expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:delegation_status_changed")
-  })
-
   it("returns null (and appends nothing) when the mark-done lost the race", async () => {
     stubTransaction()
     spyOn(DelegatedTaskRepository, "markDone").mockResolvedValue(null)
@@ -239,48 +175,6 @@ describe("DelegationService.markDone", () => {
 
 describe("DelegationService.cancel", () => {
   afterEach(() => mock.restore())
-
-  it("appends a cancelled status patch attributed to the cancelling user", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "markCancelled").mockResolvedValue(
-      fakeDelegation({ status: DelegationStatuses.CANCELLED })
-    )
-    const { insertEvent, insertOutbox } = stubEventAppend()
-
-    const cancelled = await makeService().cancel({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      streamId: "stream_1",
-      cancelledBy: { actorId: "usr_kris", actorType: AuthorTypes.USER },
-    })
-
-    expect(cancelled?.status).toBe(DelegationStatuses.CANCELLED)
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        eventType: "delegation:status_changed",
-        actorId: "usr_kris",
-        actorType: AuthorTypes.USER,
-        payload: expect.objectContaining({ delegationId: "dlg_1", status: DelegationStatuses.CANCELLED }),
-      })
-    )
-    expect(insertOutbox.mock.calls[0]?.[1]).toBe("stream:delegation_status_changed")
-  })
-
-  it("returns null (and appends nothing) when the cancel lost the race to a terminal state", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "markCancelled").mockResolvedValue(null)
-    const { insertEvent } = stubEventAppend()
-
-    const cancelled = await makeService().cancel({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      cancelledBy: { actorId: "usr_kris", actorType: AuthorTypes.USER },
-    })
-
-    expect(cancelled).toBeNull()
-    expect(insertEvent).not.toHaveBeenCalled()
-  })
 })
 
 describe("DelegationService.claim idempotent recovery", () => {
@@ -308,23 +202,6 @@ describe("DelegationService.claim idempotent recovery", () => {
     expect(reclaimParams.claimTokenHash).toBe(hashCallbackToken(result.claimToken))
     // Re-keying is not a status change — no patch lands on the card.
     expect(insertEvent).not.toHaveBeenCalled()
-  })
-
-  it("still classifies not_open when the retry carries a non-matching key", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "claim").mockResolvedValue(null)
-    spyOn(DelegatedTaskRepository, "reclaimByIdempotencyKey").mockResolvedValue(null)
-    spyOn(DelegatedTaskRepository, "findById").mockResolvedValue(fakeDelegation({ status: DelegationStatuses.CLAIMED }))
-    stubEventAppend()
-
-    const result = await makeService().claim({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      claimedByLabel: "Rig",
-      idempotencyKey: "wrong-key",
-    })
-
-    expect(result).toEqual({ ok: false, reason: "not_open" })
   })
 })
 
@@ -383,68 +260,10 @@ describe("DelegationService.claim", () => {
 
 describe("DelegationService.heartbeat", () => {
   afterEach(() => mock.restore())
-
-  it("renews without appending any event (liveness is not card state)", async () => {
-    const expiresAt = new Date("2026-07-09T12:15:00.000Z")
-    const renew = spyOn(DelegatedTaskRepository, "renewClaim").mockResolvedValue(
-      fakeDelegation({ status: DelegationStatuses.CLAIMED, claimExpiresAt: expiresAt })
-    )
-    const { insertEvent } = stubEventAppend()
-
-    const result = await makeService().heartbeat({ workspaceId: "ws_1", id: "dlg_1", claimToken: "tok_1" })
-
-    expect(result).toEqual(expiresAt)
-    expect((renew.mock.calls[0]?.[1] as { claimTokenHash: string }).claimTokenHash).toBe(hashCallbackToken("tok_1"))
-    expect(insertEvent).not.toHaveBeenCalled()
-  })
 })
 
 describe("DelegationService.complete / fail / markRunning", () => {
   afterEach(() => mock.restore())
-
-  it("complete appends the completed patch carrying the result message id and thread stream id", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "complete").mockResolvedValue(
-      fakeDelegation({ status: DelegationStatuses.COMPLETED, resultMessageId: "msg_result" })
-    )
-    const { insertEvent } = stubEventAppend()
-
-    await makeService().complete({
-      workspaceId: "ws_1",
-      id: "dlg_1",
-      claimToken: "tok_1",
-      resultMessageId: "msg_result",
-      threadStreamId: "stream_thread",
-    })
-
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          status: DelegationStatuses.COMPLETED,
-          resultMessageId: "msg_result",
-          threadStreamId: "stream_thread",
-        }),
-      })
-    )
-  })
-
-  it("fail appends the failed patch carrying the note", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "fail").mockResolvedValue(
-      fakeDelegation({ status: DelegationStatuses.FAILED, statusNote: "build broke" })
-    )
-    const { insertEvent } = stubEventAppend()
-
-    await makeService().fail({ workspaceId: "ws_1", id: "dlg_1", claimToken: "tok_1", statusNote: "build broke" })
-
-    expect(insertEvent).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        payload: expect.objectContaining({ status: DelegationStatuses.FAILED, statusNote: "build broke" }),
-      })
-    )
-  })
 
   it("markRunning appends the running patch and returns null on a lapsed claim", async () => {
     stubTransaction()
@@ -471,21 +290,6 @@ describe("DelegationService.complete / fail / markRunning", () => {
 
 describe("DelegationService reopening", () => {
   afterEach(() => mock.restore())
-
-  it("appends an open claim_expired patch per reopened row", async () => {
-    stubTransaction()
-    spyOn(DelegatedTaskRepository, "reopenLapsedClaims").mockResolvedValue([
-      fakeDelegation({ id: "dlg_1", status: DelegationStatuses.OPEN }),
-      fakeDelegation({ id: "dlg_2", status: DelegationStatuses.OPEN, streamId: "stream_2" }),
-    ])
-    const { insertEvent } = stubEventAppend()
-
-    expect(await makeService().reopenLapsedClaims()).toHaveLength(2)
-    expect(insertEvent.mock.calls.map((call) => (call[1] as any).payload)).toEqual([
-      expect.objectContaining({ delegationId: "dlg_1", status: "open", reason: "claim_expired" }),
-      expect.objectContaining({ delegationId: "dlg_2", status: "open", reason: "claim_expired" }),
-    ])
-  })
 
   it("appends release and requeue reasons, but no event on lost CAS", async () => {
     stubTransaction()

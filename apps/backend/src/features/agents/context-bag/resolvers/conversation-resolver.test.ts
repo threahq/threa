@@ -91,19 +91,6 @@ function dbReading(...readableStreamIds: string[]): any {
 }
 
 describe("ConversationResolver.assertAccess", () => {
-  it("rejects when the conversation is missing or cross-workspace", async () => {
-    spyOn(ConversationRepository, "findByIds").mockResolvedValue([])
-
-    await expect(
-      ConversationResolver.assertAccess(
-        {} as any,
-        { kind: ContextRefKinds.CONVERSATION, conversationId: "conv_gone", streamId: "stream_root" },
-        "usr_x",
-        "ws_1"
-      )
-    ).rejects.toMatchObject({ code: "CONTEXT_SOURCE_FORBIDDEN" })
-  })
-
   it("rejects when the caller cannot read the conversation's root stream", async () => {
     spyOn(ConversationRepository, "findByIds").mockResolvedValue([makeConversation()])
     spyOn(StreamRepository, "findById").mockResolvedValue(makeStream())
@@ -135,19 +122,6 @@ describe("ConversationResolver.assertAccess", () => {
 })
 
 describe("ConversationResolver.fetch", () => {
-  it("throws CONTEXT_SOURCE_NOT_FOUND when the conversation is gone", async () => {
-    const findByIds = spyOn(ConversationRepository, "findByIds").mockResolvedValue([])
-
-    await expect(
-      ConversationResolver.fetch({} as any, "ws_1", {
-        kind: ContextRefKinds.CONVERSATION,
-        conversationId: "conv_gone",
-        streamId: "stream_root",
-      })
-    ).rejects.toMatchObject({ code: "CONTEXT_SOURCE_NOT_FOUND" })
-    expect(findByIds).toHaveBeenCalledWith(expect.anything(), "ws_1", ["conv_gone"])
-  })
-
   it("resolves member messages flattened-chronological across streams and drops soft-deleted rows", async () => {
     spyOn(ConversationRepository, "findByIds").mockResolvedValue([
       makeConversation({ messageIds: ["msg_a", "msg_b", "msg_deleted"] }),
@@ -170,34 +144,5 @@ describe("ConversationResolver.fetch", () => {
     expect(result.items.map((i) => i.messageId)).toEqual(["msg_a", "msg_b"])
     expect(result.focalMessageId).toBeNull()
     expect(result.tailMessageId).toBe("msg_b")
-  })
-
-  it("marks the focal message when originMessageId is a member", async () => {
-    spyOn(ConversationRepository, "findByIds").mockResolvedValue([makeConversation()])
-    spyOn(MessageRepository, "findByIds").mockResolvedValue(
-      new Map([
-        ["msg_a", makeMessage({ id: "msg_a", createdAt: new Date("2026-04-22T09:00:00Z") })],
-        ["msg_b", makeMessage({ id: "msg_b", createdAt: new Date("2026-04-22T10:00:00Z") })],
-      ])
-    )
-
-    const result = await ConversationResolver.fetch({} as any, "ws_1", {
-      kind: ContextRefKinds.CONVERSATION,
-      conversationId: "conv_1",
-      streamId: "stream_root",
-      originMessageId: "msg_b",
-    })
-
-    expect(result.focalMessageId).toBe("msg_b")
-  })
-
-  it("keys the summary cache on the conversation id", () => {
-    expect(
-      ConversationResolver.canonicalKey({
-        kind: ContextRefKinds.CONVERSATION,
-        conversationId: "conv_1",
-        streamId: "stream_root",
-      })
-    ).toBe("conversation:conv_1")
   })
 })

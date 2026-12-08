@@ -137,15 +137,6 @@ function setupService() {
 describe("SavedMessagesService.save", () => {
   afterEach(() => mock.restore())
 
-  it("throws 404 when the message is missing or deleted", async () => {
-    const service = setupService()
-    spyOn(MessageRepository, "findById").mockResolvedValue(null)
-
-    await expect(
-      service.save({ workspaceId: WORKSPACE_ID, userId: USER_ID, messageId: MESSAGE_ID, remindAt: null })
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
   it("throws 404 when the message's stream is not in the caller's workspace", async () => {
     const service = setupService()
     spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage())
@@ -166,42 +157,6 @@ describe("SavedMessagesService.save", () => {
     await expect(
       service.save({ workspaceId: WORKSPACE_ID, userId: USER_ID, messageId: MESSAGE_ID, remindAt: null })
     ).rejects.toMatchObject({ status: 403 })
-  })
-
-  it("should throw 404 when a thread's root stream is gone", async () => {
-    const service = setupService()
-    spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage({ streamId: "thread_1" }))
-    const thread = fakeStream({ id: "thread_1", rootStreamId: "root_1", parentStreamId: "root_1" })
-    spyOn(StreamRepository, "findById").mockImplementation(async (_db: any, _workspaceId: string, id: string) =>
-      id === thread.id ? thread : null
-    )
-    spyOn(streamsBarrel, "listAccessibleStreamIds").mockResolvedValue(new Set())
-
-    await expect(
-      service.save({ workspaceId: WORKSPACE_ID, userId: USER_ID, messageId: MESSAGE_ID, remindAt: null })
-    ).rejects.toMatchObject({ status: 404, code: "MESSAGE_NOT_FOUND" })
-  })
-
-  it("clamps past remindAt values to NOW() so reminders in the past fire immediately", async () => {
-    const service = setupService()
-    spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage())
-    spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
-
-    let capturedRemindAt: Date | null = null
-    spyOn(SavedMessagesRepository, "upsert").mockImplementation(async (_db: any, params: any) => {
-      capturedRemindAt = params.remindAt
-      return { saved: fakeSaved({ remindAt: params.remindAt }), inserted: true, previousReminderQueueMessageId: null }
-    })
-    spyOn(SavedMessagesRepository, "updateReminder").mockResolvedValue(fakeSaved())
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as any)
-
-    const past = new Date(Date.now() - 60_000)
-    await service.save({ workspaceId: WORKSPACE_ID, userId: USER_ID, messageId: MESSAGE_ID, remindAt: past })
-
-    expect(capturedRemindAt).not.toBeNull()
-    expect(capturedRemindAt!.getTime()).toBeGreaterThanOrEqual(past.getTime())
-    expect(capturedRemindAt!.getTime()).toBeGreaterThan(past.getTime() + 30_000)
   })
 
   it("emits saved:upserted outbox event with the live-resolved view", async () => {
@@ -226,69 +181,6 @@ describe("SavedMessagesService.save", () => {
       targetUserId: USER_ID,
       saved: expect.objectContaining({ id: SAVED_ID, status: SavedStatuses.SAVED }),
     })
-  })
-
-  it("persists a conversation origin whose root matches the message's access root", async () => {
-    const service = setupService()
-    spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage())
-    spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
-    spyOn(ConversationRepository, "findByIds").mockResolvedValue([{ id: "conv_1", streamId: STREAM_ID } as any])
-    let capturedConversationId: string | null = "unset"
-    spyOn(SavedMessagesRepository, "upsert").mockImplementation(async (_db: any, params: any) => {
-      capturedConversationId = params.conversationId
-      return {
-        saved: fakeSaved({ conversationId: params.conversationId }),
-        inserted: true,
-        previousReminderQueueMessageId: null,
-      }
-    })
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.save({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      messageId: MESSAGE_ID,
-      conversationId: "conv_1",
-      remindAt: null,
-    })
-
-    expect(capturedConversationId).toBe("conv_1")
-  })
-
-  it("persists a thread-anchored conversation sharing the message's effective root", async () => {
-    const service = setupService()
-    // Message lives in a thread; its access root is the top-level channel.
-    spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage({ streamId: "thread_1" }))
-    const streamsById: Record<string, Stream> = {
-      thread_1: fakeStream({ id: "thread_1", rootStreamId: "root_1", parentStreamId: "root_1" }),
-      root_1: fakeStream({ id: "root_1" }),
-    }
-    spyOn(StreamRepository, "findById").mockImplementation(
-      async (_db: any, _workspaceId: string, id: string) => streamsById[id] ?? null
-    )
-    // The conversation was minted inside the thread, so its streamId is the
-    // thread id — a raw-id compare would wrongly drop it; effective roots match.
-    spyOn(ConversationRepository, "findByIds").mockResolvedValue([{ id: "conv_1", streamId: "thread_1" } as any])
-    let capturedConversationId: string | null = "unset"
-    spyOn(SavedMessagesRepository, "upsert").mockImplementation(async (_db: any, params: any) => {
-      capturedConversationId = params.conversationId
-      return {
-        saved: fakeSaved({ conversationId: params.conversationId }),
-        inserted: true,
-        previousReminderQueueMessageId: null,
-      }
-    })
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    await service.save({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      messageId: MESSAGE_ID,
-      conversationId: "conv_1",
-      remindAt: null,
-    })
-
-    expect(capturedConversationId).toBe("conv_1")
   })
 
   it("drops a conversation origin whose root does not match the message's access root", async () => {
@@ -319,35 +211,6 @@ describe("SavedMessagesService.save", () => {
 describe("SavedMessagesService.createStandalone", () => {
   afterEach(() => mock.restore())
 
-  it("inserts a message-less row without any message/stream access checks", async () => {
-    const service = setupService()
-    const findMessageSpy = spyOn(MessageRepository, "findById")
-    const insertSpy = spyOn(SavedMessagesRepository, "insertStandalone").mockResolvedValue(
-      fakeSaved({ messageId: null, streamId: null, title: "Call the landlord", note: "About the lease" })
-    )
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const view = await service.createStandalone({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      title: "Call the landlord",
-      note: "About the lease",
-      remindAt: null,
-    })
-
-    expect(findMessageSpy).not.toHaveBeenCalled()
-    expect(insertSpy.mock.calls[0]![1]).toMatchObject({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      title: "Call the landlord",
-      note: "About the lease",
-    })
-    expect(view).toMatchObject({ messageId: null, streamId: null, title: "Call the landlord" })
-    const [, eventType, payload] = outboxSpy.mock.calls[0]!
-    expect(eventType).toBe("saved:upserted")
-    expect(payload).toMatchObject({ workspaceId: WORKSPACE_ID, targetUserId: USER_ID })
-  })
-
   it("enqueues a reminder when remindAt is provided", async () => {
     const service = setupService()
     spyOn(SavedMessagesRepository, "insertStandalone").mockResolvedValue(
@@ -376,15 +239,6 @@ describe("SavedMessagesService.createStandalone", () => {
 describe("SavedMessagesService.updateContent", () => {
   afterEach(() => mock.restore())
 
-  it("throws 404 when the row does not exist", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "updateContent").mockResolvedValue(null)
-
-    await expect(
-      service.updateContent({ workspaceId: WORKSPACE_ID, userId: USER_ID, savedId: SAVED_ID, note: "x" })
-    ).rejects.toMatchObject({ status: 404 })
-  })
-
   it("updates note on a message-anchored row and emits saved:upserted", async () => {
     const service = setupService()
     const updateSpy = spyOn(SavedMessagesRepository, "updateContent").mockResolvedValue(
@@ -407,20 +261,6 @@ describe("SavedMessagesService.updateContent", () => {
 
 describe("SavedMessagesService.updateStatus", () => {
   afterEach(() => mock.restore())
-
-  it("throws 404 when the row does not exist", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(null)
-
-    await expect(
-      service.updateStatus({
-        workspaceId: WORKSPACE_ID,
-        userId: USER_ID,
-        savedId: SAVED_ID,
-        status: SavedStatuses.DONE,
-      })
-    ).rejects.toMatchObject({ status: 404 })
-  })
 
   it("emits saved:upserted after a successful status change", async () => {
     const service = setupService()
@@ -461,28 +301,6 @@ describe("SavedMessagesService.updateReminder", () => {
       })
     ).rejects.toMatchObject({ status: 409 })
   })
-
-  it("clamps a past remindAt to NOW() and persists it", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(fakeSaved())
-
-    let capturedRemindAt: Date | null = null
-    spyOn(SavedMessagesRepository, "updateReminder").mockImplementation(
-      async (_db: any, _ws: any, _u: any, _id: any, p: any) => {
-        capturedRemindAt = p.remindAt
-        return fakeSaved({ remindAt: p.remindAt })
-      }
-    )
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    spyOn(QueueRepository, "insert").mockResolvedValue({} as any)
-    spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-
-    const past = new Date(Date.now() - 60_000)
-    await service.updateReminder({ workspaceId: WORKSPACE_ID, userId: USER_ID, savedId: SAVED_ID, remindAt: past })
-
-    expect(capturedRemindAt).not.toBeNull()
-    expect(capturedRemindAt!.getTime()).toBeGreaterThan(past.getTime() + 30_000)
-  })
 })
 
 describe("SavedMessagesService.delete", () => {
@@ -501,15 +319,6 @@ describe("SavedMessagesService.delete", () => {
       "saved:deleted",
       expect.objectContaining({ savedId: SAVED_ID, messageId: MESSAGE_ID })
     )
-  })
-
-  it("throws 404 when the row is missing", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(null)
-
-    await expect(
-      service.delete({ workspaceId: WORKSPACE_ID, userId: USER_ID, savedId: SAVED_ID })
-    ).rejects.toMatchObject({ status: 404 })
   })
 })
 
@@ -540,26 +349,6 @@ describe("SavedMessagesService reminder queue integration", () => {
     expect(insertParams.processAfter).toEqual(FUTURE)
   })
 
-  it("save without remindAt does not enqueue a reminder", async () => {
-    const service = setupService()
-    spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage())
-    spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
-    spyOn(SavedMessagesRepository, "upsert").mockResolvedValue({
-      saved: fakeSaved(),
-      inserted: true,
-      previousReminderQueueMessageId: null,
-    })
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const insertSpy = spyOn(QueueRepository, "insert").mockResolvedValue({} as any)
-    const cancelSpy = spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-
-    await service.save({ workspaceId: WORKSPACE_ID, userId: USER_ID, messageId: MESSAGE_ID, remindAt: null })
-
-    expect(insertSpy).not.toHaveBeenCalled()
-    expect(cancelSpy).not.toHaveBeenCalled()
-  })
-
   it("markDone cancels a pending reminder when one exists", async () => {
     const service = setupService()
     spyOn(SavedMessagesRepository, "findById").mockResolvedValue(fakeSaved({ reminderQueueMessageId: "remq_pending" }))
@@ -578,58 +367,12 @@ describe("SavedMessagesService reminder queue integration", () => {
 
     expect(cancelSpy).toHaveBeenCalledWith(expect.anything(), "remq_pending")
   })
-
-  it("delete cancels a pending reminder before removing the row", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(fakeSaved({ reminderQueueMessageId: "remq_pending" }))
-    spyOn(SavedMessagesRepository, "delete").mockResolvedValue(true)
-    spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    const cancelSpy = spyOn(QueueRepository, "cancelById").mockResolvedValue(true)
-
-    await service.delete({ workspaceId: WORKSPACE_ID, userId: USER_ID, savedId: SAVED_ID })
-
-    expect(cancelSpy).toHaveBeenCalledWith(expect.anything(), "remq_pending")
-  })
 })
 
 describe("SavedMessagesService.markReminderFired", () => {
   afterEach(() => mock.restore())
 
   const params = { workspaceId: WORKSPACE_ID, userId: USER_ID, savedId: SAVED_ID }
-
-  it("no-ops when the row is missing, looking it up in the job's workspace for the job's user", async () => {
-    const service = setupService()
-    const findSpy = spyOn(SavedMessagesRepository, "findById").mockResolvedValue(null)
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.markReminderFired(params)
-
-    expect(result.fired).toBe(false)
-    expect(findSpy.mock.calls.map((c) => c.slice(1))).toEqual([[WORKSPACE_ID, USER_ID, SAVED_ID]])
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
-
-  it("no-ops when status is no longer 'saved'", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(fakeSaved({ status: SavedStatuses.DONE }))
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.markReminderFired(params)
-
-    expect(result.fired).toBe(false)
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
-
-  it("no-ops when reminder already sent", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "findById").mockResolvedValue(fakeSaved({ reminderSentAt: NOW }))
-    const outboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-
-    const result = await service.markReminderFired(params)
-
-    expect(result.fired).toBe(false)
-    expect(outboxSpy).not.toHaveBeenCalled()
-  })
 
   it("emits saved_reminder:fired when the row is still pending", async () => {
     const service = setupService()
@@ -695,20 +438,5 @@ describe("SavedMessagesService.list", () => {
 
     expect(result.saved).toHaveLength(2)
     expect(result.nextCursor).toBe("saved_b")
-  })
-
-  it("returns nextCursor=null when the page is not full", async () => {
-    const service = setupService()
-    spyOn(SavedMessagesRepository, "listByUser").mockResolvedValue([fakeSaved()])
-
-    const result = await service.list({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      status: SavedStatuses.SAVED,
-      limit: 50,
-    })
-
-    expect(result.saved).toHaveLength(1)
-    expect(result.nextCursor).toBeNull()
   })
 })

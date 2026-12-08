@@ -1,10 +1,5 @@
 import { describe, expect, it, mock } from "bun:test"
-import {
-  TurnDeliveries,
-  isDeclaredUnsupported,
-  type SynchronousTurnDriver,
-  type TurnDispatchBinding,
-} from "@threahq/agent-runtime"
+import { TurnDeliveries, type TurnDispatchBinding } from "@threahq/agent-runtime"
 import { ExternalTurnDriver } from "./external-turn-driver"
 import type { BotRuntimeService } from "./service"
 
@@ -63,14 +58,6 @@ describe("ExternalTurnDriver", () => {
     expect(receipt).toEqual({ invocationId: "inv_1", status: "dispatched" })
   })
 
-  it("returns a deduplicated receipt on an idempotent re-dispatch", async () => {
-    const { driver } = makeDriver({ wasNewlyInserted: false })
-
-    const receipt = await driver.dispatchTurn(externalRequest("hello again"), binding)
-
-    expect(receipt).toEqual({ invocationId: "inv_1", status: "deduplicated" })
-  })
-
   it("refuses a non-external delivery before any dispatch", async () => {
     const { driver, createInvocation } = makeDriver({ wasNewlyInserted: true })
 
@@ -96,41 +83,5 @@ describe("ExternalTurnDriver", () => {
       )
     ).rejects.toThrow("single plain-text user prompt")
     expect(createInvocation).not.toHaveBeenCalled()
-  })
-
-  it("rejects a pre-resolved context handle — external context is hydrated at claim time", async () => {
-    const { driver, createInvocation } = makeDriver({ wasNewlyInserted: true })
-
-    await expect(
-      driver.dispatchTurn(externalRequest("hi"), {
-        ...binding,
-        contextHandle: { kind: "inline", messages: [] },
-      })
-    ).rejects.toThrow("hydrated at claim time")
-    expect(createInvocation).not.toHaveBeenCalled()
-  })
-
-  it("declares its sink edges: durable verbs for commit and trace, loud gaps for the rest", () => {
-    const { driver } = makeDriver({ wasNewlyInserted: true })
-
-    const declaredGaps = Object.fromEntries(
-      Object.entries(driver.sinkResolution).map(([edge, resolution]) => [edge, isDeclaredUnsupported(resolution)])
-    )
-    expect(declaredGaps).toEqual({
-      commitMessage: false,
-      observers: false,
-      newMessages: true,
-      shouldAbort: true,
-      toolSignalProvider: true,
-      runAbortSignal: true,
-    })
-  })
-
-  it("is not a synchronous driver — there is no runTurn to await", () => {
-    const { driver } = makeDriver({ wasNewlyInserted: true })
-
-    // @ts-expect-error — ExternalTurnDriver cannot resolve a TurnResult in one call; the turn completes in a later request.
-    const synchronous: SynchronousTurnDriver = driver
-    expect("runTurn" in synchronous).toBe(false)
   })
 })

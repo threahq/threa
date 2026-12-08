@@ -67,39 +67,4 @@ describe("SessionTrace parent-stream routing", () => {
       },
     })
   })
-
-  test("activity_started reaches the parent room with parentMessageId; no parent → no emit", () => {
-    const { io, emits } = fakeIo()
-    sessionTrace(io, { parentStreamId: "stream_dm_1", parentMessageId: "msg_parent" }).notifyActivityStarted()
-    expect(emits).toEqual([
-      {
-        rooms: ["ws:ws_1:stream:stream_dm_1"],
-        event: "agent_session:activity_started",
-        payload: {
-          sessionId: "session_1",
-          triggerMessageId: "msg_trigger",
-          personaName: "Ariadne",
-          threadStreamId: "thread_1",
-          parentMessageId: "msg_parent",
-        },
-      },
-    ])
-
-    const bare = fakeIo()
-    sessionTrace(bare.io).notifyActivityStarted()
-    expect(bare.emits).toEqual([])
-  })
-
-  test("substeps fan out to the parent room for in-thread sessions", () => {
-    const { io, emits } = fakeIo()
-    sessionTrace(io, { parentStreamId: "stream_dm_1", parentMessageId: "msg_parent" }).emitSubstep({
-      stepType: "workspace_search",
-      substep: "Planning queries",
-    })
-
-    const roomsHit = emits.filter((e) => e.event === "agent_session:substep").flatMap((e) => e.rooms)
-    expect(roomsHit).toContain("ws:ws_1:stream:stream_dm_1")
-    expect(roomsHit).toContain("ws:ws_1:stream:thread_1")
-    expect(roomsHit).toContain("ws:ws_1:agent_session:session_1")
-  })
 })

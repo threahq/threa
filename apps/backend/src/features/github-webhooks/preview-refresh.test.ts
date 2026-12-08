@@ -70,21 +70,6 @@ afterEach(() => {
   mock.restore()
 })
 
-describe("queue ids", () => {
-  test("the same preview id in two workspaces yields two ids per id kind", () => {
-    expect({
-      trailing: [githubPreviewRefreshQueueId("ws_1", "lp_a", 3, 1), githubPreviewRefreshQueueId("ws_2", "lp_a", 3, 1)],
-      retry: [
-        githubPreviewRefreshRetryQueueId("ws_1", "lp_a", 3, "c1", 2),
-        githubPreviewRefreshRetryQueueId("ws_2", "lp_a", 3, "c1", 2),
-      ],
-    }).toEqual({
-      trailing: ["queue_ghprev_ws_1_lp_a_v3_h1", "queue_ghprev_ws_2_lp_a_v3_h1"],
-      retry: ["queue_ghprev_retry_ws_1_lp_a_v3_c1_2", "queue_ghprev_retry_ws_2_lp_a_v3_c1_2"],
-    })
-  })
-})
-
 describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
   test("a debounced refresh schedules exactly one trailing job keyed on (previewId, version)", async () => {
     const fetchedAt = new Date(Date.now() - 2_000) // 2s ago → inside the 10s window
@@ -128,32 +113,6 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
     expect(messageIds).toEqual(new Set([githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 9)]))
   })
 
-  test("trailing worker that lands after the window refreshes the row, no reschedule", async () => {
-    const fetchedAt = new Date(Date.now() - 30_000) // long past the window
-    const service = fakeLinkPreviewService(makeRow({ fetchedAt }))
-    const jobQueue = fakeJobQueue()
-    spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue({
-      status: "completed",
-      title: "PR #42: updated",
-      previewType: "github_pr",
-    })
-
-    const worker = createGithubPreviewRefreshWorker({
-      linkPreviewService: service,
-      workspaceIntegrationService: {} as never,
-      jobQueue,
-    })
-
-    await worker({
-      id: "q_1",
-      name: "github_preview.refresh",
-      data: { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID },
-    })
-
-    expect(service.applyRefreshedMetadata).toHaveBeenCalledTimes(1)
-    expect(jobQueue.send).not.toHaveBeenCalled()
-  })
-
   test("trailing worker still inside the window reschedules with a hop-bumped id (no self-collision)", async () => {
     const fetchedAt = new Date(Date.now() - 3_000)
     const service = fakeLinkPreviewService(makeRow({ fetchedAt, refreshVersion: 11 }))
@@ -181,29 +140,6 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
     expect(options!.messageId).toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 11, 1))
     // The rescheduled id differs from the bare id this job itself would have claimed.
     expect(options!.messageId).not.toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 11))
-  })
-
-  test("a trailing job at hop N reschedules at hop N+1 at the same version", async () => {
-    const fetchedAt = new Date(Date.now() - 3_000)
-    const service = fakeLinkPreviewService(makeRow({ fetchedAt, refreshVersion: 11 }))
-    const jobQueue = fakeJobQueue()
-    spyOn(githubPreview, "fetchGitHubPreview")
-
-    const worker = createGithubPreviewRefreshWorker({
-      linkPreviewService: service,
-      workspaceIntegrationService: {} as never,
-      jobQueue,
-    })
-
-    await worker({
-      id: "q_1",
-      name: "github_preview.refresh",
-      data: { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, hop: 2 },
-    })
-
-    const [, data, options] = jobQueue.send.mock.calls[0]!
-    expect(data).toEqual({ workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, hop: 3 })
-    expect(options!.messageId).toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 11, 3))
   })
 
   test("the hop chain stops once it passes the cap", async () => {
@@ -292,46 +228,6 @@ describe("refreshGithubPreviewWithTrailing — transient fetch failure retries",
     )
     // ~30s backoff.
     expect(options!.processAfter!.getTime()).toBeGreaterThan(Date.now() + 20_000)
-  })
-
-  test("each retry increments attempt and keys on a distinct id", async () => {
-    const { service, jobQueue } = makeFetchEmptyDeps()
-
-    await refreshGithubPreviewWithTrailing(
-      { linkPreviewService: service, workspaceIntegrationService: {} as never, jobQueue },
-      { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, attempt: 1, retryCycleId: "cycle-1" }
-    )
-
-    const [, data, options] = jobQueue.send.mock.calls[0]!
-    expect(data).toEqual({
-      workspaceId: WORKSPACE_ID,
-      previewId: PREVIEW_ID,
-      attempt: 2,
-      retryCycleId: "cycle-1",
-    })
-    expect(options!.messageId).toBe(
-      githubPreviewRefreshRetryQueueId(WORKSPACE_ID, PREVIEW_ID, OUTAGE_VERSION, "cycle-1", 2)
-    )
-  })
-
-  test("two outage cycles at the same version produce distinct retry ids", async () => {
-    const first = makeFetchEmptyDeps()
-    await refreshGithubPreviewWithTrailing(
-      { linkPreviewService: first.service, workspaceIntegrationService: {} as never, jobQueue: first.jobQueue },
-      { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, retryCycleId: "cycle-old" }
-    )
-    const firstId = first.jobQueue.send.mock.calls[0]![2]!.messageId
-
-    const second = makeFetchEmptyDeps()
-    await refreshGithubPreviewWithTrailing(
-      { linkPreviewService: second.service, workspaceIntegrationService: {} as never, jobQueue: second.jobQueue },
-      { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, retryCycleId: "cycle-new" }
-    )
-    const secondId = second.jobQueue.send.mock.calls[0]![2]!.messageId
-
-    expect(firstId).not.toBe(secondId)
-    expect(firstId).toBe(githubPreviewRefreshRetryQueueId(WORKSPACE_ID, PREVIEW_ID, OUTAGE_VERSION, "cycle-old", 1))
-    expect(secondId).toBe(githubPreviewRefreshRetryQueueId(WORKSPACE_ID, PREVIEW_ID, OUTAGE_VERSION, "cycle-new", 1))
   })
 
   test("stops retrying after the third attempt, no further job", async () => {

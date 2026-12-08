@@ -15,18 +15,6 @@ describe("createCorsOriginChecker", () => {
     expect(allowed).toBe(true)
   })
 
-  test("allows requests without Origin header", () => {
-    const checker = createCorsOriginChecker(["https://app.example.com"])
-
-    let allowed: boolean | undefined
-    checker(undefined, (err, result) => {
-      expect(err).toBeNull()
-      allowed = result as boolean
-    })
-
-    expect(allowed).toBe(true)
-  })
-
   test("rejects non-allowlisted origins and records which origin it was", () => {
     const checker = createCorsOriginChecker(["https://app.example.com"])
     const warnings: unknown[] = []

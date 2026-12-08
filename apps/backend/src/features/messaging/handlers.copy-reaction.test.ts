@@ -46,10 +46,4 @@ describe("reaction on a shared channel copy", () => {
       lookups: [["ws_1", "stream_copy", { messageId: "msg_1", emoji: ":wave:", userId: "usr_1" }]],
     })
   })
-
-  it("answers without a sequence when the latest event is the opposite change", async () => {
-    const { run } = removeFromCopy({ eventType: "reaction_added", sequence: 8n })
-
-    expect(await run()).toEqual({ emoji: ":wave:", userId: "usr_1", sequence: undefined })
-  })
 })

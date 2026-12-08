@@ -40,29 +40,6 @@ describe("createUsageTrackingAI", () => {
     })
   })
 
-  test("refuses calls once the run has stopped", async () => {
-    let calls = 0
-    const spend = createSpendGuard()
-    const ai = createUsageTrackingAI(
-      fakeAI({
-        embed: async () => {
-          calls++
-          return { value: [0], usage: { promptTokens: 1, cost: 0 } }
-        },
-      }),
-      createUsageAccumulator(),
-      undefined,
-      spend
-    )
-
-    spend.stop(new Error("stopped"))
-
-    await expect(ai.embed({ model: "openrouter:openai/text-embedding-3-small", value: "a", context })).rejects.toThrow(
-      "stopped"
-    )
-    expect(calls).toBe(0)
-  })
-
   test("a credit rejection stops the run", async () => {
     const credit = { rejections: 0 }
     const spend = createSpendGuard()

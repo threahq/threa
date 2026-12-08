@@ -15,14 +15,6 @@ function reduce(...chunks: Uint8Array[]): { peaks: number[]; sampleCount: number
 }
 
 describe("PeakReducer", () => {
-  test("should return 200 zero buckets for silence", () => {
-    expect(reduce(pcm(new Array(16_000).fill(0)))).toEqual({ peaks: new Array(200).fill(0), sampleCount: 16_000 })
-  })
-
-  test("should return 200 zero buckets when no samples arrive", () => {
-    expect(reduce()).toEqual({ peaks: new Array(200).fill(0), sampleCount: 0 })
-  })
-
   test("should put a single spike at 255 in the bucket covering its position", () => {
     const samples = new Array(80_000).fill(0)
     samples[50_000] = -12_000

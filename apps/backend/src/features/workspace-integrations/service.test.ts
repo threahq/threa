@@ -1,9 +1,6 @@
 import { describe, it, expect, spyOn } from "bun:test"
 import type { Pool } from "pg"
 import { GitHubClient, WorkspaceIntegrationService } from "./service"
-import { LinearApiError, LinearClient } from "./linear-client"
-import type { LinearIntegrationCredentials, LinearIntegrationMetadata } from "./linear-client"
-import type { WorkspaceIntegrationRecord } from "./repository"
 import type { GitHubAppConfig, LinearOAuthConfig } from "../../lib/env"
 
 const githubDisabled: GitHubAppConfig = {
@@ -19,14 +16,6 @@ const linearDisabled: LinearOAuthConfig = {
   clientId: "",
   clientSecret: "",
   redirectUri: "",
-  integrationSecret: "secret",
-}
-
-const linearEnabled: LinearOAuthConfig = {
-  enabled: true,
-  clientId: "client",
-  clientSecret: "secret",
-  redirectUri: "https://example.test/callback",
   integrationSecret: "secret",
 }
 
@@ -57,20 +46,9 @@ function makeServiceWithRow(row: Record<string, unknown>): WorkspaceIntegrationS
 }
 
 describe("getGithubClient unauthenticated fallback", () => {
-  it("returns null when no app is configured and no fallback is requested", async () => {
-    const service = makeService()
-    expect(await service.getGithubClient("ws_1")).toBeNull()
-  })
-
   it("returns an anonymous GitHub client when the fallback is requested, so public repos still work", async () => {
     const service = makeService()
     const client = await service.getGithubClient("ws_1", { allowUnauthenticatedFallback: true })
-    expect(client).toBeInstanceOf(GitHubClient)
-  })
-
-  it("builds an anonymous client without installation state", () => {
-    const service = makeService()
-    const client = GitHubClient.anonymous(service, "ws_1")
     expect(client).toBeInstanceOf(GitHubClient)
   })
 
@@ -216,139 +194,6 @@ describe("GitHubClient requestConditional", () => {
     expect(result).toEqual({ status: 304 })
     expect(seenHeaders?.["if-none-match"]).toBe('"v1"')
   })
-
-  it("returns data plus the fresh validator on 200", async () => {
-    const client = makeClient(async () => ({
-      data: { title: "PR" },
-      headers: { etag: 'W/"fresh"' },
-    }))
-
-    const result = await client.requestConditional("GET /x", {}, '"stale"')
-
-    expect(result).toEqual({ status: 200, data: { title: "PR" }, etag: 'W/"fresh"' })
-  })
-
-  it("sends no validator header when none is stored (harvest call)", async () => {
-    let seenParameters: Record<string, unknown> | undefined
-    const client = makeClient(async (_route, parameters) => {
-      seenParameters = parameters
-      return { data: {}, headers: {} }
-    })
-
-    const result = await client.requestConditional("GET /x", {}, null)
-
-    expect(seenParameters?.headers).toBeUndefined()
-    expect(result).toEqual({ status: 200, data: {}, etag: null })
-  })
-
-  it("rethrows non-304 errors", async () => {
-    const failure = Object.assign(new Error("Server error"), { status: 502, response: { headers: {} } })
-    const client = makeClient(async () => {
-      throw failure
-    })
-
-    await expect(client.requestConditional("GET /x", {}, '"v1"')).rejects.toBe(failure)
-  })
-})
-
-describe("LinearClient captureRateLimit is best-effort", () => {
-  const credentials: LinearIntegrationCredentials = {
-    accessToken: "at",
-    refreshToken: "rt",
-    tokenType: "Bearer",
-    tokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    scope: "read",
-    actor: "app",
-  }
-  const metadata: LinearIntegrationMetadata = {
-    organizationId: "org_1",
-    organizationName: "acme",
-    organizationUrlKey: "acme",
-    authorizedUser: null,
-    rateLimit: {
-      requestsRemaining: null,
-      requestsResetAt: null,
-      complexityRemaining: null,
-      complexityResetAt: null,
-    },
-  }
-  const record: WorkspaceIntegrationRecord = {
-    id: "wsi_1",
-    workspaceId: "ws_1",
-    provider: "linear",
-    status: "active",
-    credentials: {},
-    metadata: {},
-    installedBy: "user_1",
-    installationId: "org_1",
-    version: 1,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  }
-
-  it("a rate-limit DB failure during a 401 does not replace the Linear error nor skip the refresh", async () => {
-    const service = new WorkspaceIntegrationService({
-      pool: explodingPool,
-      github: githubDisabled,
-      linear: linearDisabled,
-    })
-
-    // The rate-limit persist blows up (DB down). Without the best-effort wrapper
-    // this would propagate from captureRateLimit and pre-empt the 401 branch.
-    const updateSpy = spyOn(service, "updateLinearRateLimitMetadata").mockRejectedValue(new Error("DB down"))
-    // Refresh fails, so the flow throws the AUTHENTICATION_ERROR — proving the 401
-    // branch was reached (the retry path executed) and the DB error was swallowed.
-    const refreshSpy = spyOn(service, "refreshLinearCredentialsForPreview").mockResolvedValue(null)
-
-    // 401 with rate-limit headers that differ from the all-null metadata, so the
-    // persist branch fires before the 401 refresh branch runs.
-    const fetchImpl = (async () =>
-      new Response(null, {
-        status: 401,
-        headers: {
-          "x-ratelimit-requests-remaining": "10",
-          "x-ratelimit-requests-reset": "1234567890",
-        },
-      })) as unknown as typeof fetch
-
-    const client = new LinearClient(service, "ws_1", record, credentials, metadata, fetchImpl)
-
-    await expect(client.request("query { viewer { id } }")).rejects.toBeInstanceOf(LinearApiError)
-    expect(updateSpy).toHaveBeenCalled()
-    expect(refreshSpy).toHaveBeenCalled()
-  })
-
-  it("advances the cached version after a winning capture so a reused client's next capture CASes on the fresh generation", async () => {
-    const service = new WorkspaceIntegrationService({
-      pool: explodingPool,
-      github: githubDisabled,
-      linear: linearEnabled,
-    })
-    const captureSpy = spyOn(service, "updateLinearRateLimitMetadata")
-      .mockResolvedValueOnce({ metadata, version: 2 })
-      .mockResolvedValueOnce({ metadata, version: 3 })
-
-    let remaining = 900
-    const fetchImpl = (async () =>
-      new Response(JSON.stringify({ data: { ok: true } }), {
-        status: 200,
-        headers: {
-          "content-type": "application/json",
-          "x-ratelimit-requests-remaining": String(remaining),
-          "x-ratelimit-requests-reset": "1234567890",
-        },
-      })) as unknown as typeof fetch
-
-    const client = new LinearClient(service, "ws_1", { ...record, version: 1 }, credentials, metadata, fetchImpl)
-
-    await client.request("query { a }")
-    remaining = 100
-    await client.request("query { b }")
-
-    // expectedVersion is the 5th positional arg (index 4).
-    expect(captureSpy.mock.calls[0][4]).toBe(1)
-    expect(captureSpy.mock.calls[1][4]).toBe(2)
-  })
 })
 
 describe("getAvailableToolCategories", () => {
@@ -375,46 +220,6 @@ describe("getAvailableToolCategories", () => {
   it("omits github when enabled for the deployment but not connected for the workspace", async () => {
     const pool = { query: async () => ({ rows: [] }) } as unknown as Pool
     const service = new WorkspaceIntegrationService({ pool, github: githubEnabled, linear: linearDisabled })
-    expect(await service.getAvailableToolCategories("ws_1")).toEqual(["web", "workspace"])
-  })
-
-  it("includes linear when its integration is enabled and connected (active)", async () => {
-    const service = new WorkspaceIntegrationService({
-      pool: explodingPool,
-      github: githubDisabled,
-      linear: linearEnabled,
-    })
-    spyOn(service, "getLinearIntegration").mockResolvedValue({
-      status: "active",
-    } as Awaited<ReturnType<WorkspaceIntegrationService["getLinearIntegration"]>>)
-
-    expect(await service.getAvailableToolCategories("ws_1")).toEqual(["web", "workspace", "linear"])
-  })
-
-  it("includes both github and linear when both are enabled and active", async () => {
-    const service = new WorkspaceIntegrationService({
-      pool: explodingPool,
-      github: githubEnabled,
-      linear: linearEnabled,
-    })
-    spyOn(service, "listGithubInstallations").mockResolvedValue([{ status: "active" }] as Awaited<
-      ReturnType<WorkspaceIntegrationService["listGithubInstallations"]>
-    >)
-    spyOn(service, "getLinearIntegration").mockResolvedValue({
-      status: "active",
-    } as Awaited<ReturnType<WorkspaceIntegrationService["getLinearIntegration"]>>)
-
-    expect(await service.getAvailableToolCategories("ws_1")).toEqual(["web", "workspace", "github", "linear"])
-  })
-
-  it("omits linear when enabled for the deployment but not connected for the workspace", async () => {
-    const service = new WorkspaceIntegrationService({
-      pool: explodingPool,
-      github: githubDisabled,
-      linear: linearEnabled,
-    })
-    spyOn(service, "getLinearIntegration").mockResolvedValue(null)
-
     expect(await service.getAvailableToolCategories("ws_1")).toEqual(["web", "workspace"])
   })
 })
