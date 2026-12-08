@@ -12,6 +12,7 @@ import {
   shouldRunEdgePagination,
   resolveDateJumpAnchor,
   resolveStreamLanding,
+  type StreamLanding,
   isChromeStripCollapsed,
   isTypingChromeHidden,
   isThreadConfirmedEmpty,
@@ -337,78 +338,113 @@ describe("isTypingChromeHidden", () => {
   })
 })
 
+type LandingArgs = Parameters<typeof resolveStreamLanding>[0]
+type LandingCase<Expected> = { name: string; args: Partial<LandingArgs>; expected: Expected }
+type NonEmpty<T> = readonly [T, ...T[]]
+type LandingDecisionTable = {
+  [K in StreamLanding["kind"]]: NonEmpty<LandingCase<Extract<StreamLanding, { kind: K }>>>
+} & {
+  wait: NonEmpty<LandingCase<"wait">>
+}
+
+const LANDING_BASE: LandingArgs = {
+  hasDeepLink: false,
+  isJumpMode: false,
+  userInteractedAt: 0,
+  isLoading: false,
+  hasItems: true,
+  isPushNavigation: false,
+  anchor: { targetId: "msg_9", offsetPx: -12 },
+  anchorInWindow: true,
+  unreadOpenPosition: "marker",
+  readStateResolved: true,
+  dividerEventId: "event_5",
+}
+
+const RESTORE_LANDING = { kind: "restore", targetId: "msg_9", offsetPx: -12 } as const
+const MARKER_LANDING = { kind: "marker", dividerEventId: "event_5" } as const
+
+const LANDING_CASES = {
+  "deep-link": [
+    { name: "a deep link owns the landing outright", args: { hasDeepLink: true }, expected: { kind: "deep-link" } },
+    { name: "jump mode owns the landing outright", args: { isJumpMode: true }, expected: { kind: "deep-link" } },
+    {
+      name: "a deep link owns the landing even mid-load",
+      args: { hasDeepLink: true, isLoading: true, hasItems: false },
+      expected: { kind: "deep-link" },
+    },
+  ],
+  owned: [
+    {
+      name: "a user gesture owns the landing, so nothing moves a position the user chose",
+      args: { userInteractedAt: 42 },
+      expected: { kind: "owned" },
+    },
+  ],
+  restore: [
+    {
+      name: "restore outranks marker: a continuation open with a live anchor lands on the anchor even with unreads waiting",
+      args: {},
+      expected: RESTORE_LANDING,
+    },
+    {
+      name: "an unhydrated unread preference still resolves a restore",
+      args: { unreadOpenPosition: null },
+      expected: RESTORE_LANDING,
+    },
+  ],
+  marker: [
+    {
+      name: "PUSH navigation skips restore and falls to the marker, since choosing a stream is a fresh open",
+      args: { isPushNavigation: true },
+      expected: MARKER_LANDING,
+    },
+    {
+      name: "a stale anchor (row not in the window) falls through to the marker instead of racing it",
+      args: { anchorInWindow: false },
+      expected: MARKER_LANDING,
+    },
+    { name: "no anchor with unreads lands on the marker", args: { anchor: null }, expected: MARKER_LANDING },
+  ],
+  tail: [
+    {
+      name: "a stale anchor with the latest preference falls through to the tail",
+      args: { anchorInWindow: false, unreadOpenPosition: "latest" },
+      expected: { kind: "tail" },
+    },
+    {
+      name: "no anchor with the latest preference lands on the tail",
+      args: { anchor: null, unreadOpenPosition: "latest" },
+      expected: { kind: "tail" },
+    },
+  ],
+  wait: [
+    {
+      name: "waits without consuming the decision while the window loads",
+      args: { isLoading: true },
+      expected: "wait",
+    },
+    {
+      name: "waits through the cold-boot IDB grace window, where loading is done but the window is empty (#1873)",
+      args: { hasItems: false, anchorInWindow: false },
+      expected: "wait",
+    },
+    {
+      name: "waits for the unread preference when no restore is in play",
+      args: { anchor: null, unreadOpenPosition: null },
+      expected: "wait",
+    },
+    {
+      name: "waits on an unresolved read frontier under the marker preference, which would otherwise open at the tail for good",
+      args: { anchor: null, readStateResolved: false },
+      expected: "wait",
+    },
+  ],
+} as const satisfies LandingDecisionTable
+
 describe("resolveStreamLanding", () => {
-  const anchor = { targetId: "msg_9", offsetPx: -12 }
-  const base = {
-    hasDeepLink: false,
-    isJumpMode: false,
-    userInteractedAt: 0,
-    isLoading: false,
-    hasItems: true,
-    isPushNavigation: false,
-    anchor,
-    anchorInWindow: true,
-    unreadOpenPosition: "marker" as const,
-    readStateResolved: true,
-    dividerEventId: "event_5" as string | undefined,
-  }
-
-  it("restore outranks marker: a continuation open with a live anchor lands on the anchor even with unreads waiting", () => {
-    expect(resolveStreamLanding(base)).toEqual({ kind: "restore", targetId: "msg_9", offsetPx: -12 })
-  })
-
-  it("PUSH navigation skips restore and falls to the marker — choosing a stream is a fresh open", () => {
-    expect(resolveStreamLanding({ ...base, isPushNavigation: true })).toEqual({
-      kind: "marker",
-      dividerEventId: "event_5",
-    })
-  })
-
-  it("a stale anchor (row not in the window) falls through to the marker instead of racing it", () => {
-    expect(resolveStreamLanding({ ...base, anchorInWindow: false })).toEqual({
-      kind: "marker",
-      dividerEventId: "event_5",
-    })
-    expect(resolveStreamLanding({ ...base, anchorInWindow: false, unreadOpenPosition: "latest" })).toEqual({
-      kind: "tail",
-    })
-  })
-
-  it("no anchor at all: marker if unreads, else tail", () => {
-    expect(resolveStreamLanding({ ...base, anchor: null })).toEqual({ kind: "marker", dividerEventId: "event_5" })
-    expect(resolveStreamLanding({ ...base, anchor: null, unreadOpenPosition: "latest" })).toEqual({ kind: "tail" })
-  })
-
-  it("deep links and jump mode own the landing outright, even mid-load", () => {
-    expect(resolveStreamLanding({ ...base, hasDeepLink: true })).toEqual({ kind: "deep-link" })
-    expect(resolveStreamLanding({ ...base, isJumpMode: true })).toEqual({ kind: "deep-link" })
-    expect(resolveStreamLanding({ ...base, hasDeepLink: true, isLoading: true, hasItems: false })).toEqual({
-      kind: "deep-link",
-    })
-  })
-
-  it("a user gesture owns the landing — nothing may move a position the user chose", () => {
-    expect(resolveStreamLanding({ ...base, userInteractedAt: 42 })).toEqual({ kind: "owned" })
-  })
-
-  it("waits (without consuming the decision) while the window loads or is unpopulated — the cold-boot grace window must not consume a landing", () => {
-    expect(resolveStreamLanding({ ...base, isLoading: true })).toBe("wait")
-    // isLoading false + empty window = the IDB grace window (#1873's bug class).
-    expect(resolveStreamLanding({ ...base, hasItems: false, anchorInWindow: false })).toBe("wait")
-  })
-
-  it("waits on marker inputs only when the marker branch is reachable", () => {
-    // Pref unhydrated: a restore still resolves without it…
-    expect(resolveStreamLanding({ ...base, unreadOpenPosition: null })).toEqual({
-      kind: "restore",
-      targetId: "msg_9",
-      offsetPx: -12,
-    })
-    // …but with no restore in play the decision must wait for the pref.
-    expect(resolveStreamLanding({ ...base, anchor: null, unreadOpenPosition: null })).toBe("wait")
-    // Marker pref with an unresolved read frontier: consuming would open at
-    // the tail forever — wait.
-    expect(resolveStreamLanding({ ...base, anchor: null, readStateResolved: false })).toBe("wait")
+  it.each(Object.values(LANDING_CASES).flat())("$name", ({ args, expected }) => {
+    expect(resolveStreamLanding({ ...LANDING_BASE, ...args })).toEqual(expected)
   })
 })
 
