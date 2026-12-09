@@ -122,10 +122,7 @@ export default {
       rules: { "react/rules-of-hooks": "error" },
     },
     {
-      files: [
-        "apps/frontend/src/components/trace/trace-dialog.tsx",
-        "apps/frontend/src/hooks/use-shared-message-source.test.tsx",
-      ],
+      files: ["apps/frontend/src/components/trace/trace-dialog.tsx"],
       plugins: ["react"],
       rules: { "react/rules-of-hooks": "off" },
     },

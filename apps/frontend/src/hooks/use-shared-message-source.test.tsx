@@ -12,7 +12,7 @@ async function clearEvents() {
 }
 
 /** A legacy pointer: no revision, no span. */
-function unpinned(messageId: string) {
+function useUnpinned(messageId: string) {
   return useSharedMessageSource({ workspaceId: "ws_1", messageId, streamId: "stream_src", version: null, range: null })
 }
 
@@ -41,7 +41,7 @@ describe("useSharedMessageSource", () => {
   })
 
   it("resolves from the server hydration map when present", () => {
-    const { result } = renderHook(() => unpinned("msg_1"), {
+    const { result } = renderHook(() => useUnpinned("msg_1"), {
       wrapper: ({ children }) => (
         <SlotsProvider
           map={{
@@ -81,7 +81,7 @@ describe("useSharedMessageSource", () => {
   })
 
   it("maps private hydration state to a privacy placeholder source", () => {
-    const { result } = renderHook(() => unpinned("msg_p"), {
+    const { result } = renderHook(() => useUnpinned("msg_p"), {
       wrapper: ({ children }) => (
         <SlotsProvider
           map={{
@@ -126,7 +126,7 @@ describe("useSharedMessageSource", () => {
       _cachedAt: Date.now(),
     })
 
-    const { result } = renderHook(() => unpinned("msg_cached"))
+    const { result } = renderHook(() => useUnpinned("msg_cached"))
 
     await waitFor(() => {
       expect(result.current).toMatchObject({
