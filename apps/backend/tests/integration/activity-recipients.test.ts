@@ -200,8 +200,9 @@ describe("activity recipients through the outbox", () => {
   test("should not create a message activity for a user when they are mentioned in it", async () => {
     const runId = Math.random().toString(36).slice(2, 8)
     const author = new TestClient()
-    await loginAs(author, `mention-author-${runId}@test.com`, "Mention Author")
+    const authorUser = await loginAs(author, `mention-author-${runId}@test.com`, "Mention Author")
     const ws = await createWorkspace(author, "Mention WS")
+    const authorId = await getUserId(author, ws.id, authorUser.id)
     const channel = await createChannel(author, ws.id, `mention-${runId}`, "public")
     const mentioned = new TestClient()
     const mentionedUser = await loginAs(mentioned, `mentioned-${runId}@test.com`, "Mentioned")
@@ -212,19 +213,18 @@ describe("activity recipients through the outbox", () => {
       notificationLevel: NotificationLevels.EVERYTHING,
     })
     const message = await sendMessage(author, ws.id, channel.id, `hey [@mentioned](user:${mentionedId})`)
-    const activityTypes = async () => {
+    const activityTypes = async (userId: string) => {
       const { rows } = await pool.query<{ activity_type: string }>(
         `SELECT activity_type FROM user_activity WHERE workspace_id = $1 AND user_id = $2 AND message_id = $3`,
-        [ws.id, mentionedId, message.id]
+        [ws.id, userId, message.id]
       )
       return rows.map((row) => row.activity_type).sort()
     }
-    for (let attempt = 0; attempt < 120 && (await activityTypes()).length === 0; attempt++) {
+    for (let attempt = 0; attempt < 300 && (await activityTypes(authorId)).length === 0; attempt++) {
       await new Promise((r) => setTimeout(r, 50))
     }
-    await new Promise((r) => setTimeout(r, 300))
 
-    expect({ levelStatus: level.status, activityTypes: await activityTypes() }).toEqual({
+    expect({ levelStatus: level.status, activityTypes: await activityTypes(mentionedId) }).toEqual({
       levelStatus: 200,
       activityTypes: [ActivityTypes.MENTION],
     })
