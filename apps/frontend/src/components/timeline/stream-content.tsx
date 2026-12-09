@@ -1834,14 +1834,22 @@ export function StreamContent({
       state: reading.state,
       holdId: hold.id,
       holdOffset: hold.offsetPx,
-      rowOffset: reading.state === "held" || reading.state === "reflowed" ? reading.row.offsetPx : undefined,
+      rowOffset: reading.state === "void" ? undefined : reading.row.offsetPx,
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
     })
-    if (reading.state !== "held" && reading.state !== "reflowed") return
+    if (reading.state === "void") return
+    // A scroll that arrives with a content-size change is the virtualizer
+    // reflowing under the reader (a late row measurement, a font swap, the
+    // composer reserve growing), not a reader gesture: re-pin instead of
+    // yielding. Intentional jumps (find-in-page, a screen reader) leave the
+    // size alone, so they still win.
+    const heightChanged = el.scrollHeight !== hold.scrollHeightPx
+    if (reading.state === "scrolled" && !heightChanged) return
     const { row } = reading
     const delta = row.offsetPx - hold.offsetPx
     hold.contentTop = row.offsetPx + el.scrollTop
+    hold.scrollHeightPx = el.scrollHeight
     if (Math.abs(delta) > 1) el.scrollTop += delta
   }, [virtualScrollerEl, isFollowingTailRef, userInteractedAtRef])
   useLayoutEffect(() => {
@@ -1898,7 +1906,12 @@ export function StreamContent({
     if (engaged) {
       holdSettleForRestore()
       sweepOriginRef.current = target.id
-      detachedHoldRef.current = { ...target, takenAt: performance.now(), contentTop: null }
+      detachedHoldRef.current = {
+        ...target,
+        takenAt: performance.now(),
+        contentTop: null,
+        scrollHeightPx: virtualScrollerEl?.scrollHeight ?? 0,
+      }
     } else {
       releaseDeferredReveal()
       if (landing.kind === "marker") scrollToFirstUnread()

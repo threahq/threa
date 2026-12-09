@@ -15,7 +15,7 @@ function scrollerWithRowAt(rowTop: number, scrollTop = 800): HTMLElement {
 }
 
 describe("readHold", () => {
-  const hold = { id: "msg_held", offsetPx: 120, takenAt: 1000, contentTop: 920 }
+  const hold = { id: "msg_held", offsetPx: 120, takenAt: 1000, contentTop: 920, scrollHeightPx: 2000 }
   const row = (offsetPx: number) => ({ id: "msg_held", offsetPx })
 
   it("tells a held row, a reflow above it, and an unstamped scroll apart", () => {
@@ -29,7 +29,7 @@ describe("readHold", () => {
       held: { state: "held", row: row(120) },
       reflow: { state: "reflowed", row: row(260) },
       reflowWithVirtualizerShift: { state: "reflowed", row: row(520) },
-      scrolled: { state: "scrolled" },
+      scrolled: { state: "scrolled", row: row(-340) },
       unlandedSeed: { state: "reflowed", row: row(-340) },
     })
   })
