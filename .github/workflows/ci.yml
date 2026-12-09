@@ -164,7 +164,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build public site
+      - name: Build public site (build-llms fails a docs page missing from PAGES)
         run: bun run --cwd apps/public-site build
 
   frontend-prod-build:

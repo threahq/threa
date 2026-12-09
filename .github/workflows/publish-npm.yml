@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package to publish
+        description: "Package to publish at the version committed in its package.json. Order: bot-runtime-client, then remote-session and harness-client, then the rest; cli any time"
         required: true
         type: choice
         options:
@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Update npm
+      - name: Update npm (trusted publishing needs 11.5.1+)
         run: npm install -g npm@latest && npm --version
 
       - name: Resolve package directory
@@ -104,6 +104,6 @@ jobs:
             }
           '
 
-      - name: Publish
+      - name: Publish via npm trusted publishing (OIDC, no token)
         if: ${{ !inputs.dry_run }}
         run: npm publish $PKG_DIR/dist --access public --provenance
