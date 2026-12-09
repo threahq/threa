@@ -1,5 +1,6 @@
 FROM ghcr.io/railwayapp-templates/postgres-ssl:17
 
+# Install pgvector extension
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         postgresql-17-pgvector \

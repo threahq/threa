@@ -15,11 +15,19 @@ const EXCLUDED_PREFIXES = [
   "apps/frontend/public/",
 ]
 
+const REBUILDS_PROD_DATABASE_ON_ANY_EDIT = ["Dockerfile.postgres"]
+
 async function trackedFiles(): Promise<string[]> {
   const listed = await $`git ls-files`.cwd(REPO_ROOT).text()
   return listed
     .split("\n")
-    .filter((path) => path && languageOf(path) && !EXCLUDED_PREFIXES.some((prefix) => path.startsWith(prefix)))
+    .filter(
+      (path) =>
+        path &&
+        languageOf(path) &&
+        !EXCLUDED_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
+        !REBUILDS_PROD_DATABASE_ON_ANY_EDIT.includes(path)
+    )
 }
 
 async function main(): Promise<void> {
