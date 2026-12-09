@@ -440,7 +440,8 @@ export async function rescopeScopeDrafts(
   workspaceId: string,
   fromScope: string,
   toScope: string,
-  database: ThreaDatabase = getActiveDb()
+  database: ThreaDatabase = getActiveDb(),
+  { moveStaged = true }: { moveStaged?: boolean } = {}
 ): Promise<void> {
   const accountGeneration = getAccountAssertionGeneration()
   const rows = await database.drafts.where("[workspaceId+scope]").equals([workspaceId, fromScope]).toArray()
@@ -455,7 +456,7 @@ export async function rescopeScopeDrafts(
   if (getActiveDb() !== database || getAccountAssertionGeneration() !== accountGeneration) return
   const staged = readStagedDraft(workspaceId, fromScope)
   if (staged) {
-    stageDraftContent(workspaceId, toScope, staged.contentJson)
+    if (moveStaged) stageDraftContent(workspaceId, toScope, staged.contentJson)
     clearStagedDraft(workspaceId, fromScope)
   }
 }

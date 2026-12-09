@@ -20,6 +20,7 @@ import { clearStreamNameCache, getCachedStreamName, streamNameCacheKey } from "@
 import { emitDraftPromoted } from "@/lib/draft-promotions"
 import { seedWorkspaceUser } from "@/test/workspace-rows"
 import type { JSONContent } from "@threahq/types"
+import { readStagedDraft, stageDraftContent } from "@/lib/drafts/draft-staging"
 
 function createWrapper(
   queryClient: QueryClient,
@@ -953,5 +954,49 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
       pointers: [{ scope: realScope, workspaceId: "ws_1", draftId: "draft_real" }],
       drafts: [{ scope: realScope, contentJson: doc("newer real") }],
     })
+  })
+
+  it("should move stashed drafts to the real DM scope and sync them when the virtual DM redirects", async () => {
+    await seedDrafts([
+      [draft("draft_virtual", "ws_1", virtualScope, "typing", 1000), true],
+      [{ ...draft("draft_stash", "ws_1", virtualScope, "stashed", 900), stashedAt: 950 }, false],
+    ])
+
+    renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
+      wrapper: createWrapper(new QueryClient()),
+    })
+    await waitFor(async () => expect((await db.drafts.get("draft_stash"))?.scope).toBe(realScope))
+
+    expect(await db.drafts.get("draft_virtual")).toBeUndefined()
+    const stashOps = (await db.pendingOperations.toArray())
+      .filter((op) => op.payload.draftId === "draft_stash")
+      .map((op) => op.type)
+    expect(stashOps).toEqual(["upsert_draft"])
+  })
+
+  it("should keep the real DM draft when the virtual DM has staged text and the real DM already has a loaded draft", async () => {
+    await seedDrafts([
+      [draft("draft_real", "ws_1", realScope, "newer real", 2000), true],
+      [{ ...draft("draft_stash", "ws_1", virtualScope, "stashed", 900), stashedAt: 950 }, false],
+    ])
+    stageDraftContent("ws_1", virtualScope, doc("unsaved virtual"))
+
+    renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
+      wrapper: createWrapper(new QueryClient()),
+    })
+    await waitFor(async () => expect((await db.drafts.get("draft_stash"))?.scope).toBe(realScope))
+
+    expect(readStagedDraft("ws_1", realScope)).toBeNull()
+    expect(readStagedDraft("ws_1", virtualScope)).toBeNull()
+  })
+
+  it("should move stashed drafts to the real DM scope when the virtual composer has no loaded draft", async () => {
+    await seedDrafts([[{ ...draft("draft_stash", "ws_1", virtualScope, "stashed", 900), stashedAt: 950 }, false]])
+
+    renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
+      wrapper: createWrapper(new QueryClient()),
+    })
+
+    await waitFor(async () => expect((await db.drafts.get("draft_stash"))?.scope).toBe(realScope))
   })
 })
