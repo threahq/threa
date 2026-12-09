@@ -113,6 +113,7 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
 
+      // eslint-disable-next-line threa/bootstrap-cache-read -- rollback snapshot of the entry this mutation patches
       const previousBootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
 
       if (previousBootstrap?.userPreferences) {

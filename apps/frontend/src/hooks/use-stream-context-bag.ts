@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import type { StreamBootstrap } from "@threahq/types"
 import { contextBagApi, type StreamContextBagResponse } from "@/api"
 import { streamKeys } from "./use-streams"
+import { readCachedStreamBootstrap } from "./use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 
 const EMPTY_RESPONSE: StreamContextBagResponse = { bag: null, refs: [] }
 
@@ -33,7 +34,12 @@ export function useStreamContextBag(workspaceId: string, streamId: string | null
     staleTime: 60_000,
     initialData: () => {
       if (!streamId) return undefined
-      const bootstrap = queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))
+      const bootstrap = readCachedStreamBootstrap(
+        queryClient,
+        workspaceId,
+        streamId,
+        streamHydrationFallback(["contextBag"])
+      )
       // The bootstrap payload's `contextBag` shape matches `StreamContextBagResponse`
       // exactly (both come from `fetchStreamBag` server-side). Cast through
       // the response type so the React Query cache is uniform.

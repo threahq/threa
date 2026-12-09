@@ -36,6 +36,7 @@ import { useLogout } from "@/components/account-switcher/logout-scope-dialog"
 import { usePreferences, useSettings, useSidebar } from "@/contexts"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import type { CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
 import { getAdminPortalUrl } from "@/lib/admin-url"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -50,7 +51,6 @@ import {
   StreamTypes,
   type Theme,
   type User,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useStatusAutoExpiry } from "@/hooks/use-status-auto-expiry"
@@ -62,7 +62,7 @@ import { PauseNotificationsDialog } from "@/components/notifications/pause-notif
 import { SidebarActionDrawer, SidebarActionMenu, type SidebarActionItem } from "./sidebar-actions"
 
 const USER_GUIDE_URL = "https://threa.io/guide"
-const selectIsPlatformAdmin = (bootstrap: WorkspaceBootstrap) => bootstrap.viewerIsPlatformAdmin
+const selectIsPlatformAdmin = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.viewerIsPlatformAdmin
 
 const THEME_MODES = [
   { value: "system", label: "System", icon: Monitor },

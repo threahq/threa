@@ -4,6 +4,7 @@ import { useActionMutation } from "@/hooks/use-action-mutation"
 import { botsApi } from "@/api/bots"
 import { StreamTypes, type StreamType } from "@threahq/types"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   SettingAddButton,
@@ -33,7 +34,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
     queryFn: () => botsApi.listStreamGrants(workspaceId, botId),
   })
 
-  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId, workspaceHydrationFallback(["streams"]))
 
   const grantStreamMutation = useActionMutation({
     mutationFn: (streamId: string) => botsApi.grantStreamAccess(workspaceId, botId, streamId),

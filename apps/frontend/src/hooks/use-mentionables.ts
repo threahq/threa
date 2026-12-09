@@ -13,7 +13,7 @@ import { useParams } from "react-router-dom"
 import { useUser } from "@/auth"
 import { rankMatches } from "@/lib/match-score"
 import { useStreamBootstrap } from "./use-streams"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { useWorkspaceEmoji } from "./use-workspace-emoji"
 import { getPersonaAvatarUrl, StreamTypes, type StreamType } from "@threahq/types"
 import type { MentionTypeLookup } from "@threahq/prosemirror"
@@ -56,7 +56,9 @@ interface MentionStreamSource {
   originWorkspaceId?: string | null
 }
 
-function pickMentionAccess(bootstrap: CachedStreamBootstrap) {
+const selectMentionAccess = streamHydrationFallback(["connectedWorkspaces"], pickMentionAccess)
+
+function pickMentionAccess(bootstrap: CacheReadableStreamBootstrap<"connectedWorkspaces">) {
   return {
     members: bootstrap.members,
     botMemberIds: bootstrap.botMemberIds,
@@ -86,11 +88,11 @@ export function useMentionStreamContext(
 
   const { data: currentBootstrap } = useStreamBootstrap(workspaceId, streamId, {
     enabled: !!streamId && !rootStreamId,
-    select: pickMentionAccess,
+    select: selectMentionAccess,
   })
   const { data: rootBootstrap } = useStreamBootstrap(workspaceId, rootStreamId ?? "", {
     enabled: !!rootStreamId,
-    select: pickMentionAccess,
+    select: selectMentionAccess,
   })
   const accessBootstrap = rootStreamId ? rootBootstrap : currentBootstrap
 

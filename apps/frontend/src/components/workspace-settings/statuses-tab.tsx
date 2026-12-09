@@ -8,9 +8,8 @@ import {
   isStatusContentful,
   presetPausesNotifications,
   type StatusPreset,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
-import { useCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
+import { readCachedWorkspaceBootstrap, useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
@@ -82,7 +81,7 @@ function presetMeta(preset: StatusPreset): string {
 
 function cachedPresets(queryClient: QueryClient, workspaceId: string): StatusPreset[] {
   return (
-    queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))?.workspaceSettings
+    readCachedWorkspaceBootstrap(queryClient, workspaceId, (bootstrap) => bootstrap.workspaceSettings)
       ?.userStatusPresets ?? SYSTEM_DEFAULT_STATUSES
   )
 }

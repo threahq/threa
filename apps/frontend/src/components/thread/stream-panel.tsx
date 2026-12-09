@@ -19,6 +19,7 @@ import {
   useExternalThreadDraftPromotion,
   useVisibleStreams,
 } from "@/hooks"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { usePanel, isDraftPanel, parseDraftPanel, useSidebar, useRevealReady } from "@/contexts"
 import { useStreamEvents } from "@/stores/stream-store"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
@@ -143,6 +144,7 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
   }, [eventAnchorId, parentCachedEvents])
   const { data: parentBootstrap } = useStreamBootstrap(workspaceId, draftInfo?.parentStreamId ?? "", {
     enabled: !!draftInfo && (!idbParentStream || (!blockAnchorId && !cachedAnchorEvent)),
+    select: streamHydrationFallback(["stream", "events"]),
   })
 
   // Fetch the parent stream's ancestors to build the full breadcrumb trail

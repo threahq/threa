@@ -1,14 +1,12 @@
 import { useCallback, useMemo } from "react"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   WORKSPACE_PERMISSION_SCOPES,
   isGuestDmOpen,
   rolesGrant,
   type DmParty,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
-import { useCurrentWorkspaceUser, workspaceKeys } from "@/hooks/use-workspaces"
+import { useCachedWorkspaceBootstrap, useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
 
 const NOT_A_GUEST: DmParty = { guest: false, admin: false }
@@ -20,10 +18,9 @@ const NOT_A_GUEST: DmParty = { guest: false, admin: false }
  * still closes the pair under `admins`. Until the bootstrap lands the policy is the closed default.
  */
 export function useGuestDmOpen(workspaceId: string): (peerUserIds: readonly string[]) => boolean {
-  const policy = useCacheOnlyQuery(
-    workspaceKeys.bootstrap(workspaceId),
-    (bootstrap: WorkspaceBootstrap | null) =>
-      bootstrap?.workspaceSettings?.guestDmPolicy ?? DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy
+  const policy = useCachedWorkspaceBootstrap(
+    workspaceId,
+    (bootstrap) => bootstrap.workspaceSettings?.guestDmPolicy ?? DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy
   )
   const viewerId = useCurrentWorkspaceUser(workspaceId)?.id ?? null
   const users = useWorkspaceUsers(workspaceId)

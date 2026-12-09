@@ -1,6 +1,5 @@
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
-import { type WorkspaceBootstrap, type WorkSchedule, DEFAULT_WORK_SCHEDULE } from "@threahq/types"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { type WorkSchedule, DEFAULT_WORK_SCHEDULE } from "@threahq/types"
+import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { usePreferencesOptional } from "@/contexts"
 import { resolveWorkSchedule } from "@/lib/work-schedule"
 
@@ -22,9 +21,9 @@ export function useEffectiveWorkSchedule(workspaceId: string): WorkSchedule {
  * override.
  */
 export function useWorkspaceDefaultWorkSchedule(workspaceId: string): WorkSchedule {
-  const data = useCacheOnlyQuery(
-    workspaceKeys.bootstrap(workspaceId),
-    (bootstrap: WorkspaceBootstrap | null) => bootstrap?.workspaceSettings?.defaultWorkSchedule ?? null
+  const data = useCachedWorkspaceBootstrap(
+    workspaceId,
+    (bootstrap) => bootstrap.workspaceSettings?.defaultWorkSchedule ?? null
   )
   return data ?? DEFAULT_WORK_SCHEDULE
 }

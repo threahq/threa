@@ -1,9 +1,9 @@
 import { useEffect } from "react"
-import type { WorkspaceBootstrap } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { useAccountScopeOptional } from "@/auth/account-scope"
 import { useCurrentWorkspaceUserId } from "@/hooks/use-current-workspace-user-id"
 import { useWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import type { CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
 import { setSessionReplay, startAnalytics, stopAnalytics } from "./posthog"
 import {
   authorizeConnectivityDiagnostics,
@@ -11,7 +11,7 @@ import {
   suspendConnectivityDiagnostics,
 } from "@/lib/connectivity-diagnostics"
 
-function selectAnalytics(bootstrap: WorkspaceBootstrap) {
+function selectAnalytics(bootstrap: CacheReadableWorkspaceBootstrap) {
   return bootstrap.analytics
 }
 

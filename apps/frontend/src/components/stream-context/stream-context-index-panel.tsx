@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
-import type { ContextCategory, StreamBootstrap, StreamMember } from "@threahq/types"
+import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import type { ContextCategory, StreamMember } from "@threahq/types"
 import type { VirtualizerHandle } from "virtua"
 import { ChevronDown, ChevronRight, Search, WifiOff, X } from "lucide-react"
 import { streamContextApi } from "@/api"
@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input"
 import { useFormattedDate } from "@/hooks"
 import { useCurrentWorkspaceUserId } from "@/hooks/use-current-workspace-user-id"
 import { useStreamName } from "@/hooks/use-stream-name"
-import { streamKeys } from "@/hooks/use-streams"
 import { parseSearchQuery, type ParsedFilter } from "@/lib/search-query-parser"
 import { contextItemFromCached } from "@/lib/stream-context/from-cached"
 import { collapseContextRows, countByCategory, filterContextRows } from "@/lib/stream-context/filter"
@@ -507,11 +506,7 @@ function useCachedStreamMembers(
 }
 
 function useCachedBootstrapMembers(workspaceId: string, streamId: string): StreamMember[] | undefined {
-  const data = useCacheOnlyQuery(
-    streamKeys.bootstrap(workspaceId, streamId),
-    (bootstrap: StreamBootstrap | null) => bootstrap?.members
-  )
-  return data ?? undefined
+  return useCachedStreamBootstrap(workspaceId, streamId, (bootstrap) => bootstrap.members)
 }
 
 /**

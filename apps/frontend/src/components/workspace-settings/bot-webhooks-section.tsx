@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { resolveStreamName, streamLabel } from "@/lib/streams"
 import { buildIncomingWebhookUrls } from "@/lib/webhook-url"
@@ -177,7 +178,7 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
   const queryClient = useQueryClient()
   const webhooksQueryKey = ["bot-webhooks", workspaceId, botId]
   const { formatDate } = useFormattedDate()
-  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId, workspaceHydrationFallback(["streams"]))
 
   const {
     data: webhooks = [],

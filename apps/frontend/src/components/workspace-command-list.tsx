@@ -1,10 +1,8 @@
 import { useMemo, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
+import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 import { CommandListProvider } from "@/lib/markdown/command-list-context"
-import { streamKeys } from "@/hooks/use-streams"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 
 interface WorkspaceCommandListProviderProps {
   workspaceId: string
@@ -19,15 +17,9 @@ interface WorkspaceCommandListProviderProps {
 export function WorkspaceCommandListProvider({ workspaceId, children }: WorkspaceCommandListProviderProps) {
   const metadata = useWorkspaceMetadata(workspaceId)
   const { streamId } = useParams<{ streamId: string }>()
-  const streamBootstrapKey = streamId ? streamKeys.bootstrap(workspaceId, streamId) : null
-  const streamBootstrap = useCacheOnlyQuery<CachedStreamBootstrap>(
-    streamBootstrapKey ?? ["streams", "bootstrap", workspaceId, ""]
-  )
+  const streamCommands = useCachedStreamBootstrap(workspaceId, streamId, (bootstrap) => bootstrap.commands)
 
-  const commands = useMemo(
-    () => streamBootstrap?.commands ?? metadata?.commands ?? [],
-    [metadata?.commands, streamBootstrap?.commands]
-  )
+  const commands = useMemo(() => streamCommands ?? metadata?.commands ?? [], [metadata?.commands, streamCommands])
 
   return <CommandListProvider commands={commands}>{children}</CommandListProvider>
 }

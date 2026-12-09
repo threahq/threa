@@ -14,7 +14,9 @@ import { useDraftScratchpads } from "./use-draft-scratchpads"
 import { useQueueDraftMessage, conversationTag, type QueueDraftMessageInput } from "./use-queue-draft-message"
 import { useWorkspaceUsers, useWorkspaceStream, useWorkspaceDmPeers } from "@/stores/workspace-store"
 import { useSyncEngine } from "@/sync/sync-engine"
-import { getLatestPersistedSequence, type CachedStreamBootstrap } from "@/sync/stream-sync"
+import { getLatestPersistedSequence } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
+import { readCachedStreamBootstrap } from "./use-cached-stream-bootstrap"
 import { hasSeededDraftCache } from "@/stores/draft-store"
 import { getDraftMessageKey, purgeScopeDrafts, upsertLoadedDraft } from "./use-draft-message"
 import { resolveDmDisplayName } from "@/lib/streams"
@@ -558,10 +560,13 @@ async function persistSend(clientId: string, write: () => Promise<void>): Promis
 /**
  * Implementation for real streams (stored on server).
  */
-const selectStreamAndArchivedAncestor = (bootstrap: CachedStreamBootstrap) => ({
-  stream: bootstrap.stream,
-  archivedAncestor: bootstrap.archivedAncestor,
-})
+const selectStreamAndArchivedAncestor = streamHydrationFallback(
+  ["stream"],
+  (bootstrap: CacheReadableStreamBootstrap<"stream">) => ({
+    stream: bootstrap.stream,
+    archivedAncestor: bootstrap.archivedAncestor,
+  })
+)
 
 function useRealStream(workspaceId: string, streamId: string, enabled: boolean): UseStreamOrDraftReturn {
   const queryClient = useQueryClient()
@@ -644,7 +649,12 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
     await streamService.unarchive(workspaceId, streamId)
     const cached = await db.streams.get([workspaceId, streamId])
     const restoredStream =
-      queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))?.stream ?? cached
+      readCachedStreamBootstrap(
+        queryClient,
+        workspaceId,
+        streamId,
+        streamHydrationFallback(["stream"], (bootstrap) => bootstrap.stream)
+      ) ?? cached
     if (restoredStream) {
       await db.streams.put(toCachedStream({ ...restoredStream, archivedAt: null }, cached))
     }

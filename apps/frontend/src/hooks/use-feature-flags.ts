@@ -1,5 +1,4 @@
 import { useMemo } from "react"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import {
   coerceLayers,
   defaultFeatureFlagValue,
@@ -11,9 +10,9 @@ import {
   type FeatureFlags,
   type FeatureFlagScope,
   type FeatureFlagValue,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
 /**
@@ -26,12 +25,12 @@ import { useWorkspaceMetadata } from "@/stores/workspace-store"
  * has layers yet (a first cold load before any bootstrap).
  */
 function useFeatureFlagLayers(workspaceId: string): FeatureFlagLayers | null {
-  const cached = useCacheOnlyQuery(
-    workspaceKeys.bootstrap(workspaceId),
+  const cached = useCachedWorkspaceBootstrap(
+    workspaceId,
     // Wrap so a cached bootstrap that carries no layers is still distinguishable
     // from "no bootstrap": the former is authoritative (all defaults), the latter
     // is the warm-start window where the persisted row must fill in.
-    (bootstrap: WorkspaceBootstrap | null) => (bootstrap ? { layers: bootstrap.featureFlags ?? null } : null)
+    workspaceHydrationFallback(["featureFlags"], (bootstrap) => ({ layers: bootstrap.featureFlags ?? null }))
   )
   const persistedLayers = useWorkspaceMetadata(workspaceId)?.featureFlags ?? null
   // A cached bootstrap wins even when its layers are null — an authoritative

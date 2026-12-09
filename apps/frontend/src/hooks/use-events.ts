@@ -13,7 +13,7 @@ import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { writeSlotCarrier } from "@/stores/slot-store"
 import type { SlotCarrier } from "@/lib/slots"
 import { createStableSelect } from "@/lib/structural-sharing"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { transactionWithPendingReactions, withPendingReactions } from "@/sync/pending-reactions"
 import type { StreamEvent, EventsAroundResponse } from "@threahq/types"
 
@@ -346,7 +346,7 @@ export async function cacheToIndexedDB(
 }
 
 /** The entry is also rewritten for read state, message counts and presence. */
-function pickEventWindow(bootstrap: CachedStreamBootstrap) {
+function pickEventWindow(bootstrap: CacheReadableStreamBootstrap<"events">) {
   return {
     events: bootstrap.events,
     windowVersion: bootstrap.windowVersion,
@@ -361,7 +361,10 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
 
   // Bootstrap query still drives the fetch lifecycle (loading/error states)
   // and triggers IDB writes via applyStreamBootstrap in its queryFn.
-  const selectWindow = useMemo(() => createStableSelect(pickEventWindow), [workspaceId, streamId])
+  const selectWindow = useMemo(
+    () => streamHydrationFallback(["events"], createStableSelect(pickEventWindow)),
+    [workspaceId, streamId]
+  )
   const {
     status: bootstrapStatus,
     error,

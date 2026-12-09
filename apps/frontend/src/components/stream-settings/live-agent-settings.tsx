@@ -1,7 +1,7 @@
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
+import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { toast } from "sonner"
-import { StreamTypes, type CompanionMode, type StreamBootstrap, type ToolPrivacyPolicy } from "@threahq/types"
-import { streamKeys } from "@/hooks"
+import { StreamTypes, type CompanionMode, type ToolPrivacyPolicy } from "@threahq/types"
 import { useUpdateCompanionMode, useUpdateToolPolicy } from "@/hooks/use-streams"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
@@ -36,7 +36,7 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }:
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
   // Cache-only observer: re-renders when a mutation patches the bootstrap.
-  const bootstrap = useCacheOnlyQuery<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))
+  const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
 
   const isOwner = !!bootstrap?.stream && bootstrap.stream.createdBy === currentUser?.id
 

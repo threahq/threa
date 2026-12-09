@@ -49,6 +49,8 @@ import { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-r
 import { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
 import { processEnvReaders } from "./allowlists/process-env-readers.js"
 import noLiteralUnionCast from "./rules/no-literal-union-cast.js"
+import bootstrapCacheRead from "./rules/bootstrap-cache-read.js"
+import { bootstrapCacheOwners } from "./allowlists/bootstrap-cache-read.js"
 
 export {
   aiProviderImportRestriction,
@@ -71,6 +73,7 @@ export { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.j
 export { thinHandlerAllowlist } from "./allowlists/thin-handlers.js"
 export { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-repository.js"
 export { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
+export { bootstrapCacheOwners, bootstrapCacheReadAllowlist } from "./allowlists/bootstrap-cache-read.js"
 
 const threaPlugin = {
   rules: {
@@ -107,6 +110,7 @@ const threaPlugin = {
     "query-in-repository": queryInRepository,
     "no-row-call-in-loop-with-batch-sibling": noRowCallInLoopWithBatchSibling,
     "no-literal-union-cast": noLiteralUnionCast,
+    "bootstrap-cache-read": bootstrapCacheRead,
   },
 }
 
@@ -270,6 +274,12 @@ export function envAccessBlocks(packageDir) {
       : []),
     exemptionBlock(["src/**/*.test.ts"], ["no-restricted-syntax"]),
   ]
+}
+
+export function bootstrapCacheOwnerPaths(packageDir) {
+  return bootstrapCacheOwners
+    .filter((path) => path.startsWith(`${packageDir}/`))
+    .map((path) => path.slice(packageDir.length + 1))
 }
 
 export default threaPlugin

@@ -25,6 +25,7 @@ import type { StreamSettingsTab } from "@/contexts/settings-context"
 import { useInheritedNotificationLevel } from "@/components/stream-settings/use-inherited-notification-level"
 import { resolvePushDeviceState, type PushDeviceState } from "@/hooks/push-device-state"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useOverriddenFeatureFlags } from "@/hooks/use-feature-flags"
@@ -396,7 +397,7 @@ export function useSettingsSummaries(
   const membership = streamId ? memberships.find((row) => row.streamId === streamId) : undefined
   const streamLevel = membership ? (membership.notificationLevel ?? "default") : undefined
   const streamName = stream?.name
-  const streamBootstrap = useCachedStreamBootstrap(workspaceId, streamId)
+  const streamBootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
   const streamMembers = streamBootstrap?.members.length
   // Archived streams aren't in the store; their own bootstrap holds the row.
   const streamRow = useStreamFromStore(workspaceId, streamId, pickSummaryRow) ?? streamBootstrap?.stream

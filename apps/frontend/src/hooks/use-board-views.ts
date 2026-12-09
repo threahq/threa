@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
-import type { BoardView, WorkspaceBootstrap } from "@threahq/types"
+import type { BoardView } from "@threahq/types"
 import { useBoardViewService, usePreferencesOptional } from "@/contexts"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { readCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
 import type { SaveBoardViewInput, UpdateBoardViewInput } from "@/api"
 
 export const boardViewKeys = {
@@ -33,7 +33,7 @@ export function useBoardViews(workspaceId: string) {
   return useQuery({
     queryKey: boardViewKeys.list(workspaceId),
     queryFn: () => boardViews.list(workspaceId),
-    initialData: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))?.boardViews,
+    initialData: () => readCachedWorkspaceBootstrap(queryClient, workspaceId, (bootstrap) => bootstrap.boardViews),
     initialDataUpdatedAt: () => queryClient.getQueryState(workspaceKeys.bootstrap(workspaceId))?.dataUpdatedAt,
     staleTime: 60_000,
     refetchOnReconnect: true,

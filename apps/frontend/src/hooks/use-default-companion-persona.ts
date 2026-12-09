@@ -1,6 +1,5 @@
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
-import { ARIADNE_PERSONA_SLUG, type WorkspaceBootstrap } from "@threahq/types"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { ARIADNE_PERSONA_SLUG } from "@threahq/types"
+import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { usePreferencesOptional } from "@/contexts"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import type { CompanionPersona } from "@/components/stream-settings/companion-agent-select"
@@ -55,9 +54,9 @@ export function resolveDefaultCompanionPersona(
  * fetch. Mirrors `useWorkspaceDefaultWorkSchedule`.
  */
 function useWorkspaceDefaultCompanionPersonaId(workspaceId: string): string | null {
-  const data = useCacheOnlyQuery(
-    workspaceKeys.bootstrap(workspaceId),
-    (bootstrap: WorkspaceBootstrap | null) => bootstrap?.workspaceSettings?.defaultCompanionPersonaId ?? null
+  const data = useCachedWorkspaceBootstrap(
+    workspaceId,
+    (bootstrap) => bootstrap.workspaceSettings?.defaultCompanionPersonaId ?? null
   )
   return data ?? null
 }

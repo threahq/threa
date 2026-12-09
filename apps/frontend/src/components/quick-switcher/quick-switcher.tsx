@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { useEffectiveArchived } from "@/hooks/use-effective-archived"
 import { isUtilityStream, offersArchiveToggle } from "@/lib/streams"
 import { isAsideHostType, streamTypeCapabilities } from "@threahq/types"
@@ -325,7 +326,7 @@ function QuickSwitcherBody({
   // The palette's "Open an aside here" follows the host rules the server
   // enforces (host type, no E2E), so it never offers an aside that would fail.
   const cachedStream = currentStreamId ? allStreams.find((s) => s.id === currentStreamId) : undefined
-  const streamBootstrap = useCachedStreamBootstrap(workspaceId, currentStreamId)
+  const streamBootstrap = useCachedStreamBootstrap(workspaceId, currentStreamId, streamHydrationFallback(["stream"]))
   const currentStream = cachedStream ?? streamBootstrap?.stream
   const currentRoot = currentStream?.rootStreamId
     ? allStreams.find((s) => s.id === currentStream.rootStreamId)

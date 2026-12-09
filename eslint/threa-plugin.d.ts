@@ -67,3 +67,6 @@ export declare const rowCallInLoopAllowlist: Record<string, number>
 export declare function rowCallInLoopExemptions(packageDir: string): string[]
 
 export declare function envAccessBlocks(packageDir: string): Array<{ files: string[]; rules: Linter.RulesRecord }>
+export declare const bootstrapCacheOwners: string[]
+export declare const bootstrapCacheReadAllowlist: Record<string, number>
+export declare function bootstrapCacheOwnerPaths(packageDir: string): string[]

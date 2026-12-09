@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type FetchStatus, type QueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useSocket, useWorkspaceService } from "@/contexts"
@@ -16,7 +16,13 @@ import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
 import type { WorkspaceBootstrap, User } from "@threahq/types"
 import type { WorkspaceListResult } from "@/api/workspaces"
+import type { CacheReadableWorkspaceBootstrap, WorkspaceBootstrapSelect } from "@/sync/bootstrap-contract"
 import { useCacheOnlyQuery } from "./use-cache-only-query"
+
+interface WorkspaceBootstrapObserver<T> {
+  data: T | undefined
+  fetchStatus: FetchStatus
+}
 
 export const workspaceKeys = {
   all: ["workspaces"] as const,
@@ -92,10 +98,15 @@ export function useWorkspace(workspaceId: string) {
  * every message, so an always-mounted caller passes `select` to re-render only
  * when its own slice changes.
  */
-export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
+export function useWorkspaceBootstrap(workspaceId: string): WorkspaceBootstrapObserver<CacheReadableWorkspaceBootstrap>
+export function useWorkspaceBootstrap<T>(
   workspaceId: string,
-  select?: (bootstrap: WorkspaceBootstrap) => T
-) {
+  select: WorkspaceBootstrapSelect<T>
+): WorkspaceBootstrapObserver<T>
+export function useWorkspaceBootstrap<T>(
+  workspaceId: string,
+  select?: WorkspaceBootstrapSelect<T>
+): WorkspaceBootstrapObserver<T> {
   const socket = useSocket()
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
@@ -106,7 +117,7 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
   // This prevents continuous refetching when the server is down
   const existingQueryState = queryClient.getQueryState(workspaceKeys.bootstrap(workspaceId))
   const hasTerminalError = existingQueryState?.status === "error" && isTerminalBootstrapError(existingQueryState.error)
-  const query = useQuery({
+  const query = useQuery<WorkspaceBootstrap, Error, T>({
     queryKey: workspaceKeys.bootstrap(workspaceId),
     queryFn: async ({ signal }) => {
       const account = { database: getActiveDb(), generation: getAccountGeneration() }
@@ -192,10 +203,9 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
  * entry is rewritten on every message; an always-mounted reader passes `select`
  * so it re-renders only when its own slice changes.
  */
-export function useCachedWorkspaceBootstrap<T = WorkspaceBootstrap>(
-  workspaceId: string,
-  select?: (bootstrap: WorkspaceBootstrap) => T
-): T | null {
+export function useCachedWorkspaceBootstrap(workspaceId: string): CacheReadableWorkspaceBootstrap | null
+export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select: WorkspaceBootstrapSelect<T>): T | null
+export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select?: WorkspaceBootstrapSelect<T>): T | null {
   const data = useCacheOnlyQuery(
     workspaceKeys.bootstrap(workspaceId),
     (bootstrap: WorkspaceBootstrap | null): T | null => {
@@ -206,7 +216,26 @@ export function useCachedWorkspaceBootstrap<T = WorkspaceBootstrap>(
   return data ?? null
 }
 
-const selectViewerPermissions = (bootstrap: WorkspaceBootstrap) => bootstrap.viewerPermissions
+export function readCachedWorkspaceBootstrap(
+  queryClient: QueryClient,
+  workspaceId: string
+): CacheReadableWorkspaceBootstrap | undefined
+export function readCachedWorkspaceBootstrap<T>(
+  queryClient: QueryClient,
+  workspaceId: string,
+  select: WorkspaceBootstrapSelect<T>
+): T | undefined
+export function readCachedWorkspaceBootstrap<T>(
+  queryClient: QueryClient,
+  workspaceId: string,
+  select?: WorkspaceBootstrapSelect<T>
+): T | undefined {
+  const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
+  if (!bootstrap || !select) return bootstrap as T | undefined
+  return select(bootstrap)
+}
+
+const selectViewerPermissions = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.viewerPermissions
 
 export function useViewerPermissions(workspaceId: string) {
   return useCachedWorkspaceBootstrap(workspaceId, selectViewerPermissions) ?? undefined

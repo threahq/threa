@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { BellOff, Smile, X } from "lucide-react"
 import { toast } from "sonner"
 import {
   type StatusPreset,
-  type WorkspaceBootstrap,
   MAX_STATUS_PRESETS,
   STATUS_TEXT_MAX_LENGTH,
   isStatusContentful,
@@ -30,7 +28,8 @@ import {
   type CustomDurationUnit,
 } from "@/components/scheduling/custom-duration-picker"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
-import { useSetStatus, useClearStatus, workspaceKeys } from "@/hooks"
+import { useSetStatus, useClearStatus } from "@/hooks"
+import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
@@ -454,9 +453,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
  * system presets in that gap.
  */
 function useWorkspacePresets(workspaceId: string): StatusPreset[] | undefined {
-  const data = useCacheOnlyQuery(
-    workspaceKeys.bootstrap(workspaceId),
-    (bootstrap: WorkspaceBootstrap | null) => bootstrap?.workspaceSettings?.userStatusPresets ?? null
+  const data = useCachedWorkspaceBootstrap(
+    workspaceId,
+    (bootstrap) => bootstrap.workspaceSettings?.userStatusPresets ?? null
   )
   return data ?? undefined
 }

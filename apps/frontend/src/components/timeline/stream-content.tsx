@@ -57,7 +57,7 @@ import {
   useWorkspaceStreamReadState,
   type CachedStream,
 } from "@/stores/workspace-store"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { createStableSelect } from "@/lib/structural-sharing"
 import { GUEST_DM_READ_ONLY_REASON } from "@/lib/guest-dm-policy"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
@@ -240,7 +240,10 @@ function pickTimelineStream(stream: Stream & { parentMessageId?: string | null }
  * Its `readState` is only a first-paint stand-in for the IDB row, and a read
  * commit rewrites it, so it is dropped once that row exists.
  */
-function pickTimelineBootstrap(bootstrap: CachedStreamBootstrap, includeReadState: boolean) {
+function pickTimelineBootstrap(
+  bootstrap: CacheReadableStreamBootstrap<"membership" | "readState" | "stream" | "events">,
+  includeReadState: boolean
+) {
   return {
     membership: bootstrap.membership,
     readState: includeReadState ? bootstrap.readState : undefined,
@@ -743,7 +746,14 @@ export function StreamContent({
   const idbReadState = useWorkspaceStreamReadState(workspaceId, streamId)
   const hasIdbReadState = idbReadState !== undefined
   const selectBootstrap = useMemo(
-    () => createStableSelect((bootstrap: CachedStreamBootstrap) => pickTimelineBootstrap(bootstrap, !hasIdbReadState)),
+    () =>
+      streamHydrationFallback(
+        ["membership", "readState", "stream", "events"],
+        createStableSelect(
+          (bootstrap: CacheReadableStreamBootstrap<"membership" | "readState" | "stream" | "events">) =>
+            pickTimelineBootstrap(bootstrap, !hasIdbReadState)
+        )
+      ),
     [workspaceId, streamId, hasIdbReadState]
   )
   const { data: bootstrap } = useStreamBootstrap(workspaceId, streamId, {
@@ -843,7 +853,7 @@ export function StreamContent({
   // Only fetch when we have a valid parentStreamId
   const { data: parentEvents } = useStreamBootstrap(workspaceId, parentStreamId!, {
     enabled: !isDraft && isThread && !!parentStreamId && !!anchorId && !cachedAnchorEvent,
-    select: (bootstrap) => bootstrap.events,
+    select: streamHydrationFallback(["events"], (bootstrap) => bootstrap.events),
   })
 
   const localAnchorEvent = useMemo(() => {

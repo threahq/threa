@@ -4,6 +4,7 @@ import { useMatch } from "react-router-dom"
 import { WORKSPACE_PERMISSION_SCOPES, type StreamType } from "@threahq/types"
 import { useFeatureFlag, isDraftId } from "@/hooks"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { streamKeys } from "@/hooks/use-streams"
 import { useViewerPermissions } from "@/hooks/use-workspaces"
@@ -58,7 +59,7 @@ export function useStreamSettingsScope(
 ): StreamSettingsScope | null {
   const streamId = currentStreamId && !isDraftId(currentStreamId) ? currentStreamId : undefined
   const stored = useStreamFromStore(workspaceId, streamId, pickShape)
-  const bootstrapStream = useCachedStreamBootstrap(workspaceId, streamId)?.stream
+  const bootstrapStream = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))?.stream
   const shape = stored ?? (bootstrapStream ? pickShape(bootstrapStream) : undefined)
   const storedName = useStreamName(workspaceId, streamId ?? "")
   const name = storedName ?? (bootstrapStream ? streamLabel(bootstrapStream) : null)

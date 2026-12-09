@@ -1,5 +1,6 @@
 import tsParser from "@typescript-eslint/parser"
 import threaPlugin, {
+  bootstrapCacheOwnerPaths,
   componentApiCallExemptions,
   dotenvRestrictedImportPattern,
   exemptionBlock,
@@ -214,4 +215,9 @@ export default [
       ],
     },
   },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/bootstrap-cache-read": "error" },
+  },
+  exemptionBlock(bootstrapCacheOwnerPaths("apps/frontend"), ["threa/bootstrap-cache-read"]),
 ]

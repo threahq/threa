@@ -1,11 +1,9 @@
 import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
+import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import type { CommandInfo } from "@threahq/types"
 import { commandsApi } from "@/api"
-import { streamKeys } from "@/hooks/use-streams"
 import { isDraftId } from "@/hooks/use-coordinated-stream-queries"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
 export const commandKeys = {
@@ -36,12 +34,11 @@ export function resolveEffectiveCommandInfos(
  */
 export function useStreamCommands(workspaceId: string | undefined, streamId: string | undefined): CommandInfo[] {
   const metadata = useWorkspaceMetadata(workspaceId)
-  const bootstrapKey = workspaceId && streamId ? streamKeys.bootstrap(workspaceId, streamId) : null
-  const streamBootstrap = useCacheOnlyQuery<CachedStreamBootstrap>(
-    bootstrapKey ?? ["streams", "bootstrap", workspaceId ?? "", ""]
+  const bootstrapCommands = useCachedStreamBootstrap(
+    workspaceId ?? "",
+    workspaceId ? streamId : undefined,
+    (bootstrap) => bootstrap.commands
   )
-
-  const bootstrapCommands = streamBootstrap?.commands
   const { data: fetchedCommands } = useQuery({
     queryKey: commandKeys.forStream(workspaceId ?? "", streamId ?? ""),
     queryFn: () => commandsApi.listForStream(workspaceId!, streamId!),

@@ -3,7 +3,8 @@ import { useActionMutation } from "@/hooks/use-action-mutation"
 import type { User, WorkspaceBootstrap, WorkspaceRoleSlug } from "@threahq/types"
 import { workspaceMembersApi } from "@/api/workspace-members"
 import { db } from "@/db"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { readCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 
 // The bootstrap query cache mirrors the IDB tables the publication gate diffs;
 // an optimistic write that touches only IDB would leave the cache stale behind
@@ -61,9 +62,11 @@ export function useRemoveWorkspaceMember(workspaceId: string) {
       if (snapshot) {
         await db.workspaceUsers.delete([workspaceId, userId])
       }
-      const previousUser = queryClient
-        .getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
-        ?.users.find((user) => user.id === userId)
+      const previousUser = readCachedWorkspaceBootstrap(
+        queryClient,
+        workspaceId,
+        workspaceHydrationFallback(["users"])
+      )?.users.find((user) => user.id === userId)
       patchBootstrapUsers(queryClient, workspaceId, (users) => users.filter((user) => user.id !== userId))
       return { snapshot, previousUser }
     },

@@ -39,6 +39,7 @@ export function useSidebarConfig(workspaceId: string) {
     onMutate: async (next) => {
       const mutationId = ++latestMutationIdRef.current
       await queryClient.cancelQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
+      // eslint-disable-next-line threa/bootstrap-cache-read -- rollback snapshot of the entry this mutation patches
       const previousBootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
 
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) =>

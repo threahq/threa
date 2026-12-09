@@ -3,12 +3,13 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { useWorkspaceService, useStreamService } from "@/contexts"
-import { workspaceKeys } from "./use-workspaces"
+import { readCachedWorkspaceBootstrap, workspaceKeys } from "./use-workspaces"
 import { streamKeys } from "./use-streams"
 import { getWorkspaceUnreadState, useWorkspaceUnreadState } from "@/stores/workspace-store"
 import { db, type CachedUnreadState } from "@/db"
 import { applyInboxHeld, applyStreamReadOrdinal, deriveActivityCounts } from "@/sync/unread-counters"
 import { commitCounterMutation } from "@/sync/catch-up-batch"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import {
   applyReadStateSnapshotsIdb,
   mergeReadStateIntoBootstrapCache,
@@ -301,7 +302,11 @@ export function useUnreadActions(workspaceId: string) {
       // (an explicit unread this stale read must not erase) — owns the stream.
       // The server's socket log is canonical; success is a no-op.
       if (await readStateTouchedSince(workspaceId, streamId, startedAt)) return
-      const current = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
+      const current = readCachedWorkspaceBootstrap(
+        queryClient,
+        workspaceId,
+        workspaceHydrationFallback(["activityCounts"])
+      )
       const hadActivity = (current?.activityCounts[streamId] ?? 0) > 0
       // Null membership = a successful activity-only read by a viewer with
       // access but no membership row (INV-62: non-member thread leg, public

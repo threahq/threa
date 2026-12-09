@@ -1,7 +1,7 @@
 import { useEffect } from "react"
-import type { WorkspaceBootstrap } from "@threahq/types"
 import { useCachedWorkspaceBootstrap } from "./use-workspaces"
 import { sweepStaleStreamNotifications } from "@/lib/notification-sweep"
+import { workspaceHydrationFallback, type CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
 
 /**
  * Closes stale OS notifications once the workspace bootstrap knows what is
@@ -19,7 +19,7 @@ export function useNotificationSweep(workspaceId: string): void {
   // Select the unread-stream signature, not the data: bootstrap cache writes
   // happen on every message, and only changes to WHAT is unread can make a
   // displayed notification stale.
-  const unreadSignature = useCachedWorkspaceBootstrap(workspaceId, buildUnreadSignature)
+  const unreadSignature = useCachedWorkspaceBootstrap(workspaceId, selectUnreadSignature)
 
   useEffect(() => {
     if (unreadSignature === null) return
@@ -28,7 +28,9 @@ export function useNotificationSweep(workspaceId: string): void {
   }, [workspaceId, unreadSignature])
 }
 
-function buildUnreadSignature(bootstrap: WorkspaceBootstrap): string {
+const selectUnreadSignature = workspaceHydrationFallback(["unreadCounts", "unreadActivities"], buildUnreadSignature)
+
+function buildUnreadSignature(bootstrap: CacheReadableWorkspaceBootstrap<"unreadCounts" | "unreadActivities">): string {
   const unread = new Set<string>()
   for (const [streamId, count] of Object.entries(bootstrap.unreadCounts ?? {})) {
     if (count > 0) unread.add(streamId)

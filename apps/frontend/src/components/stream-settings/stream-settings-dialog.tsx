@@ -6,6 +6,7 @@ import { CompanionTab } from "./companion-tab"
 import { MembersTab } from "./members-tab"
 import { ConnectTab } from "./connect-tab"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import {
   useWorkspaceStreams,
   useWorkspaceStreamMemberships,
@@ -36,7 +37,7 @@ export function StreamSettingsPage({
   const idbStreams = useWorkspaceStreams(workspaceId)
   const idbStreamMemberships = useWorkspaceStreamMemberships(workspaceId)
 
-  const bootstrap = useCachedStreamBootstrap(workspaceId, streamId)
+  const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
 
   // Get stream from stream bootstrap cache, fallback to IDB workspace streams
   const stream = bootstrap?.stream ?? null

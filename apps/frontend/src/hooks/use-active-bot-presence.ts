@@ -1,10 +1,8 @@
 import { useMemo } from "react"
 import type { BotRuntimePresenceSummary } from "@threahq/types"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import type { CachedBot } from "@/db/database"
 import { useWorkspaceBots } from "@/stores/workspace-store"
-import { useCacheOnlyQuery } from "./use-cache-only-query"
-import { streamKeys } from "./use-streams"
+import { useCachedStreamBootstrap } from "./use-cached-stream-bootstrap"
 
 export interface ActiveBotPresence {
   bot: CachedBot
@@ -24,11 +22,11 @@ export function useActiveBotPresence(
 ): ActiveBotPresence | null {
   const workspaceBots = useWorkspaceBots(workspaceId)
 
-  const bootstrap = useCacheOnlyQuery(
-    streamKeys.bootstrap(workspaceId ?? "", streamId ?? ""),
+  const bootstrap = useCachedStreamBootstrap(
+    workspaceId ?? "",
+    streamId,
     // The entry is rewritten on every message; presence is all this reads.
-    (cached: CachedStreamBootstrap | null) =>
-      cached ? { botMemberIds: cached.botMemberIds, botRuntimePresence: cached.botRuntimePresence } : null
+    (cached) => ({ botMemberIds: cached.botMemberIds, botRuntimePresence: cached.botRuntimePresence })
   )
 
   return useMemo(() => {

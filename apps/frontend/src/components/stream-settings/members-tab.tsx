@@ -62,6 +62,7 @@ export function MembersTab({ workspaceId, streamId, currentUserId }: MembersTabP
   // staleTime: Infinity so this observer never refetches existing data — useStreamBootstrap's
   // observer (staleTime: 0) will still re-run its queryFn (which includes socket room joining)
   // when the user navigates to the stream.
+  // eslint-disable-next-line threa/bootstrap-cache-read -- fetches members when settings open before the stream view
   const { data: bootstrap, isPending: membersLoading } = useQuery({
     queryKey: streamKeys.bootstrap(workspaceId, streamId),
     queryFn: () => streamService.bootstrap(workspaceId, streamId),

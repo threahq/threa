@@ -1,9 +1,9 @@
 import { useCallback } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryStatus } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSocket, useStreamService } from "@/contexts"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
-import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
+import { getQueryLoadState, isTerminalBootstrapError, type QueryLoadState } from "@/lib/query-load-state"
 import { STREAM_BOOTSTRAP_QUERY_OPTIONS } from "@/lib/stream-bootstrap-query"
 import { db } from "@/db"
 import { joinRoomBestEffort } from "@/lib/socket-room"
@@ -24,6 +24,15 @@ import type { CreateStreamInput, UpdateStreamInput } from "@/api"
 import { workspaceKeys } from "./use-workspaces"
 import { useOptionalSyncEngine, useSyncEngine } from "@/sync/sync-engine"
 import { mergeStreamByRevision, persistStreamByRevision } from "@/lib/title-merge"
+import type { CacheReadableStreamBootstrap, StreamBootstrapSelect } from "@/sync/bootstrap-contract"
+
+interface StreamBootstrapObserver<T> {
+  data: T | undefined
+  error: Error | null
+  status: QueryStatus
+  isLoading: boolean
+  loadState: QueryLoadState
+}
 
 export const streamKeys = {
   all: ["streams"] as const,
@@ -83,11 +92,21 @@ export function useStream(workspaceId: string, streamId: string) {
  * message, and handing back the whole query result would subscribe each reader
  * to all of it. `select` narrows `data` further.
  */
-export function useStreamBootstrap<T = CachedStreamBootstrap>(
+export function useStreamBootstrap(
   workspaceId: string,
   streamId: string,
-  options?: { enabled?: boolean; select?: (bootstrap: CachedStreamBootstrap) => T }
-) {
+  options?: { enabled?: boolean }
+): StreamBootstrapObserver<CacheReadableStreamBootstrap>
+export function useStreamBootstrap<T>(
+  workspaceId: string,
+  streamId: string,
+  options: { enabled?: boolean; select: StreamBootstrapSelect<T> }
+): StreamBootstrapObserver<T>
+export function useStreamBootstrap<T>(
+  workspaceId: string,
+  streamId: string,
+  options?: { enabled?: boolean; select?: StreamBootstrapSelect<T> }
+): StreamBootstrapObserver<T> {
   const socket = useSocket()
   const streamService = useStreamService()
   const queryClient = useQueryClient()
