@@ -2,6 +2,7 @@ import { useRef, useCallback, useState, useEffect } from "react"
 
 export const LONG_PRESS_THRESHOLD_MS = 500
 export const LONG_PRESS_MOVE_TOLERANCE_PX = 10
+const PRESS_FEEDBACK_DELAY_MS = 150
 
 interface UseLongPressOptions {
   threshold?: number
@@ -34,6 +35,7 @@ export function useLongPress({
   deferToInteractiveElements = false,
 }: UseLongPressOptions): UseLongPressReturn {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const startPos = useRef<{ x: number; y: number } | null>(null)
   const firedRef = useRef(false)
   const [isPressed, setIsPressed] = useState(false)
@@ -48,6 +50,10 @@ export function useLongPress({
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current)
+      feedbackTimerRef.current = null
+    }
     startPos.current = null
     firedRef.current = false
     setIsPressed(false)
@@ -56,6 +62,8 @@ export function useLongPress({
   const onTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (!enabled) return
+      clear()
+      if (e.touches.length > 1) return
       if (e.target instanceof Element) {
         if (deferToNativeLinks && e.target.closest('a[href], [data-native-context="true"]') !== null) return
         if (
@@ -70,7 +78,10 @@ export function useLongPress({
       firedRef.current = false
       const touch = e.touches[0]
       startPos.current = { x: touch.clientX, y: touch.clientY }
-      setIsPressed(true)
+      feedbackTimerRef.current = setTimeout(() => {
+        feedbackTimerRef.current = null
+        setIsPressed(true)
+      }, PRESS_FEEDBACK_DELAY_MS)
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         setIsPressed(false)
@@ -82,7 +93,7 @@ export function useLongPress({
         if (!triggerOnTouchEnd) onLongPressRef.current()
       }, threshold)
     },
-    [enabled, threshold, triggerOnTouchEnd, deferToNativeLinks, deferToInteractiveElements]
+    [clear, enabled, threshold, triggerOnTouchEnd, deferToNativeLinks, deferToInteractiveElements]
   )
 
   const onTouchEnd = useCallback(() => {
@@ -125,6 +136,7 @@ export function useLongPress({
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current)
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
     },
     []
   )
