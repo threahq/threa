@@ -59,6 +59,16 @@ const CASES: LintCase[] = [
     filename: "case.ts",
   },
   {
+    code: "const streamOf = (qc, ws, id) => qc.getQueryState<StreamBootstrap>(streamKeys.bootstrap(ws, id))?.data?.stream",
+    flagged: true,
+    why: "getQueryState typed as the stream bootstrap",
+  },
+  {
+    code: "const usersOf = (qc, ws) => qc.getQueryState(workspaceKeys.bootstrap(ws))?.data",
+    flagged: true,
+    why: "the data of the bootstrap query's state",
+  },
+  {
     code: "function useSettings(ws) { return useCachedWorkspaceBootstrap(ws, (b) => b.workspaceSettings) }",
     flagged: false,
     why: "the typed owner hook",

@@ -60,6 +60,11 @@ function insideCacheWrite(node) {
   return false
 }
 
+function readsStateData(call) {
+  const { parent } = call
+  return parent?.type === "MemberExpression" && parent.object === call && staticPropertyName(parent) === "data"
+}
+
 function queryKeyOf(argument) {
   const node = unwrapTsExpression(argument)
   if (node?.type !== "ObjectExpression") return node
@@ -114,7 +119,12 @@ export default {
         }
         const clientRead = node.callee.type === "MemberExpression" && CLIENT_READS.has(name)
         const hookRead = node.callee.type === "Identifier" && HOOK_READS.has(name)
-        if ((clientRead || hookRead) && readsBootstrap(node, node.arguments[0])) {
+        const stateRead =
+          node.callee.type === "MemberExpression" &&
+          name === "getQueryState" &&
+          (bootstrapTypeName(node.typeArguments ?? node.typeParameters) !== null ||
+            (readsStateData(node) && isBootstrapKey(sourceCode, node.arguments[0])))
+        if (stateRead || ((clientRead || hookRead) && readsBootstrap(node, node.arguments[0]))) {
           context.report({ node, messageId: "rawRead", data: { name } })
         }
       },
