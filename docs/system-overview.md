@@ -67,6 +67,22 @@ Cloudflare deploys run from `.github/workflows/deploy-cloudflare.yml`, triggered
 | `apps/postgres`          | Railway, `Dockerfile.postgres`                                         | Infra stub: the Postgres 17 + pgvector service image                                             |
 | `apps/pg-cache-drop`     | Railway cron, `Dockerfile.pg-cache-drop`                               | Infra stub: drops Postgres's cold page cache                                                     |
 
+## Packages
+
+| Package                   | What it is                                                                 |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `packages/types`          | Shared domain types and API contracts                                      |
+| `packages/prosemirror`    | Editor document model and the markdown wire format                         |
+| `packages/backend-common` | Shared backend infra: DB pools, auth, outbox, queue, middleware, ids       |
+| `packages/record`         | Stream, message and member tables and the access rules memory reads        |
+| `packages/memory`         | GAM engine: conversations, memos, recall, memory schema                    |
+| `packages/agent-runtime`  | Agent loop, tools and the AI wrapper (`src/ai/ai.ts`), shared with enclave |
+| `packages/crypto`         | E2EE primitives: HPKE, envelopes, stream keys                              |
+| `packages/cli`            | Published `@threahq/cli`: the `threa` CLI and MCP server                   |
+| `packages/user-guide`     | User guide content for the public site and the backend                     |
+
+The npm scope is `@threahq`. Only packages `publish-npm.yml` lists are publishable; a published package is not private and imports only published `@threahq` packages it declares (`check:package-scopes`).
+
 ## Services
 
 ### Frontend
@@ -93,6 +109,8 @@ Owns what must be global: WorkOS authentication, workspace records and creation,
 ### Backend
 
 The regional application server: messaging, streams, agents, search, memos, files and real-time delivery. Postgres 17 + pgvector holds domain data, the event log (`stream_events`, with `messages` as its projection), the job queue and the outbox; S3 holds uploads; OpenRouter is the model gateway; WorkOS validates session cookies. It runs `packages/memory` (the GAM engine) in-process, whose migrations run alongside its own; memory reads streams, messages, members and access through `packages/record`.
+
+Three Postgres pools per instance: main (30), listen (12) so held LISTEN connections can't starve transactions, and realtime (8) so a saturated main pool can't delay broadcast and push delivery. `DATABASE_POOL_MAX`, `DATABASE_LISTEN_POOL_MAX` and `DATABASE_REALTIME_POOL_MAX` override them.
 
 ### Enclave
 

@@ -89,7 +89,7 @@ reviews:
     - path: "apps/frontend/src/**/*.{ts,tsx}"
       instructions: |
         INV-71: flag a mutation whose visible result reaches the actor's screen only
-        through a socket event; onSuccess writes the response into the query cache.
+        through a socket event; showResult writes the response into the query cache.
         INV-72: flag a surface that reads a stored bootstrap field from the bootstrap
         query cache instead of an IDB store hook (useWorkspaceMetadata,
         useStreamFromStore), a live handler that patches only the query cache for a
