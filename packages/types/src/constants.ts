@@ -1698,6 +1698,12 @@ export const VOICE_DRAFT_CONTEXT_MAX_CHARS = 2_000
  */
 export const HEARTBEAT_INTERACTION_THROTTLE_MS = 15_000
 
+/** How recently a device must have sent a heartbeat to be considered "active" */
+export const ACTIVE_SESSION_WINDOW_MS = 60_000
+
+/** Periodic heartbeat tick for session liveness — must be < ACTIVE_SESSION_WINDOW_MS on the backend (60s). */
+export const PERIODIC_HEARTBEAT_INTERVAL_MS = 30_000
+
 /**
  * How recently a device must have seen a direct interaction (pointer/key/touch)
  * to count as "the device the user is actively on." Shared across the push

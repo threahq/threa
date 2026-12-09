@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useState, useRef, useMemo, type ReactNode } from "react"
 import { io, Socket } from "socket.io-client"
-import { ACCOUNT_ASSERTION_SOCKET_FIELD, AuthErrorCodes, HEARTBEAT_INTERACTION_THROTTLE_MS } from "@threahq/types"
+import {
+  ACCOUNT_ASSERTION_SOCKET_FIELD,
+  AuthErrorCodes,
+  HEARTBEAT_INTERACTION_THROTTLE_MS,
+  PERIODIC_HEARTBEAT_INTERVAL_MS,
+} from "@threahq/types"
 import { api } from "@/api/client"
 import { useAccountScopeOptional } from "@/auth/account-scope"
 import { getAssertedAccount, reportAccountMismatch } from "@/api/account-assertion"
@@ -24,8 +29,6 @@ import {
   suspendConnectivityDiagnostics,
 } from "@/lib/connectivity-diagnostics"
 
-/** Periodic heartbeat tick for session liveness — must be < ACTIVE_SESSION_WINDOW_MS on the backend (60s). */
-const PERIODIC_HEARTBEAT_INTERVAL_MS = 30_000
 /** How soon after a gesture a doc opening or closing still counts as that gesture. */
 const OPEN_DOC_GESTURE_MS = 5_000
 

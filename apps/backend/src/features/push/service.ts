@@ -34,6 +34,7 @@ import {
   isMentionActivityType,
   StreamTypes,
   PRESENCE_INTERACTION_WINDOW_MS,
+  ACTIVE_SESSION_WINDOW_MS,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
   stripMarkdownToInline,
@@ -155,9 +156,6 @@ function pushTopic(prefixedId: string, kindSuffix = ""): string {
 export function streamPushTopic(workspaceId: string, streamId: string, kindSuffix = ""): string {
   return createHash("sha256").update(`${workspaceId}/${streamId}${kindSuffix}`).digest("base64url").slice(0, 32)
 }
-
-/** How recently a device must have sent a heartbeat to be considered "active" */
-const ACTIVE_SESSION_WINDOW_MS = 60_000
 
 /**
  * How recently `last_focused_at` must have been bumped for us to treat the

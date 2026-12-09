@@ -353,6 +353,8 @@ export {
   ORIGINAL_HOST_HEADER,
   // Socket heartbeat
   HEARTBEAT_INTERACTION_THROTTLE_MS,
+  ACTIVE_SESSION_WINDOW_MS,
+  PERIODIC_HEARTBEAT_INTERVAL_MS,
   // Push presence (attended-device interaction window)
   PRESENCE_INTERACTION_WINDOW_MS,
   // Bots
