@@ -264,6 +264,20 @@ describe("useDraftComposer", () => {
     })
   })
 
+  describe("attachment persistence", () => {
+    it("should persist a reserved attachment whose bytes are still uploading", () => {
+      mockPendingAttachments = [
+        { id: "attach_1", filename: "big.mov", mimeType: "video/quicktime", sizeBytes: 100, status: "uploading" },
+      ]
+
+      renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
+
+      expect(mockAddDraftAttachment.mock.calls).toEqual([
+        [{ id: "attach_1", filename: "big.mov", mimeType: "video/quicktime", sizeBytes: 100 }],
+      ])
+    })
+  })
+
   describe("canSend", () => {
     it("should be true with content", () => {
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
@@ -601,6 +615,28 @@ describe("useDraftComposer", () => {
       // and still only one save ever fired.
       expect(mockSaveDraft).toHaveBeenCalledTimes(1)
       expect(result.current.content).toEqual(makeDoc("Z body"))
+    })
+
+    it("should cancel the armed empty save when the pointer repoints under an engaged empty editor", () => {
+      mockDraftLoadedId = "draft_x"
+      mockDraftContentJson = makeDoc("X body")
+      const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
+      act(() => {
+        result.current.handleContentChange(makeDoc("X body typed"))
+        result.current.handleContentChange(EMPTY_DOC)
+      })
+
+      act(() => {
+        mockDraftLoadedId = "draft_y"
+        mockDraftContentJson = makeDoc("Y body")
+        rerender()
+      })
+
+      expect({
+        cancelled: mockCancelPendingSave.mock.calls.length,
+        saved: mockSaveDraft.mock.calls,
+        content: result.current.content,
+      }).toEqual({ cancelled: 1, saved: [], content: makeDoc("Y body") })
     })
 
     it("follows an id migration without flushing or blanking the editor", () => {
