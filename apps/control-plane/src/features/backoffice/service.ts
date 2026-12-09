@@ -9,7 +9,7 @@ import {
   type WorkosOrgService,
   type WorkosUserSummary,
 } from "@threahq/backend-common"
-import type { WorkspaceInvitableRole, WorkspaceTier } from "@threahq/types"
+import type { InvitationStatus, WorkspaceInvitableRole, WorkspaceTier } from "@threahq/types"
 import { PlatformRoleRepository } from "./repository"
 import { WorkspaceRegistryRepository } from "../workspaces"
 import { WorkosAuthzBackfill, WorkosAuthzRepository } from "../workos-authz"
@@ -68,7 +68,7 @@ export interface WorkspaceRef {
 export interface WorkspaceOwnerInvitation {
   id: string
   email: string
-  state: "pending" | "accepted" | "revoked" | "expired"
+  state: InvitationStatus
   acceptedAt: string | null
   revokedAt: string | null
   expiresAt: string

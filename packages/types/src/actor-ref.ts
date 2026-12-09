@@ -6,7 +6,8 @@
  * resolver. Broadcast mentions carry a sentinel id instead of a DB row id.
  */
 
-export type MentionActorType = "user" | "persona" | "bot"
+export const MENTION_ACTOR_TYPES = ["user", "persona", "bot"] as const
+export type MentionActorType = (typeof MENTION_ACTOR_TYPES)[number]
 
 export interface MentionActorRef {
   actorType: MentionActorType

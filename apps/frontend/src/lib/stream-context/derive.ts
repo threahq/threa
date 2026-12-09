@@ -1,11 +1,13 @@
 import {
   categoryFromMime,
+  CONTEXT_CATEGORIES,
   isInAppLinkContentType,
   parseGitHubPullRequestUrl,
   type GitHubPreview,
   type GitHubPrPreviewData,
   type AttachmentSummary,
   type CapturedMemoSummary,
+  type ContextCategory,
   type JSONContent,
   type LinkPreviewSummary,
   type ThreadSummary,
@@ -14,8 +16,6 @@ import { collectDocEmbeds, collectGiphyEmbeds, collectLinkUrls } from "@threahq/
 import { stripMarkdownToInline } from "@/lib/markdown"
 import type { CachedEvent } from "@/db"
 import {
-  CONTEXT_CATEGORIES,
-  type ContextCategory,
   type ContextItem,
   type DerivedStreamContext,
   type DocContextItem,

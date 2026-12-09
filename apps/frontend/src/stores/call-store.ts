@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import type { CallTransferPhase } from "@threahq/types"
 import type { CallMode, PublishedTrackKind } from "@/calls/config"
 import type { MediaPermissionErrorKind } from "@/calls/media-permissions"
 import type { PeerTransportStats } from "@/calls/media-transport"
@@ -75,7 +76,7 @@ export interface CallLocalState {
 export interface CallDiagnostics {
   mediaTransport?: "sfu" | "p2p"
   transfer?: {
-    phase: "preparing" | "committing" | "draining" | "aborting" | "failed" | "completed"
+    phase: CallTransferPhase
     source: "sfu" | "p2p"
     target: "sfu" | "p2p"
     failureCode: string | null

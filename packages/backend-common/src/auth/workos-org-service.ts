@@ -1,4 +1,5 @@
 import { WorkOS, type Event, type EventName } from "@workos-inc/node"
+import type { InvitationStatus } from "@threahq/types"
 import { logger } from "../logger"
 import { WORKOS_REQUEST_TIMEOUT_MS, type WorkosConfig } from "./types"
 
@@ -25,7 +26,7 @@ export function getWorkosErrorCode(error: unknown): string | null {
 export interface WorkosAppInvitation {
   id: string
   email: string
-  state: "pending" | "accepted" | "revoked" | "expired"
+  state: InvitationStatus
   acceptedAt: string | null
   revokedAt: string | null
   expiresAt: string
@@ -37,7 +38,7 @@ export interface WorkosAppInvitation {
 
 export interface WorkosInvitationSummary {
   id: string
-  state: "pending" | "accepted" | "revoked" | "expired"
+  state: InvitationStatus
   expiresAt: Date
 }
 

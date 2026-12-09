@@ -8,6 +8,7 @@ export {
   VOICE_POLISH_FINAL_DEADLINE_MS,
   VOICE_REPLACEMENT_ACK_STATUSES,
   VOICE_STOPPED_OUTCOMES,
+  VOICE_TERMINATION_MODES,
 } from "./voice-dictation"
 export type {
   VoiceTerminationMode,
@@ -1044,6 +1045,7 @@ export {
   isResolvedMentionId,
   isResolvedChannelLinkId,
   actorTypeFromMentionId,
+  MENTION_ACTOR_TYPES,
 } from "./actor-ref"
 export type { MentionActorType, MentionActorRef } from "./actor-ref"
 
@@ -1255,6 +1257,7 @@ export {
   personaCustomConfigSchema,
   type PersonaCustomConfig,
   personaConfigStatusSchema,
+  type PersonaConfigStatus,
   personaResolvedConfigSchema,
   type PersonaResolvedConfig,
   type PersonaKind,

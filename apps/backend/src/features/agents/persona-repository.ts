@@ -1,5 +1,13 @@
-import type { TonePreset, BrevityPreset, PersonaConfigPatch, PersonaCustomConfig } from "@threahq/types"
-import { personaConfigPatchSchema } from "@threahq/types"
+import type {
+  TonePreset,
+  BrevityPreset,
+  PersonaConfigPatch,
+  PersonaConfigStatus,
+  PersonaCustomConfig,
+  PersonaManagedBy,
+} from "@threahq/types"
+import { PERSONA_MANAGED_BY, personaConfigPatchSchema, personaConfigStatusSchema } from "@threahq/types"
+import { z } from "zod"
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 import { personaId as generatePersonaId } from "../../lib/id"
@@ -81,17 +89,19 @@ export interface Persona {
   brevityPreset: BrevityPreset | null
   tonePrompt: string | null
   brevityPrompt: string | null
-  managedBy: "system" | "workspace" | "user"
+  managedBy: PersonaManagedBy
   /**
    * Owning user for a personal (`managedBy: "user"`) persona; null for system
    * and workspace personas. Paired with `managedBy` by the
    * `personas_owner_user_id_shape` CHECK (user-scoped-personas).
    */
   ownerUserId: string | null
-  status: "active" | "disabled" | "archived"
+  status: PersonaConfigStatus
   createdAt: Date
   updatedAt: Date
 }
+
+const personaManagedBySchema = z.enum(PERSONA_MANAGED_BY)
 
 function mapRowToPersona(row: PersonaRow): Persona {
   return {
@@ -113,9 +123,9 @@ function mapRowToPersona(row: PersonaRow): Persona {
     brevityPreset: null,
     tonePrompt: row.tone_prompt,
     brevityPrompt: row.brevity_prompt,
-    managedBy: row.managed_by as "system" | "workspace" | "user",
+    managedBy: personaManagedBySchema.parse(row.managed_by),
     ownerUserId: row.owner_user_id,
-    status: row.status as "active" | "disabled" | "archived",
+    status: personaConfigStatusSchema.parse(row.status),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

@@ -18,6 +18,7 @@ export type AccessOutcome = (typeof ACCESS_OUTCOMES)[number]
  * `@threahq/types` — `api_key` is not an author, and audit collapses external
  * key holders onto their underlying `user`/`bot`. Kept local on purpose.
  */
+// INV-31-allow: audit actors are not authors; api_key holders collapse onto user or bot, so the sets only coincide
 export const ACTOR_TYPES = ["user", "persona", "bot", "system"] as const
 export type ActorType = (typeof ACTOR_TYPES)[number]
 

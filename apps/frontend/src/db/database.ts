@@ -4,6 +4,8 @@ import type {
   AuthorType,
   BoardPost,
   BoardPostMessage,
+  CommandKind,
+  CommandScope,
   CompanionMode,
   ConnectedWorkspace,
   ConversationDirective,
@@ -13,6 +15,8 @@ import type {
   FeatureFlagLayers,
   JSONContent,
   NotificationLevel,
+  PersonaManagedBy,
+  PersonaStatus,
   SidebarConfig,
   Slot,
   StreamContextBagPayload,
@@ -342,7 +346,7 @@ export interface CachedPersona {
   temperature: number | null
   maxTokens: number | null
   enabledTools: string[] | null
-  managedBy: "system" | "workspace" | "user"
+  managedBy: PersonaManagedBy
   /**
    * Owning user for a personal (`managedBy: "user"`) persona; null otherwise. A
    * personal persona is visible only to its owner — the server already scopes
@@ -350,7 +354,7 @@ export interface CachedPersona {
    * (user-scoped-personas).
    */
   ownerUserId: string | null
-  status: "pending" | "active" | "disabled" | "archived"
+  status: PersonaStatus
   createdAt: string
   updatedAt: string
   _cachedAt: number
@@ -1056,8 +1060,8 @@ export interface CachedWorkspaceMetadata {
   commands: Array<{
     name: string
     description: string
-    kind?: "server" | "client-action" | "bot-runtime"
-    scope?: "workspace" | "stream"
+    kind?: CommandKind
+    scope?: CommandScope
     clientActionId?: string
     args?: Array<{
       name: string

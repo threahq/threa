@@ -7,6 +7,7 @@ import {
   VOICE_LEGACY_PROTOCOL_VERSION,
   VOICE_PROTOCOL_VERSION,
   VOICE_REPLACEMENT_ACK_STATUSES,
+  VOICE_TERMINATION_MODES,
   type VoiceReplacementAckStatus,
   type VoicePolishLevel,
   type VoiceRelayPhase,
@@ -39,7 +40,7 @@ const startPayloadSchema = z.object({
   draftAfter: z.string().optional(),
   maxProtocolVersion: z.unknown().optional(),
 })
-const stopPayloadSchema = z.object({ mode: z.enum(["format", "send_as_is", "abort"]) })
+const stopPayloadSchema = z.object({ mode: z.enum(VOICE_TERMINATION_MODES) })
 
 type StopReason = "stopped" | "max_duration"
 interface Dependencies {

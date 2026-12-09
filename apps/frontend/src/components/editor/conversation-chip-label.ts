@@ -1,5 +1,7 @@
+import type { InAppLinkAccessTier } from "@threahq/types"
+
 interface ConversationChipLabelInput {
-  accessTier: "full" | "private" | "cross_workspace" | null | undefined
+  accessTier: InAppLinkAccessTier | null | undefined
   resolvedName: string | null
   isE2e: boolean
   pending: boolean

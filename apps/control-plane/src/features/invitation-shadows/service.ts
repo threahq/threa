@@ -11,9 +11,18 @@ import {
 import { InvitationShadowRepository, type InvitationShadowRow } from "./repository"
 import { WorkspaceRegistryRepository, type WorkosOrganizationProvisioner } from "../workspaces"
 import { RegionalInvitationError, type RegionalClient } from "../../lib/regional-client"
-import type { InvitationLinkLookupResponse, PendingInvitation, WorkspaceInvitableRole } from "@threahq/types"
+import {
+  INVITATION_STATUSES,
+  type InvitationLinkLookupResponse,
+  type InvitationStatus,
+  type PendingInvitation,
+  type WorkspaceInvitableRole,
+} from "@threahq/types"
+import { z } from "zod/v4"
 // Type-only to avoid a runtime module cycle; injected by the composition root.
 import type { PlatformAdminSyncService } from "../platform-admin"
+
+const invitationStatusSchema = z.enum(INVITATION_STATUSES)
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex")
@@ -155,7 +164,7 @@ export class InvitationShadowService {
     maxUses?: number | null
     useCount?: number
     revision?: number
-    status?: "pending" | "accepted" | "expired" | "revoked"
+    status?: InvitationStatus
   }): Promise<void> {
     const result = await withTransaction(this.pool, async (client) => {
       let parent: InvitationShadowRow | null = null
@@ -285,7 +294,7 @@ export class InvitationShadowService {
     maxUses?: number | null
     useCount?: number
     revision?: number
-    status?: "pending" | "accepted" | "expired" | "revoked"
+    status?: InvitationStatus
     inviterWorkosUserId?: string
   }) {
     let maxUses = params.maxUses
@@ -429,7 +438,7 @@ export class InvitationShadowService {
           maxUses: params.maxUses,
           useCount: params.useCount,
           revision: params.revision,
-          status: parent.status as "pending" | "accepted" | "expired" | "revoked",
+          status: invitationStatusSchema.parse(parent.status),
         })
       }
       const currentParent = (await InvitationShadowRepository.findById(client, params.id)) ?? parent
@@ -604,7 +613,7 @@ export class InvitationShadowService {
       maxUses: number | null
       useCount: number
       revision: number
-      status: "pending" | "accepted" | "expired" | "revoked"
+      status: InvitationStatus
     }
   ): Promise<boolean> {
     const result = await withTransaction(this.pool, async (client) => {

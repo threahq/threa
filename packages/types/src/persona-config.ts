@@ -148,6 +148,7 @@ export type PersonaCustomConfig = z.infer<typeof personaCustomConfigSchema>
  * Exported so the backend's override-resolution patch schema single-sources it.
  */
 export const personaConfigStatusSchema = z.enum(["active", "disabled", "archived"])
+export type PersonaConfigStatus = z.infer<typeof personaConfigStatusSchema>
 
 const personaConfigVisibilitySchema = z.enum(["visible", "internal"])
 

@@ -1,4 +1,5 @@
 import type { Event, EventName } from "@workos-inc/node"
+import type { InvitationStatus } from "@threahq/types"
 import { stubWorkosEventId, stubWorkosInvitationId, stubWorkosMembershipId, stubWorkosOrganizationId } from "../id"
 import { logger } from "../logger"
 import type {
@@ -38,7 +39,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
   private invitations = new Map<
     string,
     {
-      state: "pending" | "accepted" | "revoked" | "expired"
+      state: InvitationStatus
       expiresAt: Date
       params: { organizationId?: string; email: string; inviterUserId: string; roleSlug?: string }
     }

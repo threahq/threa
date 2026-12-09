@@ -1,38 +1,11 @@
 import type {
   AttachmentCategory,
+  ContextCategory,
   DelegationStatus,
   FollowUpStatus,
   GitHubPrPreviewData,
   KnowledgeType,
 } from "@threahq/types"
-
-/**
- * The buckets the "In this stream" panel groups derived context into. `"all"`
- * is a virtual category (the interleaved recency feed), not a member of any
- * single item.
- */
-export type ContextCategory =
-  | "pull_request"
-  | "link"
-  | "media"
-  | "file"
-  | "memo"
-  | "delegation"
-  | "follow_up"
-  | "thread"
-  | "doc"
-
-export const CONTEXT_CATEGORIES: ContextCategory[] = [
-  "pull_request",
-  "link",
-  "media",
-  "file",
-  "memo",
-  "delegation",
-  "follow_up",
-  "thread",
-  "doc",
-]
 
 interface ContextItemBase {
   /** Stable React key, also the dedup identity within its category. */

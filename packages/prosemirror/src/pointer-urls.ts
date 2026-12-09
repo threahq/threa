@@ -39,6 +39,7 @@ import {
   actorTypeFromMentionId,
   type ContentRange,
   isResolvedChannelLinkId,
+  MENTION_ACTOR_TYPES,
   MENTION_BROADCAST_CHANNEL,
   MENTION_BROADCAST_HERE,
 } from "@threahq/types"
@@ -372,8 +373,6 @@ export interface ChannelHrefPointer {
 
 export type ActorHrefPointer = MentionHrefPointer | ChannelHrefPointer
 
-const MENTION_POINTER_SCHEMES = ["user", "persona", "bot"] as const
-
 /**
  * Decode a mention/channel pointer link href — `user:usr_x`, `persona:persona_x`,
  * `bot:bot_x`, `broadcast:here`/`broadcast:channel`, `channel:stream_x` — into its
@@ -393,7 +392,7 @@ export function parseMentionPointerHref(href: string): ActorHrefPointer | null {
   if (href === MENTION_BROADCAST_HERE || href === MENTION_BROADCAST_CHANNEL) {
     return { kind: "mention", mentionType: "broadcast", id: href }
   }
-  for (const scheme of MENTION_POINTER_SCHEMES) {
+  for (const scheme of MENTION_ACTOR_TYPES) {
     const prefix = `${scheme}:`
     if (href.startsWith(prefix)) {
       const id = href.slice(prefix.length)

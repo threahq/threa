@@ -7,7 +7,8 @@ import { DateJumpMenu } from "@/components/timeline/date-jump-menu"
 import { StreamContextList } from "./stream-context-list"
 import { localStartOfDayMs } from "@/lib/dates"
 import { groupItemsByDay } from "@/lib/stream-context/grouping"
-import { CONTEXT_CATEGORIES, type ContextCategory, type ContextItem } from "@/lib/stream-context/types"
+import { CONTEXT_CATEGORIES, type ContextCategory } from "@threahq/types"
+import type { ContextItem } from "@/lib/stream-context/types"
 import { cn } from "@/lib/utils"
 
 /** `agent` stands for both agent-outcome categories at once — see {@link AGENT_FILTER_CATEGORIES}. */
@@ -68,7 +69,7 @@ export const CATEGORY_LABELS: Record<ContextCategory, string> = {
 export function parseFilter(raw: string | null): Filter {
   if (raw === "all") return "all"
   if (raw === "agent") return "agent"
-  if (raw && (CONTEXT_CATEGORIES as string[]).includes(raw)) return raw as ContextCategory
+  if (raw && (CONTEXT_CATEGORIES as readonly string[]).includes(raw)) return raw as ContextCategory
   return "all"
 }
 

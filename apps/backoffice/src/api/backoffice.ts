@@ -1,4 +1,10 @@
-import type { FeatureFlagScope, WorkspaceInvitableRole, WorkspaceRoleSlug, WorkspaceTier } from "@threahq/types"
+import type {
+  FeatureFlagScope,
+  InvitationStatus,
+  WorkspaceInvitableRole,
+  WorkspaceRoleSlug,
+  WorkspaceTier,
+} from "@threahq/types"
 import { api } from "./client"
 
 /**
@@ -41,7 +47,7 @@ export interface WorkspaceRef {
 export interface WorkspaceOwnerInvitation {
   id: string
   email: string
-  state: "pending" | "accepted" | "revoked" | "expired"
+  state: InvitationStatus
   acceptedAt: string | null
   revokedAt: string | null
   expiresAt: string

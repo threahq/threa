@@ -1,4 +1,4 @@
-import type { PersonaKind, PersonaListItem } from "@threahq/types"
+import type { PersonaKind, PersonaListItem, PersonaManagedBy } from "@threahq/types"
 import type { CachedPersona } from "@/db"
 
 /**
@@ -8,7 +8,7 @@ import type { CachedPersona } from "@/db"
  * kind derivation so store-backed surfaces (companion pickers, "My personas")
  * carry the same discriminator the API roster does.
  */
-export function personaKindFromManagedBy(managedBy: "system" | "workspace" | "user"): PersonaKind {
+export function personaKindFromManagedBy(managedBy: PersonaManagedBy): PersonaKind {
   if (managedBy === "system") return "builtin"
   if (managedBy === "user") return "personal"
   return "custom"
