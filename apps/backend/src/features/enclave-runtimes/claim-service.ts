@@ -6,6 +6,7 @@ import {
   TitleSources,
   type EnclaveSessionAssignment,
   type EnclaveStreamEnvelope,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import { AISpendDeniedError, TURN_DIGEST_INJECT_COUNT, type SpendGate } from "@threahq/agent-runtime"
 import { sessionId as newSessionId, eventId, enclaveInvocationId } from "../../lib/id"
@@ -30,7 +31,6 @@ import {
   ConversationSummaryRepository,
   CONTEXT_WINDOW_CANDIDATE_CEILING,
   DEFAULT_CONTEXT_WINDOW_CHARS,
-  SessionStatuses,
   ARIADNE_AGENT_ID,
   buildEnclaveSystemPrompt,
   getBuiltInAgentConfig,
@@ -375,10 +375,10 @@ export class EnclaveClaimService {
       undefined,
       ARIADNE_AGENT_ID
     )
-    if (existing?.status === SessionStatuses.COMPLETED) {
+    if (existing?.status === AgentSessionStatuses.COMPLETED) {
       return completeAsNoOp("session already completed")
     }
-    if (existing?.status === SessionStatuses.RUNNING) {
+    if (existing?.status === AgentSessionStatuses.RUNNING) {
       const heartbeatAgeMs = existing.heartbeatAt ? Date.now() - existing.heartbeatAt.getTime() : Infinity
       if (heartbeatAgeMs < STALE_RUNNING_HEARTBEAT_MS) {
         return completeAsNoOp("session already running")

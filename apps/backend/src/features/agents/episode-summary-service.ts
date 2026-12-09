@@ -1,6 +1,7 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
-import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { AgentSessionRepository } from "./session-repository"
 import { buildSessionDigest } from "./session-digest"
 import { logger } from "../../lib/logger"
 
@@ -45,7 +46,7 @@ export class EpisodeSummaryService {
       logger.debug({ sessionId }, "episode summary skipped — session not found")
       return { written: false }
     }
-    if (session.status !== SessionStatuses.COMPLETED || session.episodeSummary !== null) {
+    if (session.status !== AgentSessionStatuses.COMPLETED || session.episodeSummary !== null) {
       // Not completed (nothing to summarize yet) or already summarized (idempotent).
       return { written: false }
     }

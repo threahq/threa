@@ -1,9 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { streamId, userId, workspaceId, sessionId, personaId, messageId } from "../../src/lib/id"
-import { AgentStepTypes } from "@threahq/types"
+import { AgentStepTypes, AgentSessionStatuses } from "@threahq/types"
 
 describe("listRunningByWorkspace anchors", () => {
   let pool: Pool
@@ -57,7 +57,7 @@ describe("listRunningByWorkspace anchors", () => {
       streamId: rootStream,
       personaId: persona,
       triggerMessageId: rootTrigger,
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
     await AgentSessionRepository.insert(pool, {
@@ -66,7 +66,7 @@ describe("listRunningByWorkspace anchors", () => {
       streamId: threadStream,
       personaId: persona,
       triggerMessageId: threadTrigger,
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
     await AgentSessionRepository.insert(pool, {
@@ -75,7 +75,7 @@ describe("listRunningByWorkspace anchors", () => {
       streamId: asideStream,
       personaId: persona,
       triggerMessageId: asideTrigger,
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
     await AgentSessionRepository.insert(pool, {
@@ -84,7 +84,7 @@ describe("listRunningByWorkspace anchors", () => {
       streamId: otherWorkspaceStream,
       personaId: persona,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
     await AgentSessionRepository.updateCurrentStepType(pool, workspace, threadSession, AgentStepTypes.THINKING)

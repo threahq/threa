@@ -1,14 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { deleteAllStreams, setupTestDatabase } from "./setup"
-import {
-  AgentSessionRepository,
-  SessionStatuses,
-  failSessionWithLifecycle,
-  withCompanionSession,
-} from "../../src/features/agents"
+import { AgentSessionRepository, failSessionWithLifecycle, withCompanionSession } from "../../src/features/agents"
 import { streamId, workspaceId, personaId, messageId, sessionId, stepId, userId } from "../../src/lib/id"
-import { AgentStepTypes, type AgentToolEffect } from "@threahq/types"
+import { AgentStepTypes, type AgentToolEffect, AgentSessionStatuses } from "@threahq/types"
 
 const MEMO_EFFECT: AgentToolEffect = { kind: "memo", label: "Deploy runbook", target: "memo_01" }
 const SETTINGS_EFFECT: AgentToolEffect = {
@@ -147,7 +142,7 @@ describe("an orphaned session's terminal event carries its effects", () => {
       streamId: testStreamId,
       personaId: testPersonaId,
       triggerMessageId: testTriggerMessageId,
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
 
     const writtenStepId = stepId()

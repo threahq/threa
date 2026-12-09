@@ -1,7 +1,8 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { timingSafeEqual } from "node:crypto"
 import { HttpError } from "@threahq/backend-common"
 import { hashCallbackToken } from "./callback-token"
-import { SessionStatuses, type AgentSession } from "./session-repository"
+import { type AgentSession } from "./session-repository"
 
 /**
  * The guards every sealed session callback must pass, shared by every
@@ -24,19 +25,23 @@ function assertSessionStatus(
 }
 
 export function assertSessionRunning(session: AgentSession | null): asserts session is AgentSession {
-  assertSessionStatus(session, [SessionStatuses.RUNNING])
+  assertSessionStatus(session, [AgentSessionStatuses.RUNNING])
 }
 
 export function assertSessionRunningOrCompleted(session: AgentSession | null): asserts session is AgentSession {
-  assertSessionStatus(session, [SessionStatuses.RUNNING, SessionStatuses.COMPLETED])
+  assertSessionStatus(session, [AgentSessionStatuses.RUNNING, AgentSessionStatuses.COMPLETED])
 }
 
 export function assertSessionRunningOrFailed(session: AgentSession | null): asserts session is AgentSession {
-  assertSessionStatus(session, [SessionStatuses.RUNNING, SessionStatuses.FAILED])
+  assertSessionStatus(session, [AgentSessionStatuses.RUNNING, AgentSessionStatuses.FAILED])
 }
 
 export function assertSessionRunningOrCompletedOrFailed(session: AgentSession | null): asserts session is AgentSession {
-  assertSessionStatus(session, [SessionStatuses.RUNNING, SessionStatuses.COMPLETED, SessionStatuses.FAILED])
+  assertSessionStatus(session, [
+    AgentSessionStatuses.RUNNING,
+    AgentSessionStatuses.COMPLETED,
+    AgentSessionStatuses.FAILED,
+  ])
 }
 
 /**

@@ -1,4 +1,4 @@
-import api from "./client"
+import { api } from "./client"
 import type { MemoExplorerResult } from "./memos"
 import type {
   AuthorType,

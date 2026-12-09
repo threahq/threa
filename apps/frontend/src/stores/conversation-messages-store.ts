@@ -218,6 +218,3 @@ export function useBoardBackfillPrimed(workspaceId: string, conversationIds: str
   }, [workspaceId, ids])
   return conversationMessagesPrimed(workspaceId, ids)
 }
-
-/** Test alias — suites reset beside their `db.conversationMessages.clear()`. */
-export const __resetConversationMessageSnapshots = resetConversationMessageSnapshots

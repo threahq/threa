@@ -1,3 +1,4 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { BotRuntimeService } from "./service"
 import {
@@ -12,7 +13,7 @@ import {
 } from "./repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { MessageRepository, type InvocationSourceState } from "../messaging"
-import { AgentSessionRepository, SessionStatuses } from "../agents"
+import { AgentSessionRepository } from "../agents"
 import { StreamEventRepository } from "../streams"
 import * as routeResolver from "./invocation-route-resolver"
 import type { CanonicalInvocationRoute } from "./invocation-route-resolver"
@@ -254,7 +255,7 @@ describe("BotRuntimeService outbox emission", () => {
       ])
       const updateStatus = spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue({
         id: "inv_1",
-        status: SessionStatuses.SUPERSEDED,
+        status: AgentSessionStatuses.SUPERSEDED,
       } as never)
       const insertEvent = spyOn(StreamEventRepository, "insert")
       const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
@@ -268,8 +269,8 @@ describe("BotRuntimeService outbox emission", () => {
         fakeQuerier,
         "ws_1",
         "inv_1",
-        SessionStatuses.SUPERSEDED,
-        expect.objectContaining({ onlyIfStatusIn: [SessionStatuses.RUNNING] })
+        AgentSessionStatuses.SUPERSEDED,
+        expect.objectContaining({ onlyIfStatusIn: [AgentSessionStatuses.RUNNING] })
       )
       expect(insertEvent).not.toHaveBeenCalled()
       expect(insertOutbox).toHaveBeenCalledWith(

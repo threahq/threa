@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest"
-import { __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
+import { resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
 import { renderHook, waitFor } from "@testing-library/react"
 import Dexie from "dexie"
 import { db } from "@/db"
@@ -82,7 +82,7 @@ async function readBoard() {
 beforeEach(async () => {
   await db.conversations.clear()
   await db.conversationMessages.clear()
-  __resetConversationMessageSnapshots()
+  resetConversationMessageSnapshots()
 })
 
 describe("seedBoardPosts", () => {

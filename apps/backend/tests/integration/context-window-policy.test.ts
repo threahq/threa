@@ -23,13 +23,12 @@ import { StreamRepository, type Stream } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import {
   AgentSessionRepository,
-  SessionStatuses,
   resolveContextWindowPolicy,
   DEFAULT_CONTEXT_WINDOW_CHARS,
 } from "../../src/features/agents"
 import type { PoolClient } from "pg"
 import { userId, workspaceId, streamId, messageId, sessionId, personaId } from "../../src/lib/id"
-import { StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities, AgentSessionStatuses } from "@threahq/types"
 
 type StreamType = (typeof StreamTypes)[keyof typeof StreamTypes]
 
@@ -92,7 +91,7 @@ async function insertCompletedSession(
     streamId: streamIdArg,
     personaId: TEST_PERSONA_ID,
     triggerMessageId: messageId(),
-    status: SessionStatuses.RUNNING,
+    status: AgentSessionStatuses.RUNNING,
     serverId: "test-server",
   })
   await AgentSessionRepository.completeSession(client, wsIdArg, id, { lastSeenSequence })

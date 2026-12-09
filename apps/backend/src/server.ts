@@ -5,7 +5,7 @@ import { createApp } from "./app"
 import { DelegationService, createDelegationExpirySweep, validateDelegationContextRefs } from "./features/delegations"
 import { DecisionService, createDecisionExpirySweep } from "./features/decisions"
 import { SubagentService, createSubagentExpirySweep, startSubagent, resolveSubagentModels } from "./features/subagents"
-import { SubagentFailureReasons } from "@threahq/types"
+import { SubagentFailureReasons, AgentSessionStatuses } from "@threahq/types"
 import { registerRoutes } from "./routes"
 import { registerThreaBackfills } from "./backfills"
 import { registerSocketHandlers } from "./socket"
@@ -194,7 +194,6 @@ import {
   TraceEmitter,
   SessionAbortRegistry,
   AgentSessionRepository,
-  SessionStatuses,
   AgentSessionMetricsCollector,
   ConversationSummaryService,
   COMPANION_SUMMARY_MODEL_ID,
@@ -752,7 +751,10 @@ export async function startServer(): Promise<ServerInstance> {
     // no inbound cancel route and consumes the flag on its next heartbeat.
     stopThreadSession: async ({ workspaceId, threadStreamId }) => {
       const session = await AgentSessionRepository.findLatestByStream(pool, workspaceId, threadStreamId)
-      if (!session || (session.status !== SessionStatuses.RUNNING && session.status !== SessionStatuses.PENDING)) {
+      if (
+        !session ||
+        (session.status !== AgentSessionStatuses.RUNNING && session.status !== AgentSessionStatuses.PENDING)
+      ) {
         return false
       }
       return session.callbackTokenHash

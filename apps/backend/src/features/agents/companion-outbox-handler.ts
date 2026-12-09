@@ -4,10 +4,10 @@ import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import { resolveSealingContext } from "../e2e-streams"
 import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
-import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { AgentSessionRepository } from "./session-repository"
 import { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
-import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
+import { AuthorTypes, CompanionModes, StreamTypes, AgentSessionStatuses } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import { JobQueues } from "../../lib/queue"
 import type { ThreaQueueManager } from "../../lib/queue"
@@ -160,7 +160,7 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
 
       // If a session is still running or pending, it will pick up new messages
       // via check_new_messages node in the graph — don't dispatch duplicate jobs
-      if (lastSession.status === SessionStatuses.PENDING || lastSession.status === SessionStatuses.RUNNING) {
+      if (lastSession.status === AgentSessionStatuses.PENDING || lastSession.status === AgentSessionStatuses.RUNNING) {
         logger.debug(
           {
             streamId,
@@ -173,7 +173,7 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
         return
       }
 
-      if (lastSession.status === SessionStatuses.COMPLETED && lastSession.lastSeenSequence) {
+      if (lastSession.status === AgentSessionStatuses.COMPLETED && lastSession.lastSeenSequence) {
         if (messageSequence <= lastSession.lastSeenSequence) {
           logger.debug(
             {

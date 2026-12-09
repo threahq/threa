@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactElement } from "react"
-import { __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
+import { resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -352,7 +352,7 @@ beforeEach(async () => {
   hiddenRowKeys = null
   await db.conversationMessages.clear()
   await db.drafts.clear()
-  __resetConversationMessageSnapshots()
+  resetConversationMessageSnapshots()
   // `virtua` measures its viewport through a ResizeObserver, which jsdom's
   // zero-height layout never fires, so the real scroller renders zero rows here.
   // Swap it for a passthrough with the same DOM shape — same scroller element,

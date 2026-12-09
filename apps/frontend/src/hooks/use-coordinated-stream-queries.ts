@@ -5,7 +5,6 @@ import { debugBootstrap } from "@/lib/bootstrap-debug"
 import {
   QUERY_LOAD_STATE,
   getQueryLoadState,
-  isQueryLoadStateLoading,
   isTerminalBootstrapError,
   type QueryLoadState,
 } from "@/lib/query-load-state"
@@ -106,8 +105,6 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
   const queryLoadStates = results.map((result) => getQueryLoadState(result.status, result.fetchStatus))
   const loadState = aggregateQueryLoadState(queryLoadStates)
 
-  // Backwards-compatible boolean while call sites migrate to `loadState`.
-  const isLoading = isQueryLoadStateLoading(loadState)
   const isError = results.some((r) => r.isError)
   const errors = results.filter((r) => r.error).map((r) => r.error)
 
@@ -117,7 +114,6 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
     serverStreamIds,
     hasSocket: !!socket,
     loadState,
-    isLoading,
     isError,
     errorCount: errors.length,
   })
@@ -125,7 +121,6 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
   return {
     results,
     loadState,
-    isLoading,
     isError,
     errors,
   }

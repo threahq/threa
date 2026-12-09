@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
+import { AuthorTypes, CompanionModes, StreamTypes, AgentSessionStatuses } from "@threahq/types"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
 import { OutboxRepository } from "@threahq/backend-common"
 import { StreamRepository } from "../streams"
@@ -7,7 +7,7 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { CompanionHandler } from "./companion-outbox-handler"
 import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
-import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { AgentSessionRepository } from "./session-repository"
 import { SubagentRunRepository } from "../subagents"
 import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
@@ -401,7 +401,7 @@ describe("CompanionHandler", () => {
     expect(jobQueue.send).not.toHaveBeenCalled()
   })
 
-  it.each([SessionStatuses.PENDING, SessionStatuses.RUNNING])(
+  it.each([AgentSessionStatuses.PENDING, AgentSessionStatuses.RUNNING])(
     "should not dispatch when the stream's last session is still %s",
     async (status) => {
       mockUserMessageEvent("stream_busy")

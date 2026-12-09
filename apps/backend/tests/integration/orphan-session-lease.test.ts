@@ -1,7 +1,8 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction } from "./setup"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -81,7 +82,7 @@ describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
       streamId: stream,
       personaId: botId,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: null,
     })
     await pool.query("UPDATE agent_sessions SET heartbeat_at = NOW() - INTERVAL '5 minutes' WHERE id = $1", [id])

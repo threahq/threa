@@ -3,7 +3,12 @@ import type { Server } from "socket.io"
 import { withTransaction } from "../../db"
 import { HttpError } from "@threahq/backend-common"
 import { invocationClaimNotFound } from "./errors"
-import { BotRuntimeKinds, type BotInvocationCancellationReason, type InvocationInputUpdateWire } from "@threahq/types"
+import {
+  BotRuntimeKinds,
+  type BotInvocationCancellationReason,
+  type InvocationInputUpdateWire,
+  AgentSessionStatuses,
+} from "@threahq/types"
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import {
   assertManifestAllows,
@@ -33,7 +38,6 @@ import {
   emitAgentActivityEnded,
   failSessionWithLifecycleInTransaction,
   parentActivityTarget,
-  SessionStatuses,
 } from "../agents"
 import { assertStreamWritable, StreamRepository } from "../streams"
 import { BotRepository } from "./bot-repository"
@@ -299,7 +303,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       })
       if (!failedClaim) return null
       const session = await AgentSessionRepository.findById(tx, params.workspaceId, claim.id)
-      if (!session || session.status !== SessionStatuses.RUNNING) return null
+      if (!session || session.status !== AgentSessionStatuses.RUNNING) return null
       const stream = await StreamRepository.findById(tx, session.workspaceId, session.streamId)
       const won = await failSessionWithLifecycleInTransaction(tx, session, stream, terminalError)
       return won && stream

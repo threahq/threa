@@ -45,16 +45,7 @@ export interface QueueManagerConfig {
   refillDebounceMs?: number // Default 100 (debounce before fetching more tokens)
   stuckTokenWarnMs?: number // Default 60000 (warn once when token runs suspiciously long)
 
-  /**
-   * Per-tier concurrency budgets. If not provided, all handlers share a single
-   * synthetic "default" tier sized by `maxActiveTokens` (legacy behaviour).
-   */
   tiers?: Partial<Record<QueueTier, TierConfig>>
-  /**
-   * Legacy single global budget. Ignored when `tiers` is provided.
-   * @deprecated Prefer `tiers` so interactive work isn't starved by heavy jobs.
-   */
-  maxActiveTokens?: number // Default 5
 }
 
 const DEFAULT_CONFIG = {
@@ -68,7 +59,7 @@ const DEFAULT_CONFIG = {
   pollIntervalMs: 500,
   refillDebounceMs: 100,
   stuckTokenWarnMs: 60000,
-  maxActiveTokens: 5,
+  tierBudget: 5,
 }
 
 /** Synthetic tier used when no `tiers` config is provided. */
@@ -114,10 +105,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
   private readonly pollIntervalMs: number
   private readonly refillDebounceMs: number
   private readonly stuckTokenWarnMs: number
-  /** Configured tier budgets. Undefined tiers fall back to `legacyTierBudget`. */
   private readonly tierBudgets: Partial<Record<QueueTier, number>>
-  /** Budget used for tiers not explicitly configured. */
-  private readonly legacyTierBudget: number
   private readonly handlers = new Map<string, JobHandler<unknown>>()
   private readonly handlerHooks = new Map<string, HandlerHooks<unknown>>()
   private readonly handlerTiers = new Map<string, QueueTier>()
@@ -156,7 +144,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
       pollIntervalMs = DEFAULT_CONFIG.pollIntervalMs,
       refillDebounceMs = DEFAULT_CONFIG.refillDebounceMs,
       stuckTokenWarnMs = DEFAULT_CONFIG.stuckTokenWarnMs,
-      maxActiveTokens = DEFAULT_CONFIG.maxActiveTokens,
       tiers,
     } = config
 
@@ -182,7 +169,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
         if (cfg) this.tierBudgets[tier] = cfg.maxActiveTokens
       }
     }
-    this.legacyTierBudget = maxActiveTokens
 
     this.managerId = tickerId()
   }
@@ -262,7 +248,7 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
     this.tierState.clear()
     for (const [key, group] of groups) {
-      const tierBudget = this.tierBudgets[group.tier] ?? this.legacyTierBudget
+      const tierBudget = this.tierBudgets[group.tier] ?? DEFAULT_CONFIG.tierBudget
       this.tierState.set(key, {
         tier: group.tier,
         budget: tierBudget,

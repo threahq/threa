@@ -8,7 +8,7 @@ import {
   useCoordinatedLoading,
   useRevealReady,
 } from "./coordinated-loading-context"
-import { QUERY_LOAD_STATE, isQueryLoadStateLoading, type QueryLoadState } from "@/lib/query-load-state"
+import { QUERY_LOAD_STATE, type QueryLoadState } from "@/lib/query-load-state"
 import { ApiError } from "@/api/client"
 import * as syncStatusModule from "@/sync/sync-status"
 import * as useCoordinatedStreamQueriesModule from "@/hooks/use-coordinated-stream-queries"
@@ -71,7 +71,6 @@ function installSpies() {
     () =>
       ({
         loadState: mockStreamsLoadState,
-        isLoading: isQueryLoadStateLoading(mockStreamsLoadState),
         isError: false,
         errors: [],
         results: mockStreamResults,

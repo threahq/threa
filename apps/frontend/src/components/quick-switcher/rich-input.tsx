@@ -87,11 +87,6 @@ export interface RichInputRef {
   closePopovers: () => void
 }
 
-/** @deprecated Use RichInput instead */
-export type SearchEditorProps = RichInputProps
-/** @deprecated Use RichInputRef instead */
-export type SearchEditorRef = RichInputRef
-
 // A query is one line: a second paragraph has no meaning to the parser, and
 // the flex editor box would lay it out as a second column.
 const SingleLineDocument = Document.extend({ content: "paragraph" })
@@ -367,6 +362,3 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     </div>
   )
 })
-
-/** @deprecated Use RichInput instead */
-export const SearchEditor = RichInput

@@ -22,7 +22,7 @@ import * as boardExclusionsStoreModule from "@/stores/board-exclusions-store"
 import { notifyComposePosted } from "@/stores/compose-overlay-store"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real rail read path
 import { db } from "@/db"
-import { __resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
+import { resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
 import { boardReplyDraftKey, boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
 
@@ -197,7 +197,7 @@ beforeEach(async () => {
   // The rail reads real IDB — a seeded event must not leak into the next test.
   await db.events.clear()
   await db.conversationMessages.clear()
-  __resetConversationMessageSnapshots()
+  resetConversationMessageSnapshots()
   // `virtua` renders zero items under jsdom's zero-height, no-op-ResizeObserver
   // layout, so swap the board's virtualization seam for a passthrough that renders
   // every child — these integration tests exercise the real cards; the windowing

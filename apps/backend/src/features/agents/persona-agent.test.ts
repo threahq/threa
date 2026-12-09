@@ -6,6 +6,7 @@ import {
   StreamTypes,
   SubagentFailureReasons,
   type ToolPrivacyPolicy,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
@@ -16,7 +17,7 @@ import { StreamPoliciesRepository, StreamRepository, StreamEventRepository } fro
 import { PersonaAgent, type PersonaAgentDeps, type PersonaAgentInput } from "./persona-agent"
 import { DraftsRepository, type Draft } from "../drafts"
 import { PersonaRepository, type Persona } from "./persona-repository"
-import { AgentSessionRepository, SessionStatuses, type AgentSession } from "./session-repository"
+import { AgentSessionRepository, type AgentSession } from "./session-repository"
 import type { SubagentRun } from "../subagents"
 import { SessionAbortRegistry } from "./session-abort-registry"
 import { TraceEmitter } from "./trace-emitter"
@@ -106,7 +107,7 @@ function makeSession(overrides?: Partial<AgentSession>): AgentSession {
     triggerMessageId: TRIGGER_MESSAGE_ID,
     triggerMessageRevision: 1,
     supersedesSessionId: null,
-    status: SessionStatuses.RUNNING,
+    status: AgentSessionStatuses.RUNNING,
     currentStep: 0,
     currentStepType: null,
     serverId: "server_1",
@@ -198,7 +199,7 @@ async function runSupersedeRerun(params: {
 }) {
   const supersededSession = makeSession({
     id: SUPERSEDED_SESSION_ID,
-    status: SessionStatuses.SUPERSEDED,
+    status: AgentSessionStatuses.SUPERSEDED,
     responseValidationFailed: params.supersededFailedValidation,
     completedAt: new Date("2026-02-19T11:59:00Z"),
   })
@@ -236,7 +237,7 @@ async function runSupersedeRerun(params: {
   )
   spyOn(AgentSessionRepository, "updateContextMessageIds").mockResolvedValue(undefined as any)
   spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(
-    makeSession({ status: SessionStatuses.COMPLETED, completedAt: new Date() })
+    makeSession({ status: AgentSessionStatuses.COMPLETED, completedAt: new Date() })
   )
   const upsertStep = spyOn(AgentSessionRepository, "upsertStep").mockImplementation(
     async (_db, _workspaceId: string, input: any) =>
@@ -262,7 +263,7 @@ async function runSupersedeRerun(params: {
   )
   const updateStatus = spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(
     makeSession({
-      status: SessionStatuses.FAILED,
+      status: AgentSessionStatuses.FAILED,
       error: (params.authorityError ?? params.threadError)?.message ?? null,
     })
   )
@@ -553,7 +554,7 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
       expect.anything(),
       WORKSPACE_ID,
       RUNNING_SESSION_ID,
-      SessionStatuses.FAILED,
+      AgentSessionStatuses.FAILED,
       {
         error: "HttpError: read only",
         providerFailedModel: null,

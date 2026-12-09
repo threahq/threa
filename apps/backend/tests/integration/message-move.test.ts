@@ -1,8 +1,9 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { EventService } from "../../src/features/messaging"
 import { DraftsRepository } from "../../src/features/drafts"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { StreamEventRepository, StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { eventId, messageId, personaId, sessionId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testMessageContent } from "./setup"
@@ -59,7 +60,7 @@ describe("message move integration", () => {
       streamId: sourceStreamId,
       personaId: personaId(),
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
 
     const target = await eventService.createMessage({

@@ -1,7 +1,8 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import type { MemoServiceLike } from "@threahq/memory"
 import type { Pool } from "pg"
 import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
-import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { AgentSessionRepository } from "./session-repository"
 import { buildSessionDigest } from "./session-digest"
 import { logger } from "../../lib/logger"
 
@@ -40,7 +41,7 @@ export class ReflectiveCaptureService {
       logger.debug({ sessionId }, "reflective capture skipped — session not found")
       return { captured: 0 }
     }
-    if (session.status !== SessionStatuses.COMPLETED) {
+    if (session.status !== AgentSessionStatuses.COMPLETED) {
       // Not finished — don't claim; a later completed-state delivery will handle it.
       return { captured: 0 }
     }

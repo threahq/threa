@@ -1,8 +1,9 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Message } from "../messaging"
 import { MessageRepository } from "../messaging"
-import { AgentSessionRepository, SessionStatuses, type AgentSession, type AgentSessionStep } from "./session-repository"
+import { AgentSessionRepository, type AgentSession, type AgentSessionStep } from "./session-repository"
 import { buildSessionDigest } from "./session-digest"
 
 function makeSession(overrides?: Partial<AgentSession>): AgentSession {
@@ -14,7 +15,7 @@ function makeSession(overrides?: Partial<AgentSession>): AgentSession {
     triggerMessageId: "msg_trigger_1",
     triggerMessageRevision: null,
     supersedesSessionId: null,
-    status: SessionStatuses.COMPLETED,
+    status: AgentSessionStatuses.COMPLETED,
     currentStep: 0,
     currentStepType: null,
     serverId: null,

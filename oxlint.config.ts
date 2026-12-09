@@ -82,6 +82,7 @@ export default {
         ],
         "threa/no-module-mock": "error",
         "threa/no-natural-language-regex": "error",
+        "threa/no-deprecated-tag": "error",
       },
     },
     {

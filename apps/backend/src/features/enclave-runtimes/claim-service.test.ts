@@ -27,6 +27,7 @@ import {
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
   ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import {
   EnclaveClaimService,
@@ -303,7 +304,7 @@ describe("EnclaveClaimService.claimTurn", () => {
     // about to fail the session, after which a later claim re-assigns it.
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
       id: "session_prior",
-      status: agents.SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       heartbeatAt: new Date(Date.now() - 120_000),
     } as never)
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip")
@@ -331,7 +332,7 @@ describe("EnclaveClaimService.claimTurn", () => {
     arrangeClaim()
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
       id: "session_prior",
-      status: agents.SessionStatuses.FAILED,
+      status: AgentSessionStatuses.FAILED,
     } as never)
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
       id: "session_2",

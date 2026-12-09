@@ -52,6 +52,7 @@ import noLiteralUnionCast from "./rules/no-literal-union-cast.js"
 import bootstrapCacheRead from "./rules/bootstrap-cache-read.js"
 import { bootstrapCacheOwners } from "./allowlists/bootstrap-cache-read.js"
 import noSilentCatch from "./rules/no-silent-catch.js"
+import noDeprecatedTag from "./rules/no-deprecated-tag.js"
 
 export {
   aiProviderImportRestriction,
@@ -113,6 +114,7 @@ const threaPlugin = {
     "no-literal-union-cast": noLiteralUnionCast,
     "bootstrap-cache-read": bootstrapCacheRead,
     "no-silent-catch": noSilentCatch,
+    "no-deprecated-tag": noDeprecatedTag,
   },
 }
 

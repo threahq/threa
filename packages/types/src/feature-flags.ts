@@ -53,7 +53,7 @@ export function defineFlag<
  * Every live feature flag. Add a flag while rolling a feature out; delete it
  * the moment the rollout is done. A flag that survives long here is a smell.
  */
-export const FEATURE_FLAGS = {
+const FEATURE_FLAGS = {
   // "on" commits a background stream's live socket writes together, once per
   // short window, so they stop queueing the open stream's reads. "off" writes
   // every event in its own transaction as it arrives.

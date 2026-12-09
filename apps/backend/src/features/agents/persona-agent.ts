@@ -22,6 +22,7 @@ import {
   type ConversationDirective,
   type SourceItem,
   type TraceSource,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import type { UserPreferencesService } from "../user-preferences"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
@@ -40,7 +41,7 @@ import { resolveEligibleConversation } from "./companion/conversation-highlight"
 import { messageLinkCalls } from "./companion/message-links"
 import { PersonaRepository, resolveDraftTestPersona, type Persona } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
-import { AgentSessionRepository, SessionStatuses, type AgentSession } from "./session-repository"
+import { AgentSessionRepository, type AgentSession } from "./session-repository"
 import { StreamEventRepository } from "../streams"
 import { AttachmentRepository } from "../attachments"
 import { awaitAttachmentProcessing } from "../attachments"
@@ -1106,7 +1107,7 @@ export class PersonaAgent {
         // caller can't silently drop citations — see TurnCommit.
         const doSendMessage = async (msgInput: { content: string; sources: SourceItem[] }) => {
           const latestSession = await AgentSessionRepository.findById(db, workspaceId, session.id)
-          if (!latestSession || latestSession.status !== SessionStatuses.RUNNING) {
+          if (!latestSession || latestSession.status !== AgentSessionStatuses.RUNNING) {
             throw new Error(`Session ${session.id} is no longer running`)
           }
 
@@ -1773,9 +1774,9 @@ export class PersonaAgent {
           shouldAbort: async () => {
             const latestSession = await AgentSessionRepository.findById(db, workspaceId, session.id)
             if (!latestSession) return "session missing"
-            if (latestSession.status === SessionStatuses.RUNNING) return null
-            if (latestSession.status === SessionStatuses.DELETED) return "session deleted"
-            if (latestSession.status === SessionStatuses.SUPERSEDED) return "session superseded"
+            if (latestSession.status === AgentSessionStatuses.RUNNING) return null
+            if (latestSession.status === AgentSessionStatuses.DELETED) return "session deleted"
+            if (latestSession.status === AgentSessionStatuses.SUPERSEDED) return "session superseded"
             return null
           },
           // Hand the session-Stop signal to every tool: the long HTTP-fetch

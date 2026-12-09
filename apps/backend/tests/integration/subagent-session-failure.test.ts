@@ -13,9 +13,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Server } from "socket.io"
-import { AuthorTypes, SubagentFailureReasons, SubagentStatuses } from "@threahq/types"
+import { AuthorTypes, SubagentFailureReasons, SubagentStatuses, AgentSessionStatuses } from "@threahq/types"
 import { withCompanionSession } from "../../src/features/agents/companion"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { createOrphanSessionCleanup } from "../../src/features/agents/orphan-session-cleanup"
 import { StreamEventRepository } from "../../src/features/streams"
 import { SubagentService } from "../../src/features/subagents"
@@ -109,7 +109,7 @@ describe("orphaned runtime", () => {
       streamId: threadStreamId,
       personaId: ctx.persona.id,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
     await pool.query(`UPDATE agent_sessions SET heartbeat_at = NOW() - interval '10 minutes' WHERE id = $1`, [
       session.id,
@@ -139,7 +139,7 @@ describe("orphaned runtime", () => {
     }
 
     expect(await AgentSessionRepository.findById(pool, ctx.workspaceId, session.id)).toMatchObject({
-      status: SessionStatuses.FAILED,
+      status: AgentSessionStatuses.FAILED,
     })
     expect(await subagentService.getById({ workspaceId: ctx.workspaceId, id: run.id })).toMatchObject({
       status: SubagentStatuses.FAILED,

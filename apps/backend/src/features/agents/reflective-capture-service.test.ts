@@ -1,11 +1,11 @@
 import type { MemoServiceLike, CaptureSessionReflectionResult } from "@threahq/memory"
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
-import { MemoryModes, StreamTypes } from "@threahq/types"
+import { MemoryModes, StreamTypes, AgentSessionStatuses } from "@threahq/types"
 import type { Message } from "../messaging"
 import { MessageRepository } from "../messaging"
 import { RecordStreamRepository, type RecordStream } from "@threahq/record"
-import { AgentSessionRepository, SessionStatuses, type AgentSession, type AgentSessionStep } from "./session-repository"
+import { AgentSessionRepository, type AgentSession, type AgentSessionStep } from "./session-repository"
 import { ReflectiveCaptureService } from "./reflective-capture-service"
 
 function makeSession(overrides?: Partial<AgentSession>): AgentSession {
@@ -17,7 +17,7 @@ function makeSession(overrides?: Partial<AgentSession>): AgentSession {
     triggerMessageId: "msg_trigger_1",
     triggerMessageRevision: null,
     supersedesSessionId: null,
-    status: SessionStatuses.COMPLETED,
+    status: AgentSessionStatuses.COMPLETED,
     currentStep: 0,
     currentStepType: null,
     serverId: null,

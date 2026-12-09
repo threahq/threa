@@ -23,7 +23,6 @@ export {
   useStreamBootstrap,
   useCreateStream,
   useUpdateStream,
-  useDeleteStream,
   useArchiveStream,
   useUnarchiveStream,
   useArchivedStreams,

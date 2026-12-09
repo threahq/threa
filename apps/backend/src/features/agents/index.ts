@@ -187,15 +187,8 @@ export {
   assertReplyKeyGeneration,
 } from "./sealed-session-guards"
 
-export { AgentSessionRepository, SessionStatuses } from "./session-repository"
-export type {
-  AgentSession,
-  AgentSessionStep,
-  SessionStatus,
-  StepType,
-  InsertSessionParams,
-  UpsertStepParams,
-} from "./session-repository"
+export { AgentSessionRepository } from "./session-repository"
+export type { AgentSession, AgentSessionStep, InsertSessionParams, UpsertStepParams } from "./session-repository"
 
 export { StreamPersonaParticipantRepository } from "./stream-persona-participant-repository"
 

@@ -1,9 +1,10 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { APICallError, RetryError } from "ai"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import type { Pool } from "pg"
 import type { AgentSessionRerunContext } from "@threahq/types"
 import { withTransaction, type Querier } from "../../../db"
-import { AgentSessionRepository, SessionStatuses, type AgentSession } from "../session-repository"
+import { AgentSessionRepository, type AgentSession } from "../session-repository"
 import { collectSessionEffects } from "../session-effects"
 import { OutboxRepository } from "../../../lib/outbox"
 import { StreamEventRepository } from "../../streams"
@@ -112,24 +113,24 @@ export async function withCompanionSession(
     )
 
     if (existingSession) {
-      if (existingSession.status === SessionStatuses.COMPLETED) {
+      if (existingSession.status === AgentSessionStatuses.COMPLETED) {
         logger.info({ sessionId: existingSession.id }, "Session already completed")
         return { status: "skipped" as const, sessionId: null, reason: "session already completed" }
       }
 
       if (
-        existingSession.status === SessionStatuses.RUNNING ||
-        existingSession.status === SessionStatuses.PENDING ||
-        existingSession.status === SessionStatuses.FAILED
+        existingSession.status === AgentSessionStatuses.RUNNING ||
+        existingSession.status === AgentSessionStatuses.PENDING ||
+        existingSession.status === AgentSessionStatuses.FAILED
       ) {
         const session = await AgentSessionRepository.updateStatus(
           db,
           workspaceId,
           existingSession.id,
-          SessionStatuses.RUNNING,
+          AgentSessionStatuses.RUNNING,
           {
             serverId,
-            onlyIfStatusIn: [SessionStatuses.RUNNING, SessionStatuses.PENDING, SessionStatuses.FAILED],
+            onlyIfStatusIn: [AgentSessionStatuses.RUNNING, AgentSessionStatuses.PENDING, AgentSessionStatuses.FAILED],
           }
         )
         if (!session) {
@@ -256,7 +257,10 @@ export async function withCompanionSession(
 
     if (!completionCommitted) {
       const latestSession = await AgentSessionRepository.findById(pool, workspaceId, session.id)
-      if (latestSession?.status === SessionStatuses.DELETED || latestSession?.status === SessionStatuses.SUPERSEDED) {
+      if (
+        latestSession?.status === AgentSessionStatuses.DELETED ||
+        latestSession?.status === AgentSessionStatuses.SUPERSEDED
+      ) {
         return {
           status: "skipped" as const,
           sessionId: latestSession.id,
@@ -284,7 +288,10 @@ export async function withCompanionSession(
     logger.error({ err, sessionId: session.id }, "Session failed")
 
     const latestSession = await AgentSessionRepository.findById(pool, workspaceId, session.id)
-    if (latestSession?.status === SessionStatuses.DELETED || latestSession?.status === SessionStatuses.SUPERSEDED) {
+    if (
+      latestSession?.status === AgentSessionStatuses.DELETED ||
+      latestSession?.status === AgentSessionStatuses.SUPERSEDED
+    ) {
       return {
         status: "skipped" as const,
         sessionId: latestSession.id,
@@ -318,10 +325,16 @@ export async function withCompanionSession(
     const willRetry = retryable && attempt !== undefined && maxAttempts !== undefined && attempt + 1 < maxAttempts
 
     await withTransaction(pool, async (db) => {
-      const failed = await AgentSessionRepository.updateStatus(db, workspaceId, session.id, SessionStatuses.FAILED, {
-        error: String(err),
-        providerFailedModel,
-      })
+      const failed = await AgentSessionRepository.updateStatus(
+        db,
+        workspaceId,
+        session.id,
+        AgentSessionStatuses.FAILED,
+        {
+          error: String(err),
+          providerFailedModel,
+        }
+      )
       if (failed) {
         const steps = await AgentSessionRepository.findStepsBySession(db, workspaceId, session.id)
 

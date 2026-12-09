@@ -228,7 +228,6 @@ export const DEFAULT_BOARD_CARD_COLLAPSE_TO_HEIGHT = 320
 // Legacy threshold retained on the wire for older clients.
 export const BOARD_CARD_COLLAPSE_THRESHOLD_MIN = 0
 export const BOARD_CARD_COLLAPSE_THRESHOLD_MAX = 4000
-export const DEFAULT_BOARD_CARD_COLLAPSE_THRESHOLD = DEFAULT_BOARD_CARD_COLLAPSE_AT_HEIGHT
 
 // Board ledger: how a board card splits between fully rendered newest messages
 // and the compact ledger rows above them.
@@ -593,7 +592,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   boardCardCollapseEnabled: false,
   boardCardCollapseAtHeight: DEFAULT_BOARD_CARD_COLLAPSE_AT_HEIGHT,
   boardCardCollapseToHeight: DEFAULT_BOARD_CARD_COLLAPSE_TO_HEIGHT,
-  boardCardCollapseThreshold: DEFAULT_BOARD_CARD_COLLAPSE_THRESHOLD,
+  boardCardCollapseThreshold: DEFAULT_BOARD_CARD_COLLAPSE_AT_HEIGHT,
   boardFullTailCount: DEFAULT_BOARD_FULL_TAIL_COUNT,
   boardLedgerRows: DEFAULT_BOARD_LEDGER_ROWS,
   boardLeadLineLength: DEFAULT_BOARD_LEAD_LINE_LENGTH,

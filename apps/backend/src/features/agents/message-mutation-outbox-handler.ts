@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import { AuthorTypes, type AgentSessionRerunContext } from "@threahq/types"
+import { AuthorTypes, type AgentSessionRerunContext, AgentSessionStatuses } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { eventId } from "../../lib/id"
 import { logger } from "../../lib/logger"
@@ -11,12 +11,7 @@ import type { EventService } from "../messaging"
 import { MessageVersionRepository } from "../messaging"
 import { StreamEventRepository, StreamRepository } from "../streams"
 import { E2eStreamsRepository } from "../e2e-streams"
-import {
-  AgentSessionRepository,
-  SessionStatuses,
-  type AgentSession,
-  type AgentSessionCursor,
-} from "./session-repository"
+import { AgentSessionRepository, type AgentSession, type AgentSessionCursor } from "./session-repository"
 import { BotInvocationRepository } from "../bot-runtimes"
 
 export type AgentMessageMutationHandlerConfig = DebouncedOutboxHandlerConfig
@@ -293,14 +288,16 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
 
   private shouldSkipBySessionStatus(session: AgentSession): boolean {
     return (
-      session.status === SessionStatuses.RUNNING ||
-      session.status === SessionStatuses.PENDING ||
-      session.status === SessionStatuses.DELETED
+      session.status === AgentSessionStatuses.RUNNING ||
+      session.status === AgentSessionStatuses.PENDING ||
+      session.status === AgentSessionStatuses.DELETED
     )
   }
 
   private completedBeforeEdit(session: AgentSession, occurredAt: Date): boolean {
-    return session.status === SessionStatuses.COMPLETED && !!session.completedAt && session.completedAt > occurredAt
+    return (
+      session.status === AgentSessionStatuses.COMPLETED && !!session.completedAt && session.completedAt > occurredAt
+    )
   }
 
   private async getEditContext(
@@ -335,11 +332,11 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
       params
 
     const superseded =
-      session.status === SessionStatuses.SUPERSEDED
+      session.status === AgentSessionStatuses.SUPERSEDED
         ? session
-        : await AgentSessionRepository.updateStatus(this.db, workspaceId, session.id, SessionStatuses.SUPERSEDED, {
+        : await AgentSessionRepository.updateStatus(this.db, workspaceId, session.id, AgentSessionStatuses.SUPERSEDED, {
             error: supersedeReason,
-            onlyIfStatusIn: [SessionStatuses.COMPLETED, SessionStatuses.FAILED],
+            onlyIfStatusIn: [AgentSessionStatuses.COMPLETED, AgentSessionStatuses.FAILED],
           })
     if (!superseded) return
 
@@ -386,14 +383,20 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
   }
 
   private async markSessionDeleted(session: AgentSession, workspaceId: string): Promise<string | null> {
-    if (session.status === SessionStatuses.DELETED) {
+    if (session.status === AgentSessionStatuses.DELETED) {
       return session.completedAt?.toISOString() ?? null
     }
 
     return withTransaction(this.db, async (db) => {
-      const updated = await AgentSessionRepository.updateStatus(db, workspaceId, session.id, SessionStatuses.DELETED, {
-        error: "Invoking message deleted",
-      })
+      const updated = await AgentSessionRepository.updateStatus(
+        db,
+        workspaceId,
+        session.id,
+        AgentSessionStatuses.DELETED,
+        {
+          error: "Invoking message deleted",
+        }
+      )
       if (!updated) return null
 
       const deletedAtIso = updated.completedAt?.toISOString() ?? new Date().toISOString()

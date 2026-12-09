@@ -2,9 +2,9 @@ import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:tes
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { withClient } from "./setup"
-import { AgentSessionRepository, SessionStatuses, TraceEmitter } from "../../src/features/agents"
+import { AgentSessionRepository, TraceEmitter } from "../../src/features/agents"
 import { streamId, workspaceId, sessionId, personaId, messageId, stepId } from "../../src/lib/id"
-import { AgentStepTypes } from "@threahq/types"
+import { AgentStepTypes, AgentSessionStatuses } from "@threahq/types"
 import { setupTestDatabase } from "./setup"
 
 describe("Agent Session Repository", () => {
@@ -42,7 +42,7 @@ describe("Agent Session Repository", () => {
           streamId: testStreamId,
           personaId: testPersonaId,
           triggerMessageId: testMessageId,
-          status: SessionStatuses.RUNNING,
+          status: AgentSessionStatuses.RUNNING,
           serverId: "test-server",
         })
 
@@ -55,7 +55,7 @@ describe("Agent Session Repository", () => {
 
         expect(result).not.toBeNull()
         expect(result!.id).toBe(testSessionId)
-        expect(result!.status).toBe(SessionStatuses.RUNNING)
+        expect(result!.status).toBe(AgentSessionStatuses.RUNNING)
       })
     })
 
@@ -68,7 +68,7 @@ describe("Agent Session Repository", () => {
         streamId: testStreamId,
         personaId: personaId(),
         triggerMessageId: messageId(),
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -90,7 +90,7 @@ describe("Agent Session Repository", () => {
         streamId: testStreamId,
         personaId: botPersonaId,
         triggerMessageId,
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -143,7 +143,7 @@ describe("Agent Session - Concurrency", () => {
       streamId: testStreamId,
       personaId: testPersonaId,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
 
@@ -245,7 +245,7 @@ describe("Agent Session - Concurrency", () => {
             streamId: testStreamId,
             personaId: testPersonaId,
             triggerMessageId: testMessageId,
-            status: SessionStatuses.RUNNING,
+            status: AgentSessionStatuses.RUNNING,
             serverId: "test-server",
           })
 
@@ -284,7 +284,7 @@ describe("Agent Session - Concurrency", () => {
         streamId: streamId(),
         personaId: personaId(),
         triggerMessageId: messageId(),
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -419,7 +419,7 @@ describe("Agent Session - substep snapshots", () => {
       streamId: streamId(),
       personaId: personaId(),
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
     const io = { to: () => io, emit: () => true } as unknown as Server

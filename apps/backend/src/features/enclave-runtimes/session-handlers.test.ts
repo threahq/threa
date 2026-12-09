@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import type { Server } from "socket.io"
-import { AuthorTypes, ENCLAVE_CALLBACK_TOKEN_HEADER } from "@threahq/types"
+import { AuthorTypes, ENCLAVE_CALLBACK_TOKEN_HEADER, AgentSessionStatuses } from "@threahq/types"
 import * as db from "../../db"
 import { HttpError } from "../../lib/errors"
 import {
@@ -10,7 +10,6 @@ import {
   ARIADNE_AGENT_ID,
   ConversationSummaryRepository,
   PersonaRepository,
-  SessionStatuses,
   hashCallbackToken,
 } from "../agents"
 import { UserRepository } from "../workspaces"
@@ -76,7 +75,7 @@ const SESSION = {
   workspaceId: "ws_1",
   streamId: "stream_1",
   personaId: "persona_ariadne",
-  status: SessionStatuses.RUNNING,
+  status: AgentSessionStatuses.RUNNING,
   lastSeenSequence: null,
   triggerMessageId: "msg_trigger",
   callbackTokenHash: hashCallbackToken(CB_TOKEN),
@@ -174,7 +173,7 @@ describe("createEnclaveSessionHandlers.message", () => {
       rootStreamId: null,
     } as never)
     const updateStatus = spyOn(AgentSessionRepository, "updateStatus")
-      .mockResolvedValueOnce({ ...SESSION, status: SessionStatuses.FAILED } as never)
+      .mockResolvedValueOnce({ ...SESSION, status: AgentSessionStatuses.FAILED } as never)
       .mockResolvedValueOnce(null)
     spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
     const lifecycle = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_failed" } as never)
@@ -671,8 +670,8 @@ describe("createEnclaveSessionHandlers.fail", () => {
     expect(updateStatus.mock.calls[0]!.slice(1)).toMatchObject([
       "ws_1",
       "session_1",
-      SessionStatuses.FAILED,
-      { error: "Enclave session failed: AbortError", onlyIfStatus: SessionStatuses.RUNNING },
+      AgentSessionStatuses.FAILED,
+      { error: "Enclave session failed: AbortError", onlyIfStatus: AgentSessionStatuses.RUNNING },
     ])
     // The failed lifecycle event/outbox is what clears the inline indicator.
     expect(insertEvent.mock.calls[0]![1]).toMatchObject({

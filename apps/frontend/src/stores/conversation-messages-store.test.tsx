@@ -3,7 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { db, type CachedConversationMessage } from "@/db"
 import type { BoardPostMessage } from "@threahq/types"
 import {
-  __resetConversationMessageSnapshots,
+  resetConversationMessageSnapshots,
   conversationMessagesPrimed,
   patchConversationMessage,
   primeConversationMessages,
@@ -40,7 +40,7 @@ function rowsOf(rows: CachedConversationMessage[]): Omit<CachedConversationMessa
 
 beforeEach(async () => {
   await db.conversationMessages.clear()
-  __resetConversationMessageSnapshots()
+  resetConversationMessageSnapshots()
 })
 
 describe("seedConversationMessages", () => {

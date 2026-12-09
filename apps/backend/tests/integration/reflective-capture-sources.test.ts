@@ -2,8 +2,8 @@ import { MemoRepository, MemoService, type ConversationClassification, unpinnedR
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { AgentStepTypes, MemoryModes, type StreamType, type Visibility } from "@threahq/types"
-import { AgentSessionRepository, ReflectiveCaptureService, SessionStatuses } from "../../src/features/agents"
+import { AgentStepTypes, MemoryModes, type StreamType, type Visibility, AgentSessionStatuses } from "@threahq/types"
+import { AgentSessionRepository, ReflectiveCaptureService } from "../../src/features/agents"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -117,7 +117,7 @@ describe("reflective capture: research sources", () => {
       streamId: stream,
       personaId: personaId(),
       triggerMessageId,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
     })
     await AgentSessionRepository.upsertStep(pool, testWorkspaceId, {
       id: stepId(),

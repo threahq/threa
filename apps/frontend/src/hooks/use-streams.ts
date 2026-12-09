@@ -364,9 +364,6 @@ export function useArchiveStream(workspaceId: string) {
   })
 }
 
-// Backwards compatibility alias
-export const useDeleteStream = useArchiveStream
-
 export function useUnarchiveStream(workspaceId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()

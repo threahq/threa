@@ -2,14 +2,9 @@ import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:tes
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { withClient, setupTestDatabase } from "./setup"
-import {
-  AgentSessionRepository,
-  SessionStatuses,
-  TraceEmitter,
-  createSessionTraceProjector,
-} from "../../src/features/agents"
+import { AgentSessionRepository, TraceEmitter, createSessionTraceProjector } from "../../src/features/agents"
 import { streamId, sessionId, personaId, messageId, stepId, workspaceId } from "../../src/lib/id"
-import { AgentStepTypes, AgentToolNames, type AgentToolEffect } from "@threahq/types"
+import { AgentStepTypes, AgentToolNames, type AgentToolEffect, AgentSessionStatuses } from "@threahq/types"
 
 const SETTINGS_EFFECTS: AgentToolEffect[] = [
   { kind: "settings", label: "Theme", target: "theme", before: "light", after: "dark" },
@@ -40,7 +35,7 @@ describe("agent step effects", () => {
       streamId: streamId(),
       personaId: personaId(),
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
   }
 

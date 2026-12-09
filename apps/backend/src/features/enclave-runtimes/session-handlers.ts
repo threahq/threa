@@ -14,6 +14,7 @@ import {
   type EnclaveSessionHeartbeatResponse,
   type EnclaveStreamEnvelope,
   type JSONContent,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { eventId, agentConversationSummaryId } from "../../lib/id"
@@ -24,7 +25,6 @@ import {
   AgentSessionRepository,
   ConversationSummaryRepository,
   PersonaRepository,
-  SessionStatuses,
   ARIADNE_AGENT_ID,
   getBuiltInAgentConfig,
   assertSessionRunning as assertRunning,
@@ -234,7 +234,7 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
     const reason =
       denial.code === "STREAM_NOT_FOUND" ? "not_a_member" : (denial.details?.reason ?? "missing_initiating_user")
     const terminalError = `STREAM_READ_ONLY:${reason}`
-    if (session?.status === SessionStatuses.RUNNING) {
+    if (session?.status === AgentSessionStatuses.RUNNING) {
       await failSessionWithLifecycle(pool, io, session, terminalError, async (tx) => {
         await EnclaveInvocationsRepository.failBySession(tx, {
           workspaceId: session.workspaceId,
@@ -869,7 +869,7 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
       if (!parsed.success) throw new HttpError("Invalid request body", { status: 400, code: "VALIDATION_ERROR" })
 
       const session = await AgentSessionRepository.findByIdForCallback(pool, id)
-      if (session?.status === SessionStatuses.COMPLETED) {
+      if (session?.status === AgentSessionStatuses.COMPLETED) {
         res.status(200).json({ status: "already_completed" }) // idempotent redelivery
         return
       }

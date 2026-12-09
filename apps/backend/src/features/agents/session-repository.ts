@@ -9,12 +9,6 @@ import { AgentSessionStatuses, AgentStepTypes, BotInvocationStatuses, StreamType
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
-// Re-export for backwards compatibility
-export const SessionStatuses = AgentSessionStatuses
-export type SessionStatus = AgentSessionStatus
-export const StepTypes = AgentStepTypes
-export type StepType = AgentStepType
-
 // Internal row types (snake_case)
 interface SessionRow {
   id: string
@@ -79,9 +73,9 @@ export interface AgentSession {
   triggerMessageId: string | null
   triggerMessageRevision: number | null
   supersedesSessionId: string | null
-  status: SessionStatus
+  status: AgentSessionStatus
   currentStep: number
-  currentStepType: StepType | null
+  currentStepType: AgentStepType | null
   serverId: string | null
   /**
    * Phase 2.4b (E2EE-21): sha256 of the dispatch-minted secret delivered only
@@ -142,7 +136,7 @@ export interface AgentSessionStep {
   id: string
   sessionId: string
   stepNumber: number
-  stepType: StepType
+  stepType: AgentStepType
   content: unknown
   /** E2E (enclave) steps: SSK-sealed content + envelope; `content` is null for these (INV-E7). */
   contentCiphertext: string | null
@@ -165,7 +159,7 @@ export interface AgentSessionCursor {
 
 export interface AgentSessionProgressSnapshot {
   sessionId: string
-  currentStepType: StepType | null
+  currentStepType: AgentStepType | null
   stepCount: number
   messageCount: number
 }
@@ -195,7 +189,7 @@ export interface InsertSessionParams {
   triggerMessageId: string
   triggerMessageRevision?: number | null
   supersedesSessionId?: string | null
-  status?: SessionStatus
+  status?: AgentSessionStatus
   serverId?: string
 }
 
@@ -204,7 +198,7 @@ export interface UpsertStepParams {
   id: string
   sessionId: string
   stepNumber: number
-  stepType: StepType
+  stepType: AgentStepType
   content?: unknown
   sources?: TraceSource[]
   messageId?: string
@@ -217,7 +211,7 @@ export interface UpsertStepParams {
 export interface AppendStepParams {
   id: string
   sessionId: string
-  stepType: StepType
+  stepType: AgentStepType
   content?: unknown
   /** E2E (enclave) steps: SSK-sealed content + envelope persisted in lieu of plaintext `content`. */
   contentCiphertext?: string
@@ -246,9 +240,9 @@ function mapRowToSession(row: SessionRow): AgentSession {
     triggerMessageId: row.trigger_message_id,
     triggerMessageRevision: row.trigger_message_revision,
     supersedesSessionId: row.supersedes_session_id,
-    status: row.status as SessionStatus,
+    status: row.status as AgentSessionStatus,
     currentStep: row.current_step,
-    currentStepType: row.current_step_type as StepType | null,
+    currentStepType: row.current_step_type as AgentStepType | null,
     serverId: row.server_id,
     callbackTokenHash: row.callback_token_hash,
     replyKeyGeneration: row.reply_key_generation,
@@ -273,7 +267,7 @@ function mapRowToStep(row: StepRow): AgentSessionStep {
     id: row.id,
     sessionId: row.session_id,
     stepNumber: row.step_number,
-    stepType: row.step_type as StepType,
+    stepType: row.step_type as AgentStepType,
     content: row.content,
     contentCiphertext: row.content_ciphertext,
     contentEnvelope: row.content_envelope,
@@ -325,7 +319,7 @@ export const AgentSessionRepository = {
   // ----- Sessions -----
 
   async insert(db: Querier, params: InsertSessionParams): Promise<AgentSession> {
-    const status = params.status ?? SessionStatuses.PENDING
+    const status = params.status ?? AgentSessionStatuses.PENDING
     const result = await db.query<SessionRow>(
       sql`
         INSERT INTO agent_sessions (
@@ -386,7 +380,7 @@ export const AgentSessionRepository = {
           ${params.triggerMessageId},
           ${params.triggerMessageRevision ?? null},
           ${params.supersedesSessionId ?? null},
-          ${SessionStatuses.RUNNING},
+          ${AgentSessionStatuses.RUNNING},
           ${params.serverId ?? null},
           ${params.callbackTokenHash ?? null},
           ${params.replyKeyGeneration ?? null},
@@ -490,7 +484,7 @@ export const AgentSessionRepository = {
         LEFT JOIN agent_session_steps st ON st.session_id = s.id AND st.workspace_id = s.workspace_id
         WHERE s.workspace_id = ${workspaceId}
           AND s.id = ANY(${sessionIds})
-          AND s.status = ${SessionStatuses.RUNNING}
+          AND s.status = ${AgentSessionStatuses.RUNNING}
         GROUP BY s.id, s.current_step_type, s.sent_message_ids
       `
     )
@@ -499,7 +493,7 @@ export const AgentSessionRepository = {
         row.id,
         {
           sessionId: row.id,
-          currentStepType: row.current_step_type as StepType | null,
+          currentStepType: row.current_step_type as AgentStepType | null,
           stepCount: Number(row.step_count),
           messageCount: row.message_count,
         },
@@ -511,7 +505,7 @@ export const AgentSessionRepository = {
     db: Querier,
     workspaceId: string,
     id: string,
-    status: SessionStatus,
+    status: AgentSessionStatus,
     extras?: {
       serverId?: string
       responseMessageId?: string
@@ -519,23 +513,24 @@ export const AgentSessionRepository = {
       error?: string
       /** Set (including to NULL) only when present; absent leaves the column as is. */
       providerFailedModel?: string | null
-      onlyIfStatus?: SessionStatus
-      onlyIfStatusIn?: SessionStatus[]
+      onlyIfStatus?: AgentSessionStatus
+      onlyIfStatusIn?: AgentSessionStatus[]
     }
   ): Promise<AgentSession | null> {
     const now = new Date()
     let completedAt: Date | null = null
     if (
-      status === SessionStatuses.COMPLETED ||
-      status === SessionStatuses.FAILED ||
-      status === SessionStatuses.DELETED ||
-      status === SessionStatuses.SUPERSEDED
+      status === AgentSessionStatuses.COMPLETED ||
+      status === AgentSessionStatuses.FAILED ||
+      status === AgentSessionStatuses.DELETED ||
+      status === AgentSessionStatuses.SUPERSEDED
     ) {
       completedAt = now
     }
 
-    const shouldClearCurrentStepType = status === SessionStatuses.DELETED || status === SessionStatuses.SUPERSEDED
-    const heartbeatAt = status === SessionStatuses.RUNNING ? now : null
+    const shouldClearCurrentStepType =
+      status === AgentSessionStatuses.DELETED || status === AgentSessionStatuses.SUPERSEDED
+    const heartbeatAt = status === AgentSessionStatuses.RUNNING ? now : null
 
     const values: unknown[] = [
       status,
@@ -596,7 +591,7 @@ export const AgentSessionRepository = {
       sql`
         UPDATE agent_sessions
         SET abort_requested_at = COALESCE(abort_requested_at, NOW())
-        WHERE workspace_id = ${workspaceId} AND id = ${id} AND status = ${SessionStatuses.RUNNING}
+        WHERE workspace_id = ${workspaceId} AND id = ${id} AND status = ${AgentSessionStatuses.RUNNING}
       `
     )
     return (result.rowCount ?? 0) > 0
@@ -622,7 +617,7 @@ export const AgentSessionRepository = {
       FROM bot_invocations invocation
       WHERE session.workspace_id = ${params.workspaceId}
         AND session.id = ${params.invocationId}
-        AND session.status = ${SessionStatuses.RUNNING}
+        AND session.status = ${AgentSessionStatuses.RUNNING}
         AND invocation.id = session.id
         AND invocation.workspace_id = ${params.workspaceId}
         AND invocation.status = 'claimed'
@@ -634,7 +629,12 @@ export const AgentSessionRepository = {
    * Update the current step type for a session.
    * Used for cross-stream activity display ("Ariadne is thinking...").
    */
-  async updateCurrentStepType(db: Querier, workspaceId: string, id: string, stepType: StepType | null): Promise<void> {
+  async updateCurrentStepType(
+    db: Querier,
+    workspaceId: string,
+    id: string,
+    stepType: AgentStepType | null
+  ): Promise<void> {
     await db.query(
       sql`
         UPDATE agent_sessions
@@ -655,7 +655,7 @@ export const AgentSessionRepository = {
         -- threa:cross-workspace agent_sessions -- the orphan sweeper scans every workspace
         SELECT ${sql.raw(SESSION_SELECT_FIELDS)}
         FROM agent_sessions
-        WHERE status = ${SessionStatuses.RUNNING}
+        WHERE status = ${AgentSessionStatuses.RUNNING}
           AND heartbeat_at < NOW() - INTERVAL '1 second' * ${staleThresholdSeconds}
           AND NOT EXISTS (
             SELECT 1 FROM bot_invocations
@@ -695,7 +695,7 @@ export const AgentSessionRepository = {
         WHERE workspace_id = ${workspaceId}
           AND stream_id = ${streamId}
           AND persona_id = ${personaId}
-          AND status = ${SessionStatuses.RUNNING}
+          AND status = ${AgentSessionStatuses.RUNNING}
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       `
@@ -712,7 +712,7 @@ export const AgentSessionRepository = {
         FROM agent_sessions
         WHERE workspace_id = ${workspaceId}
           AND stream_id = ANY(${streamIds as string[]})
-          AND status = ${SessionStatuses.RUNNING}
+          AND status = ${AgentSessionStatuses.RUNNING}
       `
     )
     return result.rows.map(mapRowToSession)
@@ -731,7 +731,7 @@ export const AgentSessionRepository = {
           session_id,
           COUNT(*) AS step_count,
           COUNT(*) FILTER (
-            WHERE step_type IN (${StepTypes.MESSAGE_SENT}, ${StepTypes.MESSAGE_EDITED})
+            WHERE step_type IN (${AgentStepTypes.MESSAGE_SENT}, ${AgentStepTypes.MESSAGE_EDITED})
           ) AS message_count
         FROM agent_session_steps
         WHERE workspace_id = ${workspaceId}
@@ -771,7 +771,7 @@ export const AgentSessionRepository = {
       triggerMessageId: string | null
       personaId: string
       startedAt: Date
-      currentStepType: StepType | null
+      currentStepType: AgentStepType | null
     }>
   > {
     const result = await db.query<{
@@ -797,7 +797,7 @@ export const AgentSessionRepository = {
         FROM agent_sessions se
         JOIN streams st ON st.id = se.stream_id AND st.workspace_id = se.workspace_id
         WHERE se.workspace_id = ${workspaceId}
-          AND se.status = ${SessionStatuses.RUNNING}
+          AND se.status = ${AgentSessionStatuses.RUNNING}
       `
     )
     return result.rows.map((row) => ({
@@ -808,7 +808,7 @@ export const AgentSessionRepository = {
       triggerMessageId: row.trigger_message_id,
       personaId: row.persona_id,
       startedAt: row.started_at,
-      currentStepType: row.current_step_type as StepType | null,
+      currentStepType: row.current_step_type as AgentStepType | null,
     }))
   },
 
@@ -826,7 +826,7 @@ export const AgentSessionRepository = {
         FROM agent_sessions
         WHERE workspace_id = ${workspaceId}
           AND stream_id = ${streamId}
-          AND status = ${SessionStatuses.COMPLETED}
+          AND status = ${AgentSessionStatuses.COMPLETED}
         ORDER BY created_at DESC, id DESC
         LIMIT 1
       `
@@ -977,14 +977,14 @@ export const AgentSessionRepository = {
     }
   ): Promise<AgentSession | null> {
     const allowedStatuses = params.recoverFromFailed
-      ? [SessionStatuses.RUNNING, SessionStatuses.FAILED]
-      : [SessionStatuses.RUNNING]
+      ? [AgentSessionStatuses.RUNNING, AgentSessionStatuses.FAILED]
+      : [AgentSessionStatuses.RUNNING]
     const result = await db.query<SessionRow>(
       sql`
         WITH updated AS (
         UPDATE agent_sessions
         SET
-          status = ${SessionStatuses.COMPLETED},
+          status = ${AgentSessionStatuses.COMPLETED},
           last_seen_sequence = ${params.lastSeenSequence.toString()},
           response_message_id = ${params.responseMessageId ?? null},
           sent_message_ids = ${params.sentMessageIds ?? null},
@@ -1139,7 +1139,7 @@ export const AgentSessionRepository = {
     params: {
       sessionId: string
       clientStepId: string
-      stepType: StepType
+      stepType: AgentStepType
       content: unknown
       completedAt: Date
       durationMs?: number
@@ -1273,7 +1273,7 @@ export const AgentSessionRepository = {
         WHERE s.workspace_id = ${workspaceId}
           AND s.stream_id = ${params.streamId}
           AND s.persona_id = ${params.personaId}
-          AND s.status = ${SessionStatuses.COMPLETED}
+          AND s.status = ${AgentSessionStatuses.COMPLETED}
           AND st.step_type = ${AgentStepTypes.TURN_DIGEST}
         ORDER BY s.created_at DESC, st.step_number DESC
         LIMIT ${params.limit}
@@ -1318,7 +1318,7 @@ export const AgentSessionRepository = {
         WHERE s.workspace_id = ${workspaceId}
           AND s.stream_id = ${params.streamId}
           AND s.persona_id = ${params.personaId}
-          AND s.status = ${SessionStatuses.COMPLETED}
+          AND s.status = ${AgentSessionStatuses.COMPLETED}
           AND s.episode_summary IS NOT NULL
         ORDER BY s.created_at DESC, s.id DESC
         LIMIT ${params.limit}

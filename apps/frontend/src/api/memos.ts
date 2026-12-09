@@ -1,5 +1,5 @@
 import type { AuthorType, KnowledgeType, Memo, MemoScope, MemoStatus, MemoType } from "@threahq/types"
-import api from "./client"
+import { api } from "./client"
 
 export interface MemoExplorerStreamRef {
   id: string

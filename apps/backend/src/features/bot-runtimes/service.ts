@@ -10,6 +10,7 @@ import {
   MemoryModes,
   StreamTypes,
   type MemoryMode,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import type {
   BotInvocationCapability,
@@ -57,7 +58,7 @@ import {
   type Stream,
   type StreamService,
 } from "../streams"
-import { AgentSessionRepository, SessionStatuses, failSessionWithLifecycleInTransaction } from "../agents"
+import { AgentSessionRepository, failSessionWithLifecycleInTransaction } from "../agents"
 import {
   E2E_GRANT_BOOTSTRAP_LIMIT,
   E2eStreamActorsRepository,
@@ -1236,7 +1237,9 @@ export class BotRuntimeService {
       const updated = await AgentSessionRepository.updateStatus(db, workspaceId, invocation.id, status, {
         error: status === "deleted" ? "Invocation source deleted" : "Invocation route superseded",
         onlyIfStatusIn:
-          status === "deleted" ? [SessionStatuses.RUNNING, SessionStatuses.COMPLETED] : [SessionStatuses.RUNNING],
+          status === "deleted"
+            ? [AgentSessionStatuses.RUNNING, AgentSessionStatuses.COMPLETED]
+            : [AgentSessionStatuses.RUNNING],
       })
       if (!updated || status !== "deleted") continue
       const streamEvent = await StreamEventRepository.insert(db, {

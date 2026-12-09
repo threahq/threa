@@ -306,5 +306,3 @@ export const api = {
     return apiFetch<T>(path, { ...options, method: "DELETE" })
   },
 }
-
-export default api

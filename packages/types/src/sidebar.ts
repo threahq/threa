@@ -449,5 +449,4 @@ export function sidebarConfigForPreset(preset: SidebarBasePreset): SidebarConfig
   return preset === "all" ? ALL_SIDEBAR_CONFIG : SMART_SIDEBAR_CONFIG
 }
 
-/** Seeded for users who have never customized their sidebar. */
-export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = SMART_SIDEBAR_CONFIG
+export const DEFAULT_SIDEBAR_CONFIG: SidebarConfig = sidebarConfigForPreset("smart")
