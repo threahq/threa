@@ -42,8 +42,7 @@ import { SidebarShell } from "./sidebar-shell"
 import { SidebarSearchPanel, useSearchPanel } from "@/components/search"
 import { SidebarHeader } from "./sidebar-header"
 import { SidebarQuickLinks } from "./quick-links"
-import { BoardModeBlock } from "./board-mode-block"
-import { BoardLinkRow, ChatsLinkRow } from "./board-link-row"
+import { buildQuickLinksSlot } from "./quick-links-slot"
 import { SidebarStreamList } from "./sidebar-stream-list"
 import { streamOfPane } from "./stream-pick"
 import { HeaderSkeleton, QuickLinksSkeleton, StreamListSkeleton } from "./skeletons"
@@ -533,22 +532,7 @@ const SidebarBody = memo(function SidebarBody({
         unreadActivityCount={unreadActivityCount}
       />
     ) : null
-    if (isBoardPage) {
-      return (
-        <>
-          <ChatsLinkRow workspaceId={workspaceId} userId={userId} />
-          {quickLinks}
-          <BoardModeBlock workspaceId={workspaceId} lensTotals={lensTotals} unreadStreamCount={unreadStreamCount} />
-        </>
-      )
-    }
-    if (!hasQuickLinksSection) return undefined
-    return (
-      <>
-        <BoardLinkRow workspaceId={workspaceId} userId={userId} />
-        {quickLinks}
-      </>
-    )
+    return buildQuickLinksSlot({ isBoardPage, quickLinks, workspaceId, userId, lensTotals, unreadStreamCount })
   }, [
     hasQuickLinksSection,
     workspaceId,
