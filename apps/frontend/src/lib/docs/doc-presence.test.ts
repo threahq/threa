@@ -190,8 +190,9 @@ describe("DocPresence", () => {
     forgedDoc.clientID = presence.awareness.clientID
     const forged = new Awareness(forgedDoc)
     cleanups.push(() => forged.destroy())
-    forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
-    forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
+    const localClock = presence.awareness.meta.get(presence.awareness.clientID)!.clock
+    for (let clock = 0; clock <= localClock; clock++)
+      forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
     presence.receive(frameOf(forged))
 
     const receiveGarbage = () => {
