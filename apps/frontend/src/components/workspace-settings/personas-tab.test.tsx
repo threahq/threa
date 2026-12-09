@@ -2,12 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { screen } from "@testing-library/react"
 import type { PersonaListItem } from "@threahq/types"
 import * as personasHooks from "@/hooks/use-personas"
-import * as personaAvatarModule from "@/components/persona-avatar"
-import * as followUpModule from "./follow-up-limit-section"
-import * as sandboxModule from "./sandbox-internet-section"
-import * as defaultCompanionModule from "./default-companion-section"
-import * as subagentModelsModule from "./subagent-models-section"
-import * as forkDialogModule from "./persona-fork-dialog"
 import { PersonasTab } from "./personas-tab"
 import { renderWorkspaceSettings, TEST_WORKSPACE_ID } from "./test-harness"
 
@@ -38,12 +32,6 @@ describe("PersonasTab", () => {
       isPending: false,
       mutate: vi.fn(),
     } as unknown as ReturnType<typeof personasHooks.useUnarchivePersona>)
-    vi.spyOn(personaAvatarModule, "PersonaListAvatar").mockImplementation((() => null) as never)
-    vi.spyOn(forkDialogModule, "PersonaForkDialog").mockImplementation((() => null) as never)
-    vi.spyOn(defaultCompanionModule, "DefaultCompanionSection").mockImplementation((() => null) as never)
-    vi.spyOn(followUpModule, "FollowUpLimitSection").mockImplementation((() => null) as never)
-    vi.spyOn(subagentModelsModule, "SubagentModelsSection").mockImplementation((() => null) as never)
-    vi.spyOn(sandboxModule, "SandboxInternetSection").mockImplementation((() => null) as never)
   })
 
   it("should leave the admin's personal archived personas out of the workspace roster when the archived endpoint returns them", () => {
