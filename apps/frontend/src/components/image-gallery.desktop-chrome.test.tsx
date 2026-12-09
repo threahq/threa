@@ -87,4 +87,14 @@ describe("MediaGallery desktop chrome", () => {
     expect(chromeHidden()).toBe(true)
     expect(dialog()).toBeInTheDocument()
   })
+
+  it("should park focus on the dialog when the idle fade hides the chrome while focus is on the action bar", async () => {
+    await openGallery()
+    act(() => closeButton().focus())
+    fireEvent.pointerMove(media(), { pointerType: "mouse" })
+
+    idle()
+
+    expect({ hidden: chromeHidden(), focused: document.activeElement }).toEqual({ hidden: true, focused: dialog() })
+  })
 })

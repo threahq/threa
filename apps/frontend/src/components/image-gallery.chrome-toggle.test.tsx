@@ -127,6 +127,23 @@ describe("MediaGallery touch chrome toggle", () => {
     expect(chromeHidden()).toBe(false)
   })
 
+  it("should move focus off the action bar when a tap hides the chrome while focus is on it", async () => {
+    const user = userEvent.setup()
+    renderGallery()
+    await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
+    closeButton().focus()
+
+    fireEvent.click(tapContainer(), { clientX: WIDTH / 2 })
+    await waitFor(() => expect(chromeHidden()).toBe(true))
+
+    expect({
+      dialogOpen: screen.queryByRole("dialog") !== null,
+      focusOnChrome: document.activeElement?.closest("[data-gallery-chrome]") !== null,
+      focusInDialog: screen.getByRole("dialog").contains(document.activeElement),
+    }).toEqual({ dialogOpen: true, focusOnChrome: false, focusInDialog: true })
+  })
+
   it("keeps edge taps as navigation, not chrome toggles", async () => {
     const user = userEvent.setup()
     renderGallery()
