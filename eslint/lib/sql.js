@@ -266,3 +266,83 @@ export function sqlTableReferences(tokens, column) {
   }
   return references
 }
+
+const SQL_CONDITION_STARTS = new Set(["WHERE", "ON", "HAVING"])
+const SQL_CONDITION_ENDS = new Set([
+  ...SQL_SCOPE_BREAKS,
+  ...SQL_CONDITION_STARTS,
+  "GROUP",
+  "ORDER",
+  "LIMIT",
+  "OFFSET",
+  "FETCH",
+  "FOR",
+  "WINDOW",
+  "RETURNING",
+  "JOIN",
+  "LEFT",
+  "RIGHT",
+  "INNER",
+  "FULL",
+  "CROSS",
+  "NATURAL",
+  "DO",
+  "SET",
+  "WHEN",
+  "THEN",
+  "ELSE",
+  "END",
+  ",",
+])
+
+export function isSqlConditionStart(tokens, index) {
+  const word = tokens[index].toUpperCase()
+  if (!SQL_CONDITION_STARTS.has(word)) return false
+  const previous = tokens[index - 1]?.toUpperCase()
+  return !(word === "ON" && (previous === "DISTINCT" || tokens[index + 1]?.toUpperCase() === "CONFLICT"))
+}
+
+export function sqlComparison(tokens, pairs, from, to) {
+  for (let index = from; index < to; index++) {
+    if (pairs.get(index) > index) {
+      index = pairs.get(index)
+      continue
+    }
+    const word = tokens[index].toUpperCase()
+    if (word === "=" && !["<", ">", "!"].includes(tokens[index - 1])) {
+      return { left: [from, index], right: [index + 1, to] }
+    }
+    if (word === "IN" && tokens[index - 1]?.toUpperCase() !== "NOT") return { left: [from, index], right: null }
+    if (word === "IS") {
+      const rest = tokens.slice(index + 1, to).map((token) => token.toUpperCase())
+      if (rest.join(" ") === "NULL") return { left: [from, index], right: null }
+      if (rest.slice(0, 3).join(" ") === "NOT DISTINCT FROM") return { left: [from, index], right: [index + 4, to] }
+      return null
+    }
+  }
+  return null
+}
+
+export function splitSqlCondition(tokens, pairs, from, to, word) {
+  const parts = []
+  let start = from
+  for (let index = from; index < to; index++) {
+    if (pairs.get(index) > index) index = pairs.get(index)
+    else if (tokens[index].toUpperCase() === word) {
+      parts.push([start, index])
+      start = index + 1
+    }
+  }
+  parts.push([start, to])
+  return parts
+}
+
+export function sqlConditionEnd(tokens, pairs, start) {
+  for (let index = start; index < tokens.length; index++) {
+    const word = tokens[index].toUpperCase()
+    const isFunctionCall = (word === "LEFT" || word === "RIGHT") && tokens[index + 1] === "("
+    if (pairs.get(index) > index) index = pairs.get(index)
+    else if (word === ")" || (SQL_CONDITION_ENDS.has(word) && !isFunctionCall)) return index
+  }
+  return tokens.length
+}

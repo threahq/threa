@@ -54,3 +54,5 @@ export declare function backendPackageLintConfig(opts: {
 export declare const transactionConnectHolders: Record<string, string>
 export declare const TRANSACTION_OWNER_RULE: Linter.RuleEntry
 export declare function transactionOwnerExemptions(packageDir: string): string[]
+export declare const timestampPredicateAllowlist: Record<string, number>
+export declare function timestampPredicateExemptions(packageDir: string): string[]

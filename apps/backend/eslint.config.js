@@ -8,6 +8,7 @@ import threaPlugin, {
   sqlTextAssertionExemptions,
   unscopedSqlExemptions,
   TRANSACTION_OWNER_RULE,
+  timestampPredicateExemptions,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -133,5 +134,12 @@ export default [
     files: ["src/**/*.ts"],
     ignores: ["src/**/*.test.ts"],
     rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...timestampPredicateExemptions("apps/backend")],
+    rules: {
+      "threa/timestamp-predicates": "error",
+    },
   },
 ]

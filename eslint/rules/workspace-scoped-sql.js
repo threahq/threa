@@ -7,6 +7,10 @@ import {
   SQL_STATEMENT_VERB,
   SQL_SUBQUERY_STARTS,
   cleanSqlText,
+  isSqlConditionStart,
+  splitSqlCondition,
+  sqlComparison,
+  sqlConditionEnd,
   sqlPairs,
   sqlScopes,
   sqlTableReferences,
@@ -14,33 +18,6 @@ import {
   tokenizeSql,
 } from "../lib/sql.js"
 
-const SQL_CONDITION_STARTS = new Set(["WHERE", "ON", "HAVING"])
-const SQL_CONDITION_ENDS = new Set([
-  ...SQL_SCOPE_BREAKS,
-  ...SQL_CONDITION_STARTS,
-  "GROUP",
-  "ORDER",
-  "LIMIT",
-  "OFFSET",
-  "FETCH",
-  "FOR",
-  "WINDOW",
-  "RETURNING",
-  "JOIN",
-  "LEFT",
-  "RIGHT",
-  "INNER",
-  "FULL",
-  "CROSS",
-  "NATURAL",
-  "DO",
-  "SET",
-  "WHEN",
-  "THEN",
-  "ELSE",
-  "END",
-  ",",
-])
 const SQL_OUTSIDE_OWNER = "outside"
 const nameOf = ({ table, alias }) => (alias ?? table).toLowerCase()
 
@@ -49,51 +26,6 @@ function scopeColumnRef(tokens, start, end, column) {
   if (tokens[index]?.toLowerCase() !== column) return -1
   if (end - start === 1) return index
   return end - start === 3 && tokens[start + 1] === "." ? index : -1
-}
-
-function sqlComparison(tokens, pairs, from, to) {
-  for (let index = from; index < to; index++) {
-    if (pairs.get(index) > index) {
-      index = pairs.get(index)
-      continue
-    }
-    const word = tokens[index].toUpperCase()
-    if (word === "=" && !["<", ">", "!"].includes(tokens[index - 1])) {
-      return { left: [from, index], right: [index + 1, to] }
-    }
-    if (word === "IN" && tokens[index - 1]?.toUpperCase() !== "NOT") return { left: [from, index], right: null }
-    if (word === "IS") {
-      const rest = tokens.slice(index + 1, to).map((token) => token.toUpperCase())
-      if (rest.join(" ") === "NULL") return { left: [from, index], right: null }
-      if (rest.slice(0, 3).join(" ") === "NOT DISTINCT FROM") return { left: [from, index], right: [index + 4, to] }
-      return null
-    }
-  }
-  return null
-}
-
-function splitSqlCondition(tokens, pairs, from, to, word) {
-  const parts = []
-  let start = from
-  for (let index = from; index < to; index++) {
-    if (pairs.get(index) > index) index = pairs.get(index)
-    else if (tokens[index].toUpperCase() === word) {
-      parts.push([start, index])
-      start = index + 1
-    }
-  }
-  parts.push([start, to])
-  return parts
-}
-
-function sqlConditionEnd(tokens, pairs, start) {
-  for (let index = start; index < tokens.length; index++) {
-    const word = tokens[index].toUpperCase()
-    const isFunctionCall = (word === "LEFT" || word === "RIGHT") && tokens[index + 1] === "("
-    if (pairs.get(index) > index) index = pairs.get(index)
-    else if (word === ")" || (SQL_CONDITION_ENDS.has(word) && !isFunctionCall)) return index
-  }
-  return tokens.length
 }
 
 function pinnedTables(tokens, tables, column, crossWorkspace) {
@@ -175,11 +107,8 @@ function pinnedTables(tokens, tables, column, crossWorkspace) {
   for (const table of keyed) if (crossWorkspace.has(nameOf(table))) pinned.add(table.key)
   const flows = []
   tokens.forEach((token, clause) => {
-    const word = token.toUpperCase()
-    if (!SQL_CONDITION_STARTS.has(word)) return
-    const previous = tokens[clause - 1]?.toUpperCase()
-    if (word === "ON" && (previous === "DISTINCT" || tokens[clause + 1]?.toUpperCase() === "CONFLICT")) return
-    if (word === "WHERE" && previous === "(" && tokens[clause - 2]?.toUpperCase() === "FILTER") return
+    if (!isSqlConditionStart(tokens, clause)) return
+    if (tokens[clause - 1] === "(" && tokens[clause - 2]?.toUpperCase() === "FILTER") return
     const { values, edges } = conditionPins(clause + 1, sqlConditionEnd(tokens, pairs, clause + 1))
     const filtered = new Set(filteredBy(clause).map((table) => table.key))
     for (const owner of values) if (filtered.has(owner)) pinned.add(owner)

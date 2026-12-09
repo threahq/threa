@@ -23,6 +23,8 @@ import socketListenerRearmsOnReconnect from "./rules/socket-listener-rearms-on-r
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
 import transactionOwner from "./rules/transaction-owner.js"
 import { transactionConnectHolders } from "./allowlists/transaction-owner.js"
+import timestampPredicates from "./rules/timestamp-predicates.js"
+import { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.js"
 
 export {
   aiProviderImportRestriction,
@@ -41,6 +43,7 @@ export {
   workspaceIdNullableTables,
 } from "./allowlists/workspace-scoped-sql.js"
 export { transactionConnectHolders } from "./allowlists/transaction-owner.js"
+export { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.js"
 
 const threaPlugin = {
   rules: {
@@ -62,6 +65,7 @@ const threaPlugin = {
     "no-scroll-positioning-effect": noScrollPositioningEffect,
     "socket-listener-rearms-on-reconnect": socketListenerRearmsOnReconnect,
     "transaction-owner": transactionOwner,
+    "timestamp-predicates": timestampPredicates,
   },
 }
 
@@ -92,6 +96,10 @@ export function componentApiCallExemptions(packageDir) {
 
 export function scrollPositioningEffectExemptions(packageDir) {
   return pathsUnderPackage(scrollPositioningEffectAllowlist, packageDir)
+}
+
+export function timestampPredicateExemptions(packageDir) {
+  return pathsUnderPackage(timestampPredicateAllowlist, packageDir)
 }
 
 export function exemptionBlock(paths, ruleNames) {
@@ -146,6 +154,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts", ...transactionOwnerExemptions(packageDir)],
       rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...timestampPredicateExemptions(packageDir)],
+      rules: { "threa/timestamp-predicates": "error" },
     },
   ]
 }
