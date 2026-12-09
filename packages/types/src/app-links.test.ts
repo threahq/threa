@@ -29,4 +29,22 @@ describe("app: links", () => {
       ].map(parseAppLinkHref)
     ).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null])
   })
+
+  it("should resolve a legacy settings href when an already-sent message holds it", () => {
+    expect(
+      [
+        "app:settings/dictation",
+        "app:settings/schedule",
+        "app:workspace-settings/general",
+        "app:workspace-settings/users",
+        "app:workspace-settings/api-keys",
+      ].map(parseAppLinkHref)
+    ).toEqual([
+      { kind: "settings", tab: "voice" },
+      { kind: "settings", tab: "datetime" },
+      { kind: "settings", tab: "workspace" },
+      { kind: "settings", tab: "members" },
+      { kind: "settings", tab: "developer" },
+    ])
+  })
 })

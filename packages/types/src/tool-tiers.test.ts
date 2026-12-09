@@ -11,6 +11,13 @@ describe("TOOL_TIERS_BY_NAME", () => {
   test("delegate_task is guarded", () => {
     expect(TOOL_TIERS_BY_NAME[AgentToolNames.DELEGATE_TASK]).toBe(ToolTiers.GUARDED)
   })
+
+  test("should keep run_command and update_user_settings guarded when tiers change", () => {
+    expect({
+      run_command: requiresGuardianReview(TOOL_TIERS_BY_NAME[AgentToolNames.RUN_COMMAND]),
+      update_user_settings: requiresGuardianReview(TOOL_TIERS_BY_NAME[AgentToolNames.UPDATE_USER_SETTINGS]),
+    }).toEqual({ run_command: true, update_user_settings: true })
+  })
 })
 
 describe("tierOfTool", () => {

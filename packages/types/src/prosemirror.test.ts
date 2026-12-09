@@ -58,6 +58,24 @@ describe("agentBlock validation", () => {
   })
 })
 
+describe("giphyEmbed validation", () => {
+  const giphy = (giphyUrl: string): JSONContent => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "giphyEmbed", attrs: { giphyUrl } }] }],
+  })
+
+  it("should reject a giphyEmbed when giphyUrl is not on a *.giphy.com host", () => {
+    expect(
+      [
+        "https://media.giphy.com/media/abc/giphy.gif",
+        "https://media.tenor.com/abc.gif",
+        "https://giphy.com.evil.example/a.gif",
+        "http://media.giphy.com/media/abc/giphy.gif",
+      ].map((url) => isThreaDocument(giphy(url)))
+    ).toEqual([true, false, false, false])
+  })
+})
+
 describe("math validation", () => {
   it("keeps an equation's TeX and display flag through validation", () => {
     const doc: JSONContent = {
