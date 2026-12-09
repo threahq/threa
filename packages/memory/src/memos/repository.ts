@@ -520,21 +520,6 @@ export const MemoRepository = {
     return result.rows.map(mapRowToMemo)
   },
 
-  async findConversationIdsWithMemos(
-    db: Querier,
-    workspaceId: string,
-    conversationIds: string[]
-  ): Promise<Set<string>> {
-    if (conversationIds.length === 0) return new Set()
-    const result = await db.query<{ source_conversation_id: string }>(sql`
-      SELECT DISTINCT source_conversation_id FROM memos
-      WHERE workspace_id = ${workspaceId}
-        AND status = 'active'
-        AND source_conversation_id = ANY(${conversationIds})
-    `)
-    return new Set(result.rows.map((row) => row.source_conversation_id))
-  },
-
   async findActiveBySourceConversation(
     db: Querier,
     host: MemoryQueryHost,

@@ -118,7 +118,6 @@ function buildOptimisticPost(workspaceId: string, input: OptimisticBoardPostInpu
     recentMessages: [],
     totalReplies: 0,
     streamIds: [input.streamId],
-    hasCapturedMemo: false,
     settlingMessageIds: [],
     isMine: true,
     rootStreamId: input.rootStreamId,

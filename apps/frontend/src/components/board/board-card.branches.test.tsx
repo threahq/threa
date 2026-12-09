@@ -83,7 +83,6 @@ function makePost(opts: PostOpts): CachedBoardPost {
     streamIds: opts.streamIds,
     rootStreamId: opts.rootStreamId,
     rootStreamType: "channel",
-    hasCapturedMemo: false,
     conversation: {
       id: opts.id,
       streamId: opts.streamId,

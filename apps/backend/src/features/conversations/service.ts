@@ -11,7 +11,6 @@ import {
   resolveConversationDelivery,
   addStalenessFields,
   type ConversationWithStaleness,
-  MemoRepository,
 } from "@threahq/memory"
 import { ConversationFeedbackRepository } from "./feedback-repository"
 import { ConversationBoardRepository } from "./board-repository"
@@ -88,7 +87,6 @@ export interface BoardPost {
   recentMessages: BoardPostMessage[]
   totalReplies: number
   streamIds: string[]
-  hasCapturedMemo: boolean
   settlingMessageIds: string[]
   isMine: boolean
   rootStreamId: string
@@ -293,12 +291,6 @@ export class ConversationService {
       [...hydrateIds].map((id) => messageById.get(id)).filter((m): m is Message => Boolean(m))
     )
 
-    const conversationIdsWithMemos = await MemoRepository.findConversationIdsWithMemos(
-      this.pool,
-      workspaceId,
-      conversations.map((c) => c.id)
-    )
-
     const settlingByConversation = await MessageConversationStateRepository.listSettlingByConversationIds(
       this.pool,
       workspaceId,
@@ -329,7 +321,6 @@ export class ConversationService {
         recentMessages,
         totalReplies: plan.totalReplies,
         streamIds,
-        hasCapturedMemo: conversationIdsWithMemos.has(conversation.id),
         settlingMessageIds: settlingByConversation.get(conversation.id) ?? [],
         isMine:
           conversation.participantIds.includes(userId) ||
