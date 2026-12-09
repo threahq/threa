@@ -48,6 +48,11 @@ const CASES: LintCase[] = [
     why: "a type-switched pick",
   },
   {
+    code: "export const name = (s, on) => on && (s.slug ?? s.displayName)",
+    flagged: true,
+    why: "a choice guarded by &&",
+  },
+  {
     code: "export const name = (s) => s?.slug ?? s?.displayName ?? ''",
     flagged: true,
     why: "optional-chained members",

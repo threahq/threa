@@ -41,7 +41,8 @@ function readsStreamId(callback) {
 }
 
 function isFlattenedChoice(node) {
-  return node?.type === "ConditionalExpression" || node?.type === "LogicalExpression"
+  if (node?.type === "LogicalExpression") return CHOICE_OPERATORS.has(node.operator)
+  return node?.type === "ConditionalExpression"
 }
 
 function choiceLeaves(node, leaves = []) {

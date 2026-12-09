@@ -122,6 +122,13 @@ export function streamBareName(stream: {
   return stream.displayName ?? null
 }
 
+export function findDmPeerUserId(
+  streamId: string,
+  dmPeers: ReadonlyArray<{ streamId: string; userId: string }>
+): string | undefined {
+  return dmPeers.find((peer) => peer.streamId === streamId)?.userId
+}
+
 /**
  * Resolves the display name for a DM stream from local workspace caches.
  *
@@ -135,13 +142,6 @@ export function streamBareName(stream: {
  * Returns null when the peer user cannot be resolved yet (caller should fall
  * back to whatever name it already has).
  */
-export function findDmPeerUserId(
-  streamId: string,
-  dmPeers: ReadonlyArray<{ streamId: string; userId: string }>
-): string | undefined {
-  return dmPeers.find((peer) => peer.streamId === streamId)?.userId
-}
-
 export function resolveDmDisplayName(
   streamId: string,
   workspaceUsers: Array<{ id: string; name: string }>,
