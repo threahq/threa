@@ -192,6 +192,29 @@ describe("AudioPlayer card", () => {
     video.remove()
   })
 
+  it("should start a string source synchronously within the play click when it needs no resolving", async () => {
+    let inClick = false
+    const playedInClick: boolean[] = []
+    const play = playSpy.getMockImplementation()!
+    playSpy.mockImplementation(function (this: HTMLMediaElement) {
+      playedInClick.push(inClick)
+      return play.call(this)
+    })
+    render(
+      <AudioScope scope={STREAM}>
+        <AudioPlayer trackKey="att_a" filename="a.m4a" sizeBytes={1} resolveSrc={() => "/a"} onDownload={vi.fn()} />
+      </AudioScope>,
+      { wrapper: Providers }
+    )
+
+    inClick = true
+    fireEvent.click(within(card("a.m4a")).getByRole("button", { name: "Play" }))
+    inClick = false
+    await waitFor(() => expect(playSpy).toHaveBeenCalled())
+
+    expect(playedInClick).toEqual([true])
+  })
+
   it("drops a source that resolves after another card started or its view closed", async () => {
     const user = userEvent.setup()
     const revoked = vi.fn()

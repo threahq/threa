@@ -14,6 +14,7 @@ import {
   calculateUrgency,
   categorizeStream,
   isSidebarStreamVisible,
+  isUnreadStream,
   sortStreamsStatic,
   truncateContent,
 } from "./utils"
@@ -132,6 +133,15 @@ describe("categorizeStream", () => {
     // preview is older than 7 days (or missing), lands in "other".
     const stream = makeStream({ lastMessagePreview: null })
     expect(categorizeStream(stream, 5, "quiet")).toBe("other")
+  })
+})
+
+describe("isUnreadStream", () => {
+  it("should not count a muted stream with unread messages as unread", () => {
+    expect({
+      muted: isUnreadStream({ urgency: "quiet" }, 5),
+      active: isUnreadStream({ urgency: "activity" }, 5),
+    }).toEqual({ muted: false, active: true })
   })
 })
 

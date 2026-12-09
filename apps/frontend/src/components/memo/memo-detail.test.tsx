@@ -184,6 +184,29 @@ describe("MemoDetailContent — user scope (roadmap 6.4)", () => {
     await waitFor(() => expect(controls.onDelete).toHaveBeenCalledTimes(1))
   })
 
+  it("should leave edit mode and close the delete confirm when the memo changes", async () => {
+    const user = userEvent.setup()
+    const controls = buildControls({ onDelete: vi.fn().mockResolvedValue(undefined) })
+    const memo = (id: string, title: string) => (
+      <MemoryRouter>
+        <MemoDetailContent
+          data={buildDetail({ id, title, scope: "user", scopeUserId: "usr_owner" })}
+          workspaceId="ws_1"
+          isLoading={false}
+          edit={controls}
+        />
+      </MemoryRouter>
+    )
+    const { rerender } = render(memo("memo_1", "Launch decision"))
+    await user.click(screen.getByRole("button", { name: /edit/i }))
+    rerender(memo("memo_2", "Pricing decision"))
+    const afterEdit = screen.queryByRole("button", { name: /save/i })
+    await user.click(screen.getByRole("button", { name: /delete/i }))
+    rerender(memo("memo_3", "Hiring decision"))
+
+    expect({ afterEdit, confirm: screen.queryByText("Delete this memo?") }).toEqual({ afterEdit: null, confirm: null })
+  })
+
   it("offers no Delete on a workspace-scoped memo (archive is the path there)", () => {
     const controls = buildControls({ onDelete: vi.fn() })
     renderDetail(
