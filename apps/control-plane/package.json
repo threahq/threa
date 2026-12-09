@@ -7,7 +7,7 @@
     "start": "bun src/index.ts",
     "lint": "eslint src/ tests/",
     "typecheck": "../../node_modules/typescript7/bin/tsc --noEmit",
-    "test": "bun test --preload ./tests/setup.ts tests/",
+    "test": "bun test src/ && bun test --preload ./tests/setup.ts tests/",
     "test:e2e": "bun test --preload ./tests/setup.ts tests/e2e/",
     "test:integration": "bun test tests/integration/"
   },
