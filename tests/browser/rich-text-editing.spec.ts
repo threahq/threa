@@ -91,6 +91,20 @@ test.describe("Rich Text Editing", () => {
 
       await expect(editor.locator("h1")).toHaveText("Heading One")
     })
+
+    test("Backspace at the start of a heading turns it into a paragraph", async ({ page }) => {
+      const editor = page.locator("[contenteditable='true']")
+      await editor.click()
+      await page.keyboard.type("# Heading One")
+      await expect(editor.locator("h1")).toHaveText("Heading One")
+
+      await page.keyboard.press("Home")
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await page.keyboard.press("Backspace")
+
+      await expect(editor.locator("h1")).toHaveCount(0)
+      await expect(editor.locator("p").filter({ hasText: "Heading One" })).toBeVisible()
+    })
   })
 
   test.describe("Send Mode Integration", () => {

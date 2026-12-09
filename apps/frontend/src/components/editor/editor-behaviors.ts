@@ -922,7 +922,14 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         return handleEnterTextBehavior(this.editor)
       },
 
-      Backspace: () => deleteAdjacentInlineAtom(this.editor, "backward"),
+      Backspace: () => {
+        if (deleteAdjacentInlineAtom(this.editor, "backward")) return true
+        if (this.editor.can().undoInputRule()) return false
+        const { empty, $from } = this.editor.state.selection
+        if (!empty || $from.parentOffset !== 0) return false
+        if ($from.parent.type.name !== "heading" || $from.parent.content.size === 0) return false
+        return this.editor.commands.setParagraph()
+      },
       Delete: () => deleteAdjacentInlineAtom(this.editor, "forward"),
     }
   },
