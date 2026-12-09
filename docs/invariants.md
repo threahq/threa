@@ -97,7 +97,7 @@ Race-safe writes:
 - No speculative features, config, or comments (INV-36).
 - Delete dead code immediately (INV-38). Enforced by oxlint `no-unused-vars` (`_` prefix exempt) and `bun run check:dead-code` (knip: unused files, exports, types, duplicate exports, stale `knip.json` patterns). Dynamically loaded code (spawned or worker entries, HTML-loaded fixtures, scripts) gets an explicit `knip.json` entry, never an ignore. A test-only export stays only while a test imports it. Vendored shadcn `ui/` is outside knip.
 - No deprecated aliases after renames (INV-49): move the callers and delete the old name. `threa/no-deprecated-tag` bans `@deprecated`; knip duplicates bans one binding under two names. A deliberate narrowed view goes into `knip.json` `ignoreIssues` with review.
-- No prose comments (INV-25): a decision lives in a test, type or lint rule that fails when it is undone. `scripts/check-comments.ts` allows only tool directives (`eslint`, `oxlint`, `@ts-*`, `prettier-ignore`, coverage pragmas, `INV-n-allow:` markers and the like), license headers, shebangs, embedded-language tags, JS type annotations and TSDoc on published packages' exports.
+- No prose comments (INV-25): a decision lives in a test, type or lint rule that fails when it is undone. `bun run check:comments` (`scripts/check-comments.ts`, in `bun run lint`) allows only tool directives (`eslint`, `oxlint`, `@ts-*`, `prettier-ignore`, coverage pragmas, `INV-n-allow:` markers and the like), license headers, shebangs, embedded-language tags, JS type annotations and TSDoc on published packages' exports.
 - No nested ternaries (INV-47), enforced by oxlint `no-nested-ternary`.
 - Variant config sits beside its variant, and shared behavior runs through one path (INV-29, INV-43).
 
