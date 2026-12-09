@@ -55,6 +55,7 @@ function pointerNode(kind: ContentPointer["kind"], recordId: string, slug: strin
  */
 function rewriteNodePointer(node: JSONContent, resolve: PointerResolver): JSONContent {
   const id = node.attrs?.id
+  // oxlint-disable-next-line threa/mention-identity-by-id -- an unmapped pointer falls back to its @slug/#slug text label
   const slug = node.attrs?.slug
   if (typeof id !== "string" || typeof slug !== "string") return node
   if (node.type === "mention" && node.attrs?.mentionType === "broadcast") return node

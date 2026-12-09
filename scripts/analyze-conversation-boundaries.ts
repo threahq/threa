@@ -297,7 +297,7 @@ async function main() {
       else if (m.author_id === userB) author = "B"
       const marker = inThis ? ">>>" : "   "
       const otherConv = !inThis && owner ? ` [${owner.id.slice(-6)}: ${(owner.topic_summary ?? "").slice(0, 60)}]` : ""
-      const preview = (m.content_markdown ?? "").replace(/\n/g, " ").slice(0, 120)
+      const preview = (m.content_markdown ?? "").replaceAll("\n", " ").slice(0, 120)
       log(`${marker} #${m.sequence} ${author}: ${preview}${otherConv}`)
     }
     log()

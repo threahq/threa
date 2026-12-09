@@ -72,7 +72,9 @@ export class InviteCommand implements Command {
     const [usersById, botsByIdRaw, usersBySlug, botsBySlug, actor] = await Promise.all([
       userIds.length > 0 ? UserRepository.findByIds(this.deps.pool, ctx.workspaceId, userIds, scope) : [],
       botIds.length > 0 ? BotRepository.findByIds(this.deps.pool, ctx.workspaceId, botIds) : [],
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; unresolved @slug tokens are a lenient-input boundary
       slugs.length > 0 ? UserRepository.findBySlugs(this.deps.pool, ctx.workspaceId, slugs, scope) : [],
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; unresolved @slug tokens are a lenient-input boundary
       slugs.length > 0 ? BotRepository.findBySlugs(this.deps.pool, ctx.workspaceId, slugs) : [],
       UserRepository.findById(this.deps.pool, ctx.workspaceId, ctx.userId),
     ])
@@ -155,6 +157,7 @@ function parseMentionArgs(args: string): Array<{ id: string; slug: string }> {
   const walk = (node: JSONContent): void => {
     if (node.type === "mention") {
       const id = node.attrs?.id
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; the slug is used only when the id is unresolved
       const slug = node.attrs?.slug
       if (typeof id === "string" && typeof slug === "string" && slug) {
         mentions.push({ id, slug })

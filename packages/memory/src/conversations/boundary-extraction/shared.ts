@@ -55,6 +55,7 @@ export function coldStartThreadResult(context: ExtractionContext): ExtractionRes
 
 /** The message's own opening, used as a topic when no model wrote one. */
 export function truncateAsTopic(message: RecordMessage): string {
+  // oxlint-disable-next-line threa/no-regex-over-content-markdown -- deriving the topic from contentJson changes topic text; deferred (INV-58)
   const firstSentence = message.contentMarkdown.split(/[.!?\n]/)[0]?.trim()
   const text = firstSentence && firstSentence.length > 0 ? firstSentence : message.contentMarkdown.trim()
 

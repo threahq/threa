@@ -17,6 +17,16 @@ export const COMPONENT_TEST_FILES = [
   "apps/backoffice/src/**/*.{test,spec}.{ts,tsx}",
 ]
 
+const TEST_FILES = ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"]
+
+const MENTION_IDENTITY_FILES = [
+  "apps/backend/src/**/*.ts",
+  "apps/memory/src/**/*.ts",
+  "packages/memory/src/**/*.ts",
+  "packages/record/src/**/*.ts",
+  "packages/agent-runtime/src/**/*.ts",
+]
+
 const apps = [
   ["control-plane", controlPlane],
   ["frontend", frontend],
@@ -71,7 +81,7 @@ export default {
       },
     },
     {
-      files: ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}", "**/src/test/**/*.{ts,tsx}"],
+      files: TEST_FILES,
       rules: { "threa/no-disabled-tests": "error", "threa/prefer-one-object-assertion": "error" },
     },
     {
@@ -131,5 +141,18 @@ export default {
         "threa/workspace-scoped-sql": ["error", { column: "tenant_id" }],
       },
     },
+    {
+      files: ["**/*.{ts,tsx,mts,cts}"],
+      rules: { "threa/no-regex-over-content-markdown": "error" },
+    },
+    exemptionBlock(
+      [...TEST_FILES, "packages/prosemirror/**", "packages/cli/**"],
+      ["threa/no-regex-over-content-markdown"]
+    ),
+    {
+      files: MENTION_IDENTITY_FILES,
+      rules: { "threa/mention-identity-by-id": "error" },
+    },
+    exemptionBlock([...TEST_FILES, "apps/backend/src/features/mentions/**"], ["threa/mention-identity-by-id"]),
   ],
 }

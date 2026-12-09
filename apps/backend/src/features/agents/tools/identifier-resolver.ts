@@ -42,6 +42,7 @@ export async function resolveStreamIdentifier(
 
   const slug = normalizeStreamRef(trimmed)
 
+  // oxlint-disable-next-line threa/mention-identity-by-id -- model tool input names streams by #slug; a lenient-input boundary
   const stream = await StreamRepository.findBySlug(db, workspaceId, slug)
 
   if (!stream) {

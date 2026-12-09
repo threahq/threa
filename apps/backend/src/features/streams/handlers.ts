@@ -623,6 +623,7 @@ export function createStreamHandlers({
       }
       // An aside is always a companion chat with Ariadne, bag or no bag.
       if (contextBag || type === StreamTypes.ASIDE) {
+        // oxlint-disable-next-line threa/mention-identity-by-id -- the built-in persona's fixed slug, not a mention
         const ariadne = await PersonaRepository.findBySlug(pool, ARIADNE_PERSONA_SLUG, workspaceId)
         if (!ariadne) {
           // Workspace-config state, not an internal error: 503 + a domain

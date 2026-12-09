@@ -29,6 +29,8 @@ import streamMembersIsNotAccess from "./rules/stream-members-is-not-access.js"
 import streamMembershipCalls from "./rules/stream-membership-calls.js"
 import { streamMembershipOwners } from "./allowlists/stream-members-is-not-access.js"
 import noInlineIdMinting from "./rules/no-inline-id-minting.js"
+import noRegexOverContentMarkdown from "./rules/no-regex-over-content-markdown.js"
+import mentionIdentityById from "./rules/mention-identity-by-id.js"
 
 export {
   aiProviderImportRestriction,
@@ -73,6 +75,8 @@ const threaPlugin = {
     "stream-members-is-not-access": streamMembersIsNotAccess,
     "stream-membership-calls": streamMembershipCalls,
     "no-inline-id-minting": noInlineIdMinting,
+    "no-regex-over-content-markdown": noRegexOverContentMarkdown,
+    "mention-identity-by-id": mentionIdentityById,
   },
 }
 

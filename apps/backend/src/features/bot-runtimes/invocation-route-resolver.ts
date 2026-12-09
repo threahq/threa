@@ -1,4 +1,5 @@
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
+// oxlint-disable-next-line threa/mention-identity-by-id -- slugs ride along as display-only mentionedActorSlugs; routing keys on collectMentionActorRefs
 import { collectMentionActorRefs, collectMentionSlugs } from "@threahq/prosemirror"
 import {
   AuthorTypes,
