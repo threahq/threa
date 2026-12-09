@@ -35,7 +35,9 @@ describe("StatusPicker", () => {
     vi.spyOn(authModule, "useAuth").mockReturnValue({
       user: { id: "workos_me" },
     } as unknown as ReturnType<typeof authModule.useAuth>)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockImplementation(() => users)
+    vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockImplementation(
+      () => users as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>
+    )
     vi.spyOn(emojiModule, "useWorkspaceEmoji").mockReturnValue({
       toShortcode: (glyph: string) => glyph,
       toEmoji: (shortcode: string) => shortcode,
