@@ -223,7 +223,8 @@ describe("withCompanionSession", () => {
 
   async function runFailingSession(
     retryAccounting?: { attempt: number; maxAttempts: number },
-    thrown: unknown = new Error("boom")
+    thrown: unknown = new Error("boom"),
+    steps: Awaited<ReturnType<typeof AgentSessionRepository.findStepsBySession>> = []
   ) {
     const session = makeRunningSession()
     mockTransactions()
@@ -234,7 +235,7 @@ describe("withCompanionSession", () => {
     spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(
       makeRunningSession({ status: SessionStatuses.FAILED })
     )
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue(steps)
     const insertEventSpy = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_fail" } as any)
     const insertOutboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
 
@@ -273,6 +274,16 @@ describe("withCompanionSession", () => {
       })
     )
     expect(insertOutboxSpy).toHaveBeenCalledWith(expect.anything(), "agent_session:interrupted", expect.anything())
+  })
+
+  it("should carry the failed attempt's effects on agent_session:interrupted when a tool wrote before failing", async () => {
+    const effect = { kind: "settings" as const, target: "theme", before: "light", after: "dark" }
+    const { insertEventSpy } = await runFailingSession({ attempt: 0, maxAttempts: 5 }, new Error("boom"), [
+      { effects: [effect] } as any,
+    ])
+
+    const interrupted = insertEventSpy.mock.calls.find(([, event]) => event.eventType === "agent_session:interrupted")
+    expect((interrupted?.[1].payload as { effects?: unknown }).effects).toEqual([effect])
   })
 
   it.each(["STREAM_READ_ONLY", "STREAM_NOT_FOUND"])(

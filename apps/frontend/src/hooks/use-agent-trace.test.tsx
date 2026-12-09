@@ -129,6 +129,38 @@ describe("useAgentTrace", () => {
     expect(result.current.steps.filter((s) => s.id === "step_2")).toEqual([completed])
   })
 
+  it("should keep a step's content and sources when a verification patch arrives for it", async () => {
+    const { socket, fire } = makeFakeSocket()
+    vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
+    vi.spyOn(socketRoomModule, "joinRoomWithAck").mockResolvedValue(undefined)
+    vi.spyOn(agentSessionsApi, "getSession").mockResolvedValue(makeSessionResponse([makeStep(1)]))
+
+    const { result } = renderHook(() => useAgentTrace(WORKSPACE_ID, SESSION_ID), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.steps).toHaveLength(1))
+
+    const started: AgentSessionStep = {
+      ...makeStep(2),
+      stepType: "tool_call",
+      content: "run_command: ls",
+      sources: [{ type: "web", title: "Docs", url: "https://example.com/docs" }],
+    }
+    act(() => {
+      fire("agent_session:step:started", { sessionId: SESSION_ID, step: started })
+    })
+    act(() => {
+      fire("agent_session:step:verification", {
+        sessionId: SESSION_ID,
+        stepId: started.id,
+        verification: { status: "approved" },
+      })
+    })
+
+    expect(result.current.steps.find((s) => s.id === started.id)).toEqual({
+      ...started,
+      verification: { status: "approved" },
+    })
+  })
+
   it("re-joins the session room and refetches bootstrap after a socket reconnect (INV-53)", async () => {
     const { socket, fire } = makeFakeSocket()
     vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
