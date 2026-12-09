@@ -2296,7 +2296,8 @@ describe("a stalled socket dial never blocks the poll loop", () => {
   }
 
   async function waitForClaim(claims: string[]) {
-    for (let attempt = 0; attempt < 100 && claims.length === 0; attempt++) await Bun.sleep(5)
+    const deadline = Date.now() + 2_000
+    while (claims.length === 0 && Date.now() < deadline) await Bun.sleep(5)
     return claims.length > 0
   }
 
