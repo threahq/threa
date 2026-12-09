@@ -242,7 +242,7 @@ describe("Memo Repositories", () => {
 
   describe("MemoRepository", () => {
     describe("archive and unarchive", () => {
-      test("should refuse to archive a superseded memo and to unarchive one that is not archived", async () => {
+      test("should return null when archiving a superseded memo or unarchiving one that is not archived", async () => {
         const sourceConversationId = conversationId()
         await ConversationRepository.insert(pool, {
           id: sourceConversationId,

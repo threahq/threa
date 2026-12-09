@@ -330,7 +330,7 @@ describe("memoAudienceVisibleSql", () => {
     }).toEqual({ empty: everyMethod([]), located: everyMethod(["gpOnly"]) })
   })
 
-  test("should return user-scoped memos only to their owner, and none without viewerUserId, from every search method", async () => {
+  test("should return user-scoped memos only to their owner, and none when viewerUserId is omitted, from every search method", async () => {
     const title = "quillmoss"
     await seedMemo("mine", { sources: null, kind: "pipeline", title, scope: "user", scopeUserId: member })
     await seedMemo("theirs", { sources: null, kind: "pipeline", title, scope: "user", scopeUserId: outsider })
