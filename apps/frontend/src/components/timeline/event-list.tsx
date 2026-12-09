@@ -532,12 +532,22 @@ export function collectDividerAnchorIds(items: TimelineItem[]): Set<string> {
  * Filters out timeline items that would render as zero-height elements.
  * Must be applied before computing virtualizer count/keys to prevent overlap.
  */
-export function filterVisibleItems(items: TimelineItem[], hideSessionCards?: boolean): TimelineItem[] {
-  return items.filter((item) => {
-    if ((item.type === "session_group" || item.type === "agent_run_group") && hideSessionCards) return false
-    if (item.type === "event" && ZERO_HEIGHT_EVENT_TYPES.has(item.event.eventType)) return false
-    return true
-  })
+export function filterVisibleItems(items: TimelineItem[], hideSessionCards?: boolean): RenderedTimelineRows {
+  return asRenderedTimelineRows(
+    items.filter((item) => {
+      if ((item.type === "session_group" || item.type === "agent_run_group") && hideSessionCards) return false
+      if (item.type === "event" && ZERO_HEIGHT_EVENT_TYPES.has(item.event.eventType)) return false
+      return true
+    })
+  )
+}
+
+declare const renderedRowsBrand: unique symbol
+export type RenderedTimelineRows = TimelineItem[] & { readonly [renderedRowsBrand]: true }
+type WindowTimelineItems = readonly TimelineItem[] & { readonly [renderedRowsBrand]?: never }
+
+export function asRenderedTimelineRows(items: TimelineItem[]): RenderedTimelineRows {
+  return items as RenderedTimelineRows
 }
 
 /**
@@ -568,7 +578,7 @@ export function findFirstMessageId(items: TimelineItem[]): string | undefined {
  * its cancelled state for every viewer (roadmap 1.3), so the Cancel affordance
  * reflects the authoritative timeline, not just the clicking session.
  */
-export function collectCancelledFollowUpIds(items: TimelineItem[]): Set<string> {
+export function collectCancelledFollowUpIds(items: WindowTimelineItems): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "agent:follow_up_cancelled") continue
@@ -586,7 +596,7 @@ export function collectCancelledFollowUpIds(items: TimelineItem[]): Set<string> 
  * fetch.
  */
 export function collectDelegationStatusPatches(
-  items: TimelineItem[]
+  items: WindowTimelineItems
 ): Map<string, DelegationStatusChangedEventPayload> {
   const patches = new Map<string, DelegationStatusChangedEventPayload>()
   for (const item of items) {
@@ -609,7 +619,7 @@ export function collectDelegationStatusPatches(
  * event, not just its payload: the card reports who ended a run and when, and
  * only the event row carries actor and time.
  */
-export function collectSubagentStatusPatches(items: TimelineItem[]): Map<string, StreamEvent> {
+export function collectSubagentStatusPatches(items: WindowTimelineItems): Map<string, StreamEvent> {
   const patches = new Map<string, StreamEvent>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "subagent:status_changed") continue
@@ -619,7 +629,9 @@ export function collectSubagentStatusPatches(items: TimelineItem[]): Map<string,
   return patches
 }
 
-export function collectBotAccessStatusPatches(items: TimelineItem[]): Map<string, BotAccessStatusChangedEventPayload> {
+export function collectBotAccessStatusPatches(
+  items: WindowTimelineItems
+): Map<string, BotAccessStatusChangedEventPayload> {
   const patches = new Map<string, BotAccessStatusChangedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "bot_access:status_changed") continue
@@ -635,7 +647,7 @@ export function collectBotAccessStatusPatches(items: TimelineItem[]): Map<string
  * a higher one: the resolve CAS stamps the version, so an out-of-order patch is
  * stale by definition and would walk the card back to an earlier state.
  */
-export function collectDecisionStatusPatches(items: TimelineItem[]): Map<string, DecisionResolvedEventPayload> {
+export function collectDecisionStatusPatches(items: WindowTimelineItems): Map<string, DecisionResolvedEventPayload> {
   const patches = new Map<string, DecisionResolvedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "decision:resolved") continue
@@ -655,7 +667,7 @@ export function collectDecisionStatusPatches(items: TimelineItem[]): Map<string,
  * every viewer without a fetch (roadmap 1.4). Absent means the call has not
  * ended in the loaded window (and liveness is decided by the active-calls cache).
  */
-export function collectCallEndedPatches(items: TimelineItem[]): Map<string, CallEndedEventPayload> {
+export function collectCallEndedPatches(items: WindowTimelineItems): Map<string, CallEndedEventPayload> {
   const patches = new Map<string, CallEndedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "call_ended") continue

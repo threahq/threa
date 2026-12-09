@@ -125,6 +125,20 @@ describe("groupTimelineItems", () => {
     expect(sessionGroups[0]!.sessionVersion).toBe(2)
     expect(sessionGroups[0]!.events.map((event) => event.id)).toEqual(["event_s2_started", "event_s2_completed"])
   })
+
+  it("should drop another member's command events when grouping the timeline", () => {
+    const commandEvent = (id: string, sequence: string, commandId: string, actorId: string): StreamEvent => ({
+      ...createEvent({ id, sequence, eventType: "command_dispatched", payload: { commandId } }),
+      actorId,
+      actorType: "user",
+    })
+    const own = commandEvent("evt_own", "1", "cmd_own", "member_me")
+    const other = commandEvent("evt_other", "2", "cmd_other", "member_other")
+
+    expect(groupTimelineItems([own, other], "member_me")).toEqual([
+      { type: "command_group", commandId: "cmd_own", events: [own] },
+    ])
+  })
 })
 
 interface CreateMessageEventParams {
@@ -646,6 +660,7 @@ describe("collectCancelledFollowUpIds", () => {
     // so collecting AFTER filterVisibleItems would miss it and the scheduled
     // card could never flip on the virtualized path.
     expect(collectCancelledFollowUpIds(items)).toEqual(new Set(["agfu_1"]))
+    // @ts-expect-error rendered rows have already lost the zero-height patch events
     expect(collectCancelledFollowUpIds(filterVisibleItems(items))).toEqual(new Set())
   })
 })
@@ -851,6 +866,49 @@ describe("timelineRowPropsEqual (memoized row comparator)", () => {
     expect(timelineRowPropsEqual(row(1, makeCtx()), row(1, churned))).toBe(true)
     expect(timelineRowPropsEqual(row(1, makeCtx()), row(2, makeCtx()))).toBe(false)
     expect(timelineRowPropsEqual(row(1, makeCtx()), row(1, makeCtx({ hideSessionCards: true })))).toBe(false)
+  })
+
+  const ROW_CONTEXT_FIELDS = {
+    workspaceId: "compared",
+    streamId: "compared",
+    runFoldStore: "compared",
+    highlightMessageId: "compared",
+    firstUnreadEventId: "compared",
+    isDividerDimmed: "compared",
+    hideSessionCards: "compared",
+    newMessageFlash: "store-subscribed",
+    firstMessageId: "compared",
+    onStopSession: "compared",
+    cancelledFollowUpIds: "compared",
+    delegationStatusPatches: "compared",
+    subagentStatusPatches: "compared",
+    subagentThreadRun: "compared",
+    botAccessStatusPatches: "compared",
+    decisionStatusPatches: "compared",
+    callEndedPatches: "compared",
+    viewerIsMember: "compared",
+    batch: "compared",
+    conversationOverlay: "compared",
+  } as const satisfies Record<keyof TimelineItemRenderContext, "compared" | "store-subscribed">
+
+  it("should keep a row equal when only a store-subscribed context field gets a new identity", () => {
+    const storeSubscribed = Object.entries(ROW_CONTEXT_FIELDS)
+      .filter(([, classification]) => classification === "store-subscribed")
+      .map(([field]) => field)
+    const flash = (): NonNullable<TimelineItemRenderContext["newMessageFlash"]> => ({
+      has: () => false,
+      size: 0,
+      subscribe: () => () => {},
+    })
+    const row = (ctx: TimelineItemRenderContext) => ({ item: messageItem(msgA), ctx, deferSecondaryHydration: false })
+
+    expect({
+      storeSubscribed,
+      equal: timelineRowPropsEqual(
+        row(makeCtx({ newMessageFlash: flash() })),
+        row(makeCtx({ newMessageFlash: flash() }))
+      ),
+    }).toEqual({ storeSubscribed: ["newMessageFlash"], equal: true })
   })
 })
 

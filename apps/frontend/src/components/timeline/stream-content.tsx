@@ -121,6 +121,7 @@ import {
   findTimelineTargetIndex,
   getTimelineItemKey,
   filterVisibleItems,
+  asRenderedTimelineRows,
   mergeDocActivityRuns,
   mergeAgentRunGroups,
   collectDividerAnchorIds,
@@ -534,6 +535,19 @@ export function isChromeStripCollapsed(scrollerClientHeightPx: number, composerH
 
 export function isTypingChromeHidden(stripCollapsed: boolean, mobileComposerTyping: boolean): boolean {
   return stripCollapsed || mobileComposerTyping
+}
+
+export function shouldAutoMarkRead(args: {
+  isDraft: boolean
+  isLoading: boolean
+  isJumpMode: boolean
+  settledAtBottom: boolean
+  paneCovered: boolean
+  revealed: boolean
+}): boolean {
+  return (
+    !args.isDraft && !args.isLoading && !args.isJumpMode && args.settledAtBottom && !args.paneCovered && args.revealed
+  )
 }
 
 /**
@@ -1547,7 +1561,7 @@ export function StreamContent({
         // Day dividers go on the post-filter list so a boundary lands above the
         // first *visible* row of a day (INV-42), then skeletons prepend above all.
         const base = injectDayDividers(folded)
-        return showOlderSkeletons ? [...OLDER_SKELETON_ITEMS, ...base] : base
+        return asRenderedTimelineRows(showOlderSkeletons ? [...OLDER_SKELETON_ITEMS, ...base] : base)
       }),
     // runFoldVersion / blockCollapseVersion: the pass reads measured heights and
     // persisted toggles out of those stores.
@@ -2236,7 +2250,14 @@ export function StreamContent({
   const paneCovered = usePaneCovered()
   // Nobody has seen rows the first reveal still hides.
   const revealed = useCoordinatedLoading((loading) => loading.phase === "ready")
-  const autoMarkEnabled = !isDraft && !isLoading && !isJumpMode && settledAtBottom && !paneCovered && revealed
+  const autoMarkEnabled = shouldAutoMarkRead({
+    isDraft,
+    isLoading,
+    isJumpMode,
+    settledAtBottom,
+    paneCovered,
+    revealed,
+  })
   const canAutoRead = useAutoReadAttention()
 
   const isMobile = useIsMobile()

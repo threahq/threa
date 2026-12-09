@@ -17,6 +17,7 @@ import {
   isTypingChromeHidden,
   isThreadConfirmedEmpty,
   holdsOnlyThreadHiddenEvents,
+  shouldAutoMarkRead,
 } from "./stream-content"
 import { localStartOfDayMs } from "@/lib/dates"
 
@@ -462,5 +463,24 @@ describe("isThreadConfirmedEmpty", () => {
   ])("%s", (_name, isConfirmedEmpty, isResolved, bootstrapEvents, expected) => {
     const serverWindowHiddenOnly = bootstrapEvents && holdsOnlyThreadHiddenEvents(bootstrapEvents)
     expect(isThreadConfirmedEmpty({ isConfirmedEmpty, isResolved, serverWindowHiddenOnly })).toBe(expected)
+  })
+})
+
+describe("shouldAutoMarkRead", () => {
+  const open = {
+    isDraft: false,
+    isLoading: false,
+    isJumpMode: false,
+    settledAtBottom: true,
+    paneCovered: false,
+    revealed: true,
+  }
+
+  it("should not auto-mark read when the pane is covered or the virtualized settle is still running", () => {
+    expect({
+      open: shouldAutoMarkRead(open),
+      covered: shouldAutoMarkRead({ ...open, paneCovered: true }),
+      settling: shouldAutoMarkRead({ ...open, settledAtBottom: false }),
+    }).toEqual({ open: true, covered: false, settling: false })
   })
 })
