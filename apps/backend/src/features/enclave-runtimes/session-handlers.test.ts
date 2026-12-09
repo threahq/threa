@@ -268,10 +268,20 @@ describe("createEnclaveSessionHandlers.pollMessages (interjection pull)", () => 
             envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
           },
         ],
+        [
+          "msg_self",
+          {
+            id: "msg_self",
+            authorId: "persona_ariadne",
+            authorType: "persona",
+            ciphertext: Buffer.from("own-reply"),
+            envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
+          },
+        ],
       ]) as never
     )
     spyOn(UserRepository, "findByIds").mockResolvedValue([{ id: "usr_owner", name: "Owner" }] as never)
-    spyOn(PersonaRepository, "findByIds").mockResolvedValue([] as never)
+    spyOn(PersonaRepository, "findByIds").mockResolvedValue([{ id: "persona_ariadne", name: "Ariadne" }] as never)
     const { handlers } = makeHandlers()
     const res = fakeRes()
 
