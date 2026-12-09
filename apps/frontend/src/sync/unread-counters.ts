@@ -74,19 +74,23 @@ export function dropActivitiesById(state: UnreadCounterState, activityIds: reado
   )
 }
 
-export function dropReactionActivity(
-  state: UnreadCounterState,
-  match: { messageId: string; actorId: string; emoji: string }
-): UnreadCounterState {
-  const rows = state.unreadActivities.filter(
-    (a) =>
-      !(
-        a.activityType === "reaction" &&
-        a.messageId === match.messageId &&
-        a.actorId === match.actorId &&
-        a.emoji === match.emoji
-      )
+interface ReactionActivityMatch {
+  messageId: string
+  actorId: string
+  emoji: string
+}
+
+export function isReactionActivity(activity: Activity, match: ReactionActivityMatch): boolean {
+  return (
+    activity.activityType === "reaction" &&
+    activity.messageId === match.messageId &&
+    activity.actorId === match.actorId &&
+    activity.emoji === match.emoji
   )
+}
+
+export function dropReactionActivity(state: UnreadCounterState, match: ReactionActivityMatch): UnreadCounterState {
+  const rows = state.unreadActivities.filter((a) => !isReactionActivity(a, match))
   if (rows.length === state.unreadActivities.length) return state
   return withActivities(state, rows)
 }

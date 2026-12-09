@@ -1,9 +1,11 @@
+import { activityKeys } from "@/hooks/use-activity"
 import { db, getActiveDb, sequenceToNum, type CachedEvent, type ThreaDatabase, type AccountWriteContext } from "@/db"
 import { mergeStreamByRevision, persistStreamByRevision, withStreamRevisions } from "@/lib/title-merge"
 import { getAccountGeneration, isNoOpRewrite, putEventsBounded } from "@/db/event-writes"
 import {
   StreamTypes,
   THREAD_ANCHORABLE_EVENT_TYPES,
+  type Activity,
   type StreamEvent,
   type Stream,
   type StreamBootstrap,
@@ -50,6 +52,7 @@ import {
   applyMovedSourceOrdinal,
   dropMessageActivities,
   dropReactionActivity,
+  isReactionActivity,
   rehomeActivities,
 } from "./unread-counters"
 import { upsertActiveCall, updateCallParticipants } from "@/stores/active-calls-store"
@@ -1524,8 +1527,10 @@ function bindStreamSocketHandlers(
   const handleReactionRemoved = async (payload: ReactionPayload) => {
     await applyReactionEvent(workspaceId, { ...payload, streamId }, "removed")
 
-    commitCounterMutation(queryClient, workspaceId, (s) =>
-      dropReactionActivity(s, { messageId: payload.messageId, actorId: payload.userId, emoji: payload.emoji })
+    const match = { messageId: payload.messageId, actorId: payload.userId, emoji: payload.emoji }
+    commitCounterMutation(queryClient, workspaceId, (s) => dropReactionActivity(s, match))
+    queryClient.setQueriesData<Activity[]>({ queryKey: activityKeys.list(workspaceId) }, (old) =>
+      old?.filter((a) => !isReactionActivity(a, match))
     )
   }
 
