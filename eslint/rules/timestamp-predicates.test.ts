@@ -112,6 +112,16 @@ ruleTester.run("timestamp-predicates", rule, {
       errors: [equality],
     },
     {
+      name: "a multi-digit positional placeholder, with a cast",
+      code: 'const query = "UPDATE drafts SET body = $3 WHERE id = $2 AND updated_at = $14::timestamptz"',
+      errors: [equality],
+    },
+    {
+      name: "a ROW(...) keyset bound",
+      code: sqlTag("SELECT id FROM sessions WHERE ROW(created_at, id) < ROW(${cursor.createdAt}, ${cursor.id})"),
+      errors: [keyset],
+    },
+    {
       name: "a Date cursor in a DESC keyset",
       code: sqlTag(
         "SELECT id FROM sessions WHERE (created_at, id) < (${cursor?.createdAt ?? null}, ${cursor?.id ?? null})"

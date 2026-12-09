@@ -42,7 +42,7 @@ function withoutCast(tokens, [start, end]) {
 function isPlaceholder(tokens, range) {
   const [start, end] = withoutCast(tokens, range)
   if (end - start === 1) return BIND.test(tokens[start])
-  return end - start === 2 && tokens[start] === "$" && /^\d+$/.test(tokens[start + 1])
+  return end - start >= 2 && tokens[start] === "$" && tokens.slice(start + 1, end).every((token) => /^\d$/.test(token))
 }
 
 function isExcluded(tokens, [start, end]) {
@@ -125,7 +125,8 @@ function inexactKeysetBounds(sourceCode, tokens, pairs, bound) {
     if (previous && /^[A-Za-z_]/.test(previous) && !ROW_KEYWORDS.has(previous.toUpperCase())) return
     const column = firstElement(tokens, pairs, open)
     if (!column || !isColumnRef(tokens, column, TIMESTAMP_COLUMN)) return
-    const boundOpen = operatorEnd(tokens, pairs.get(open) + 1)
+    let boundOpen = operatorEnd(tokens, pairs.get(open) + 1)
+    if (tokens[boundOpen]?.toUpperCase() === "ROW") boundOpen++
     if (boundOpen === -1 || tokens[boundOpen] !== "(") return
     const first = tokens[boundOpen + 1]
     if (SQL_SUBQUERY_STARTS.has(first?.toUpperCase())) return
