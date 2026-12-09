@@ -157,7 +157,7 @@ export const TOOL_CATEGORIES_BY_NAME = {
   linear_get_issue: ["linear"],
   linear_list_projects: ["linear"],
   linear_get_project: ["linear"],
-} as const satisfies Record<AgentToolName, readonly ToolPrivacyCategory[]>
+} as const satisfies Record<AgentToolName, readonly [ToolPrivacyCategory, ...ToolPrivacyCategory[]]>
 
 /**
  * A tool-privacy policy is the set of allowed categories. `null`/`undefined`
