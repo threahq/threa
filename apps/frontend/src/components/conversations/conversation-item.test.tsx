@@ -47,6 +47,7 @@ describe("ConversationItem", () => {
     const openAtMessage = vi.fn()
     vi.spyOn(contextsModule, "usePanel").mockReturnValue({
       openPanel: vi.fn(),
+      getPanelUrl: (panelId: string) => `?panel=${panelId}`,
       openAtMessage,
     } as unknown as ReturnType<typeof contextsModule.usePanel>)
     vi.spyOn(contextsModule, "useConversationService").mockReturnValue({

@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
+import { appendToSyncLog, SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
 
 describe("SyncLogRepository", () => {
   let pool: Pool
@@ -106,7 +106,7 @@ describe("SyncLogRepository", () => {
   test("should return head and retainedFrom 0 when a workspace was never pruned", async () => {
     const emptyWorkspaceId = uniqueWorkspaceId()
     const loggedWorkspaceId = uniqueWorkspaceId()
-    await SyncLogRepository.appendForWorkspace(
+    await appendToSyncLog(
       pool,
       loggedWorkspaceId,
       (await reserveOutboxIds(2)).map((id) => makeEntry(id))
@@ -123,7 +123,7 @@ describe("SyncLogRepository", () => {
 
   test("should keep minKeep newest entries and advance retained_from when pruning", async () => {
     const workspaceId = uniqueWorkspaceId()
-    await SyncLogRepository.appendForWorkspace(
+    await appendToSyncLog(
       pool,
       workspaceId,
       (await reserveOutboxIds(5)).map((id) => makeEntry(id))
