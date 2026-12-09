@@ -75,10 +75,6 @@ export function formatTime(date: Date, prefs?: TimePrefs): string {
   return format(date, prefs?.timeFormat === "12h" ? "h:mm a" : "HH:mm")
 }
 
-export function formatTime24h(date: Date): string {
-  return format(date, "HH:mm")
-}
-
 export { isSameDay as dateFnsIsSameDay }
 
 export function isSameDay(a: Date, b: Date): boolean {
