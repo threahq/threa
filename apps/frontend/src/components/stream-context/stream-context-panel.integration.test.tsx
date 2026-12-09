@@ -617,6 +617,29 @@ describe("StreamContextPanel", () => {
     expect(onJumpToMessage).toHaveBeenCalledWith("event_delegation_1", STREAM)
   })
 
+  it("should jump to the thread's timeline when the occurrence lives in a thread", async () => {
+    await db.streams.put({ id: THREAD, workspaceId: WS, type: "thread", rootStreamId: STREAM } as never)
+    await db.streamContextItems.put(
+      cachedRow(
+        serverItem({
+          category: "delegation",
+          refKind: "delegation",
+          refId: "task_1",
+          streamId: THREAD,
+          sourceMessageId: null,
+          anchorEventId: "event_delegation_1",
+          detail: { title: "Ship the thing", status: "open" },
+        })
+      )
+    )
+    vi.spyOn(streamContextApi, "list").mockResolvedValue(listResponse({ counts: null }))
+
+    const { onJumpToMessage } = renderPanel()
+
+    await userEvent.click(await screen.findByRole("button", { name: /Go to delegation/ }))
+    expect(onJumpToMessage.mock.calls).toEqual([["event_delegation_1", THREAD]])
+  })
+
   it("pages into unloaded history to reach a jump target, then lands on it", async () => {
     const scrollToIndex = vi.fn()
     vi.spyOn(streamContextListModule, "StreamContextList").mockImplementation(({ children, listRef }) => {
