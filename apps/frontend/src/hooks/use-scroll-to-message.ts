@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react"
 import type { VirtualizerHandle } from "virtua"
 import { deepLinkDebug } from "@/components/timeline/deep-link-debug"
+import { recordAnchorDebug } from "@/lib/anchor-debug"
 
 export const UNREAD_MARKER_TOP_GAP_PX = 56
 
@@ -74,7 +75,7 @@ interface UseScrollToMessageOptions {
 
 interface ScrollToMessageApi {
   scrollToMessage: (targetId: string, opts?: ScrollToMessageOptions) => boolean
-  scrollAbortRef: React.MutableRefObject<(() => void) | null>
+  scrollAbortRef: React.MutableRefObject<((reason?: string) => void) | null>
   detachedHoldRef: React.MutableRefObject<DetachedHold | null>
 }
 
@@ -90,7 +91,7 @@ export function useScrollToMessage({
   onLoopEnd,
 }: UseScrollToMessageOptions): ScrollToMessageApi {
   const scrollRetryTimerRef = useRef<number | null>(null)
-  const scrollAbortRef = useRef<(() => void) | null>(null)
+  const scrollAbortRef = useRef<((reason?: string) => void) | null>(null)
   const detachedHoldRef = useRef<DetachedHold | null>(null)
   const findLiveIndexRef = useRef(findLiveIndex)
   findLiveIndexRef.current = findLiveIndex
@@ -104,7 +105,7 @@ export function useScrollToMessage({
       let settleNotified = false
       let stableTicks = 0
       let everLanded = false
-      const notifySettled = () => {
+      const notifySettled = (reason: string) => {
         if (settleNotified) return
         settleNotified = true
         const scrollerNow = scrollerRef.current
@@ -115,6 +116,15 @@ export function useScrollToMessage({
           const snap = snapshotRow(scrollerNow, targetId) ?? snapshotTopVisibleRow(scrollerNow)
           detachedHoldRef.current = snap ? takeHold(scrollerNow, snap) : null
         }
+        recordAnchorDebug("settle", {
+          reason,
+          targetId,
+          everLanded,
+          userTookOver,
+          scrollTop: scrollerNow?.scrollTop,
+          scrollHeight: scrollerNow?.scrollHeight,
+          rowOffset: scrollerNow ? snapshotRow(scrollerNow, targetId)?.offsetPx : undefined,
+        })
         opts?.onFirstSettle?.()
       }
       const topOffsetPx = opts?.topOffsetPx ?? UNREAD_MARKER_TOP_GAP_PX
@@ -131,7 +141,7 @@ export function useScrollToMessage({
         window.clearTimeout(scrollRetryTimerRef.current)
         scrollRetryTimerRef.current = null
       }
-      scrollAbortRef.current?.()
+      scrollAbortRef.current?.("superseded")
       scrollAbortRef.current = null
 
       disableAutoScroll()
@@ -143,25 +153,32 @@ export function useScrollToMessage({
       }
 
       let aborted = false
-      const abort = () => {
+      const abort = (reason = "abort") => {
         aborted = true
-        notifySettled()
+        recordAnchorDebug("abort", {
+          reason,
+          targetId,
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+        })
+        notifySettled(reason)
         if (scrollRetryTimerRef.current !== null) {
           window.clearTimeout(scrollRetryTimerRef.current)
           scrollRetryTimerRef.current = null
         }
-        scroller.removeEventListener("wheel", abort)
-        scroller.removeEventListener("touchmove", abort)
-        scroller.removeEventListener("keydown", abort)
+        scroller.removeEventListener("wheel", onGesture)
+        scroller.removeEventListener("touchmove", onGesture)
+        scroller.removeEventListener("keydown", onGesture)
         scrollAbortRef.current = null
         requestAnimationFrame(() => {
           if (scrollAbortRef.current === null) onLoopEndRef.current?.()
         })
       }
       scrollAbortRef.current = abort
-      scroller.addEventListener("wheel", abort, { passive: true })
-      scroller.addEventListener("touchmove", abort, { passive: true })
-      scroller.addEventListener("keydown", abort)
+      const onGesture = () => abort("gesture")
+      scroller.addEventListener("wheel", onGesture, { passive: true })
+      scroller.addEventListener("touchmove", onGesture, { passive: true })
+      scroller.addEventListener("keydown", onGesture)
 
       const started = performance.now()
       const MAX_MS = 1200
@@ -169,19 +186,20 @@ export function useScrollToMessage({
       const attempt = () => {
         if (aborted) return
         if (userInteractedAtRef.current > 0) {
-          abort()
+          abort("gesture")
           return
         }
 
         const escaped = CSS.escape(targetId)
         const el = scroller.querySelector<HTMLElement>(`[data-message-id="${escaped}"], [data-event-id="${escaped}"]`)
+        let delta: number | undefined
 
         if (el) {
           const sr = scroller.getBoundingClientRect()
           const er = el.getBoundingClientRect()
           const scCenter = (sr.top + sr.bottom) / 2
           const desiredTop = sr.top + topOffsetPx
-          const delta = align === "start" ? er.top - desiredTop : (er.top + er.bottom) / 2 - scCenter
+          delta = align === "start" ? er.top - desiredTop : (er.top + er.bottom) / 2 - scCenter
           const before = scroller.scrollTop
           const reachableTop = Math.max(0, Math.min(before + delta, scroller.scrollHeight - scroller.clientHeight))
           if (Math.abs(reachableTop - before) > 2) {
@@ -192,7 +210,7 @@ export function useScrollToMessage({
           } else {
             everLanded = true
             if (++stableTicks >= SCROLL_SETTLE_STABLE_TICKS) {
-              notifySettled()
+              notifySettled("stable")
             }
           }
         } else {
@@ -209,15 +227,27 @@ export function useScrollToMessage({
           }
         }
 
+        recordAnchorDebug("tick", {
+          targetId,
+          elapsed: Math.round(performance.now() - started),
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+          delta,
+          stableTicks,
+          settled: settleNotified,
+          inDom: el !== null,
+        })
+
         const elapsed = performance.now() - started
         if (elapsed < MAX_MS) {
           scrollRetryTimerRef.current = window.setTimeout(attempt, 60)
         } else {
           const landed = settleNotified && !isFollowingTailRef.current ? snapshotRow(scroller, targetId) : null
           if (landed) detachedHoldRef.current = takeHold(scroller, landed)
-          abort()
+          abort("timeout")
         }
       }
+      recordAnchorDebug("engage", { targetId, align, topOffsetPx })
       deepLinkDebug("scrollToMessage: refine loop engaged", targetId)
       attempt()
       return true
@@ -235,7 +265,7 @@ export function useScrollToMessage({
 
   useEffect(() => {
     return () => {
-      scrollAbortRef.current?.()
+      scrollAbortRef.current?.("unmount")
     }
   }, [])
 

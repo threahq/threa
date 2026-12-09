@@ -182,6 +182,7 @@ import { ReadFrontierContext, type ReadFrontier } from "./read-frontier-context"
 import { StreamReadTracker } from "./stream-read-tracker"
 import { useReadMessageIds, useStreamInInbox, useUnreadActions } from "@/hooks/use-unread-counts"
 import { deepLinkDebug } from "./deep-link-debug"
+import { recordAnchorDebug } from "@/lib/anchor-debug"
 import { AudioScope } from "@/components/media-player/audio-session"
 import { VirtualizedScroller, useRenderedContentLatch } from "./virtualized-scroller"
 import {
@@ -1829,6 +1830,14 @@ export function StreamContent({
     if (!el || isFollowingTailRef.current) return
     if (scrollAbortRef.current) return
     const reading = readHold(el, hold, userInteractedAtRef.current)
+    recordAnchorDebug("guard", {
+      state: reading.state,
+      holdId: hold.id,
+      holdOffset: hold.offsetPx,
+      rowOffset: reading.state === "held" || reading.state === "reflowed" ? reading.row.offsetPx : undefined,
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+    })
     if (reading.state !== "held" && reading.state !== "reflowed") return
     const { row } = reading
     const delta = row.offsetPx - hold.offsetPx

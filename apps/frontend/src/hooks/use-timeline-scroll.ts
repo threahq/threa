@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react"
 import type { VirtualizerHandle } from "virtua"
+import { recordAnchorDebug } from "@/lib/anchor-debug"
 
 const AT_BOTTOM_PX = 32
 const JUMP_TO_LATEST_PX = 600
@@ -195,6 +196,10 @@ export function useTimelineScroll({
   }, [])
 
   const revealSettle = useCallback(() => {
+    recordAnchorDebug("reveal", {
+      scrollTop: scrollerRef.current?.scrollTop,
+      scrollHeight: scrollerRef.current?.scrollHeight,
+    })
     clearDeferredReveal()
     setIsInitialSettling(false)
   }, [clearDeferredReveal])
