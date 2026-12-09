@@ -28,16 +28,27 @@ function snapshotRow(el: HTMLElement, id: string): { id: string; offsetPx: numbe
   return row ? { id, offsetPx: Math.round(row.getBoundingClientRect().top - el.getBoundingClientRect().top) } : null
 }
 
-type DetachedHold = { id: string; offsetPx: number; takenAt: number; contentTop: number | null }
+type DetachedHold = {
+  id: string
+  offsetPx: number
+  takenAt: number
+  contentTop: number | null
+  /** Content height when the hold was taken; a scroll that rides a size change is a reflow, not a reader gesture. */
+  scrollHeightPx: number
+}
 
 export function takeHold(el: HTMLElement, row: { id: string; offsetPx: number }): DetachedHold {
-  return { ...row, takenAt: performance.now(), contentTop: row.offsetPx + el.scrollTop }
+  return {
+    ...row,
+    takenAt: performance.now(),
+    contentTop: row.offsetPx + el.scrollTop,
+    scrollHeightPx: el.scrollHeight,
+  }
 }
 
 type HoldReading =
   | { state: "void" }
-  | { state: "held" | "reflowed"; row: { id: string; offsetPx: number } }
-  | { state: "scrolled" }
+  | { state: "held" | "reflowed" | "scrolled"; row: { id: string; offsetPx: number } }
 
 export function readHold(el: HTMLElement, hold: DetachedHold, userInteractedAt: number): HoldReading {
   if (userInteractedAt > hold.takenAt) return { state: "void" }
@@ -45,7 +56,16 @@ export function readHold(el: HTMLElement, hold: DetachedHold, userInteractedAt: 
   if (!row) return { state: "void" }
   if (Math.abs(row.offsetPx - hold.offsetPx) <= 1) return { state: "held", row }
   const scrolled = hold.contentTop !== null && Math.abs(row.offsetPx + el.scrollTop - hold.contentTop) <= 1
-  return scrolled ? { state: "scrolled" } : { state: "reflowed", row }
+  return scrolled ? { state: "scrolled", row } : { state: "reflowed", row }
+}
+
+/**
+ * A scroll the gesture stamp never saw is normally the reader jumping (find-in-page, a screen reader), and the
+ * guard must not fight it. The virtualizer also moves scrollTop itself when rows re-measure; that scroll arrives
+ * with a content-size change, and yielding to it leaves the reader parked off the row they were reading.
+ */
+export function isReflowScroll(reading: HoldReading, contentHeightPx: number, heldContentHeightPx: number): boolean {
+  return reading.state === "scrolled" && contentHeightPx !== heldContentHeightPx
 }
 
 export function isHoldCurrent(el: HTMLElement, hold: DetachedHold | null, userInteractedAt: number): boolean {

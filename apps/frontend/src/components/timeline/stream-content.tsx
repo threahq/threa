@@ -189,6 +189,7 @@ import {
   snapshotTopVisibleRow,
   isHoldCurrent,
   readHold,
+  isReflowScroll,
   takeHold,
   UNREAD_MARKER_TOP_GAP_PX,
 } from "@/hooks/use-scroll-to-message"
@@ -1829,10 +1830,12 @@ export function StreamContent({
     if (!el || isFollowingTailRef.current) return
     if (scrollAbortRef.current) return
     const reading = readHold(el, hold, userInteractedAtRef.current)
-    if (reading.state !== "held" && reading.state !== "reflowed") return
+    if (reading.state === "void") return
+    if (reading.state === "scrolled" && !isReflowScroll(reading, el.scrollHeight, hold.scrollHeightPx)) return
     const { row } = reading
     const delta = row.offsetPx - hold.offsetPx
     hold.contentTop = row.offsetPx + el.scrollTop
+    hold.scrollHeightPx = el.scrollHeight
     if (Math.abs(delta) > 1) el.scrollTop += delta
   }, [virtualScrollerEl, isFollowingTailRef, userInteractedAtRef])
   useLayoutEffect(() => {
@@ -1889,7 +1892,12 @@ export function StreamContent({
     if (engaged) {
       holdSettleForRestore()
       sweepOriginRef.current = target.id
-      detachedHoldRef.current = { ...target, takenAt: performance.now(), contentTop: null }
+      detachedHoldRef.current = {
+        ...target,
+        takenAt: performance.now(),
+        contentTop: null,
+        scrollHeightPx: virtualScrollerEl?.scrollHeight ?? 0,
+      }
     } else {
       releaseDeferredReveal()
       if (landing.kind === "marker") scrollToFirstUnread()

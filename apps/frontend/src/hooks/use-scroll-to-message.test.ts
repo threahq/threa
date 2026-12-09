@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { act, cleanup, renderHook } from "@testing-library/react"
 import type { VirtualizerHandle } from "virtua"
-import { readHold, useScrollToMessage } from "./use-scroll-to-message"
+import { isReflowScroll, readHold, useScrollToMessage } from "./use-scroll-to-message"
 
 function scrollerWithRowAt(rowTop: number, scrollTop = 800): HTMLElement {
   const el = document.createElement("div")
@@ -15,7 +15,7 @@ function scrollerWithRowAt(rowTop: number, scrollTop = 800): HTMLElement {
 }
 
 describe("readHold", () => {
-  const hold = { id: "msg_held", offsetPx: 120, takenAt: 1000, contentTop: 920 }
+  const hold = { id: "msg_held", offsetPx: 120, takenAt: 1000, contentTop: 920, scrollHeightPx: 2000 }
   const row = (offsetPx: number) => ({ id: "msg_held", offsetPx })
 
   it("tells a held row, a reflow above it, and an unstamped scroll apart", () => {
@@ -29,9 +29,19 @@ describe("readHold", () => {
       held: { state: "held", row: row(120) },
       reflow: { state: "reflowed", row: row(260) },
       reflowWithVirtualizerShift: { state: "reflowed", row: row(520) },
-      scrolled: { state: "scrolled" },
+      scrolled: { state: "scrolled", row: row(-340) },
       unlandedSeed: { state: "reflowed", row: row(-340) },
     })
+  })
+
+  it("treats a scroll that rides a content-size change as a reflow, not a reader jump", () => {
+    const scrolled = readHold(scrollerWithRowAt(-340, 1260), hold, 500)
+    const reflowed = readHold(scrollerWithRowAt(260), hold, 500)
+    expect({
+      pureScroll: isReflowScroll(scrolled, 2000, hold.scrollHeightPx),
+      scrollWhileContentGrows: isReflowScroll(scrolled, 2032, hold.scrollHeightPx),
+      heldRow: isReflowScroll(reflowed, 2032, hold.scrollHeightPx),
+    }).toEqual({ pureScroll: false, scrollWhileContentGrows: true, heldRow: false })
   })
 
   it("voids the hold after a gesture, and when the row unmounts", () => {
