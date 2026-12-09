@@ -137,11 +137,10 @@ export class LinkPreviewService {
   async extractAndCreatePending(
     workspaceId: string,
     messageId: string,
-    contentMarkdown: string,
-    contentJson?: JSONContent | null
+    contentJson: JSONContent
   ): Promise<Array<{ id: string; url: string }>> {
     const appOrigins = getAppOrigins()
-    const urls = extractUrls(contentMarkdown, appOrigins, contentJson).slice(0, MAX_PREVIEWS_PER_MESSAGE)
+    const urls = extractUrls(contentJson, appOrigins).slice(0, MAX_PREVIEWS_PER_MESSAGE)
     if (urls.length === 0) return []
 
     return withTransaction(this.deps.pool, async (client) => {
@@ -174,11 +173,10 @@ export class LinkPreviewService {
   async replacePreviewsForMessage(
     workspaceId: string,
     messageId: string,
-    contentMarkdown: string,
-    contentJson?: JSONContent | null
+    contentJson: JSONContent
   ): Promise<Array<{ id: string; url: string }>> {
     const appOrigins = getAppOrigins()
-    const urls = extractUrls(contentMarkdown, appOrigins, contentJson).slice(0, MAX_PREVIEWS_PER_MESSAGE)
+    const urls = extractUrls(contentJson, appOrigins).slice(0, MAX_PREVIEWS_PER_MESSAGE)
 
     return withTransaction(this.deps.pool, async (client) => {
       await LinkPreviewRepository.unlinkAllFromMessage(client, workspaceId, messageId)

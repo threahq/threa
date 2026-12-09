@@ -63,6 +63,7 @@ describe("buildAgentContext doc audience", () => {
           authorType: "user",
           authorId: "usr_author",
           contentMarkdown: "Original request",
+          contentJson: { type: "doc", content: [] },
         } as never)
       }
       spyOn(docsModule, "listHostedDocs").mockImplementation(async (_db, _workspaceId, hostStreamId, userId) => [

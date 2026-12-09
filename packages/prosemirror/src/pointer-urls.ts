@@ -307,6 +307,26 @@ export function buildGiphyHref(params: GiphyHref): string {
   return `giphy:${encoded}`
 }
 
+function pointerLabel(title: unknown, fallback: string): string {
+  return typeof title === "string" && title.length > 0 ? title : fallback
+}
+
+export function memoPointerLabel(title: unknown): string {
+  return pointerLabel(title, "Memo")
+}
+
+export function docPointerLabel(title: unknown): string {
+  return pointerLabel(title, "Doc")
+}
+
+export function giphyPointerLabel(title: unknown): string {
+  return (
+    pointerLabel(title, "GIF")
+      .replace(/[[\]\\\n]/g, " ")
+      .trim() || "GIF"
+  )
+}
+
 export function parseGiphyHref(href: string): GiphyHref | null {
   if (!href.startsWith("giphy:")) return null
   const body = href.slice("giphy:".length)

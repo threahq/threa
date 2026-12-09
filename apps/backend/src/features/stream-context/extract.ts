@@ -23,7 +23,7 @@ export interface ContextRowsForMessageParams {
   authorId: string | null
   occurredAt: Date
   sequence: bigint | null
-  contentJson: JSONContent | null | undefined
+  contentJson: JSONContent
   contentMarkdown: string
   attachments: Pick<AttachmentSummary, "id" | "mimeType">[]
 }
@@ -76,7 +76,7 @@ export function contextRowsForMessage(params: ContextRowsForMessageParams): NewS
     })
   }
 
-  for (const href of extractUrls(params.contentMarkdown, getAppOrigins(), params.contentJson)) {
+  for (const href of extractUrls(params.contentJson, getAppOrigins())) {
     if (href.length > MAX_URL_LENGTH) continue
     const pullRequest = parseGitHubPullRequestUrl(href)
     if (pullRequest) {
@@ -86,18 +86,16 @@ export function contextRowsForMessage(params: ContextRowsForMessageParams): NewS
     push("link", "url", href, normalizeUrl(href), { url: href })
   }
 
-  if (params.contentJson) {
-    for (const embed of collectGiphyEmbeds(params.contentJson)) {
-      push("media", "giphy", embed.giphyUrl, embed.giphyUrl, {
-        giphyUrl: embed.giphyUrl,
-        title: embed.title,
-        width: embed.width,
-        height: embed.height,
-      })
-    }
-    for (const docId of collectDocEmbedIds(params.contentJson)) {
-      push("doc", "doc", docId, docId, {})
-    }
+  for (const embed of collectGiphyEmbeds(params.contentJson)) {
+    push("media", "giphy", embed.giphyUrl, embed.giphyUrl, {
+      giphyUrl: embed.giphyUrl,
+      title: embed.title,
+      width: embed.width,
+      height: embed.height,
+    })
+  }
+  for (const docId of collectDocEmbedIds(params.contentJson)) {
+    push("doc", "doc", docId, docId, {})
   }
 
   for (const attachment of params.attachments) {

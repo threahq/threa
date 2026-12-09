@@ -202,79 +202,12 @@ export function normalizeUrl(raw: string): string {
   }
 }
 
-/** URL patterns to skip (internal protocols, data URIs, etc.) */
-const SKIP_PATTERNS = [
-  /^attachment:/,
-  /^data:/,
-  /^javascript:/i,
-  /^mailto:/,
-  /^tel:/,
-  /^#/,
-  /^\//, // relative paths
-]
-
-/**
- * Extract HTTP(S) URLs from markdown content.
- * Returns unique URLs in order of first appearance.
- * Known app origins are allowlisted to bypass SSRF checks (internal message permalinks).
- */
-export function extractUrls(markdown: string, appOrigins?: string[], contentJson?: JSONContent | null): string[] {
-  if (contentJson) {
-    return filterAndDeduplicateUrls(collectLinkUrls(contentJson), appOrigins)
-  }
-
-  // Compatibility path for link-preview jobs queued before contentJson was included.
-  // Match URLs in markdown links [text](url) and bare URLs.
-  // Markdown-link group supports one level of balanced parentheses for Wikipedia-style URLs.
-  // Bare URL group allows parens; unbalanced trailing parens are stripped post-match.
-  const urlRegex = /(?:\[(?:[^\]]*)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\))|(?:(?:^|\s)(https?:\/\/[^\s<>"]+))/gm
-  const seen = new Set<string>()
-  const urls: string[] = []
-  const originSet = appOrigins ? new Set(appOrigins) : null
-
-  let match
-  while ((match = urlRegex.exec(markdown)) !== null) {
-    let url = (match[1] ?? match[2])?.trim()
-    if (!url) continue
-
-    // For bare URLs (group 2), trim trailing markdown that the greedy match swallowed.
-    // Emphasis markers strip first so a wrapped paren URL (`**…/Foo_(bar)**`) is balanced
-    // again before the paren pass runs.
-    if (match[2]) {
-      url = stripUnbalancedTrailingParens(stripTrailingMarkdownMarkers(url))
-    }
-
-    // Skip non-http protocols and internal links
-    if (SKIP_PATTERNS.some((p) => p.test(url))) continue
-
-    // Must be a valid URL
-    let parsed: URL
-    try {
-      parsed = new URL(url)
-    } catch {
-      continue
-    }
-
-    // SSRF protection: skip private/internal URLs, unless it's a known app origin
-    const isKnownOrigin = originSet?.has(parsed.origin) ?? false
-    if (!isKnownOrigin && isBlockedUrl(url)) continue
-
-    const normalized = normalizeUrl(url)
-    if (!seen.has(normalized)) {
-      seen.add(normalized)
-      urls.push(url)
-    }
-  }
-
-  return urls
-}
-
-function filterAndDeduplicateUrls(urls: string[], appOrigins?: string[]): string[] {
+export function extractUrls(contentJson: JSONContent, appOrigins?: string[]): string[] {
   const seen = new Set<string>()
   const filtered: string[] = []
   const originSet = appOrigins ? new Set(appOrigins) : null
 
-  for (const url of urls) {
+  for (const url of collectLinkUrls(contentJson)) {
     let parsed: URL
     try {
       parsed = new URL(url)
@@ -293,34 +226,6 @@ function filterAndDeduplicateUrls(urls: string[], appOrigins?: string[]): string
   }
 
   return filtered
-}
-
-/**
- * Strip trailing ')' characters that aren't balanced by '(' within the URL.
- * Handles Wikipedia-style URLs like https://en.wikipedia.org/wiki/Foo_(bar)
- * while correctly trimming sentence-ending parens like (see https://example.com)
- */
-function stripUnbalancedTrailingParens(url: string): string {
-  while (url.endsWith(")")) {
-    const opens = (url.match(/\(/g) ?? []).length
-    const closes = (url.match(/\)/g) ?? []).length
-    if (closes > opens) {
-      url = url.slice(0, -1)
-    } else {
-      break
-    }
-  }
-  return url
-}
-
-/**
- * Strip trailing doubled emphasis markers (`**` bold, `~~` strikethrough) that the bare-URL
- * match greedily swallowed when the URL sits inside emphasis, e.g. `**PR: https://…/1070**`.
- * Restricted to doubled runs: single `*`/`_`/`~`/backtick are valid URL characters (paths and
- * anchors routinely end in `_`), so trimming them unconditionally would corrupt real links.
- */
-function stripTrailingMarkdownMarkers(url: string): string {
-  return url.replace(/(?:\*{2,}|~{2,})+$/, "")
 }
 
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "ico", "bmp", "avif"])

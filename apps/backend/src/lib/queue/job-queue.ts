@@ -270,9 +270,7 @@ export interface LinkPreviewExtractJobData {
   workspaceId: string
   streamId: string
   messageId: string
-  contentMarkdown: string
-  /** Optional for compatibility with jobs queued before document-based extraction. */
-  contentJson?: JSONContent | null
+  contentJson: JSONContent
   /** When true, clears existing previews before re-extracting (message edit flow) */
   isEdit?: boolean
 }

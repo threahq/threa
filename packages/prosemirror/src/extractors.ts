@@ -11,6 +11,7 @@ import {
   isResolvedMentionId,
   linkFaviconHost,
 } from "@threahq/types"
+import { buildGiphyHref, giphyPointerLabel, memoPointerLabel, parseGiphyHref } from "./pointer-urls"
 
 /**
  * Resolved actor references for CONSUMERS (notifications, agent/bot dispatch).
@@ -296,16 +297,20 @@ export function collectGiphyEmbeds(content: JSONContent): GiphyEmbedRef[] {
   return refs
 }
 
-/**
- * Memo ids from inline `memoEmbed` nodes, de-duplicated in first-seen order.
- *
- * Reads the node attrs, not the `[title](memo:…)` markdown: `contentJson` is
- * canonical (INV-58), and it carries the nodes whatever the author was — the
- * markdown parser builds a `memoEmbed` for a raw `memo:` link too, so an
- * API-authored reference is visible here exactly like a picker-inserted one.
- */
-export function collectMemoEmbedIds(content: JSONContent): string[] {
-  const ids: string[] = []
+export function extractGiphyRefs(content: JSONContent): GiphyEmbedRef[] {
+  return collectGiphyEmbeds(content).flatMap((embed) => {
+    const pointer = parseGiphyHref(buildGiphyHref(embed))
+    return pointer ? [{ ...pointer, title: giphyPointerLabel(embed.title) }] : []
+  })
+}
+
+export interface MemoEmbedRef {
+  memoId: string
+  title: string
+}
+
+export function extractMemoRefs(content: JSONContent): MemoEmbedRef[] {
+  const refs: MemoEmbedRef[] = []
   const seen = new Set<string>()
 
   const walk = (node: JSONContent): void => {
@@ -313,18 +318,18 @@ export function collectMemoEmbedIds(content: JSONContent): string[] {
       const memoId = node.attrs?.memoId
       if (typeof memoId === "string" && memoId.length > 0 && !seen.has(memoId)) {
         seen.add(memoId)
-        ids.push(memoId)
+        refs.push({ memoId, title: memoPointerLabel(node.attrs?.title) })
       }
     }
-    if (node.content) {
-      for (const child of node.content) {
-        walk(child)
-      }
-    }
+    for (const child of node.content ?? []) walk(child)
   }
 
   walk(content)
-  return ids
+  return refs
+}
+
+export function collectMemoEmbedIds(content: JSONContent): string[] {
+  return extractMemoRefs(content).map((ref) => ref.memoId)
 }
 
 /**

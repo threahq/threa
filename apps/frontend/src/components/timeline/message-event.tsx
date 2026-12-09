@@ -613,6 +613,10 @@ function MessageLayout({
   // behave normally and the AttachmentList isn't part of `contentMarkdown`
   // anyway.
   const copyRef = useMessageMarkdownCopy(payload.contentMarkdown)
+  const contentJson = useMemo(
+    () => payload.contentJson ?? parseMarkdown(payload.contentMarkdown),
+    [payload.contentJson, payload.contentMarkdown]
+  )
   const encryption = useStreamFromStore(workspaceId, streamId, pickEncryption)
   const messageCollapse = useMessageCollapseSettings()
   const jumboEmoji = useJumboEmoji(payload.contentMarkdown)
@@ -669,8 +673,8 @@ function MessageLayout({
                     </>
                   )}
                 />
-                <MemoPreviewList contentMarkdown={payload.contentMarkdown} memoEmbeds={payload.memoEmbeds} />
-                <GiphyPreviewList contentMarkdown={payload.contentMarkdown} />
+                <MemoPreviewList contentJson={contentJson} memoEmbeds={payload.memoEmbeds} />
+                <GiphyPreviewList contentJson={contentJson} />
               </>
             }
           >

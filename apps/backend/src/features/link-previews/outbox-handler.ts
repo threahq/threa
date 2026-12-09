@@ -51,6 +51,13 @@ export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler<OutboxEvent
     if (!isEdit && !contentMarkdown) {
       return
     }
+    if (!contentJson) {
+      logger.warn(
+        { messageId, eventType: event.eventType },
+        "Message event carries no contentJson, link previews skipped"
+      )
+      return
+    }
     // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.db, workspaceId, streamId)) return
 
@@ -58,7 +65,6 @@ export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler<OutboxEvent
       workspaceId,
       streamId,
       messageId,
-      contentMarkdown,
       contentJson,
       isEdit,
     })

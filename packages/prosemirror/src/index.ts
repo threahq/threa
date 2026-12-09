@@ -82,6 +82,9 @@ export {
   mapMentionAndChannelNodes,
   unresolvedTriggersToText,
   type GiphyEmbedRef,
+  extractGiphyRefs,
+  extractMemoRefs,
+  type MemoEmbedRef,
 } from "./extractors"
 
 export type { ContentRange, JSONContent, JSONContentMark, ThreaDocument } from "@threahq/types"

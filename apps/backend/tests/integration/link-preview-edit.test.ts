@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
+import { parseMarkdown } from "@threahq/prosemirror"
 import { setupTestDatabase } from "./setup"
 import { LinkPreviewService, LinkPreviewRepository } from "../../src/features/link-previews"
 import { streamId, workspaceId, messageId } from "../../src/lib/id"
@@ -34,12 +35,16 @@ describe("Link preview edit flow", () => {
     const initial = await service.extractAndCreatePending(
       wsId,
       msgId,
-      "Check out https://example.com and https://old-site.org"
+      parseMarkdown("Check out https://example.com and https://old-site.org")
     )
     expect(initial).toHaveLength(2)
 
     // Edit: replace with a different URL
-    const replaced = await service.replacePreviewsForMessage(wsId, msgId, "Check out https://new-site.com instead")
+    const replaced = await service.replacePreviewsForMessage(
+      wsId,
+      msgId,
+      parseMarkdown("Check out https://new-site.com instead")
+    )
 
     expect(replaced).toHaveLength(1)
     expect(replaced[0].url).toBe("https://new-site.com")
@@ -55,7 +60,7 @@ describe("Link preview edit flow", () => {
     const msgId = messageId()
 
     // Create and "complete" a preview (simulates worker having already fetched it)
-    const initial = await service.extractAndCreatePending(wsId, msgId, "Visit https://example.com")
+    const initial = await service.extractAndCreatePending(wsId, msgId, parseMarkdown("Visit https://example.com"))
     expect(initial).toHaveLength(1)
     const originalId = initial[0].id
 
@@ -67,7 +72,11 @@ describe("Link preview edit flow", () => {
     })
 
     // Edit: same URL survives (ON CONFLICT returns existing row)
-    const replaced = await service.replacePreviewsForMessage(wsId, msgId, "Still visiting https://example.com")
+    const replaced = await service.replacePreviewsForMessage(
+      wsId,
+      msgId,
+      parseMarkdown("Still visiting https://example.com")
+    )
 
     expect(replaced).toHaveLength(1)
     // Should reuse the same preview record (same normalized URL)
@@ -89,7 +98,7 @@ describe("Link preview edit flow", () => {
     const msgId = messageId()
 
     // Create and complete a preview
-    const pending = await service.extractAndCreatePending(wsId, msgId, "Visit https://example.com")
+    const pending = await service.extractAndCreatePending(wsId, msgId, parseMarkdown("Visit https://example.com"))
     await LinkPreviewRepository.updateMetadata(pool, wsId, pending[0].id, {
       title: "Example",
       status: "completed",

@@ -7,6 +7,7 @@ import {
   parseHtmlMeta,
 } from "./worker"
 import { GitHubPreviewTypes } from "@threahq/types"
+import { parseMarkdown } from "@threahq/prosemirror"
 
 /** Encode a string as ISO-8859-1 (Latin-1) bytes. Each char with code ≤ 0xFF becomes one byte. */
 function latin1Bytes(input: string): Uint8Array {
@@ -236,7 +237,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_900",
-        contentMarkdown: "https://www.anthropic.com/news/claude-opus-4-8",
+        contentJson: parseMarkdown("https://www.anthropic.com/news/claude-opus-4-8"),
       },
     })
 
@@ -316,7 +317,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_503",
-        contentMarkdown: "https://blocked.example.com/page",
+        contentJson: parseMarkdown("https://blocked.example.com/page"),
       },
     })
 
@@ -407,7 +408,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_123",
-        contentMarkdown: "https://github.com/octocat/hello-world/pull/42",
+        contentJson: parseMarkdown("https://github.com/octocat/hello-world/pull/42"),
       },
     })
 
@@ -493,7 +494,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_123",
-        contentMarkdown: "https://x.com/steipete/status/2047957234664030380",
+        contentJson: parseMarkdown("https://x.com/steipete/status/2047957234664030380"),
       },
     })
 
@@ -553,7 +554,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_yt",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_yt", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_yt", contentJson: parseMarkdown(url) },
     })
 
     expect(completePreviewsAndPublish).toHaveBeenCalledWith(
@@ -641,7 +642,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_ttl",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_ttl", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_ttl", contentJson: parseMarkdown(url) },
     })
 
     expect(fetchMock).toHaveBeenCalled()
@@ -720,7 +721,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_reddit_wall",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_reddit", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_reddit", contentJson: parseMarkdown(url) },
     })
 
     expect(completePreviewsAndPublish).toHaveBeenCalledWith(
@@ -744,7 +745,7 @@ describe("createLinkPreviewWorker favicon cache", () => {
   const job = {
     id: "job_fav",
     name: "link_preview.extract",
-    data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_fav", contentMarkdown: url },
+    data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_fav", contentJson: parseMarkdown(url) },
   } as any
 
   test("should ensure the host favicon with the page url and candidate before publishing when hydration completes", async () => {

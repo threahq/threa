@@ -19,7 +19,7 @@ export function messageLinkCalls(
   if (message?.authorType !== AuthorTypes.USER) return undefined
   if (!tools.some((tool) => tool.name === AgentToolNames.READ_URL)) return undefined
   const appOrigins = getAppOrigins()
-  const urls = extractUrls(message.contentMarkdown, appOrigins, message.contentJson)
+  const urls = extractUrls(message.contentJson, appOrigins)
     .filter((url) => !appOrigins.includes(new URL(url).origin))
     .slice(0, OPENED_LINKS)
   return urls.length > 0 ? urls.map((url) => ({ toolName: AgentToolNames.READ_URL, input: { url } })) : undefined

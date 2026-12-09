@@ -39,7 +39,7 @@ interface MessageRow {
   author_id: string | null
   created_at: Date
   sequence: string | number | bigint
-  content_json: JSONContent | null
+  content_json: JSONContent
   content_markdown: string
   edited_at: Date | null
 }

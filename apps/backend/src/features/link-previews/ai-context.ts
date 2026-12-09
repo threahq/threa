@@ -37,10 +37,7 @@ export async function awaitLinkPreviewProcessing(
   const appOrigins = getAppOrigins()
   const expected = new Map<string, Set<string>>()
   for (const message of messages) {
-    const urls = extractUrls(message.contentMarkdown, appOrigins, message.contentJson).slice(
-      0,
-      MAX_PREVIEWS_PER_MESSAGE
-    )
+    const urls = extractUrls(message.contentJson, appOrigins).slice(0, MAX_PREVIEWS_PER_MESSAGE)
     if (urls.length > 0) expected.set(message.id, new Set(urls.map(normalizeUrl)))
   }
   if (expected.size === 0) {

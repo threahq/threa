@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react"
 import type { MemoEmbedSummary } from "@threahq/types"
-import { extractMemoRefs } from "@/lib/markdown/memo-refs"
+import { extractMemoRefs, type JSONContent } from "@threahq/prosemirror"
 import { MemoEmbedBlock } from "@/lib/markdown/memo-embed-block"
 
 /**
@@ -15,13 +15,13 @@ import { MemoEmbedBlock } from "@/lib/markdown/memo-embed-block"
  * all (a sealed body), renders its reference's label alone and stays that way.
  */
 export const MemoPreviewList = memo(function MemoPreviewList({
-  contentMarkdown,
+  contentJson,
   memoEmbeds,
 }: {
-  contentMarkdown: string
+  contentJson: JSONContent
   memoEmbeds?: MemoEmbedSummary[]
 }) {
-  const refs = useMemo(() => extractMemoRefs(contentMarkdown), [contentMarkdown])
+  const refs = useMemo(() => extractMemoRefs(contentJson), [contentJson])
   const summaries = useMemo(() => new Map((memoEmbeds ?? []).map((s) => [s.memoId, s])), [memoEmbeds])
 
   if (refs.length === 0) return null

@@ -379,7 +379,7 @@ export function MessageItem({
   // message showed and an unknown `@slug`/`#slug` stays text.
   const getMentionType = useMentionType()
   const getChannelUrl = useChannelUrl()
-  const editInitialContentJson = useMemo(
+  const contentJson = useMemo(
     () =>
       parseMarkdown(message.contentMarkdown, getMentionType, undefined, {
         isKnownChannel: (slug) => getChannelUrl(slug) !== null,
@@ -392,7 +392,7 @@ export function MessageItem({
       messageId={message.id}
       workspaceId={workspaceId}
       streamId={streamId}
-      initialContentJson={editInitialContentJson}
+      initialContentJson={contentJson}
       onSave={stopEditing}
       onCancel={stopEditing}
       onDelete={() => {
@@ -500,7 +500,7 @@ export function MessageItem({
     onMarkUnread: conversationRead && rowRead !== "unread" ? () => conversationRead.markUnread(message.id) : undefined,
     isLongMessage,
     hasLinkPreviews: linkPreviews.length > 0,
-    hasCodeBlocks: () => containsCodeBlock(editInitialContentJson),
+    hasCodeBlocks: () => containsCodeBlock(contentJson),
   }
 
   // Desktop hover toolbar, mirroring the stream timeline (`MessageEvent`): the same
@@ -691,10 +691,8 @@ export function MessageItem({
                 )
               }
             />
-            {/* Giphy embeds are parsed from the markdown; memo cards take their
-                content from the message the same way the timeline does. */}
-            <MemoPreviewList contentMarkdown={message.contentMarkdown} memoEmbeds={message.memoEmbeds} />
-            <GiphyPreviewList contentMarkdown={message.contentMarkdown} />
+            <MemoPreviewList contentJson={contentJson} memoEmbeds={message.memoEmbeds} />
+            <GiphyPreviewList contentJson={contentJson} />
           </>
         }
       >

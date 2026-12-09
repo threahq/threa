@@ -28,6 +28,9 @@ import {
   buildMemoHref,
   buildQuoteHref,
   buildSharedMessageHref,
+  docPointerLabel,
+  giphyPointerLabel,
+  memoPointerLabel,
   parseAgentBlockHref,
   parseGiphyHref,
   parseMentionPointerHref,
@@ -47,9 +50,7 @@ const HARD_BREAK_MARKDOWN = "\\\n"
 // U+E000 and U+E001 already delimit the math and link tokens.
 const HARD_BREAK_TOKEN = "\uE002"
 
-/** A memo/doc pointer's link text: its cached title (or the fallback) with only `\\` and `]` escaped. */
-function pointerLinkLabel(title: unknown, fallback: string): string {
-  const label = typeof title === "string" && title.length > 0 ? title : fallback
+function pointerLinkLabel(label: string): string {
   return label.replace(/\\/g, "\\\\").replace(/\]/g, "\\]")
 }
 
@@ -380,13 +381,13 @@ function getNodeText(node: JSONContent): string {
     // Wire-format only — the frontend hydrates the live memo card on render.
     // Markdown link syntax keeps INV-60 strip helpers reducing it to a clean
     // title; the cached title is the fallback external consumers see.
-    return `[${pointerLinkLabel(node.attrs?.title, "Memo")}](${buildMemoHref({ memoId })})`
+    return `[${pointerLinkLabel(memoPointerLabel(node.attrs?.title))}](${buildMemoHref({ memoId })})`
   }
   if (node.type === "docEmbed") {
     const docId = node.attrs?.docId as string
     if (!docId) return ""
     const href = buildDocHref({ docId, blockId: node.attrs?.blockId as string | null | undefined })
-    return `[${pointerLinkLabel(node.attrs?.title, "Doc")}](${href})`
+    return `[${pointerLinkLabel(docPointerLabel(node.attrs?.title))}](${href})`
   }
   if (node.type === "inAppLink") {
     const url = node.attrs?.url as string
@@ -401,15 +402,9 @@ function getNodeText(node: JSONContent): string {
   if (node.type === "giphyEmbed") {
     const giphyUrl = node.attrs?.giphyUrl as string
     if (!giphyUrl) return ""
-    // Render-from-CDN pointer (no byte copy). The label is a cosmetic fallback
-    // for markdown/preview consumers; strip bracket/backslash chars so it parses
-    // cleanly through the generic link branch (which isn't escape-aware).
-    const title = node.attrs?.title as string | undefined
-    const rawTitle = title && title.length > 0 ? title : "GIF"
-    const safeTitle = rawTitle.replace(/[[\]\\\n]/g, " ").trim() || "GIF"
     const width = node.attrs?.width as number | undefined
     const height = node.attrs?.height as number | undefined
-    return `[${safeTitle}](${buildGiphyHref({ giphyUrl, width, height })})`
+    return `[${giphyPointerLabel(node.attrs?.title)}](${buildGiphyHref({ giphyUrl, width, height })})`
   }
   if (node.type === "text") return (node.text ?? "").replaceAll(HARD_BREAK_TOKEN, "")
   return ""
