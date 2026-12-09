@@ -41,6 +41,7 @@ export type { WorkosConfig } from "./auth/types"
 export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
 export type { Querier, DatabasePools, TransactionOptions } from "./db/index"
 export { composeSql } from "./db/compose"
+export { advisoryLockKey, advisoryXactLock, advisoryXactLockKeys, type AdvisoryLockKey } from "./db/advisory-lock"
 export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"

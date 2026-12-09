@@ -191,9 +191,10 @@ describe("memo sources: deleted and edited messages", () => {
     })
     while (!finished) {
       const { rows } = await pool.query(
-        `SELECT 1 FROM pg_locks
-         WHERE locktype = 'advisory' AND NOT granted
-           AND objid::bigint = hashtext($1)::bigint & 4294967295`,
+        `SELECT 1 FROM pg_locks, (SELECT hashtextextended($1, 0) AS k) AS key
+         WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+           AND classid = ((key.k >> 32) & 4294967295)::oid
+           AND objid = (key.k & 4294967295)::oid`,
         [`memo-batch:${rootStreamId}`]
       )
       if (rows.length > 0) return

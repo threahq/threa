@@ -22,7 +22,7 @@ import {
   type BotRuntimeStatus,
 } from "@threahq/types"
 import type { PoolClient, QueryConfig } from "pg"
-import { composeSql, sql, type Querier } from "../../db"
+import { advisoryLockKey, advisoryXactLockKeys, composeSql, sql, type AdvisoryLockKey, type Querier } from "../../db"
 import { effectivelyArchivedSql } from "@threahq/record"
 
 export type RuntimeSessionLinkStatus = BotRuntimeSessionLinkStatus
@@ -271,33 +271,26 @@ interface BotInvocationActorSourceIdentity extends BotInvocationSourceIdentity {
   actorId: string
 }
 
-function botInvocationSourceLockKey(identity: BotInvocationSourceIdentity): string {
-  return ["bot_invocation_source", identity.workspaceId, identity.sourceMessageId].join("\u001f")
+function botInvocationSourceLockKey(identity: BotInvocationSourceIdentity): AdvisoryLockKey {
+  return advisoryLockKey("bot_invocation_source", identity.workspaceId, identity.sourceMessageId)
 }
 
-export function botInvocationActorSourceLockKey(identity: BotInvocationActorSourceIdentity): string {
-  return [
+export function botInvocationActorSourceLockKey(identity: BotInvocationActorSourceIdentity): AdvisoryLockKey {
+  return advisoryLockKey(
     "bot_invocation_actor_source",
     identity.workspaceId,
     identity.sourceMessageId,
     identity.actorType,
-    identity.actorId,
-  ].join("\u001f")
-}
-
-async function acquireLocks<T>(db: Querier, identities: T[], keyFn: (identity: T) => string): Promise<void> {
-  const lockKeys = [...new Set(identities.map(keyFn))].sort()
-  for (const lockKey of lockKeys) {
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey])
-  }
+    identity.actorId
+  )
 }
 
 async function acquireSourceLocks(db: Querier, identities: BotInvocationSourceIdentity[]): Promise<void> {
-  await acquireLocks(db, identities, botInvocationSourceLockKey)
+  await advisoryXactLockKeys(db, identities.map(botInvocationSourceLockKey))
 }
 
 async function acquireActorLocks(db: Querier, identities: BotInvocationActorSourceIdentity[]): Promise<void> {
-  await acquireLocks(db, identities, botInvocationActorSourceLockKey)
+  await advisoryXactLockKeys(db, identities.map(botInvocationActorSourceLockKey))
 }
 
 async function acquireActorSourceLocks(db: Querier, identities: BotInvocationActorSourceIdentity[]): Promise<void> {
@@ -1167,21 +1160,17 @@ export const BotInvocationRepository = {
       `)
       return mapInvocation(recovered.rows[0] ?? row)
     }
-    await acquireLocks(
-      db,
-      [
-        ["runtime_attachment_request", params.workspaceId, params.botId, params.attachmentRequestId].join("\u001f"),
-        [
-          "runtime_attachment_run",
-          params.workspaceId,
-          params.botId,
-          params.instanceId,
-          params.runtimeSessionId,
-          params.externalRunId,
-        ].join("\u001f"),
-      ],
-      (key) => key
-    )
+    await advisoryXactLockKeys(db, [
+      advisoryLockKey("runtime_attachment_request", params.workspaceId, params.botId, params.attachmentRequestId),
+      advisoryLockKey(
+        "runtime_attachment_run",
+        params.workspaceId,
+        params.botId,
+        params.instanceId,
+        params.runtimeSessionId,
+        params.externalRunId
+      ),
+    ])
     const previous = await db.query<BotInvocationRow>(sql`
       SELECT * FROM bot_invocations WHERE workspace_id = ${params.workspaceId} AND actor_id = ${params.botId}
         AND trigger = 'runtime-origin' AND attachment_request_ids @> ARRAY[${params.attachmentRequestId}]::text[]

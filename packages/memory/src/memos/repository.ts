@@ -1,5 +1,5 @@
 import type { QueryConfig } from "pg"
-import { composeSql, sql, type Querier } from "@threahq/backend-common"
+import { advisoryXactLock, composeSql, sql, type Querier } from "@threahq/backend-common"
 import type { MemoryQueryHost } from "../host"
 import { memoAudienceVisibleSql, type MemoAudience } from "./audience"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
@@ -764,7 +764,7 @@ export const MemoRepository = {
    * channel take the same lock.
    */
   async lockStreamSaves(db: Querier, rootStreamId: string): Promise<void> {
-    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`memo-batch:${rootStreamId}`])
+    await advisoryXactLock(db, "memo-batch", rootStreamId)
   },
 
   /** Active memos citing `messageId`, each flagged with whether any of its sources is still undeleted. */

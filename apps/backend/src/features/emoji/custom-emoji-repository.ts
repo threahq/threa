@@ -1,4 +1,4 @@
-import { sql, type Querier } from "../../db"
+import { advisoryXactLock, sql, type Querier } from "../../db"
 import type { EmojiPackSource } from "./emoji-import-source"
 
 interface CustomEmojiRow {
@@ -75,7 +75,7 @@ export const CustomEmojiRepository = {
 
   /** Serializes this workspace's creates until the transaction ends, so the cap is checked against a settled count. */
   async lockWorkspace(db: Querier, workspaceId: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtext('custom_emojis'), hashtext(${workspaceId}))`)
+    await advisoryXactLock(db, "custom_emojis", workspaceId)
   },
 
   async count(db: Querier, workspaceId: string): Promise<number> {

@@ -1,4 +1,4 @@
-import type { Querier } from "@threahq/backend-common"
+import { advisoryXactLock, type Querier } from "@threahq/backend-common"
 import type { StreamConnectionSnapshot, StreamConnectionState, Visibility } from "@threahq/types"
 
 interface StreamConnectionRow {
@@ -126,9 +126,7 @@ export const StreamConnectionRepository = {
 
   /** Serializes changes to one channel's links and partners until the transaction ends. */
   async lockChannel(db: Querier, hostWorkspaceId: string, hostStreamId: string): Promise<void> {
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      `stream_connections:${hostWorkspaceId}:${hostStreamId}`,
-    ])
+    await advisoryXactLock(db, "stream_connections", hostWorkspaceId, hostStreamId)
   },
 
   /** Links of the channel still waiting for a workspace to accept them. */

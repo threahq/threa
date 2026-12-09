@@ -1,5 +1,5 @@
 import type { QueryConfig } from "pg"
-import { composeSql, sql, type Querier } from "@threahq/backend-common"
+import { advisoryXactLock, composeSql, sql, type Querier } from "@threahq/backend-common"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import {
   AuthorTypes,
@@ -126,7 +126,7 @@ export function sealedStreamSql(workspaceId: string, streamIdColumn: string): Qu
 export const IngestRepository = {
   /** Serializes every batch for one (workspace, source) until the transaction ends. */
   async lockSource(db: Querier, workspaceId: string, source: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId} || ':' || ${source}, 0))`)
+    await advisoryXactLock(db, "memory_ingest_source", workspaceId, source)
   },
 
   async findRefs(

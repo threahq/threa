@@ -1,5 +1,5 @@
 import type { Querier } from "../../db"
-import { sql } from "../../db"
+import { advisoryXactLock, sql } from "../../db"
 import { FollowUpStatuses, type FollowUpStatus } from "@threahq/types"
 
 interface AgentFollowUpRow {
@@ -79,7 +79,7 @@ export const AgentFollowUpRepository = {
    * for the whole create transaction; it releases on commit/rollback.
    */
   async acquireStreamCapLock(db: Querier, workspaceId: string, streamId: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtext(${workspaceId}), hashtext(${streamId}))`)
+    await advisoryXactLock(db, "follow_up_stream_cap", workspaceId, streamId)
   },
 
   /**

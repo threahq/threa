@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 import type { Pool, PoolClient } from "pg"
+import { advisoryLockKey, advisoryXactLock } from "../../src/db"
 import { setupEmptyTestDatabase, withTransaction } from "./setup"
 
 let pool: Pool
@@ -41,5 +42,31 @@ describe("withTransaction options", () => {
     await expect(
       withTransaction(pool, (client) => client.query("CREATE TABLE read_only_probe (id int)"), { readOnly: true })
     ).rejects.toMatchObject({ code: "25006" })
+  })
+})
+
+describe("advisoryXactLock", () => {
+  async function heldElsewhere(namespace: string, ...parts: string[]) {
+    const result = await pool.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired",
+      [advisoryLockKey(namespace, ...parts)]
+    )
+    return !result.rows[0]!.acquired
+  }
+
+  it("should hold the namespaced key until the transaction ends and no other key", async () => {
+    const during = await withTransaction(pool, async (client) => {
+      await advisoryXactLock(client, "lock_probe", "ws_1", "stream_1")
+      return {
+        same: await heldElsewhere("lock_probe", "ws_1", "stream_1"),
+        otherPart: await heldElsewhere("lock_probe", "ws_1", "stream_2"),
+        otherNamespace: await heldElsewhere("lock_probe_other", "ws_1", "stream_1"),
+      }
+    })
+
+    expect({ during, after: await heldElsewhere("lock_probe", "ws_1", "stream_1") }).toEqual({
+      during: { same: true, otherPart: false, otherNamespace: false },
+      after: false,
+    })
   })
 })

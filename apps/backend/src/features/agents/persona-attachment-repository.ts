@@ -1,4 +1,4 @@
-import { sql, type Querier } from "../../db"
+import { advisoryXactLock, sql, type Querier } from "../../db"
 import { ProcessingStatuses, type ProcessingStatus } from "@threahq/types"
 
 /**
@@ -158,7 +158,7 @@ export const PersonaAttachmentRepository = {
     db: Querier,
     params: { attachmentId: string; workspaceId: string; personaId: string; createdBy: string; maxCount: number }
   ): Promise<PersonaAttachmentBinding | null> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtext(${params.workspaceId}), hashtext(${params.personaId}))`)
+    await advisoryXactLock(db, "persona_attachments", params.workspaceId, params.personaId)
     const result = await db.query<PersonaAttachmentBindingRow>(sql`
       INSERT INTO persona_attachments (attachment_id, workspace_id, persona_id, position, created_by)
       SELECT

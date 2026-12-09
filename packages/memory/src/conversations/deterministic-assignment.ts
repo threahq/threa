@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg"
-import { sql } from "@threahq/backend-common"
+import { advisoryXactLock, sql } from "@threahq/backend-common"
 import { ConversationRepository, type Conversation } from "./repository"
 import type { RecordMessage } from "@threahq/record"
 import type { ContextEnrichment } from "../host"
@@ -74,7 +74,7 @@ export async function assignWithoutExtraction(
  * stream lock here closes a cycle with one of them. False when the anchor is gone.
  */
 export async function lockThreadPlacement(client: PoolClient, workspaceId: string, thread: PlacementStream) {
-  await client.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`thread-placement:${thread.id}`}, 0))`)
+  await advisoryXactLock(client, "thread-placement", thread.id)
   const anchor = await client.query(
     sql`SELECT id FROM messages WHERE id = ${thread.parentAnchorId!} AND workspace_id = ${workspaceId} FOR SHARE`
   )

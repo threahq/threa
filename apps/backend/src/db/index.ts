@@ -6,5 +6,8 @@ export {
   withTransaction,
   withClient,
   warmPool,
+  advisoryLockKey,
+  advisoryXactLock,
+  advisoryXactLockKeys,
 } from "@threahq/backend-common"
-export type { Querier, DatabasePools } from "@threahq/backend-common"
+export type { Querier, DatabasePools, AdvisoryLockKey } from "@threahq/backend-common"

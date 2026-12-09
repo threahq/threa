@@ -92,6 +92,31 @@ const CASES: LintCase[] = [
     flagged: true,
     why: "a holder list names files, not directories",
   },
+  {
+    code: 'await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [key])',
+    flagged: true,
+    why: "a hand-written advisory lock in a string",
+  },
+  {
+    code: "await db.query(sql`SELECT pg_advisory_xact_lock(hashtext(${workspaceId}), hashtext(${streamId}))`)",
+    flagged: true,
+    why: "a two-int advisory lock through the sql tag",
+  },
+  {
+    code: "const LOCK = `SELECT PG_TRY_ADVISORY_XACT_LOCK(${key})`",
+    flagged: true,
+    why: "a try-lock in a template, in any case",
+  },
+  {
+    code: 'await advisoryXactLock(db, "custom_emojis", workspaceId)',
+    flagged: false,
+    why: "the owned helper",
+  },
+  {
+    code: 'await client.query("SELECT pg_try_advisory_lock($1, $2)", [high, low])',
+    flagged: false,
+    why: "a session-level lock, which stays with its holder",
+  },
 ]
 
 test("flags transaction control and connection checkout outside packages/backend-common/src/db", () => {

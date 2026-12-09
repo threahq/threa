@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import { sql, withTransaction } from "../../db"
+import { advisoryXactLock, withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { userEncryptionKeyId } from "../../lib/id"
 import { UserE2eKeysRepository, type KdfParams, type UserE2eKey } from "./repository"
@@ -43,11 +43,7 @@ export class UserE2eKeysService {
    */
   async setUserKey(input: SetUserKeyInput): Promise<SetUserKeyResult> {
     return withTransaction(this.pool, async (client) => {
-      await client.query(sql`
-        SELECT pg_advisory_xact_lock(
-          hashtextextended(${input.workspaceId} || ':' || ${input.userId}, 0)
-        )
-      `)
+      await advisoryXactLock(client, "user_e2e_key", input.workspaceId, input.userId)
 
       const existing = await UserE2eKeysRepository.getActiveByUser(client, input.workspaceId, input.userId)
 

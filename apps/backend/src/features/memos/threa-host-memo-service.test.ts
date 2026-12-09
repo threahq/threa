@@ -261,7 +261,9 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
 
     expect(result.memosCreated).toBe(1)
     // Insert transaction serializes same-stream batches via a per-stream advisory lock (INV-20).
-    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtext($1))", [`memo-batch:${STREAM_ID}`])
+    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `memo-batch:${STREAM_ID}`,
+    ])
     expect(streamEventInsertMany).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         streamId: STREAM_ID,
@@ -608,7 +610,9 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
 
     expect(result).toMatchObject({ ok: true, deduped: false })
     // Serialized on the same per-stream lock the batch takes (INV-20).
-    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtext($1))", [`memo-batch:${STREAM_ID}`])
+    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `memo-batch:${STREAM_ID}`,
+    ])
     // Message-sourced, agent-authored, session provenance, participants from sources.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
@@ -831,7 +835,9 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
 
     expect(result).toEqual({ classified: true, captured: 1, deduped: 0 })
     // Serialized on the same per-stream lock the batch/save_memo take (INV-20).
-    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtext($1))", [`memo-batch:${STREAM_ID}`])
+    expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `memo-batch:${STREAM_ID}`,
+    ])
     // Message-sourced (anchored to the session's own message), agent-authored, session provenance.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),

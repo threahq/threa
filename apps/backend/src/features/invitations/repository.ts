@@ -1,5 +1,5 @@
 import type { Querier } from "../../db"
-import { sql } from "../../db"
+import { advisoryXactLock, sql } from "../../db"
 import type { InvitationStatus, WorkspaceInvitableRole, WorkspaceInvitationKind } from "@threahq/types"
 
 interface InvitationRow {
@@ -238,7 +238,7 @@ export const InvitationRepository = {
   },
 
   async lockMembershipIdentity(db: Querier, workspaceId: string, workosUserId: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${workspaceId}:${workosUserId}`}, 0))`)
+    await advisoryXactLock(db, "workspace_membership_identity", workspaceId, workosUserId)
   },
 
   async listByWorkspace(

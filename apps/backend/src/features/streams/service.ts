@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { Pool } from "pg"
-import { withClient, withTransaction, type Querier } from "../../db"
+import { advisoryXactLock, withClient, withTransaction, type Querier } from "../../db"
 import { StreamRepository, Stream, StreamWithPreview, type DmPeer, type UpdateStreamParams } from "./repository"
 import { StreamMemberRepository, StreamMember } from "./member-repository"
 import { StreamDirectoryStatsRepository } from "./directory-stats-repository"
@@ -2322,9 +2322,7 @@ export class StreamService {
     await withTransaction(this.pool, async (client) => {
       // Serialize concurrent rolls for this stream so the read→insert→bump
       // sequence is atomic against another device rolling the same generation.
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `e2e_key_roll:${workspaceId}:${streamId}`,
-      ])
+      await advisoryXactLock(client, "e2e_key_roll", workspaceId, streamId)
 
       const e2e = await E2eStreamsRepository.getByStreamId(client, workspaceId, streamId)
       if (!e2e) {
@@ -2451,9 +2449,7 @@ export class StreamService {
     input: E2eActorRewrapInput
   ): Promise<void> {
     await withTransaction(this.pool, async (client) => {
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `e2e_key_roll:${workspaceId}:${streamId}`,
-      ])
+      await advisoryXactLock(client, "e2e_key_roll", workspaceId, streamId)
 
       const e2e = await E2eStreamsRepository.getByStreamId(client, workspaceId, streamId)
       if (!e2e) {

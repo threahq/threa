@@ -20,7 +20,7 @@ import type {
   BotRuntimeStatus,
   BotTrait,
 } from "@threahq/types"
-import { withTransaction } from "../../db"
+import { advisoryXactLock, withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { endSessionLinksForStreams } from "./session-archive"
 import { BotRepository, type Bot } from "../public-api"
@@ -316,9 +316,7 @@ export class BotRuntimeService {
     // and the loser's ON CONFLICT UPDATE then emits `bot:active_actor_changed`
     // with `previousActorId=null`, silently dropping the displaced bot from
     // `affectedBotIds`. The advisory lock holds for the transaction (INV-20).
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      `stream_active_actors:${params.workspaceId}:${params.rootStreamId}`,
-    ])
+    await advisoryXactLock(db, "stream_active_actors", params.workspaceId, params.rootStreamId)
     const existing = await StreamActiveActorRepository.findByRootStream(db, params.workspaceId, params.rootStreamId)
     const upserted = await StreamActiveActorRepository.upsert(db, {
       id: streamActiveActorId(),
