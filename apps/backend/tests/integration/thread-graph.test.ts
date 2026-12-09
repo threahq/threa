@@ -291,8 +291,8 @@ describe("Thread Graph", () => {
       expect(thread.parentAnchorId).toBe(event.id)
       expect(thread.rootStreamId).toBe(channelId)
       // Members: the creator plus the event's user actor.
-      expect(await streamService.isMember(wsId, thread.id, ownerId)).toBe(true)
-      expect(await streamService.isMember(wsId, thread.id, actorId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, ownerId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, actorId)).toBe(true)
     })
 
     test("double-create on the same event anchor is idempotent", async () => {

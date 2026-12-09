@@ -7,7 +7,7 @@ import type { BotAccessRequestService } from "./service"
  * injected as a narrow interface so the handlers stay decoupled (INV-12).
  */
 export interface StreamMemberChecker {
-  isMember(workspaceId: string, streamId: string, memberId: string): Promise<boolean>
+  participatesViaRoot(workspaceId: string, streamId: string, memberId: string): Promise<boolean>
 }
 
 interface Dependencies {
@@ -34,7 +34,8 @@ export function createBotAccessRequestHandlers({ botAccessRequestService, stream
     if (!request) {
       throw new HttpError("Bot access request not found", { status: 404, code: "BOT_ACCESS_REQUEST_NOT_FOUND" })
     }
-    if (!(await streamService.isMember(workspaceId, request.streamId, userId))) {
+    // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: granting a bot standing access needs membership, stricter than read access
+    if (!(await streamService.participatesViaRoot(workspaceId, request.streamId, userId))) {
       throw new HttpError("Bot access request not found", { status: 404, code: "BOT_ACCESS_REQUEST_NOT_FOUND" })
     }
     return { userId, workspaceId, id, streamId: request.streamId }

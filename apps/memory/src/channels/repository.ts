@@ -27,6 +27,7 @@ interface ChannelRow {
 }
 
 function columns(workspaceId: string, userId: string) {
+  // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: member names label a DM or scratchpad
   return sql`
     s.id, r.container_kind AS kind, s.display_name AS name, s.visibility, r.external, s.memory_mode,
     CASE WHEN r.container_kind = 'channel' THEN ARRAY[]::text[] ELSE ARRAY(

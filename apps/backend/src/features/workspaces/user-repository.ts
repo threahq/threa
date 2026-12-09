@@ -395,6 +395,7 @@ export const UserRepository = {
       composeSql`SELECT s.id FROM streams s WHERE s.workspace_id = ${workspaceId} AND s.id = ANY(${roomStreamIds})`
     )
     // Members only: authors across every stream the asker is in would scan all of their messages.
+    // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: the circle is people who share a stream with the asker
     const shared = composeSql`u.id IN (
       SELECT mate.member_id FROM stream_members mate
       JOIN stream_members own ON own.stream_id = mate.stream_id AND own.workspace_id = mate.workspace_id

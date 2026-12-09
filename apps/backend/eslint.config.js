@@ -9,6 +9,7 @@ import threaPlugin, {
   unscopedSqlExemptions,
   TRANSACTION_OWNER_RULE,
   timestampPredicateExemptions,
+  streamMembershipOwnerExemptions,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -140,6 +141,22 @@ export default [
     ignores: ["src/**/*.test.ts", ...timestampPredicateExemptions("apps/backend")],
     rules: {
       "threa/timestamp-predicates": "error",
+    },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...streamMembershipOwnerExemptions("apps/backend")],
+    rules: {
+      "threa/stream-members-is-not-access": "error",
+    },
+  },
+
+  {
+    files: ["src/features/**/*.ts"],
+    ignores: ["src/features/streams/**", "src/**/*.test.ts"],
+    rules: {
+      "threa/stream-membership-calls": "error",
     },
   },
 ]

@@ -537,6 +537,7 @@ export class EventService {
     }
 
     const [isMember, isPersona] = await Promise.all([
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: a member row is what makes the actor a user author
       StreamMemberRepository.isMember(client, workspaceId, streamId, actorId),
       StreamPersonaParticipantRepository.hasParticipated(client, workspaceId, streamId, actorId),
     ])
@@ -1789,6 +1790,7 @@ export class EventService {
       }
       await assertNotShared(client, params.workspaceId, sourceStream)
 
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: moving messages needs root membership, stricter than read access
       const isMember = await StreamMemberRepository.isMember(
         client,
         params.workspaceId,
@@ -2310,6 +2312,7 @@ export class EventService {
       }
       await assertNotShared(client, params.workspaceId, sourceStream)
 
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: moving messages needs root membership, stricter than read access
       const isMember = await StreamMemberRepository.isMember(
         client,
         params.workspaceId,

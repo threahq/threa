@@ -83,6 +83,7 @@ async function getAncestorMemberships(
   memberIds: string[]
 ): Promise<Map<string, Map<string, NotificationLevel>>> {
   if (ancestorIds.length === 0) return new Map()
+  // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: notification levels live on membership rows
   const result = await db.query<{ stream_id: string; member_id: string; notification_level: string }>(sql`
     SELECT stream_id, member_id, notification_level
     FROM stream_members
@@ -121,6 +122,7 @@ export async function resolveNotificationLevelsForMember(
     type: Stream["type"]
     depth: number
     notification_level: NotificationLevel | null
+    // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: notification levels live on membership rows
   }>(sql`
     WITH RECURSIVE chain AS (
       SELECT s.id AS stream_id, s.type, s.id AS node_id, s.parent_stream_id AS next_id, 0 AS depth

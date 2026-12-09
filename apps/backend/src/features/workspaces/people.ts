@@ -40,6 +40,7 @@ export function peopleViewerForActor(actorType: string, actorId: string): People
  * bot and persona ids match no user row.
  */
 function streamPeopleSql(workspaceId: string): QueryConfig {
+  // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: a stream's people are its members and authors
   return composeSql`
     SELECT sm.stream_id, sm.member_id AS person_id FROM stream_members sm WHERE sm.workspace_id = ${workspaceId}
     UNION ALL

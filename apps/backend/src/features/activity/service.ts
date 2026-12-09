@@ -458,6 +458,7 @@ export class ActivityService {
       // they're not the reactor. Resolve via their actual stream membership so
       // explicit per-stream levels and ancestor inheritance are honored.
       if (message.authorType === AuthorTypes.USER && message.authorId && message.authorId !== actorId) {
+        // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: the author's notification level lives on their membership row
         const directAuthorMember = await StreamMemberRepository.findByStreamAndMember(
           client,
           workspaceId,
@@ -465,7 +466,8 @@ export class ActivityService {
           message.authorId
         )
         const rootAuthorMember = rootStream
-          ? await StreamMemberRepository.findByStreamAndMember(client, workspaceId, rootStream.id, message.authorId)
+          ? // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: the author's notification level lives on their membership row
+            await StreamMemberRepository.findByStreamAndMember(client, workspaceId, rootStream.id, message.authorId)
           : null
         let authorMember = directAuthorMember
         if (rootStream) {
@@ -606,6 +608,7 @@ export class ActivityService {
     const open = await usersReadingWithoutMembership(client, workspaceId, accessStream.visibility, userIds)
     const rest = userIds.filter((id) => !open.has(id))
     if (rest.length === 0) return open
+    // eslint-disable-next-line threa/stream-membership-calls -- frozen hand-rolled access: listUsersWithStreamAccess would also admit doc-grant readers, a behavior change
     const members = await StreamMemberRepository.filterMemberIds(client, workspaceId, accessStream.id, rest)
     return new Set([...open, ...members])
   }

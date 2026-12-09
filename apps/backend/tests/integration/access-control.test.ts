@@ -462,15 +462,15 @@ describe("Access Control", () => {
       })
 
       // Initially not a member of either
-      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(false)
-      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(false)
+      expect(await streamService.participatesViaRoot(wsId, channel.id, newMemberWorkspaceId)).toBe(false)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, newMemberWorkspaceId)).toBe(false)
 
       // Add them to the thread
       await streamService.addMember(thread.id, newMemberWorkspaceId, wsId, ownerId)
 
       // Should now be member of both thread AND root channel
-      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
-      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
     })
   })
 

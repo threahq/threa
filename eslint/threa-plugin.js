@@ -25,6 +25,9 @@ import transactionOwner from "./rules/transaction-owner.js"
 import { transactionConnectHolders } from "./allowlists/transaction-owner.js"
 import timestampPredicates from "./rules/timestamp-predicates.js"
 import { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.js"
+import streamMembersIsNotAccess from "./rules/stream-members-is-not-access.js"
+import streamMembershipCalls from "./rules/stream-membership-calls.js"
+import { streamMembershipOwners } from "./allowlists/stream-members-is-not-access.js"
 
 export {
   aiProviderImportRestriction,
@@ -66,6 +69,8 @@ const threaPlugin = {
     "socket-listener-rearms-on-reconnect": socketListenerRearmsOnReconnect,
     "transaction-owner": transactionOwner,
     "timestamp-predicates": timestampPredicates,
+    "stream-members-is-not-access": streamMembersIsNotAccess,
+    "stream-membership-calls": streamMembershipCalls,
   },
 }
 
@@ -100,6 +105,10 @@ export function scrollPositioningEffectExemptions(packageDir) {
 
 export function timestampPredicateExemptions(packageDir) {
   return pathsUnderPackage(timestampPredicateAllowlist, packageDir)
+}
+
+export function streamMembershipOwnerExemptions(packageDir) {
+  return pathsUnderPackage(streamMembershipOwners, packageDir)
 }
 
 export function exemptionBlock(paths, ruleNames) {
@@ -159,6 +168,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts", ...timestampPredicateExemptions(packageDir)],
       rules: { "threa/timestamp-predicates": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...streamMembershipOwnerExemptions(packageDir)],
+      rules: { "threa/stream-members-is-not-access": "error" },
     },
   ]
 }

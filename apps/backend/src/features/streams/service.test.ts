@@ -230,7 +230,7 @@ describe("StreamService.resolveWritableMessageStream", () => {
       visibility: "private",
       archivedAt: new Date(),
     } as never)
-    spyOn(service, "isMember").mockResolvedValue(true)
+    spyOn(service, "participatesViaRoot").mockResolvedValue(true)
 
     const error = await service
       .resolveWritableMessageStream({
@@ -271,7 +271,7 @@ describe("StreamService.resolveWritableMessageStream", () => {
       streamId: "stream_parent",
       archivedAt: new Date(),
     })
-    const isMemberSpy = spyOn(service, "isMember").mockResolvedValue(true)
+    const isMemberSpy = spyOn(service, "participatesViaRoot").mockResolvedValue(true)
 
     const error = await service
       .resolveWritableMessageStream({
@@ -303,7 +303,7 @@ describe("StreamService.resolveMessageWriteTarget", () => {
     service.resolveMessageWriteTarget({ workspaceId: "ws_1", userId: "usr_1", target: { streamId: "stream_1" } })
 
   test("should resolve a participant's own stream as local and a participant's copy as copy", async () => {
-    spyOn(service, "isMember").mockResolvedValue(true)
+    spyOn(service, "participatesViaRoot").mockResolvedValue(true)
     const getStream = spyOn(service, "getStreamById")
 
     getStream.mockResolvedValue({ ...channel, originWorkspaceId: null } as never)
@@ -317,7 +317,7 @@ describe("StreamService.resolveMessageWriteTarget", () => {
   test("should refuse a copy with the reason that holds when the writer doesn't participate or the copy is archived", async () => {
     const copy = { ...channel, visibility: "public", originWorkspaceId: "ws_host" }
     spyOn(service, "getStreamById").mockResolvedValue(copy as never)
-    const isMember = spyOn(service, "isMember")
+    const isMember = spyOn(service, "participatesViaRoot")
     const reason = async () => ((await resolve().catch((e) => e)) as HttpError).details
 
     isMember.mockResolvedValue(false)

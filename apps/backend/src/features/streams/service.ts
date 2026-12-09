@@ -685,7 +685,7 @@ export class StreamService {
     if (!stream) throw new StreamNotFoundError()
     const root = stream.rootStreamId ? await this.getStreamById(params.workspaceId, stream.rootStreamId) : stream
     if (!root) throw new StreamNotFoundError()
-    const participates = await this.isMember(params.workspaceId, root.id, params.userId)
+    const participates = await this.participatesViaRoot(params.workspaceId, root.id, params.userId)
     if (!participates) {
       const readers = await usersReadingWithoutMembership(this.pool, params.workspaceId, root.visibility, [
         params.userId,
@@ -3049,31 +3049,14 @@ export class StreamService {
     return streamIds.filter((id) => levels.get(id) === NotificationLevels.MUTED)
   }
 
-  // TODO: This is a permission check masquerading as a membership check. "isMember" is
-  // misleading because for threads we actually check root stream membership, not direct
-  // membership. Should be broken out into a proper authz module (e.g., canParticipate,
-  // canRead, canWrite) that encapsulates the permission model cleanly.
-  async isMember(workspaceId: string, streamId: string, memberId: string): Promise<boolean> {
-    return withClient(this.pool, (client) => this.isMemberOn(client, workspaceId, streamId, memberId))
-  }
-
-  /**
-   * Variant of {@link isMember} that runs on a caller-provided querier so the
-   * check can compose into an outer transaction.
-   */
-  async isMemberOn(db: Querier, workspaceId: string, streamId: string, memberId: string): Promise<boolean> {
-    const directMember = await StreamMemberRepository.isMember(db, workspaceId, streamId, memberId)
-    if (directMember) {
-      return true
-    }
-
-    // Threads inherit participation rights from root stream
-    const stream = await StreamRepository.findById(db, workspaceId, streamId)
-    if (stream?.rootStreamId) {
-      return StreamMemberRepository.isMember(db, workspaceId, stream.rootStreamId, memberId)
-    }
-
-    return false
+  async participatesViaRoot(workspaceId: string, streamId: string, memberId: string): Promise<boolean> {
+    return withClient(this.pool, async (client) => {
+      if (await StreamMemberRepository.isMember(client, workspaceId, streamId, memberId)) return true
+      const stream = await StreamRepository.findById(client, workspaceId, streamId)
+      return stream?.rootStreamId
+        ? StreamMemberRepository.isMember(client, workspaceId, stream.rootStreamId, memberId)
+        : false
+    })
   }
 
   async setNotificationLevel(

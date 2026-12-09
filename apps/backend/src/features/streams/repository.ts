@@ -888,6 +888,7 @@ export const StreamRepository = {
     }
     const { includeActive, includeArchived } = parseArchiveStatusFilter(options?.archiveStatus)
 
+    // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: a DM's peers are its members
     const result = await db.query<{ stream_id: string; member_id: string }>(sql`
       WITH dm_members AS (
         SELECT
