@@ -277,6 +277,45 @@ describe("BoundaryExtractionService", () => {
       })
     })
 
+    test("should leave a message in its declared conversation when the extractor would place it elsewhere", async () => {
+      const declaredConvId = conversationId()
+      const msgId = messageId()
+
+      await withTransaction(pool, async (client) => {
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id: msgId,
+          streamId: testStreamId,
+          sequence: BigInt(20),
+          authorId: testUserId,
+          authorType: "user",
+          conversationIntent: "existing",
+          ...testMessageContent("Filed by the sender"),
+        })
+        await ConversationRepository.insert(client, {
+          id: declaredConvId,
+          streamId: testStreamId,
+          workspaceId: testWorkspaceId,
+          topicSummary: "Declared conversation",
+        })
+        await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, declaredConvId, msgId, testUserId)
+      })
+
+      stubExtractor.setNextResult({
+        assignments: [{ conversationId: null, isPrimary: true }],
+        newConversationTopic: "Extractor's own topic",
+        confidence: 0.95,
+      })
+
+      const result = await service.processMessage(msgId, testStreamId, testWorkspaceId)
+
+      expect({
+        resultId: result?.id,
+        extractCalls: stubExtractor.extractCallCount,
+        conversations: await countConversations(testStreamId),
+      }).toEqual({ resultId: declaredConvId, extractCalls: 0, conversations: 1 })
+    })
+
     test("emits conversation:created outbox event for new conversation", async () => {
       const msgId = messageId()
       const localStreamId = streamId()
