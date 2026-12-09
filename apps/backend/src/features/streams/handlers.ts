@@ -460,8 +460,8 @@ export function createStreamHandlers({
       const workspaceId = req.workspaceId!
       const { stream_type: types, status: archiveStatus } = validateRequest(streamListQuerySchema, req.query)
 
-      const onlyUnknownTypesRequested = types?.length === 0
-      if (onlyUnknownTypesRequested) {
+      const onlyUnknownValuesRequested = types?.length === 0 || archiveStatus?.length === 0
+      if (onlyUnknownValuesRequested) {
         res.json({ streams: [] })
         return
       }
