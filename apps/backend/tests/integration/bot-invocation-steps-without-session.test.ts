@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { HttpError } from "@threahq/backend-common"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { createBotRuntimeWriteOps } from "../../src/features/public-api"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import type { BotRuntimeService } from "../../src/features/bot-runtimes"
@@ -92,25 +92,27 @@ describe("recordSteps against a claim with no agent session", () => {
   }
 
   async function seedClaim(id: string, trigger: string, claimToken: string): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId: `msg_${id}`,
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId: botId,
-      trigger,
-      requiredCapability: "session-control",
-      promptMarkdown: "/stop",
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-      sourceMessageRevision: 0,
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId: `msg_${id}`,
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId: botId,
+        trigger,
+        requiredCapability: "session-control",
+        promptMarkdown: "/stop",
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+        sourceMessageRevision: 0,
+      })
+    )
     await pool.query(
       `UPDATE bot_invocations
        SET status = 'claimed', claimed_by_instance_id = $2, claim_token = $3, claim_expires_at = NOW() + interval '60 seconds',

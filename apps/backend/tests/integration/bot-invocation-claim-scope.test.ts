@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { streamId, workspaceId, userId } from "../../src/lib/id"
 
@@ -49,25 +49,27 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
     sourceMessageId: string,
     trigger: "active-scratchpad" | "session-control" = "active-scratchpad"
   ): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: rootStream,
-      activeStreamId: responseStreamId,
-      sourceMessageId,
-      responseStreamId,
-      actorType: "bot",
-      actorId: botId,
-      trigger,
-      requiredCapability: trigger,
-      promptMarkdown: `prompt for ${responseStreamId}`,
-      sourceMessageRevision: 0,
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: rootStream,
+        activeStreamId: responseStreamId,
+        sourceMessageId,
+        responseStreamId,
+        actorType: "bot",
+        actorId: botId,
+        trigger,
+        requiredCapability: trigger,
+        promptMarkdown: `prompt for ${responseStreamId}`,
+        sourceMessageRevision: 0,
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
   }
 
   const claim = (responseStreamId?: string, excludeResponseStreamIds?: string[], invocationId?: string) =>

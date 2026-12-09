@@ -19,7 +19,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import type { EmbeddingServiceLike } from "@threahq/memory"
-import { SyncLogRepository } from "../../src/features/sync"
+import { SyncLogRepository, appendToSyncLog } from "../../src/features/sync"
 import { resolveDeliveryGroups, streamGroup, userGroup, WORKSPACE_GROUP, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, streamId, messageId } from "../../src/lib/id"
 import { createThreaMemoryHost } from "../../src/features/memos"
@@ -62,7 +62,7 @@ describe("memo:created delivery", () => {
   /** Logs the event under its resolved groups, exactly as the BroadcastHandler
    *  does, and answers who catch-up hands it back to. */
   async function catchUpReceivers(event: OutboxEvent, groups: string[], users: string[]): Promise<string[]> {
-    await SyncLogRepository.appendForWorkspace(pool, testWorkspaceId, [
+    await appendToSyncLog(pool, testWorkspaceId, [
       { outboxEventId: event.id, eventType: event.eventType, groups, payload: event.payload },
     ])
     const received: string[] = []

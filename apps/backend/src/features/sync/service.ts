@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
-import { withClient } from "../../db"
-import { SyncLogRepository, type SyncLogEntry } from "./repository"
+import { withClient, withTransaction } from "../../db"
+import { SyncLogRepository, type LoggedEntry, type SyncLogEntry, type SyncLogEntryInput } from "./repository"
 import { sanitizeSyncEntries } from "./sanitize"
 
 export interface CatchUpResult {
@@ -11,6 +11,14 @@ export interface CatchUpResult {
    * by retention). `entries` is empty; the client must full-bootstrap.
    */
   requiresBootstrap?: boolean
+}
+
+export function appendToSyncLog(
+  pool: Pool,
+  workspaceId: string,
+  entries: SyncLogEntryInput[]
+): Promise<Map<bigint, LoggedEntry>> {
+  return withTransaction(pool, (client) => SyncLogRepository.appendForWorkspace(client, workspaceId, entries))
 }
 
 export class SyncService {

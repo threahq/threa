@@ -1,5 +1,5 @@
-import type { PoolClient } from "pg"
-import type { Querier } from "../db/index"
+import type { Pool } from "pg"
+import { withTransaction } from "../db/index"
 
 /**
  * Pure monthly range-partition helpers for declaratively-partitioned tables
@@ -72,7 +72,7 @@ export function monthlyPartitionBounds(date: Date): MonthBounds {
  * — re-running is a no-op once the partitions exist.
  */
 export async function ensureMonthlyPartitions(
-  querier: Querier,
+  pool: Pool,
   parent: string,
   options: EnsurePartitionsOptions
 ): Promise<void> {
@@ -86,7 +86,7 @@ export async function ensureMonthlyPartitions(
     const from = `${isoDate(monthStart)} 00:00:00+00`
     const to = `${isoDate(addMonths(monthStart, 1))} 00:00:00+00`
     await runDdlWithLockTimeout(
-      querier,
+      pool,
       `CREATE TABLE IF NOT EXISTS "${name}" PARTITION OF "${parent}" FOR VALUES FROM ('${from}') TO ('${to}')`
     )
   }
@@ -97,29 +97,9 @@ export async function ensureMonthlyPartitions(
  * timeout, the DDL queuing behind a long forensic read would in turn queue
  * every fire-and-forget audit insert behind itself — pool exhaustion from a
  * maintenance tick. Bounded wait + throw lets the worker retry next tick.
- *
- * BEGIN/SET LOCAL/DDL must share one connection, and a failed DDL must be
- * ROLLBACKed on that same connection — a pooled connection returned with an
- * aborted transaction would poison its next checkout.
  */
-async function runDdlWithLockTimeout(querier: Querier, ddl: string): Promise<void> {
-  // `connect` duck-typing would misfire: pg's Client also has .connect(), and
-  // calling it on an already-connected PoolClient throws. Pool is detected by
-  // its pool-only counters instead.
-  const isPool = typeof (querier as { connect?: unknown }).connect === "function" && "totalCount" in (querier as object)
-  const acquired = isPool ? await (querier as unknown as { connect(): Promise<PoolClient> }).connect() : null
-  const client = acquired ?? (querier as PoolClient)
-  try {
-    await client.query("BEGIN")
-    await client.query("SET LOCAL lock_timeout = '5s'")
-    await client.query(ddl)
-    await client.query("COMMIT")
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {})
-    throw err
-  } finally {
-    acquired?.release()
-  }
+async function runDdlWithLockTimeout(pool: Pool, ddl: string): Promise<void> {
+  await withTransaction(pool, (client) => client.query(ddl), { lockTimeout: "5s" })
 }
 
 /**
@@ -129,7 +109,7 @@ async function runDdlWithLockTimeout(querier: Querier, ddl: string): Promise<voi
  * genuine monthly partition of this parent.
  */
 export async function dropExpiredMonthlyPartitions(
-  querier: Querier,
+  pool: Pool,
   parent: string,
   options: DropExpiredOptions
 ): Promise<string[]> {
@@ -138,7 +118,7 @@ export async function dropExpiredMonthlyPartitions(
   const cutoff = addMonths(utcMonthStart(now), -options.retainMonths)
   const namePattern = new RegExp(`^${parent}_(\\d{4})_(\\d{2})$`)
 
-  const existing = await querier.query<{ child: string }>(
+  const existing = await pool.query<{ child: string }>(
     `SELECT c.relname AS child
        FROM pg_inherits i
        JOIN pg_class c ON c.oid = i.inhrelid
@@ -153,7 +133,7 @@ export async function dropExpiredMonthlyPartitions(
     if (!match) continue
     const monthStart = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
     if (monthStart < cutoff) {
-      await runDdlWithLockTimeout(querier, `DROP TABLE IF EXISTS "${child}"`)
+      await runDdlWithLockTimeout(pool, `DROP TABLE IF EXISTS "${child}"`)
       dropped.push(child)
     }
   }

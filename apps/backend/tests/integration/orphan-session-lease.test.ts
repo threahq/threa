@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { messageId, streamId, userId, workspaceId } from "../../src/lib/id"
@@ -40,25 +40,27 @@ describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
   })
 
   async function seedClaimedInvocation(id: string): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId: messageId(),
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId: botId,
-      trigger: "active-scratchpad",
-      requiredCapability: "active-scratchpad",
-      promptMarkdown: "prompt",
-      sourceMessageRevision: 0,
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId: messageId(),
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId: botId,
+        trigger: "active-scratchpad",
+        requiredCapability: "active-scratchpad",
+        promptMarkdown: "prompt",
+        sourceMessageRevision: 0,
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
     const claimed = await BotInvocationRepository.claimOne(pool, {
       workspaceId: ws,
       botId,

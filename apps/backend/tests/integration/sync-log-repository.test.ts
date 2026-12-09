@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
+import { appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
 
 describe("SyncLogRepository", () => {
   let pool: Pool
@@ -63,7 +63,7 @@ describe("SyncLogRepository", () => {
       makeEntry(ids[2], { eventType: "message:created", payload: sealedPayload }),
     ]
 
-    const assigned = await SyncLogRepository.appendForWorkspace(pool, workspaceId, entries)
+    const assigned = await appendToSyncLog(pool, workspaceId, entries)
 
     expect([...assigned.entries()]).toEqual([
       [ids[0], { syncId: 1n, groups: ["stream:stream_test"] }],
@@ -96,8 +96,8 @@ describe("SyncLogRepository", () => {
     const ids = await reserveOutboxIds(2)
     const entries = [makeEntry(ids[0]), makeEntry(ids[1])]
 
-    const first = await SyncLogRepository.appendForWorkspace(pool, workspaceId, entries)
-    const retry = await SyncLogRepository.appendForWorkspace(pool, workspaceId, entries)
+    const first = await appendToSyncLog(pool, workspaceId, entries)
+    const retry = await appendToSyncLog(pool, workspaceId, entries)
 
     expect(retry).toEqual(first)
     expect(await fetchLog(workspaceId)).toHaveLength(2)
@@ -111,7 +111,7 @@ describe("SyncLogRepository", () => {
 
     const results = await Promise.all(
       Array.from({ length: batches }, (_, b) =>
-        SyncLogRepository.appendForWorkspace(
+        appendToSyncLog(
           pool,
           workspaceId,
           ids.slice(b * perBatch, (b + 1) * perBatch).map((id) => makeEntry(id))

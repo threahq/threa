@@ -83,3 +83,61 @@ describe("withTransaction retry", () => {
     expect(calls).toBe(1)
   })
 })
+
+describe("withTransaction options", () => {
+  test("opens the transaction with the requested isolation, access mode and lock timeout", async () => {
+    const pool = new FakePool()
+
+    await withTransaction(pool as unknown as Pool, async () => "ok", {
+      isolation: "repeatable read",
+      readOnly: true,
+      lockTimeout: "5s",
+    })
+
+    expect(pool.clients.map((client) => client.queries)).toEqual([
+      ["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", "SET LOCAL lock_timeout = '5s'", "COMMIT"],
+    ])
+  })
+
+  test("reopens the same transaction shape on a retried attempt", async () => {
+    const pool = new FakePool()
+    let calls = 0
+
+    await withTransaction(
+      pool as unknown as Pool,
+      async () => {
+        if (++calls === 1) throw pgError("40001")
+        return "ok"
+      },
+      { isolation: "serializable" }
+    )
+
+    expect(pool.clients.map((client) => client.queries)).toEqual([
+      ["BEGIN ISOLATION LEVEL SERIALIZABLE", "ROLLBACK"],
+      ["BEGIN ISOLATION LEVEL SERIALIZABLE", "COMMIT"],
+    ])
+  })
+
+  test("refuses options on a PoolClient, which can only nest a savepoint", async () => {
+    const client = new FakeClient()
+    const nested = withTransaction as (
+      db: PoolClient,
+      callback: () => Promise<string>,
+      options: { readOnly: boolean }
+    ) => Promise<string>
+
+    await expect(nested(client as unknown as PoolClient, async () => "ok", { readOnly: true })).rejects.toThrow(
+      "a PoolClient nests as a savepoint"
+    )
+    expect(client.queries).toEqual([])
+  })
+
+  test("refuses a lock timeout that is not a plain duration before taking a connection", async () => {
+    const pool = new FakePool()
+
+    await expect(
+      withTransaction(pool as unknown as Pool, async () => "ok", { lockTimeout: "5s'; DROP TABLE x; --" as "5s" })
+    ).rejects.toThrow('lockTimeout must be like "5s" or "500ms"')
+    expect(pool.clients).toEqual([])
+  })
+})

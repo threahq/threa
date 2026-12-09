@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import {
   BotInvocationRepository,
   BotRuntimeService,
@@ -132,25 +132,27 @@ describe("runtime E2E key registry", () => {
         ws,
       ]
     )
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id: params.id,
-      workspaceId: ws,
-      rootStreamId: params.streamId,
-      activeStreamId: params.streamId,
-      sourceMessageId: trigger,
-      responseStreamId: params.streamId,
-      actorType: "bot",
-      actorId: params.botId,
-      trigger: "active-scratchpad",
-      requiredCapability: "active-scratchpad",
-      promptMarkdown: "[encrypted]",
-      sourceMessageRevision: 0,
-      authorUserId: owner,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id: params.id,
+        workspaceId: ws,
+        rootStreamId: params.streamId,
+        activeStreamId: params.streamId,
+        sourceMessageId: trigger,
+        responseStreamId: params.streamId,
+        actorType: "bot",
+        actorId: params.botId,
+        trigger: "active-scratchpad",
+        requiredCapability: "active-scratchpad",
+        promptMarkdown: "[encrypted]",
+        sourceMessageRevision: 0,
+        authorUserId: owner,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
   }
 
   const claim = (botId: string, instanceId: string) =>

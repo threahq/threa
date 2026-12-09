@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import path from "path"
 import { setupTestDatabase } from "./setup"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
+import { appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
 
 // Exercises the real migration artifact (the same SQL that ships) against
 // seeded sync_log rows: the content-based sweep must delete exactly the legacy
@@ -46,7 +46,7 @@ describe("prune_legacy_counter_entries migration", () => {
   ): Promise<bigint[]> {
     const outboxIds = await reserveOutboxIds(entries.length)
     const withIds = entries.map((e, i) => ({ ...e, outboxEventId: outboxIds[i] }))
-    const assigned = await SyncLogRepository.appendForWorkspace(pool, workspaceId, withIds)
+    const assigned = await appendToSyncLog(pool, workspaceId, withIds)
     return outboxIds.map((id) => assigned.get(id)!.syncId)
   }
 

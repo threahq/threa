@@ -25,7 +25,7 @@ import {
 } from "./repository"
 import { resolveDeliveryGroups, emitToGroups, syncPermissionRooms } from "./delivery-groups"
 import { logger } from "../logger"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../features/sync"
+import { appendToSyncLog, type SyncLogEntryInput } from "../../features/sync"
 import { UserRepository } from "../../features/workspaces"
 import { resolveAudiences } from "./audiences"
 import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"
@@ -212,7 +212,7 @@ export class BroadcastHandler implements OutboxHandler {
     }
 
     for (const [workspaceId, entries] of byWorkspace) {
-      const logged = await SyncLogRepository.appendForWorkspace(this.db, workspaceId, entries)
+      const logged = await appendToSyncLog(this.db, workspaceId, entries)
       for (const [outboxEventId, { syncId, groups }] of logged) {
         const entry = routed.get(outboxEventId)
         if (entry) {

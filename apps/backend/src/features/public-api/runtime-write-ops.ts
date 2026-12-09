@@ -1,5 +1,4 @@
 import type { Pool, PoolClient } from "pg"
-import { withClient } from "../../db"
 import type { Server } from "socket.io"
 import { withTransaction } from "../../db"
 import { HttpError } from "@threahq/backend-common"
@@ -57,17 +56,6 @@ function cancelledRenewal(invocation: BotInvocation, reason: BotInvocationCancel
     sourceRevision: invocation.sourceMessageRevision,
     reason,
   }
-}
-
-async function withRenewalSerializationRetry<T>(pool: Pool, operation: (db: PoolClient) => Promise<T>) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await withClient(pool, operation)
-    } catch (error) {
-      if ((error as { code?: string }).code !== "40001" || attempt === 2) throw error
-    }
-  }
-  throw new Error("Invocation renewal retry exhausted without a result")
 }
 
 /**
@@ -180,22 +168,19 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
     }
   }
 
-  /** The cancellation is the response, so it must outlive the renewal transaction. */
-  async function commitKeyGrantLossCancellation(db: PoolClient, control: BotInvocation): Promise<RenewClaimResult> {
+  async function keyGrantLossCancellation(db: PoolClient, control: BotInvocation): Promise<RenewClaimResult> {
     const cancelled = await botRuntimeService.cancelOwnedClaimForKeyGrantLossInTransaction(db, control)
     if (!cancelled) throw invocationClaimNotFound()
-    await db.query("COMMIT")
     return cancelledRenewal(cancelled, "key_grant_lost")
   }
 
   async function renewClaim(params: RenewClaimParams): Promise<RenewClaimResult> {
-    const result = await withRenewalSerializationRetry(pool, async (db) => {
-      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ")
-      try {
+    const result = await withTransaction(
+      pool,
+      async (db) => {
         const renewed = await botRuntimeService.renewInvocationClaimInTransaction(db, params)
         if (!renewed) throw invocationClaimNotFound()
         if (renewed.status === "cancelled") {
-          await db.query("COMMIT")
           return cancelledRenewal(renewed, renewed.cancellationReason ?? "routing_changed")
         }
 
@@ -206,7 +191,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           actor: { kind: "bot", botId: renewed.actorId },
         })
         const verdict = resolveDeliveryVerdict({ trust: TrustTiers.THIRD_PARTY, sealing })
-        if (verdict.delivery === "denied") return await commitKeyGrantLossCancellation(db, renewed)
+        if (verdict.delivery === "denied") return await keyGrantLossCancellation(db, renewed)
         const needsUpdate =
           params.knownSourceRevision != null && params.knownSourceRevision < renewed.sourceMessageRevision
         if (needsUpdate && verdict.delivery === "plaintext") {
@@ -251,7 +236,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
                   sourceRevision: renewed.sourceMessageRevision,
                 }) ?? undefined)
               : undefined
-          if (!sealedUpdate) return await commitKeyGrantLossCancellation(db, renewed)
+          if (!sealedUpdate) return await keyGrantLossCancellation(db, renewed)
           update = sealedUpdate
           const updatedSession = await AgentSessionRepository.updateInvocationReplyKeyGeneration(db, {
             workspaceId: renewed.workspaceId,
@@ -262,7 +247,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
             throw new HttpError("Invocation session not found", { status: 409, code: "INVOCATION_CONTROL_RETRY" })
           }
         }
-        await db.query("COMMIT")
         return {
           invocationId: renewed.id,
           status: "active" as const,
@@ -270,11 +254,9 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           sourceRevision: renewed.sourceMessageRevision,
           ...(update ? { update } : {}),
         }
-      } catch (error) {
-        await db.query("ROLLBACK").catch(() => {})
-        throw error
-      }
-    })
+      },
+      { isolation: "repeatable read" }
+    )
     await AgentSessionRepository.updateHeartbeat(pool, params.workspaceId, params.invocationId)
     return result
   }

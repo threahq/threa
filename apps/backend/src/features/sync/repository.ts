@@ -1,5 +1,5 @@
-import type { Pool } from "pg"
-import { sql, composeSql, withTransaction, type Querier } from "../../db"
+import type { PoolClient } from "pg"
+import { sql, composeSql, type Querier } from "../../db"
 import { rootReadableConditionSql, rootReadableWithoutMembershipSql } from "../streams"
 
 /** One client-routed outbox event headed for the sync log. */
@@ -59,7 +59,7 @@ export const SyncLogRepository = {
    * absorbing it.
    */
   async appendForWorkspace(
-    pool: Pool,
+    client: PoolClient,
     workspaceId: string,
     entries: SyncLogEntryInput[]
   ): Promise<Map<bigint, LoggedEntry>> {
@@ -67,62 +67,60 @@ export const SyncLogRepository = {
       return new Map()
     }
 
-    return withTransaction(pool, async (client) => {
-      const lockResult = await client.query<{ next_sequence: string }>(sql`
-        INSERT INTO workspace_sync_sequences (workspace_id, next_sequence)
-        VALUES (${workspaceId}, 1)
-        ON CONFLICT (workspace_id) DO UPDATE
-          SET next_sequence = workspace_sync_sequences.next_sequence
-        RETURNING next_sequence
-      `)
-      const start = BigInt(lockResult.rows[0].next_sequence)
+    const lockResult = await client.query<{ next_sequence: string }>(sql`
+      INSERT INTO workspace_sync_sequences (workspace_id, next_sequence)
+      VALUES (${workspaceId}, 1)
+      ON CONFLICT (workspace_id) DO UPDATE
+        SET next_sequence = workspace_sync_sequences.next_sequence
+      RETURNING next_sequence
+    `)
+    const start = BigInt(lockResult.rows[0].next_sequence)
 
-      const outboxEventIds = entries.map((e) => e.outboxEventId.toString())
-      const existingResult = await client.query<{ outbox_event_id: string; sync_id: string; groups: string[] }>(sql`
-        SELECT outbox_event_id, sync_id, groups
-        FROM sync_log
+    const outboxEventIds = entries.map((e) => e.outboxEventId.toString())
+    const existingResult = await client.query<{ outbox_event_id: string; sync_id: string; groups: string[] }>(sql`
+      SELECT outbox_event_id, sync_id, groups
+      FROM sync_log
+      WHERE workspace_id = ${workspaceId}
+        AND outbox_event_id = ANY(${outboxEventIds}::bigint[])
+    `)
+
+    const assigned = new Map<bigint, LoggedEntry>()
+    for (const row of existingResult.rows) {
+      assigned.set(BigInt(row.outbox_event_id), { syncId: BigInt(row.sync_id), groups: row.groups })
+    }
+
+    const missing = entries.filter((e) => !assigned.has(e.outboxEventId))
+
+    if (missing.length > 0) {
+      const rows = missing.map((e, i) => {
+        const syncId = start + BigInt(i)
+        assigned.set(e.outboxEventId, { syncId, groups: e.groups })
+        return {
+          sync_id: syncId.toString(),
+          outbox_event_id: e.outboxEventId.toString(),
+          event_type: e.eventType,
+          groups: e.groups,
+          payload: e.payload,
+        }
+      })
+
+      await client.query(sql`
+        INSERT INTO sync_log (workspace_id, sync_id, outbox_event_id, event_type, groups, payload)
+        SELECT ${workspaceId}, r.sync_id::bigint, r.outbox_event_id::bigint, r.event_type,
+               ARRAY(SELECT g FROM jsonb_array_elements_text(r.groups) AS g),
+               r.payload
+        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS r(sync_id text, outbox_event_id text, event_type text, groups jsonb, payload jsonb)
+      `)
+
+      await client.query(sql`
+        UPDATE workspace_sync_sequences
+        SET next_sequence = ${(start + BigInt(missing.length)).toString()}
         WHERE workspace_id = ${workspaceId}
-          AND outbox_event_id = ANY(${outboxEventIds}::bigint[])
       `)
+    }
 
-      const assigned = new Map<bigint, LoggedEntry>()
-      for (const row of existingResult.rows) {
-        assigned.set(BigInt(row.outbox_event_id), { syncId: BigInt(row.sync_id), groups: row.groups })
-      }
-
-      const missing = entries.filter((e) => !assigned.has(e.outboxEventId))
-
-      if (missing.length > 0) {
-        const rows = missing.map((e, i) => {
-          const syncId = start + BigInt(i)
-          assigned.set(e.outboxEventId, { syncId, groups: e.groups })
-          return {
-            sync_id: syncId.toString(),
-            outbox_event_id: e.outboxEventId.toString(),
-            event_type: e.eventType,
-            groups: e.groups,
-            payload: e.payload,
-          }
-        })
-
-        await client.query(sql`
-          INSERT INTO sync_log (workspace_id, sync_id, outbox_event_id, event_type, groups, payload)
-          SELECT ${workspaceId}, r.sync_id::bigint, r.outbox_event_id::bigint, r.event_type,
-                 ARRAY(SELECT g FROM jsonb_array_elements_text(r.groups) AS g),
-                 r.payload
-          FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-            AS r(sync_id text, outbox_event_id text, event_type text, groups jsonb, payload jsonb)
-        `)
-
-        await client.query(sql`
-          UPDATE workspace_sync_sequences
-          SET next_sequence = ${(start + BigInt(missing.length)).toString()}
-          WHERE workspace_id = ${workspaceId}
-        `)
-      }
-
-      return assigned
-    })
+    return assigned
   },
 
   /**

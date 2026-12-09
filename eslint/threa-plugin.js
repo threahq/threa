@@ -21,6 +21,8 @@ import requestInputThroughSchema from "./rules/request-input-through-schema.js"
 import preferOneObjectAssertion from "./rules/prefer-one-object-assertion.js"
 import socketListenerRearmsOnReconnect from "./rules/socket-listener-rearms-on-reconnect.js"
 import workspaceScopedSql from "./rules/workspace-scoped-sql.js"
+import transactionOwner from "./rules/transaction-owner.js"
+import { transactionConnectHolders } from "./allowlists/transaction-owner.js"
 
 export {
   aiProviderImportRestriction,
@@ -38,6 +40,7 @@ export {
   workspaceIdExemptTables,
   workspaceIdNullableTables,
 } from "./allowlists/workspace-scoped-sql.js"
+export { transactionConnectHolders } from "./allowlists/transaction-owner.js"
 
 const threaPlugin = {
   rules: {
@@ -58,6 +61,7 @@ const threaPlugin = {
     "no-broadcast-sequence-arithmetic": noBroadcastSequenceArithmetic,
     "no-scroll-positioning-effect": noScrollPositioningEffect,
     "socket-listener-rearms-on-reconnect": socketListenerRearmsOnReconnect,
+    "transaction-owner": transactionOwner,
   },
 }
 
@@ -138,7 +142,22 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: HTTP_HANDLER_FILES,
       rules: { "threa/request-input-through-schema": "error" },
     },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...transactionOwnerExemptions(packageDir)],
+      rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
+    },
   ]
+}
+
+export const TRANSACTION_OWNER_RULE = ["error", { connectHolders: Object.keys(transactionConnectHolders) }]
+
+const TRANSACTION_OWNER_PATHS = ["packages/backend-common/src/db/**"]
+
+export function transactionOwnerExemptions(packageDir) {
+  return TRANSACTION_OWNER_PATHS.filter((path) => path.startsWith(`${packageDir}/`)).map((path) =>
+    path.slice(packageDir.length + 1)
+  )
 }
 
 export default threaPlugin

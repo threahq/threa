@@ -4,6 +4,7 @@ import { Ticker } from "@threahq/backend-common"
 import { logger } from "../../lib/logger"
 import { resolveAudiences, emitToGroups, SYNC_LOG_EXCLUDED_EVENT_TYPES, type OutboxEvent } from "../../lib/outbox"
 import { SyncLogRepository, type SyncLogEntryInput } from "./repository"
+import { appendToSyncLog } from "./service"
 
 export interface SyncLogReconciliationWorkerConfig {
   intervalMs?: number
@@ -154,7 +155,7 @@ export class SyncLogReconciliationWorker {
     }
 
     for (const [workspaceId, entries] of byWorkspace) {
-      const logged = await SyncLogRepository.appendForWorkspace(
+      const logged = await appendToSyncLog(
         this.pool,
         workspaceId,
         entries.map((e) => e.entry)

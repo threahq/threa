@@ -170,6 +170,23 @@ function isPoolClient(db: Pool | PoolClient): db is PoolClient {
   return "release" in db && typeof db.release === "function"
 }
 
+export interface TransactionOptions {
+  isolation?: "repeatable read" | "serializable"
+  readOnly?: boolean
+  lockTimeout?: `${number}ms` | `${number}s`
+}
+
+function beginStatement(options: TransactionOptions): string {
+  const isolation = options.isolation ? ` ISOLATION LEVEL ${options.isolation.toUpperCase()}` : ""
+  return `BEGIN${isolation}${options.readOnly ? " READ ONLY" : ""}`
+}
+
+function lockTimeoutStatement(lockTimeout: string): string {
+  if (!/^\d+(?:ms|s)$/.test(lockTimeout))
+    throw new Error(`lockTimeout must be like "5s" or "500ms", got: ${lockTimeout}`)
+  return `SET LOCAL lock_timeout = '${lockTimeout}'`
+}
+
 /**
  * Execute callback in a transaction.
  *
@@ -181,10 +198,23 @@ function isPoolClient(db: Pool | PoolClient): db is PoolClient {
  * already inside a transaction - the right thing happens automatically.
  */
 export async function withTransaction<T>(
+  db: Pool,
+  callback: (client: PoolClient) => Promise<T>,
+  options?: TransactionOptions
+): Promise<T>
+export async function withTransaction<T>(
   db: Pool | PoolClient,
   callback: (client: PoolClient) => Promise<T>
+): Promise<T>
+export async function withTransaction<T>(
+  db: Pool | PoolClient,
+  callback: (client: PoolClient) => Promise<T>,
+  options: TransactionOptions = {}
 ): Promise<T> {
   if (isPoolClient(db)) {
+    if (Object.keys(options).length > 0) {
+      throw new Error("Transaction options apply only to a new transaction; a PoolClient nests as a savepoint")
+    }
     const savepointName = `sp_${ulid()}`
     await db.query(`SAVEPOINT ${savepointName}`)
     try {
@@ -199,13 +229,16 @@ export async function withTransaction<T>(
     }
   }
 
+  const begin = beginStatement(options)
+  const setLockTimeout = options.lockTimeout ? lockTimeoutStatement(options.lockTimeout) : null
   let lastError: unknown
 
   for (let attempt = 0; attempt < MAX_TRANSACTION_ATTEMPTS; attempt++) {
     const client = await db.connect()
     let released = false
     try {
-      await client.query("BEGIN")
+      await client.query(begin)
+      if (setLockTimeout) await client.query(setLockTimeout)
       const result = await callback(client)
       await client.query("COMMIT")
       return result

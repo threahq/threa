@@ -7,6 +7,7 @@ import threaPlugin, {
   errorStatusResponseExemptions,
   sqlTextAssertionExemptions,
   unscopedSqlExemptions,
+  TRANSACTION_OWNER_RULE,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -126,5 +127,11 @@ export default [
     rules: {
       "threa/request-input-through-schema": "error",
     },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
+    rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
   },
 ]

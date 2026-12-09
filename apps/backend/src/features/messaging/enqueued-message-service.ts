@@ -1,6 +1,6 @@
 import { HttpError } from "@threahq/backend-common"
 import { CommandKinds, ENQUEUE_COMMAND, MessageErrorCodes } from "@threahq/types"
-import type { Querier } from "../../db"
+import type { PoolClient } from "pg"
 import type { BotRuntimeService } from "../bot-runtimes"
 import type { CommandAvailabilityService } from "../commands"
 import type { Message } from "./repository"
@@ -14,7 +14,7 @@ export class EnqueuedMessageService {
   ) {}
 
   async enqueueInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; streamId: string; userId: string; message: Message }
   ): Promise<void> {
     const resolved = await this.deps.commandAvailabilityService.resolveCommandInTransaction(db, {

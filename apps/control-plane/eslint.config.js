@@ -4,6 +4,7 @@ import threaPlugin, {
   dotenvRestrictedImportPattern,
   errorStatusResponseExemptions,
   exemptionBlock,
+  TRANSACTION_OWNER_RULE,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -56,4 +57,11 @@ export default [
       "threa/request-input-through-schema": "error",
     },
   },
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
+  },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/transaction-owner"]),
 ]

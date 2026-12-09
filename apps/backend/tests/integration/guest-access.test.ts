@@ -27,7 +27,7 @@ import { ActivityService } from "../../src/features/activity"
 import { SavedMessagesRepository, SavedMessagesService, resolveSavedView } from "../../src/features/saved-messages"
 import { SearchRepository, resolveUserAccessibleStreamIds } from "../../src/features/search"
 import { MessageSearchRepository } from "@threahq/memory"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
+import { SyncLogRepository, appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
 import { StreamNotFoundError } from "../../src/lib/errors"
 import { botId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { setupTestDatabase, withTransaction } from "./setup"
@@ -687,7 +687,7 @@ describe("stream access without membership", () => {
         `SELECT nextval('outbox_id_seq') AS id FROM generate_series(1, $1)`,
         [entries.length]
       )
-      await SyncLogRepository.appendForWorkspace(
+      await appendToSyncLog(
         pool,
         workspace,
         entries.map((entry, index) => ({ ...entry, outboxEventId: BigInt(reserved.rows[index].id) }))

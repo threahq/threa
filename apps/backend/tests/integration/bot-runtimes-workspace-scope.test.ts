@@ -275,9 +275,11 @@ describe("Bot runtime workspace scope (INV-8)", () => {
       })
 
       const recorded = await reachedThrough(async (ws) => {
-        const result = await BotInvocationRepository.insertIdempotent(
-          pool,
-          recordingParams({ id: botInvocationId(), workspaceId: ws, stream, source, bot, revision: 2 })
+        const result = await withTransaction(pool, (client) =>
+          BotInvocationRepository.insertIdempotent(
+            client,
+            recordingParams({ id: botInvocationId(), workspaceId: ws, stream, source, bot, revision: 2 })
+          )
         )
         return { id: result.invocation.id, wasNewlyInserted: result.wasNewlyInserted }
       })

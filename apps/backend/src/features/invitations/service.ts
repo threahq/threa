@@ -262,17 +262,11 @@ export class InvitationService {
       const failed: AcceptPendingResult["failed"] = []
       for (const invitation of pending) {
         try {
-          await client.query("SAVEPOINT accept_inv")
-          const workspaceId = await this.acceptInvitationInTransaction(
-            client,
-            invitation.workspaceId,
-            invitation.id,
-            identity
+          const workspaceId = await withTransaction(client, (savepoint) =>
+            this.acceptInvitationInTransaction(savepoint, invitation.workspaceId, invitation.id, identity)
           )
-          await client.query("RELEASE SAVEPOINT accept_inv")
           if (workspaceId) accepted.push(workspaceId)
         } catch (error) {
-          await client.query("ROLLBACK TO SAVEPOINT accept_inv")
           logger.error({ err: error, invitationId: invitation.id, email }, "Failed to accept invitation")
           failed.push({
             invitationId: invitation.id,

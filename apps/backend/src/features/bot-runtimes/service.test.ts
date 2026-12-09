@@ -124,10 +124,6 @@ describe("BotRuntimeService outbox emission", () => {
     return spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn(fakeQuerier as never))
   }
 
-  function patchWithClient() {
-    return spyOn(db, "withClient").mockImplementation(async (_pool, fn) => fn(fakeQuerier as never))
-  }
-
   describe("createInvocation", () => {
     it("emits bot_invocation:available when the row is freshly inserted", async () => {
       patchWithTransaction()
@@ -334,7 +330,7 @@ describe("BotRuntimeService outbox emission", () => {
 
   describe("getBootstrapForRuntime", () => {
     it("returns activeActorByStream and activeSessionLinks alongside invocations", async () => {
-      patchWithClient()
+      patchWithTransaction()
       const actor: StreamActiveActor = {
         id: "saa_1",
         workspaceId: "ws_1",

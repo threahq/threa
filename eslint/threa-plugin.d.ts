@@ -50,3 +50,7 @@ export declare function backendPackageLintConfig(opts: {
   tsPlugin: unknown
   scopeColumn?: string
 }): Linter.Config[]
+
+export declare const transactionConnectHolders: Record<string, string>
+export declare const TRANSACTION_OWNER_RULE: Linter.RuleEntry
+export declare function transactionOwnerExemptions(packageDir: string): string[]

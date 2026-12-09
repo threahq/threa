@@ -1,5 +1,5 @@
 export { SyncLogRepository, type SyncLogEntryInput, type SyncLogEntry } from "./repository"
-export { SyncService, type CatchUpResult } from "./service"
+export { SyncService, appendToSyncLog, type CatchUpResult } from "./service"
 export { sanitizeSyncEntries } from "./sanitize"
 export { createSyncHandlers } from "./handlers"
 export { SyncLogReconciliationWorker, type SyncLogReconciliationWorkerConfig } from "./reconciliation-worker"

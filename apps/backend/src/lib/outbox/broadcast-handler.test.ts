@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { OutboxRepository } from "./repository"
 import { mockCursorLock } from "./cursor-lock.test-helper"
 import { BroadcastHandler } from "./broadcast-handler"
-import { SyncLogRepository } from "../../features/sync"
+import * as syncModule from "../../features/sync"
 import * as workspacesModule from "../../features/workspaces"
 import { UserRepository } from "../../features/workspaces"
 import type { ProcessResult } from "@threahq/backend-common"
@@ -86,7 +86,7 @@ describe("BroadcastHandler", () => {
     // The handler sequences each batch into the sync log before emitting;
     // routing tests don't exercise the DB, so resolve with no assigned sync
     // ids (payloads pass through unchanged).
-    spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map())
   })
 
@@ -125,7 +125,7 @@ describe("BroadcastHandler", () => {
     const audienceSpy = spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(
       new Map([["usr_alice", ["usr_guest"]]])
     )
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -152,7 +152,7 @@ describe("BroadcastHandler", () => {
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
     spyOn(UserRepository, "findById").mockResolvedValue({ id: "usr_alice", role: "member" } as never)
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map([["usr_alice", ["usr_new_guest"]]]))
-    spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(
+    spyOn(syncModule, "appendToSyncLog").mockResolvedValue(
       new Map([[1n, { syncId: 7n, groups: ["permission:workspace:browse", "user:usr_alice", "user:usr_old_guest"] }]])
     )
 
@@ -230,7 +230,7 @@ describe("BroadcastHandler", () => {
       actorType: "user",
     })
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([message, docUpdate])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -439,7 +439,7 @@ describe("BroadcastHandler", () => {
     const event3 = makeEvent(3n, "stream:activity", { workspaceId: "ws_1", streamId: "stream_1" })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event1, event2, event3])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockImplementation(
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockImplementation(
       async (_pool, _workspaceId, entries) =>
         new Map(entries.map((e, i) => [e.outboxEventId, { syncId: BigInt(100 + i), groups: e.groups }]))
     )
@@ -478,7 +478,7 @@ describe("BroadcastHandler", () => {
     })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -497,7 +497,7 @@ describe("BroadcastHandler", () => {
     const event = makeEvent(1n, "message:created", { workspaceId: "ws_1", streamId: "stream_1", event: { id: "e1" } })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
-    spyOn(SyncLogRepository, "appendForWorkspace").mockRejectedValue(new Error("sync log unavailable"))
+    spyOn(syncModule, "appendToSyncLog").mockRejectedValue(new Error("sync log unavailable"))
 
     let result: ProcessResult | undefined
     const completed = mockCursorLock((r) => {

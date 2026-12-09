@@ -20,7 +20,7 @@ import type {
   BotRuntimeStatus,
   BotTrait,
 } from "@threahq/types"
-import { withClient, withTransaction } from "../../db"
+import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { endSessionLinksForStreams } from "./session-archive"
 import { BotRepository, type Bot } from "../public-api"
@@ -1275,7 +1275,7 @@ export class BotRuntimeService {
   }
 
   private async cancelInvocationsForDeletedSourceInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string },
     options: { locksHeld?: boolean } = {}
   ): Promise<number> {
@@ -1326,7 +1326,7 @@ export class BotRuntimeService {
   }
 
   private async insertCanonicalRoute(
-    db: Querier,
+    db: PoolClient,
     source: InvocationSourceState,
     sourceMessageId: string,
     route: CanonicalInvocationRoute,
@@ -1436,7 +1436,7 @@ export class BotRuntimeService {
   }
 
   private async reconcileInvocationSourceInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string },
     options: { locksHeld?: boolean; source?: InvocationSourceState | null } = {}
   ): Promise<Array<{ botId: string; streamId: string; rootStreamId: string; contentMarkdown: string }>> {
@@ -1529,7 +1529,7 @@ export class BotRuntimeService {
    * Returns false when the router would not deliver the message to this bot.
    */
   async enqueueMessageInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string; botId: string }
   ): Promise<boolean> {
     await BotInvocationRepository.lockSource(db, params)
@@ -1558,7 +1558,7 @@ export class BotRuntimeService {
    * call, and so dispatch can report the turn as deduplicated.
    */
   async createInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       rootStreamId: string
@@ -1662,9 +1662,9 @@ export class BotRuntimeService {
     const lookbackFloor = new Date(now.getTime() - 24 * 60 * 60 * 1000)
     const cursor = params.sinceCursor ?? null
     const since = cursor && cursor > lookbackFloor && cursor <= now ? cursor : lookbackFloor
-    return withClient(this.pool, async (db) => {
-      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-      try {
+    return withTransaction(
+      this.pool,
+      async (db) => {
         const bootstrap = await BotInvocationRepository.findBootstrapInvocations(db, {
           workspaceId: params.workspaceId,
           botId: params.botId,
@@ -1690,7 +1690,6 @@ export class BotRuntimeService {
           botId: params.botId,
           limit: E2E_GRANT_BOOTSTRAP_LIMIT,
         })
-        await db.query("COMMIT")
         return {
           serverGeneratedAt: now,
           available: bootstrap.available,
@@ -1700,11 +1699,9 @@ export class BotRuntimeService {
           activeSessionLinks,
           e2eGrantedStreamIds,
         }
-      } catch (err) {
-        await db.query("ROLLBACK").catch(() => {})
-        throw err
-      }
-    })
+      },
+      { isolation: "repeatable read", readOnly: true }
+    )
   }
 
   async startInvocationSessionInTransaction(
@@ -2019,7 +2016,7 @@ export class BotRuntimeService {
   }
 
   async findActiveClaimForUpdate(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2034,7 +2031,7 @@ export class BotRuntimeService {
   }
 
   async findActiveClaimForUpdateByToken(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; botId: string; invocationId: string; claimToken: string }
   ): Promise<BotInvocation | null> {
     return this.findActiveClaimForUpdate(db, params)
@@ -2082,7 +2079,7 @@ export class BotRuntimeService {
     )
   }
 
-  async reconcileStaleCompletionInTransaction(db: Querier, claim: BotInvocation): Promise<void> {
+  async reconcileStaleCompletionInTransaction(db: PoolClient, claim: BotInvocation): Promise<void> {
     const source =
       claim.trigger === "session-control" || claim.trigger === "runtime-origin"
         ? null
@@ -2114,7 +2111,7 @@ export class BotRuntimeService {
   }
 
   async renewInvocationClaimInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2238,7 +2235,7 @@ export class BotRuntimeService {
   // `instanceId` is optional: the sealed bot completion authenticates by the
   // per-claim callback token and omits it (see `completeClaim`).
   async completeInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2265,7 +2262,7 @@ export class BotRuntimeService {
   }
 
   async failInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
