@@ -86,6 +86,7 @@ import type {
   AgentSessionSubstepPayload,
   AgentActivityStartedPayload,
   AgentActivityEndedPayload,
+  SessionTerminalPayload,
   ActivityCreatedPayload,
   ActivityReadPayload,
   SavedUpsertedPayload,
@@ -1851,22 +1852,10 @@ export function registerWorkspaceSocketHandlers(
       clearAgentSession(workspaceId, payload.sessionId)
     })
 
-  // agent_session:completed/failed reach this socket in two shapes: the
-  // stream-scoped outbox form `{ workspaceId, streamId, event }`, and a flat
-  // session-room form `{ sessionId }` (trace-emitter/orphan-cleanup/enclave/
-  // public-api) delivered whenever the trace dialog holds the session room open
-  // on this same shared socket. Read the id from either and remove by it —
-  // removal is stream-agnostic and a no-op for an id this workspace never tracked.
-  const handleAgentSessionEndedActivity = (payload: {
-    workspaceId?: string
-    streamId?: string
-    event?: StreamEvent
-    sessionId?: string
-  }) =>
+  const handleAgentSessionEndedActivity = (payload: SessionTerminalPayload) =>
     enqueueAgentActivity(() => {
-      if (payload.workspaceId !== undefined && payload.workspaceId !== workspaceId) return
-      const sessionId = (payload.event?.payload as { sessionId?: string } | undefined)?.sessionId ?? payload.sessionId
-      if (!sessionId) return
+      if (payload.workspaceId !== workspaceId) return
+      const { sessionId } = payload.event.payload
       appliedSubstepAt.delete(sessionId)
       removeAgentSession(workspaceId, sessionId)
     })

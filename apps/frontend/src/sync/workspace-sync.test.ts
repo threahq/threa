@@ -3771,7 +3771,7 @@ describe("agent-activity sidebar socket handlers", () => {
     await db.streams.clear()
   })
 
-  it("upserts on started (wrapped outbox shape), resolving the channel root, and removes on the flat session-room completed shape", async () => {
+  it("upserts on started, resolving the channel root, and removes on completed", async () => {
     await putStream("stream_ch", null)
     const queryClient = new QueryClient()
     const { socket, emitAsync } = createTestSocket()
@@ -3785,8 +3785,11 @@ describe("agent-activity sidebar socket handlers", () => {
 
     expect(getAgentActivityForStream("ws_1", "stream_ch").map((s) => s.sessionId)).toEqual(["sess_1"])
 
-    // Flat session-room shape (trace dialog open on the shared socket).
-    await emitAsync("agent_session:completed", { sessionId: "sess_1" })
+    await emitAsync("agent_session:completed", {
+      workspaceId: "ws_1",
+      streamId: "stream_ch",
+      event: { payload: { sessionId: "sess_1" } },
+    })
     expect(getAgentActivityForStream("ws_1", "stream_ch")).toEqual([])
 
     cleanup()

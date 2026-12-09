@@ -27,7 +27,7 @@ function fakeIo() {
 }
 
 describe("failSessionWithLifecycle", () => {
-  it("marks FAILED only from RUNNING and emits the failed lifecycle (stream event + outbox + session room)", async () => {
+  it("marks FAILED only from RUNNING and emits the failed lifecycle (stream event + outbox)", async () => {
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
     const tx = {} as never
     spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
@@ -36,7 +36,7 @@ describe("failSessionWithLifecycle", () => {
     spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([{}, {}] as never)
     const insertEvent = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
     const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    const { io, emit } = fakeIo()
+    const { io } = fakeIo()
 
     const won = await failSessionWithLifecycle(pool, io, ORPHAN, ERROR)
 
@@ -51,9 +51,6 @@ describe("failSessionWithLifecycle", () => {
       payload: { sessionId: "session_1", stepCount: 2, error: ERROR },
     })
     expect(insertOutbox.mock.calls[0]![1]).toBe("agent_session:failed")
-    // And a live-open trace dialog (session room) is updated directly.
-    expect(io.to).toHaveBeenCalledWith("ws:ws_1:agent_session:session_1")
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:failed")).toBe(true)
   })
 
   it("does not emit when the session already left RUNNING (lost the race)", async () => {

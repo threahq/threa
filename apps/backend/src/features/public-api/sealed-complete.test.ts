@@ -60,17 +60,7 @@ function createResponse() {
   return { res, payloads }
 }
 
-function createEmitSpy() {
-  const emitted: { room: string; event: string; payload: unknown }[] = []
-  const io = {
-    to: (room: string) => ({
-      emit: (event: string, payload: unknown) => {
-        emitted.push({ room, event, payload })
-      },
-    }),
-  } as unknown as PublicApiDeps["io"]
-  return { io, emitted }
-}
+const io = { to: () => ({ emit: () => {} }) } as unknown as PublicApiDeps["io"]
 
 function arrange(
   opts: {
@@ -121,7 +111,6 @@ function arrange(
     reconcileStaleCompletionInTransaction,
     completeInvocationInTransaction,
   }
-  const { io, emitted } = createEmitSpy()
   const handlers = createPublicApiHandlers({
     eventService: {
       createMessageForPrincipalInTransaction: createMessageInTransaction,
@@ -141,7 +130,6 @@ function arrange(
   })
   return {
     handlers,
-    emitted,
     createMessageInTransaction,
     completeInvocationInTransaction,
     insertEvent,
@@ -170,14 +158,8 @@ describe("completeBotInvocationSealed", () => {
   afterEach(() => mock.restore())
 
   it("persists the sealed reply, flips the claim, and finalizes the session", async () => {
-    const {
-      handlers,
-      emitted,
-      createMessageInTransaction,
-      completeInvocationInTransaction,
-      insertEvent,
-      insertOutbox,
-    } = arrange()
+    const { handlers, createMessageInTransaction, completeInvocationInTransaction, insertEvent, insertOutbox } =
+      arrange()
     const { res, payloads } = createResponse()
 
     await handlers.completeBotInvocationSealed(
@@ -204,8 +186,7 @@ describe("completeBotInvocationSealed", () => {
       eventType: "agent_session:completed",
       payload: expect.objectContaining({ sessionId: "binv_1", messageCount: 1 }),
     })
-    expect(insertOutbox).toHaveBeenCalled()
-    expect(emitted.map((e) => e.event)).toContain("agent_session:completed")
+    expect(insertOutbox).toHaveBeenCalledWith(expect.anything(), "agent_session:completed", expect.anything())
     expect((payloads[0] as { data: { messageId: string } }).data.messageId).toBe("msg_reply")
   })
 

@@ -1,6 +1,7 @@
 import type { AgentSessionStatus, AgentStepType, AuthoredByKind, ToolVerificationStatus } from "./constants"
 import type { AgentToolEffect } from "./tool-effects"
 import type { AISpendDenialReason } from "./api"
+import type { StreamEvent } from "./domain"
 
 export const TRACE_SOURCE_TYPES = ["web", "workspace", "workspace_message", "workspace_memo", "github"] as const
 export type TraceSourceType = (typeof TRACE_SOURCE_TYPES)[number]
@@ -254,7 +255,9 @@ export interface StepVerificationPayload {
 }
 
 export interface SessionTerminalPayload {
-  sessionId: string
+  workspaceId: string
+  streamId: string
+  event: StreamEvent & { payload: Pick<AgentSessionCompletedPayload | AgentSessionFailedPayload, "sessionId"> }
 }
 
 /**

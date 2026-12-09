@@ -1231,9 +1231,6 @@ export function createPublicApiHandlers({
       return failSessionWithLifecycleInTransaction(client, params.session, params.stream, terminalError)
     })
     if (won) {
-      io.to(`ws:${params.stream.workspaceId}:agent_session:${params.session.id}`).emit("agent_session:failed", {
-        sessionId: params.session.id,
-      })
       emitAgentActivityEnded(io, {
         workspaceId: params.stream.workspaceId,
         streamId: params.stream.id,
@@ -2684,13 +2681,7 @@ export function createPublicApiHandlers({
       }
 
       const { message, sessionFinalized } = completion
-      // Live-update an open trace dialog (session room) the way the enclave/in-process
-      // completes do — the outbox broadcast does not reach the session room, so the
-      // dialog wouldn't otherwise transition until a refetch.
       if (sessionFinalized) {
-        io.to(`ws:${stream.workspaceId}:agent_session:${session.id}`).emit("agent_session:completed", {
-          sessionId: session.id,
-        })
         emitAgentActivityEnded(io, {
           workspaceId: stream.workspaceId,
           streamId: stream.id,
@@ -3000,8 +2991,7 @@ export function createPublicApiHandlers({
       }
       // Best-effort live frames for an open trace dialog, emitted after the
       // transaction releases its connection (INV-41) — the durable record is
-      // the rows + outbox event committed above. Synthesized steps first, then
-      // the terminal status, mirroring a reported run's ordering.
+      // the rows + outbox event committed above.
       if (sessionFinalized) {
         try {
           for (const step of synthesizedSteps) {
@@ -3010,9 +3000,6 @@ export function createPublicApiHandlers({
               step: serializeTraceStep(step),
             })
           }
-          io.to(`ws:${req.workspaceId!}:agent_session:${completed.id}`).emit("agent_session:completed", {
-            sessionId: completed.id,
-          })
           emitAgentActivityEnded(io, {
             workspaceId: req.workspaceId!,
             streamId: completed.responseStreamId,
@@ -3036,7 +3023,7 @@ export function createPublicApiHandlers({
     async failBotInvocation(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const data = validateRequest(failInvocationSchema, req.body)
-      const { failed, sessionFailed } = await withTransaction(pool, async (client) => {
+      const failed = await withTransaction(pool, async (client) => {
         const failed = await botRuntimeService.failInvocationInTransaction(client, {
           workspaceId: req.workspaceId!,
           botId: req.botApiKey!.botId,
@@ -3059,16 +3046,12 @@ export function createPublicApiHandlers({
         }
 
         const session = await AgentSessionRepository.findById(client, req.workspaceId!, failed.id)
-        if (!session || session.status !== AgentSessionStatuses.RUNNING) return { failed, sessionFailed: false }
-        const stream = await StreamRepository.findById(client, session.workspaceId, session.streamId)
-        const sessionFailed = await failSessionWithLifecycleInTransaction(client, session, stream, data.errorMessage)
-        return { failed, sessionFailed }
+        if (session?.status === AgentSessionStatuses.RUNNING) {
+          const stream = await StreamRepository.findById(client, session.workspaceId, session.streamId)
+          await failSessionWithLifecycleInTransaction(client, session, stream, data.errorMessage)
+        }
+        return failed
       })
-      if (sessionFailed) {
-        io.to(`ws:${req.workspaceId!}:agent_session:${failed.id}`).emit("agent_session:failed", {
-          sessionId: failed.id,
-        })
-      }
       emitAgentActivityEnded(io, {
         workspaceId: req.workspaceId!,
         streamId: failed.responseStreamId,

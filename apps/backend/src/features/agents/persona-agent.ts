@@ -804,30 +804,22 @@ export class PersonaAgent {
     }
 
     const finalizeSessionResult = (result: WithSessionResult): PersonaAgentResult => {
-      // Notify trace rooms about terminal status
       if (
         result.status === "completed" ||
         result.status === "failed" ||
         (result.status === "skipped" && result.sessionId)
       ) {
-        const trace = traceEmitter.forSession({
-          sessionId: result.sessionId!,
-          workspaceId,
-          streamId: sessionStreamId,
-          triggerMessageId: messageId,
-          personaName: persona.name,
-          parentStreamId,
-          parentMessageId,
-        })
-        if (result.status === "completed") {
-          trace.notifyCompleted()
-        } else if (result.status === "failed" && !result.willRetry) {
-          // A retryable attempt isn't terminal — don't flash the trace dialog red
-          // (the retry resumes this session). notifyActivityEnded still fires to stop
-          // the live ticker; the retry re-emits notifyActivityStarted.
-          trace.notifyFailed()
-        }
-        trace.notifyActivityEnded()
+        traceEmitter
+          .forSession({
+            sessionId: result.sessionId!,
+            workspaceId,
+            streamId: sessionStreamId,
+            triggerMessageId: messageId,
+            personaName: persona.name,
+            parentStreamId,
+            parentMessageId,
+          })
+          .notifyActivityEnded()
       }
 
       switch (result.status) {

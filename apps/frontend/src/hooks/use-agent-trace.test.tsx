@@ -13,6 +13,7 @@ import { useAgentTrace } from "./use-agent-trace"
 const WORKSPACE_ID = "ws_1"
 const SESSION_ID = "session_1"
 const SESSION_ROOM = `ws:${WORKSPACE_ID}:agent_session:${SESSION_ID}`
+const COMPLETED = { workspaceId: WORKSPACE_ID, streamId: "stream_1", event: { payload: { sessionId: SESSION_ID } } }
 
 type Handler = (payload: unknown) => void
 
@@ -191,7 +192,7 @@ describe("useAgentTrace", () => {
     // The re-armed subscription must keep receiving live events — including the
     // terminal one, which is what lets the dialog leave the "running" state.
     act(() => {
-      fire("agent_session:completed", { sessionId: SESSION_ID })
+      fire("agent_session:completed", COMPLETED)
     })
     expect(result.current.status).toBe("completed")
   })
@@ -211,7 +212,7 @@ describe("useAgentTrace", () => {
 
     act(() => {
       fire("agent_session:step:progress", { sessionId: SESSION_ID, stepId: "step_1", content: "partial reasoning" })
-      fire("agent_session:completed", { sessionId: SESSION_ID })
+      fire("agent_session:completed", COMPLETED)
     })
     expect(result.current.status).toBe("completed")
 

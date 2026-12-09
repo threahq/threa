@@ -233,7 +233,7 @@ export function useAgentTrace(workspaceId: string, sessionId: string): UseAgentT
 
   const handleCompleted = useCallback(
     (payload: SessionTerminalPayload) => {
-      if (payload?.sessionId !== sessionId) return
+      if (payload.event.payload.sessionId !== sessionId) return
       setTerminalStatus("completed")
     },
     [sessionId]
@@ -241,7 +241,7 @@ export function useAgentTrace(workspaceId: string, sessionId: string): UseAgentT
 
   const handleFailed = useCallback(
     (payload: SessionTerminalPayload) => {
-      if (payload?.sessionId !== sessionId) return
+      if (payload.event.payload.sessionId !== sessionId) return
       setTerminalStatus("failed")
     },
     [sessionId]

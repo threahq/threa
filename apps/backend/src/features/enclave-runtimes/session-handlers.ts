@@ -932,13 +932,6 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
         return true
       })
 
-      // Live-update an open trace dialog (session room) the way the in-process
-      // `trace.notifyCompleted()` does — the outbox broadcast does not reach the
-      // session room, so the dialog wouldn't otherwise transition until a refetch.
-      if (committed && stream) {
-        io.to(`ws:${stream.workspaceId}:agent_session:${id}`).emit("agent_session:completed", { sessionId: id })
-      }
-
       if (committed && stream && parsed.data.usage) {
         await recordEnclaveUsage(pool, costService, {
           session,

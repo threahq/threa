@@ -91,10 +91,7 @@ export async function failSessionWithLifecycle(
     failSessionWithLifecycleInTransaction(tx, session, stream, error, onFailed)
   )
 
-  // Live-update an open trace dialog (session room) the way the in-process
-  // `trace.notifyFailed()` does — the outbox does not reach the session room.
   if (won && stream) {
-    io.to(`ws:${stream.workspaceId}:agent_session:${sessionId}`).emit("agent_session:failed", { sessionId })
     emitAgentActivityEnded(io, {
       workspaceId: stream.workspaceId,
       streamId: stream.id,

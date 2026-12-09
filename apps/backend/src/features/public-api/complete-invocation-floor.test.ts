@@ -15,7 +15,7 @@ import { MessageRepository, type EventService } from "../messaging"
 // The synthesized-trace floor (N-6): a reply-only bot that never POSTed /steps
 // completes with a reconstructed context_received → message_sent trace, written
 // in the completion transaction so the completed event's stepCount matches the
-// rows, with the step frames emitted before the terminal status.
+// rows.
 
 function createResponse(): Response {
   const res = {} as Response
@@ -188,13 +188,8 @@ describe("completeBotInvocation synthesized-trace floor", () => {
     const completedEvent = insertEvent.mock.calls[0]?.[1] as unknown as { payload: Record<string, unknown> }
     expect(completedEvent.payload).toMatchObject({ sessionId: "binv_1", stepCount: 2, messageCount: 1 })
 
-    // Step frames land on the session room before the terminal status.
     const sessionRoomEvents = emitted.filter((e) => e.room === "ws:ws_1:agent_session:binv_1").map((e) => e.event)
-    expect(sessionRoomEvents).toEqual([
-      "agent_session:step:completed",
-      "agent_session:step:completed",
-      "agent_session:completed",
-    ])
+    expect(sessionRoomEvents).toEqual(["agent_session:step:completed", "agent_session:step:completed"])
     const stepFrames = emitted
       .filter((e) => e.event === "agent_session:step:completed")
       .map((e) => (e.payload as { step: { stepType: string } }).step.stepType)
@@ -273,7 +268,7 @@ describe("completeBotInvocation orphan recovery", () => {
   // renewed). When it later completes successfully its trace must end COMPLETED,
   // not stay stuck red — completion recovers the orphan false-positive.
   it("recovers a FAILED (orphaned) session to completed when the turn finishes", async () => {
-    const { handlers, req, emitted, completeSession } = arrangeCompletion({
+    const { handlers, req, insertEvent, completeSession } = arrangeCompletion({
       existingSteps: [{ id: "step_1", stepType: AgentStepTypes.TOOL_CALL }],
       sessionStatus: AgentSessionStatuses.FAILED,
     })
@@ -283,7 +278,7 @@ describe("completeBotInvocation orphan recovery", () => {
     expect(completeSession).toHaveBeenCalledTimes(1)
     expect(completeSession.mock.calls[0]?.slice(1, 3)).toEqual(["ws_1", "binv_1"])
     expect(completeSession.mock.calls[0]?.[3]).toMatchObject({ recoverFromFailed: true })
-    expect(emitted.some((e) => e.event === "agent_session:completed")).toBe(true)
+    expect(insertEvent.mock.calls[0]?.[1]).toMatchObject({ eventType: "agent_session:completed" })
   })
 })
 

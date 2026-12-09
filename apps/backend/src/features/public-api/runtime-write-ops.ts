@@ -312,12 +312,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           }
         : null
     })
-    if (terminalized) {
-      io.to(`ws:${terminalized.workspaceId}:agent_session:${terminalized.sessionId}`).emit("agent_session:failed", {
-        sessionId: terminalized.sessionId,
-      })
-      emitAgentActivityEnded(io, terminalized)
-    }
+    if (terminalized) emitAgentActivityEnded(io, terminalized)
   }
 
   async function recordSteps(params: RecordStepsParams): Promise<RecordStepsResult> {

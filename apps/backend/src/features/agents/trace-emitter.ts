@@ -179,20 +179,6 @@ export class SessionTrace {
     this.deps.io.to(this.sessionRoom).emit("agent_session:substep", payload)
   }
 
-  /** Notify session room that session completed. Socket only. */
-  notifyCompleted(): void {
-    this.deps.io.to(this.sessionRoom).emit("agent_session:completed", {
-      sessionId: this.params.sessionId,
-    })
-  }
-
-  /** Notify session room that session failed. Socket only. */
-  notifyFailed(): void {
-    this.deps.io.to(this.sessionRoom).emit("agent_session:failed", {
-      sessionId: this.params.sessionId,
-    })
-  }
-
   /** Notify the parent stream's room that agent activity started. For immediate inline indicator. */
   notifyActivityStarted(): void {
     if (!this.params.parentStreamId || !this.params.parentMessageId) return

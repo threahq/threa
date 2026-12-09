@@ -2,6 +2,8 @@ import type { Server } from "socket.io"
 import {
   StreamTypes,
   Visibilities,
+  type AgentSessionCompletedPayload,
+  type AgentSessionFailedPayload,
   WORKSPACE_PERMISSION_SCOPES,
   permissionsForRole,
   type WorkspacePermissionSlug,
@@ -78,6 +80,10 @@ export function docReadersGroup(docId: string): string {
 
 export function userGroup(userId: string): string {
   return `user:${userId}`
+}
+
+function agentSessionGroup(sessionId: string): string {
+  return `agent_session:${sessionId}`
 }
 
 /**
@@ -472,10 +478,16 @@ export function resolveDeliveryGroups(event: OutboxEvent): string[] | null {
       "agent_session:deleted",
     ])
   ) {
-    const { streamId, rootStreamId } = event.payload as { streamId: string; rootStreamId?: string }
-    return rootStreamId && rootStreamId !== streamId
-      ? [streamGroup(streamId), streamGroup(rootStreamId)]
-      : [streamGroup(streamId)]
+    const { streamId, rootStreamId } = event.payload
+    const groups =
+      rootStreamId && rootStreamId !== streamId
+        ? [streamGroup(streamId), streamGroup(rootStreamId)]
+        : [streamGroup(streamId)]
+    if (isOneOfOutboxEventType(event, ["agent_session:completed", "agent_session:failed"])) {
+      const { sessionId } = event.payload.event.payload as AgentSessionCompletedPayload | AgentSessionFailedPayload
+      groups.push(agentSessionGroup(sessionId))
+    }
+    return groups
   }
 
   // memo:created — the source stream's room, so a member of the room the memo

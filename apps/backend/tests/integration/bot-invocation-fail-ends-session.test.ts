@@ -25,7 +25,6 @@ describe("failBotInvocation ends the agent session", () => {
   let cleanup: () => Promise<void>
   let workspace: string
   let member: string
-  const emitted: Array<{ room: string; event: string; payload: unknown }> = []
 
   beforeAll(async () => {
     const isolated = await setupIsolatedTestDatabase("bot_invocation_fail_ends_session")
@@ -127,13 +126,7 @@ describe("failBotInvocation ends the agent session", () => {
   }
 
   function handlers() {
-    const io = {
-      to: (room: string) => ({
-        emit: (event: string, payload: unknown) => {
-          emitted.push({ room, event, payload })
-        },
-      }),
-    } as unknown as PublicApiDeps["io"]
+    const io = { to: () => ({ emit: () => {} }) } as unknown as PublicApiDeps["io"]
     return createPublicApiHandlers({
       pool,
       io,
@@ -192,11 +185,6 @@ describe("failBotInvocation ends the agent session", () => {
       invocation: { status: "failed", error_message: "provider exploded" },
       session: { status: AgentSessionStatuses.FAILED, error: "provider exploded" },
       failedEvents: [{ session_id: fixture.invocationId, error: "provider exploded" }],
-    })
-    expect(emitted).toContainEqual({
-      room: `ws:${workspace}:agent_session:${fixture.invocationId}`,
-      event: "agent_session:failed",
-      payload: { sessionId: fixture.invocationId },
     })
   })
 

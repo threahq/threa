@@ -464,7 +464,7 @@ describe("createEnclaveSessionHandlers.sealedSummary", () => {
 })
 
 describe("createEnclaveSessionHandlers.complete", () => {
-  it("records the sent ids, completes the session, and emits agent_session:completed", async () => {
+  it("records the sent ids, completes the session, and writes agent_session:completed to the outbox", async () => {
     spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue(SESSION)
     const complete = spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
     spyOn(StreamRepository, "findById").mockResolvedValue({ workspaceId: "ws_1" } as never)
@@ -477,8 +477,7 @@ describe("createEnclaveSessionHandlers.complete", () => {
     // No user message arrived during the turn → no follow-up dispatch.
     spyOn(StreamEventRepository, "getMessageSequence").mockResolvedValue(5n)
     spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
-    const { handlers, createMessage, io, emit, enqueueCatchUp, completeClaim, recordUsage, releaseClaim } =
-      makeHandlers()
+    const { handlers, createMessage, enqueueCatchUp, completeClaim, recordUsage, releaseClaim } = makeHandlers()
     const res = fakeRes()
 
     await handlers.complete(req("session_1", COMPLETE_BODY), res)
@@ -507,9 +506,6 @@ describe("createEnclaveSessionHandlers.complete", () => {
       payload: { sessionId: "session_1", messageCount: 2 },
     })
     expect(insertOutbox.mock.calls[0]![1]).toBe("agent_session:completed")
-    // And a live-open trace dialog (session room) is transitioned to completed.
-    expect(io.to).toHaveBeenCalledWith("ws:ws_1:agent_session:session_1")
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:completed")).toBe(true)
   })
 
   it("records the turn's token + cost usage against the workspace and invoking user", async () => {
@@ -656,7 +652,7 @@ describe("createEnclaveSessionHandlers.fail", () => {
     const updateStatus = spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(SESSION)
     const insertEvent = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
     const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    const { handlers, io, emit, failClaim, releaseClaim } = makeHandlers()
+    const { handlers, failClaim, releaseClaim } = makeHandlers()
     const res = fakeRes()
 
     await handlers.fail(req("session_1", FAIL_BODY), res)
@@ -685,9 +681,6 @@ describe("createEnclaveSessionHandlers.fail", () => {
       payload: { sessionId: "session_1", error: "Enclave session failed: AbortError" },
     })
     expect(insertOutbox.mock.calls[0]![1]).toBe("agent_session:failed")
-    // And a live-open trace dialog (session room) is transitioned to failed.
-    expect(io.to).toHaveBeenCalledWith("ws:ws_1:agent_session:session_1")
-    expect(emit.mock.calls.some((c) => c[0] === "agent_session:failed")).toBe(true)
   })
 })
 
