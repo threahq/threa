@@ -748,6 +748,33 @@ describe("runs T3 starts by itself", () => {
     expect(session.posts).toEqual([])
   })
 
+  test("posts a background update whose nested T3 item id exceeds the clientMessageId cap", async () => {
+    const { t3, session, runner } = setup()
+    await settledTurn(t3, session, runner)
+    await runner.watch()
+    t3.startInT3("thread_1")
+    const longItemId = `turn-item:${"runtime-request:".repeat(24)}38fbbfa4`
+    t3.script("run_2", [
+      {
+        status: "running",
+        items: [
+          item(2, "assistant_message", { runId: "run_2", itemId: longItemId, text: "THREA_UPDATE: Still reading." }),
+          item(3, "command_execution", { runId: "run_2", status: "running", text: "$ cat report.md" }),
+        ],
+      },
+    ])
+    await runner.watch()
+    await until(() => session.posts.length > 0)
+
+    expect(
+      session.posts.map((post) => ({
+        text: post.text,
+        withinCap: post.clientMessageId.length <= 128,
+        prefixed: post.clientMessageId.startsWith("t3upd-"),
+      }))
+    ).toEqual([{ text: "Still reading.", withinCap: true, prefixed: true }])
+  })
+
   test("posts the reply of a run started after a turn settled, and never re-posts the turn's own run", async () => {
     const { t3, session, runner } = setup()
     t3.script("run_1", [

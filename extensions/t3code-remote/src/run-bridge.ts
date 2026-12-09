@@ -164,6 +164,15 @@ function stepIdFor(itemId: string): string {
   return `t3_${createHash("sha256").update(itemId).digest("hex").slice(0, 32)}`
 }
 
+/** The API caps `clientMessageId` at 128 chars; T3 item ids run longer than that. */
+const CLIENT_MESSAGE_ID_MAX = 128
+
+function updateClientMessageId(itemId: string): string {
+  const id = `t3upd-${itemId}`
+  if (id.length <= CLIENT_MESSAGE_ID_MAX) return id
+  return `t3upd-${createHash("sha256").update(itemId).digest("hex").slice(0, 32)}`
+}
+
 function firstLine(text: string): string {
   return text.split("\n", 1)[0]!.trim()
 }
@@ -1339,7 +1348,7 @@ export class T3TurnRunner {
               try {
                 await this.session.postToInvocation(invocationId, {
                   content: text,
-                  clientMessageId: `t3upd-${item.itemId}`,
+                  clientMessageId: updateClientMessageId(item.itemId),
                 })
               } catch (error) {
                 if (!isTerminalPostError(error)) throw error
