@@ -15,7 +15,14 @@ function scrollerWithRowAt(rowTop: number, scrollTop = 800): HTMLElement {
 }
 
 describe("readHold", () => {
-  const hold = { id: "msg_held", offsetPx: 120, takenAt: 1000, contentTop: 920, scrollHeightPx: 2000 }
+  const hold = {
+    id: "msg_held",
+    offsetPx: 120,
+    takenAt: 1000,
+    contentTop: 920,
+    scrollHeightPx: 2000,
+    scrollTopPx: 800,
+  }
   const row = (offsetPx: number) => ({ id: "msg_held", offsetPx })
 
   it("tells a held row, a reflow above it, and an unstamped scroll apart", () => {
@@ -35,13 +42,29 @@ describe("readHold", () => {
   })
 
   it("treats a scroll that rides a content-size change as a reflow, not a reader jump", () => {
-    const scrolled = readHold(scrollerWithRowAt(-340, 1260), hold, 500)
-    const reflowed = readHold(scrollerWithRowAt(260), hold, 500)
+    const scrolledHold = { ...hold, offsetPx: -340, contentTop: 920, scrollTopPx: 1260 }
+    const held = readHold(scrollerWithRowAt(120), hold, 500)
     expect({
-      pureScroll: isReflowScroll(scrolled, 2000, hold.scrollHeightPx),
-      scrollWhileContentGrows: isReflowScroll(scrolled, 2032, hold.scrollHeightPx),
-      heldRow: isReflowScroll(reflowed, 2032, hold.scrollHeightPx),
-    }).toEqual({ pureScroll: false, scrollWhileContentGrows: true, heldRow: false })
+      held,
+      pureScroll: isReflowScroll(readHold(scrollerWithRowAt(-340, 1260), scrolledHold, 500), scrolledHold, 1260, 2000),
+      virtualizerShift: isReflowScroll(
+        readHold(scrollerWithRowAt(-352, 1272), scrolledHold, 500),
+        scrolledHold,
+        1272,
+        2012
+      ),
+      readerScrollWhileContentLoads: isReflowScroll(
+        readHold(scrollerWithRowAt(-480, 1400), scrolledHold, 500),
+        scrolledHold,
+        1400,
+        2032
+      ),
+    }).toEqual({
+      held: { state: "held", row: row(120) },
+      pureScroll: false,
+      virtualizerShift: true,
+      readerScrollWhileContentLoads: false,
+    })
   })
 
   it("voids the hold after a gesture, and when the row unmounts", () => {

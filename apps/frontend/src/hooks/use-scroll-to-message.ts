@@ -34,6 +34,7 @@ type DetachedHold = {
   takenAt: number
   contentTop: number | null
   scrollHeightPx: number
+  scrollTopPx: number
 }
 
 export function takeHold(el: HTMLElement, row: { id: string; offsetPx: number }): DetachedHold {
@@ -42,6 +43,7 @@ export function takeHold(el: HTMLElement, row: { id: string; offsetPx: number })
     takenAt: performance.now(),
     contentTop: row.offsetPx + el.scrollTop,
     scrollHeightPx: el.scrollHeight,
+    scrollTopPx: el.scrollTop,
   }
 }
 
@@ -58,8 +60,16 @@ export function readHold(el: HTMLElement, hold: DetachedHold, userInteractedAt: 
   return scrolled ? { state: "scrolled", row } : { state: "reflowed", row }
 }
 
-export function isReflowScroll(reading: HoldReading, contentHeightPx: number, heldContentHeightPx: number): boolean {
-  return reading.state === "scrolled" && contentHeightPx !== heldContentHeightPx
+export function isReflowScroll(
+  reading: HoldReading,
+  hold: DetachedHold,
+  scrollTopPx: number,
+  contentHeightPx: number
+): boolean {
+  if (reading.state !== "scrolled") return false
+  const scrollDelta = Math.abs(scrollTopPx - hold.scrollTopPx)
+  const heightDelta = Math.abs(contentHeightPx - hold.scrollHeightPx)
+  return heightDelta > 0 && Math.abs(scrollDelta - heightDelta) <= 2
 }
 
 export function isHoldCurrent(el: HTMLElement, hold: DetachedHold | null, userInteractedAt: number): boolean {
