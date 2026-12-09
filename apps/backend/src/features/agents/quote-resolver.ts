@@ -149,7 +149,8 @@ export function renderMessageWithQuoteContext(
   authorNames: Map<string, string>,
   depth: number = 0,
   maxDepth: number = DEFAULT_MAX_QUOTE_DEPTH,
-  pinnedVersions: PinnedQuoteVersions = new Map()
+  pinnedVersions: PinnedQuoteVersions = new Map(),
+  renderedStreamIds?: Set<string>
 ): string {
   const base = message.contentMarkdown
   if (depth >= maxDepth) return base
@@ -180,8 +181,10 @@ export function renderMessageWithQuoteContext(
       authorNames,
       depth + 1,
       maxDepth,
-      pinnedVersions
+      pinnedVersions,
+      renderedStreamIds
     )
+    renderedStreamIds?.add(quotedMessage.streamId)
     const version = quote.version === null ? "" : ` version="${quote.version}"`
 
     blocks.push(

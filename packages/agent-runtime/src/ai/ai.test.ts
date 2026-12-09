@@ -4,12 +4,12 @@ import { tool } from "ai"
 import {
   parseModelId,
   createAI,
-  AISpendDeniedError,
   applyCacheBreakpoints,
   modelKind,
   type CostRecorder,
   type SpendAdmissionRequest,
 } from "./ai"
+import { AISpendDeniedError } from "./errors"
 import { createModelRegistry } from "./model-registry"
 
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }

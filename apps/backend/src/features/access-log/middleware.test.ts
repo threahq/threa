@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import express from "express"
-import type { AddressInfo } from "node:net"
+import { connect, type AddressInfo } from "node:net"
 import { assertAuditCoverage, createAuditMiddleware } from "./middleware"
 import { setAuditSubjects } from "./subjects"
 import type { AccessLogService } from "./service"
@@ -196,5 +196,47 @@ describe("assertAuditCoverage", () => {
     app.post("/api/unlogged", (_req, res) => res.end())
 
     expect(() => assertAuditCoverage(app)).toThrow(/POST \/api\/unlogged/)
+  })
+})
+
+describe("audit() client abort", () => {
+  it("should record exactly one aborted row when the client disconnects mid-response", async () => {
+    const { service, rows } = recordingService()
+    const audit = createAuditMiddleware(service)
+    const app = express()
+    app.get(
+      "/api/workspaces/:workspaceId/export",
+      (req, _res, next) => {
+        req.user = { id: "usr_1" } as NonNullable<express.Request["user"]>
+        next()
+      },
+      audit("streams.bootstrap", "read"),
+      (_req, res) => {
+        res.write("partial")
+        setTimeout(() => res.end("rest"), 100)
+      }
+    )
+    const server = app.listen(0)
+    try {
+      const port = (server.address() as AddressInfo).port
+      await new Promise<void>((resolve, reject) => {
+        const socket = connect(port, "127.0.0.1", () => {
+          socket.write(`GET /api/workspaces/ws_1/export HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n`)
+        })
+        socket.once("data", () => {
+          socket.destroy()
+          resolve()
+        })
+        socket.once("error", reject)
+      })
+      await new Promise((r) => setTimeout(r, 300))
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
+
+    expect(rows.map((row) => ({ outcome: row.outcome, detail: row.detail }))).toEqual([
+      { outcome: "success", detail: { aborted: true } },
+    ])
   })
 })

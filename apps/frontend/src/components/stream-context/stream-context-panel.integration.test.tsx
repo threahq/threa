@@ -493,7 +493,7 @@ describe("StreamContextPanel", () => {
     expect(await screen.findByText("Hers")).toBeInTheDocument()
 
     await userEvent.click(screen.getByLabelText("Add search filter"))
-    await userEvent.click(await screen.findByText("From user"))
+    await userEvent.click(await screen.findByText("From"))
 
     expect(await screen.findByText("Mara")).toBeInTheDocument()
     expect(screen.getByText("Me")).toBeInTheDocument()

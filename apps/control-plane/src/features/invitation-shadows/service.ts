@@ -548,9 +548,9 @@ export class InvitationShadowService {
     workosUserId: string,
     roleSlug: WorkspaceInvitableRole
   ): Promise<void> {
-    const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(workspaceId)
-    if (!orgId) return
     try {
+      const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(workspaceId)
+      if (!orgId) return
       await this.workosOrgService.ensureOrganizationMembership({
         organizationId: orgId,
         userId: workosUserId,

@@ -17,8 +17,15 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useInputMode } from "@/hooks/use-input-mode"
-import { filterUsersOnly, useMentionables } from "@/hooks/use-mentionables"
-import { useWorkspaceStreams } from "@/stores/workspace-store"
+import { filterSearchMentionables, filterUsersOnly, useMentionables } from "@/hooks/use-mentionables"
+import {
+  useWorkspaceBots,
+  useWorkspacePersonas,
+  useWorkspaceStreams,
+  useWorkspaceUsers,
+} from "@/stores/workspace-store"
+import { createSlugResolvers } from "./use-message-search"
+import type { Mentionable } from "@/components/editor/triggers/types"
 import { FILTER_TYPE_OPTIONS } from "@/components/editor/triggers/filter-type-extension"
 import { STATUS_FILTER_OPTIONS } from "@/components/editor/triggers/status-filter-extension"
 import { formatISODate, getFutureDatePresets, getPastDatePresets } from "@/lib/dates"
@@ -37,8 +44,8 @@ interface FilterKindDef {
 }
 
 const FILTER_KINDS: FilterKindDef[] = [
-  { kind: "from", label: "From user", syntax: "from:@user", icon: User },
-  { kind: "with", label: "With user", syntax: "with:@user", icon: Users },
+  { kind: "from", label: "From", syntax: "from:@user", icon: User },
+  { kind: "with", label: "With", syntax: "with:@user", icon: Users },
   { kind: "in-channel", label: "In channel", syntax: "in:#channel", icon: Hash },
   { kind: "in-dm", label: "In DM with", syntax: "in:@user", icon: MessageCircle },
   { kind: "type", label: "Stream type", syntax: "is:thread", icon: Layers },
@@ -182,11 +189,42 @@ function FilterValuePicker({
 }) {
   switch (kind) {
     case "from":
-      return <UserPicker userIds={userIds} includeHostCopies onSelect={(slug) => onCommit("from", slug)} />
+      return (
+        <UserPicker
+          workspaceId={workspaceId}
+          resolves="actor"
+          userIds={userIds}
+          includeHostCopies
+          filter={filterSearchMentionables}
+          placeholder={MIXED_PICKER_PLACEHOLDER}
+          emptyText={MIXED_PICKER_EMPTY}
+          onSelect={(slug) => onCommit("from", slug)}
+        />
+      )
     case "with":
-      return <UserPicker userIds={userIds} onSelect={(slug) => onCommit("with", slug)} />
+      return (
+        <UserPicker
+          workspaceId={workspaceId}
+          resolves="actor"
+          userIds={userIds}
+          filter={filterWithParticipants}
+          placeholder={MIXED_PICKER_PLACEHOLDER}
+          emptyText={MIXED_PICKER_EMPTY}
+          onSelect={(slug) => onCommit("with", slug)}
+        />
+      )
     case "in-dm":
-      return <UserPicker userIds={userIds} onSelect={(slug) => onCommit("in", slug)} />
+      return (
+        <UserPicker
+          workspaceId={workspaceId}
+          resolves="user"
+          userIds={userIds}
+          filter={filterUsersOnly}
+          placeholder="Search users..."
+          emptyText="No users found."
+          onSelect={(slug) => onCommit("in", slug)}
+        />
+      )
     case "in-channel":
       return <ChannelPicker workspaceId={workspaceId} onSelect={(slug) => onCommit("in", `#${slug}`)} />
     case "type":
@@ -199,28 +237,54 @@ function FilterValuePicker({
   }
 }
 
+function filterWithParticipants(items: Mentionable[], query: string): Mentionable[] {
+  return filterSearchMentionables(
+    items.filter((item) => item.type !== "bot"),
+    query
+  )
+}
+
+const MIXED_PICKER_PLACEHOLDER = "Search people and agents..."
+const MIXED_PICKER_EMPTY = "No matches found"
+
 function UserPicker({
+  workspaceId,
+  resolves,
   onSelect,
   userIds,
   includeHostCopies,
+  filter,
+  placeholder,
+  emptyText,
 }: {
+  workspaceId: string
+  resolves: "actor" | "user"
   onSelect: (slug: string) => void
   userIds?: ReadonlySet<string>
   includeHostCopies?: boolean
+  filter: (items: Mentionable[], query: string) => Mentionable[]
+  placeholder: string
+  emptyText: string
 }) {
   const { mentionables } = useMentionables(undefined, { includeHostCopies })
+  const users = useWorkspaceUsers(workspaceId)
+  const personas = useWorkspacePersonas(workspaceId)
+  const bots = useWorkspaceBots(workspaceId)
   const [search, setSearch] = useState("")
 
   const filtered = useMemo(() => {
-    const scoped = userIds ? mentionables.filter((item) => userIds.has(item.id)) : mentionables
-    return filterUsersOnly(scoped, search)
-  }, [mentionables, search, userIds])
+    const resolvers = createSlugResolvers(users, personas, bots)
+    const resolve = resolves === "actor" ? resolvers.resolveActorSlug : resolvers.resolveUserSlug
+    const resolvable = mentionables.filter((item) => resolve(item.slug) === item.id)
+    const scoped = userIds ? resolvable.filter((item) => userIds.has(item.id)) : resolvable
+    return filter(scoped, search)
+  }, [mentionables, users, personas, bots, resolves, search, userIds, filter])
 
   return (
     <Command shouldFilter={false}>
-      <CommandInput placeholder="Search users..." value={search} onValueChange={setSearch} autoFocus />
+      <CommandInput placeholder={placeholder} value={search} onValueChange={setSearch} autoFocus />
       <CommandList className="max-h-[min(60vh,300px)] overscroll-contain">
-        <CommandEmpty>No users found.</CommandEmpty>
+        <CommandEmpty>{emptyText}</CommandEmpty>
         <CommandGroup>
           {filtered.slice(0, PICKER_RESULT_CAP).map((item) => (
             <CommandItem key={item.id} value={item.id} onSelect={() => onSelect(item.slug)}>

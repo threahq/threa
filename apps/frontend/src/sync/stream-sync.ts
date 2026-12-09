@@ -1,9 +1,11 @@
+import { activityKeys } from "@/hooks/use-activity"
 import { db, getActiveDb, sequenceToNum, type CachedEvent, type ThreaDatabase, type AccountWriteContext } from "@/db"
 import { mergeStreamByRevision, persistStreamByRevision, withStreamRevisions } from "@/lib/title-merge"
 import { getAccountGeneration, isNoOpRewrite, putEventsBounded } from "@/db/event-writes"
 import {
   StreamTypes,
   THREAD_ANCHORABLE_EVENT_TYPES,
+  type Activity,
   type StreamEvent,
   type Stream,
   type StreamBootstrap,
@@ -50,6 +52,7 @@ import {
   applyMovedSourceOrdinal,
   dropMessageActivities,
   dropReactionActivity,
+  isReactionActivity,
   rehomeActivities,
 } from "./unread-counters"
 import { upsertActiveCall, updateCallParticipants } from "@/stores/active-calls-store"
@@ -934,14 +937,38 @@ export async function updateMemoEmbedSummary(
     })
     .modify((event) => {
       const payload = event.payload as { memoEmbeds?: MemoEmbedSummary[] }
-      event.payload = {
-        ...payload,
-        memoEmbeds: (payload.memoEmbeds ?? []).map((entry) => (entry.memoId === summary.memoId ? summary : entry)),
-      }
+      event.payload = { ...payload, memoEmbeds: replaceMemoEmbed(payload.memoEmbeds ?? [], summary) }
       const now = Date.now()
       event._cachedAt = now
       event._patchedAt = now
     })
+  await db.conversationMessages
+    .where("workspaceId")
+    .equals(workspaceId)
+    .filter((row) => row.memoEmbeds?.some((entry) => entry.memoId === summary.memoId) ?? false)
+    .modify((row) => {
+      row.memoEmbeds = replaceMemoEmbed(row.memoEmbeds ?? [], summary)
+      row._cachedAt = Date.now()
+    })
+}
+
+function replaceMemoEmbed(embeds: MemoEmbedSummary[], summary: MemoEmbedSummary): MemoEmbedSummary[] {
+  return embeds.map((entry) => (entry.memoId === summary.memoId ? summary : entry))
+}
+
+function mergeEditedMemoEmbeds(
+  prior: MemoEmbedSummary[] | undefined,
+  edited: MemoEmbedSummary[] | undefined
+): MemoEmbedSummary[] {
+  return (edited ?? []).map((entry) => {
+    const match = prior?.find((x) => x.memoId === entry.memoId)
+    if (!match) return entry
+    const priorIsNewer =
+      match.version !== undefined && entry.version !== undefined
+        ? match.version > entry.version
+        : Date.parse(match.updatedAt) > Date.parse(entry.updatedAt)
+    return priorIsNewer ? match : entry
+  })
 }
 
 export async function updateMessageEvent(
@@ -1396,23 +1423,16 @@ function bindStreamSocketHandlers(
         ...p,
         contentJson: editPayload.contentJson,
         contentMarkdown: editPayload.contentMarkdown,
-        memoEmbeds: (editPayload.memoEmbeds ?? []).map((entry) => {
-          const prior = (p.memoEmbeds as MemoEmbedSummary[] | undefined)?.find((x) => x.memoId === entry.memoId)
-          if (!prior) return entry
-          const priorIsNewer =
-            prior.version !== undefined && entry.version !== undefined
-              ? prior.version > entry.version
-              : Date.parse(prior.updatedAt) > Date.parse(entry.updatedAt)
-          return priorIsNewer ? prior : entry
-        }),
+        memoEmbeds: mergeEditedMemoEmbeds(p.memoEmbeds as MemoEmbedSummary[] | undefined, editPayload.memoEmbeds),
         editedAt: editEvent.createdAt,
       }))
       await writeSlotCarrier({ database: db, workspaceId, streamId, carrier: payload, mode: "merge", cachedAt: now })
     })
-    await patchConversationMessage(workspaceId, editPayload.messageId, {
+    await patchConversationMessage(workspaceId, editPayload.messageId, (row) => ({
       contentMarkdown: editPayload.contentMarkdown,
       editedAt: editEvent.createdAt,
-    })
+      ...(editPayload.memoEmbeds ? { memoEmbeds: mergeEditedMemoEmbeds(row.memoEmbeds, editPayload.memoEmbeds) } : {}),
+    }))
 
     const editedEvent = await db.events
       .where("[workspaceId+streamId+eventType]")
@@ -1524,8 +1544,10 @@ function bindStreamSocketHandlers(
   const handleReactionRemoved = async (payload: ReactionPayload) => {
     await applyReactionEvent(workspaceId, { ...payload, streamId }, "removed")
 
-    commitCounterMutation(queryClient, workspaceId, (s) =>
-      dropReactionActivity(s, { messageId: payload.messageId, actorId: payload.userId, emoji: payload.emoji })
+    const match = { messageId: payload.messageId, actorId: payload.userId, emoji: payload.emoji }
+    commitCounterMutation(queryClient, workspaceId, (s) => dropReactionActivity(s, match))
+    queryClient.setQueriesData<Activity[]>({ queryKey: activityKeys.list(workspaceId) }, (old) =>
+      old?.filter((a) => !isReactionActivity(a, match))
     )
   }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, mock, spyOn } from "bun:test"
-import { createAI, AISpendDeniedError, type CostRecorder } from "./ai"
+import { createAI, type CostRecorder } from "./ai"
+import { AISpendDeniedError } from "./errors"
 import { DECISIONS_ENDPOINTS, type DecisionsResult } from "./decisions"
 
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }

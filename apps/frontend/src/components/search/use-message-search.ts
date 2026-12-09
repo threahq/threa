@@ -37,6 +37,22 @@ export interface MessageSearchState {
   recordResultClick: (target: SearchClickTarget) => void
 }
 
+interface SlugOwner {
+  id: string
+  slug: string | null
+}
+
+export function createSlugResolvers(
+  users: readonly SlugOwner[],
+  personas: readonly SlugOwner[],
+  bots: readonly SlugOwner[]
+) {
+  const resolveUserSlug = (slug: string) => users.find((u) => u.slug === slug)?.id ?? null
+  const resolveActorSlug = (slug: string) =>
+    resolveUserSlug(slug) ?? personas.find((p) => p.slug === slug)?.id ?? bots.find((b) => b.slug === slug)?.id ?? null
+  return { resolveUserSlug, resolveActorSlug }
+}
+
 export function useMessageSearch(
   workspaceId: string,
   query: string,
@@ -62,12 +78,7 @@ export function useMessageSearch(
   const apiFilters = useMemo((): SearchFilters => {
     const filters: SearchFilters = {}
 
-    const resolveUserSlug = (slug: string) => users.find((u) => u.slug === slug)?.id ?? null
-    const resolveActorSlug = (slug: string) =>
-      resolveUserSlug(slug) ??
-      personas.find((p) => p.slug === slug)?.id ??
-      bots.find((b) => b.slug === slug)?.id ??
-      null
+    const { resolveUserSlug, resolveActorSlug } = createSlugResolvers(users, personas, bots)
     const resolveStreamSlug = (slug: string) => streams.find((s) => s.slug === slug)?.id ?? null
 
     for (const filter of parsedFilters) {

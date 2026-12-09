@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
@@ -638,7 +639,9 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
         const text = await fetchAttachmentText(current.url)
         await navigator.clipboard.writeText(text)
         ok = true
-      } catch {}
+      } catch {
+        toast.error("Failed to copy text")
+      }
     }
     if (!ok) return
     setCopyDone(true)

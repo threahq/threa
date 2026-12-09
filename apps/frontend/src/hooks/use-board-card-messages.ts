@@ -515,6 +515,7 @@ export function useBoardCardMessages(
         reactions: row.reactions,
         attachments: row.attachments,
         linkPreviews: row.linkPreviews,
+        memoEmbeds: row.memoEmbeds,
         createdAt: row.createdAt,
         editedAt: row.editedAt,
         deletedAt: row.deletedAt ?? null,

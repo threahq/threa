@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest"
+import { waitFor } from "@testing-library/react"
 import { QueryClient } from "@tanstack/react-query"
 import type { Socket } from "socket.io-client"
-import type { BoardPostMessage } from "@threahq/types"
+import type { BoardPostMessage, MemoEmbedSummary } from "@threahq/types"
 import { db } from "@/db"
 import { registerStreamSocketHandlers } from "./stream-sync"
 import { seedConversationMessages, resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
@@ -62,6 +63,16 @@ const cachedShape = (overrides: Partial<BoardPostMessage> = {}) => ({
   workspaceId: WS,
 })
 
+const memo = (title: string, version: number): MemoEmbedSummary => ({
+  memoId: "memo_1",
+  title,
+  knowledgeType: "decision" as MemoEmbedSummary["knowledgeType"],
+  memoType: "message" as MemoEmbedSummary["memoType"],
+  tags: [title],
+  updatedAt: "2026-07-01T10:00:00.000Z",
+  version,
+})
+
 let emit: ReturnType<typeof createTestSocket>["emit"]
 let cleanup: () => void
 
@@ -116,6 +127,36 @@ describe("live patches mirror onto the conversation backfill store", () => {
       own: cachedShape({ contentMarkdown: "edited body", editedAt: "2026-07-02T10:00:00.000Z" }),
       other: { ...cachedShape(), workspaceId: "ws_other" },
     })
+  })
+
+  it("should apply the edit's memo summaries to the backfill row when message:edited carries them", async () => {
+    await emit("message:edited", {
+      workspaceId: WS,
+      streamId: STREAM,
+      event: {
+        id: "evt_edit",
+        streamId: STREAM,
+        sequence: "2",
+        eventType: "message_edited",
+        createdAt: "2026-07-02T10:00:00.000Z",
+        payload: {
+          messageId: "m1",
+          contentJson: null,
+          contentMarkdown: "edited body",
+          memoEmbeds: [memo("Edited", 2)],
+        },
+      },
+    })
+
+    expect((await row("m1"))?.memoEmbeds).toEqual([memo("Edited", 2)])
+  })
+
+  it("should replace the backfill row's memo summary when memo:updated arrives", async () => {
+    await seedConversationMessages(WS, CONV, [{ ...message("m1"), memoEmbeds: [memo("Old", 1)] }])
+
+    await emit("memo:updated", { workspaceId: WS, streamId: STREAM, memoId: "memo_1", summary: memo("New", 2) })
+
+    await waitFor(async () => expect((await row("m1"))?.memoEmbeds).toEqual([memo("New", 2)]))
   })
 
   it("applies message:deleted", async () => {

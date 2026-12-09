@@ -173,8 +173,8 @@ function installSpies() {
 
   vi.spyOn(mentionablesModule, "useMentionables").mockReturnValue({
     mentionables: [
-      { id: "user_1", slug: "martin", name: "Martin", type: "user" },
-      { id: "user_2", slug: "kate", name: "Kate", type: "user" },
+      { id: "member_1", slug: "martin", name: "Martin", type: "user" },
+      { id: "member_2", slug: "kate", name: "Kate", type: "user" },
     ],
     isLoading: false,
   } as unknown as ReturnType<typeof mentionablesModule.useMentionables>)
@@ -580,7 +580,7 @@ describe("SidebarSearchPanel Integration Tests", () => {
       })
       await user.click(screen.getByRole("button", { name: /add search filter/i }))
       await waitFor(() => {
-        expect(screen.getByText("From user")).toBeInTheDocument()
+        expect(screen.getByText("From")).toBeInTheDocument()
       })
     }
 
@@ -589,9 +589,9 @@ describe("SidebarSearchPanel Integration Tests", () => {
       renderPanel()
       await openFilterMenu(user)
 
-      await user.click(screen.getByText("From user"))
+      await user.click(screen.getByText("From"))
       await waitFor(() => {
-        expect(screen.getByPlaceholderText("Search users...")).toBeInTheDocument()
+        expect(screen.getByPlaceholderText("Search people and agents...")).toBeInTheDocument()
       })
       await user.click(screen.getByText("Martin"))
 

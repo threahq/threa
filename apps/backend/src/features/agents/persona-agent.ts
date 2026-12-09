@@ -1096,6 +1096,15 @@ export class PersonaAgent {
         const saveMemoStreamIds = Array.from(new Set([session.streamId, resolveBriefStreamId(stream)]))
 
         const digestCollector = new TurnDigestCollector()
+        const disclosedStreamRefs = () =>
+          [
+            ...new Set([
+              streamId,
+              ...agentContext.contextStreamIds,
+              ...(resolvedBag?.refs ?? []).map((ref) => ref.streamId),
+              ...digestCollector.provenanceStreamIds,
+            ]),
+          ].map((id) => ({ type: "stream", id }))
 
         const saveMemoDeps: import("./tools/tool-deps").SaveMemoToolDeps | undefined = saveMemo
           ? {
@@ -1319,7 +1328,9 @@ export class PersonaAgent {
               model_name: parsed.modelName,
               model_escalated: turnModel.escalated,
               personaId: persona.id,
-              subjectRefs: [{ type: "stream", id: streamId }],
+              get subjectRefs() {
+                return disclosedStreamRefs()
+              },
             },
           },
         }
@@ -1529,7 +1540,7 @@ export class PersonaAgent {
             trace,
             sessionId: session.id,
             workspaceId,
-            streamId,
+            subjectRefs: disclosedStreamRefs(),
             invokingUserId: agentContext.invokingUserId,
             pool,
             browseContext: agentContext,
@@ -1556,7 +1567,7 @@ export class PersonaAgent {
     trace: SessionTrace
     sessionId: string
     workspaceId: string
-    streamId: string
+    subjectRefs: ReadonlyArray<{ type: string; id: string }>
     invokingUserId: string | undefined
     pool: Querier
     browseContext: Pick<AgentContext, "memoAudienceBrowses" | "memoBrowseAudience">
@@ -1568,7 +1579,7 @@ export class PersonaAgent {
       trace,
       sessionId,
       workspaceId,
-      streamId,
+      subjectRefs,
       invokingUserId,
       pool,
       browseContext,
@@ -1588,7 +1599,7 @@ export class PersonaAgent {
           metadata: {
             model_id: TURN_DIGEST_MODEL_ID,
             session_id: sessionId,
-            subjectRefs: [{ type: "stream", id: streamId }],
+            subjectRefs,
           },
         },
         context: {

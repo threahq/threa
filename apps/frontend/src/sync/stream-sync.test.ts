@@ -14,6 +14,7 @@ import {
   updateMemoEmbedSummary,
   type CachedStreamBootstrap,
 } from "./stream-sync"
+import { activityKeys } from "@/hooks/use-activity"
 import { streamKeys } from "@/hooks/use-streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { labelKeys } from "@/hooks/use-labels"
@@ -27,6 +28,7 @@ import { applyStreamReadOrdinal } from "./unread-counters"
 import { sharedMessageSlotKey } from "@threahq/types"
 import { resetAgentActivityStore, getAgentSession, upsertAgentSession } from "@/stores/agent-activity-store"
 import type {
+  Activity,
   AttachmentSummary,
   BotRuntimePresenceSummary,
   LinkPreviewSummary,
@@ -1635,6 +1637,41 @@ describe("registerStreamSocketHandlers — read-state counter wiring", () => {
     await vi.waitFor(async () => {
       const state = await db.unreadState.get("ws_1")
       expect(state?.unreadActivities?.map((a) => a.id)).toEqual(["act_keep"])
+    })
+
+    cleanup()
+  })
+
+  it("should drop the removed reaction from cached activity feeds when reaction:removed arrives", async () => {
+    const streamId = "stream_react"
+    const activity = (id: string, emoji: string): Activity => ({
+      id,
+      workspaceId: "ws_1",
+      userId: "usr_1",
+      activityType: "reaction",
+      streamId,
+      messageId: "msg_1",
+      actorId: "usr_2",
+      actorType: "user",
+      context: {},
+      readAt: null,
+      createdAt: new Date().toISOString(),
+      isSelf: false,
+      emoji,
+    })
+    const unreadKey = activityKeys.listFiltered("ws_1", { unreadOnly: true, mineOnly: false, othersOnly: false })
+    const allKey = activityKeys.listFiltered("ws_1", { unreadOnly: false, mineOnly: false, othersOnly: false })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(unreadKey, [activity("act_gone", ":+1:"), activity("act_keep", ":tada:")])
+    queryClient.setQueryData(allKey, [activity("act_gone", ":+1:")])
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, queryClient)
+
+    emit("reaction:removed", { workspaceId: "ws_1", streamId, messageId: "msg_1", userId: "usr_2", emoji: ":+1:" })
+
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryData<Activity[]>(unreadKey)?.map((a) => a.id)).toEqual(["act_keep"])
+      expect(queryClient.getQueryData<Activity[]>(allKey)).toEqual([])
     })
 
     cleanup()

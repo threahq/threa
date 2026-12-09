@@ -21,6 +21,7 @@ export {
   viewerLacksBrowseSql,
 } from "./viewer-browse"
 export { AvatarService, userAvatarToken } from "./avatar-service"
+export { serveImmutableWebp } from "./serve-immutable-webp"
 export { AvatarProcessingService } from "./avatar-processing-service"
 
 export { createAvatarProcessWorker, createAvatarProcessOnDLQ } from "./worker"

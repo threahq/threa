@@ -1,5 +1,36 @@
 import { describe, expect, test } from "bun:test"
+import { NotFoundException } from "@workos-inc/node"
 import { WorkosOrgServiceImpl } from "./workos-org-service"
+
+function serviceWithOrgLookup(getOrganizationByExternalId: () => Promise<{ id: string }>) {
+  const service = new WorkosOrgServiceImpl({
+    apiKey: "sk_test",
+    clientId: "client_test",
+    redirectUri: "https://app.test/callback",
+    cookiePassword: "x".repeat(32),
+  })
+  ;(service as unknown as { workos: unknown }).workos = { organizations: { getOrganizationByExternalId } }
+  return service
+}
+
+describe("WorkosOrgServiceImpl.getOrganizationByExternalId", () => {
+  test("should return null when WorkOS reports the organization as not found", async () => {
+    const service = serviceWithOrgLookup(async () => {
+      throw new NotFoundException({ path: "/organizations/external_id/ws_1", requestID: "req_1" })
+    })
+
+    expect(await service.getOrganizationByExternalId("ws_1")).toBeNull()
+  })
+
+  test("should rethrow when the lookup fails for any other reason", async () => {
+    const outage = new Error("WorkOS unavailable")
+    const service = serviceWithOrgLookup(async () => {
+      throw outage
+    })
+
+    await expect(service.getOrganizationByExternalId("ws_1")).rejects.toBe(outage)
+  })
+})
 
 function serviceWithExistingMember(existingRole: string) {
   const roleUpdates: Array<{ membershipId: string; roleSlug: string }> = []

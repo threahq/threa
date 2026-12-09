@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import { db, sequenceToNum, type CachedEvent, type CachedStream, type DraftScratchpad } from "@/db"
+import { db, getActiveDb, sequenceToNum, type CachedEvent, type CachedStream, type DraftScratchpad } from "@/db"
 import { isOutcomeUnknown, isOwnerLost } from "@/db/sqlite-mirror/client"
 import { useStreamService, useMessageService, usePendingMessages } from "@/contexts"
 import { useUser } from "@/auth"
@@ -18,8 +18,16 @@ import { getLatestPersistedSequence } from "@/sync/stream-sync"
 import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { readCachedStreamBootstrap } from "./use-cached-stream-bootstrap"
 import { hasSeededDraftCache } from "@/stores/draft-store"
-import { getDraftMessageKey, purgeScopeDrafts, upsertLoadedDraft } from "./use-draft-message"
+import { recordScopeResolved } from "@/sync/draft-resolution-guard"
+import {
+  clearLoadedDraft,
+  getDraftMessageKey,
+  purgeScopeDrafts,
+  rescopeScopeDrafts,
+  upsertLoadedDraft,
+} from "./use-draft-message"
 import { resolveDmDisplayName } from "@/lib/streams"
+import { readStagedDraft } from "@/lib/drafts/draft-staging"
 import { useShared } from "@/lib/structural-sharing"
 import { serializeToMarkdown } from "@threahq/prosemirror"
 import {
@@ -292,11 +300,13 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
 
     const migrateDraftAndNavigate = async () => {
       if (draftKey !== realStreamKey) {
+        recordScopeResolved(workspaceId, draftKey)
         const fromLoadedId = (await db.composerLoaded.get([workspaceId, draftKey]))?.draftId ?? null
         const fromDraft = fromLoadedId ? await db.drafts.get(fromLoadedId) : undefined
+        const toLoadedId = (await db.composerLoaded.get([workspaceId, realStreamKey]))?.draftId ?? null
+        const toDraft = toLoadedId ? await db.drafts.get(toLoadedId) : undefined
+        const realScopeHasContent = !!toDraft || readStagedDraft(workspaceId, realStreamKey) !== null
         if (fromDraft) {
-          const toLoadedId = (await db.composerLoaded.get([workspaceId, realStreamKey]))?.draftId ?? null
-          const toDraft = toLoadedId ? await db.drafts.get(toLoadedId) : undefined
           if (!toDraft || toDraft.clientUpdatedAt < fromDraft.clientUpdatedAt) {
             await upsertLoadedDraft(workspaceId, realStreamKey, {
               contentJson: fromDraft.contentJson,
@@ -304,8 +314,11 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
               contextRefs: fromDraft.contextRefs,
             })
           }
-          await purgeScopeDrafts(workspaceId, draftKey)
+          await clearLoadedDraft(workspaceId, draftKey, fromDraft.id)
         }
+        await rescopeScopeDrafts(workspaceId, draftKey, realStreamKey, getActiveDb(), {
+          moveStaged: !realScopeHasContent,
+        })
       }
 
       if (!cancelled) {

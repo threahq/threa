@@ -314,3 +314,53 @@ describe("editor-behaviors indentation commands", () => {
     editor.destroy()
   })
 })
+
+describe("editor-behaviors Backspace at heading start", () => {
+  it("should turn the heading into a paragraph when the caret is at the start of the first block", () => {
+    const editor = createBehaviorEditor("# Title\n\nbody")
+    editor.commands.setTextSelection(1)
+
+    expect(pressKey(editor, "Backspace")).toBe(true)
+
+    expect(serializeToMarkdown(editor.getJSON())).toBe("Title\n\nbody")
+    editor.destroy()
+  })
+
+  it("should turn the heading into a paragraph in place when a block precedes it", () => {
+    const editor = createBehaviorEditor("intro\n\n## Section")
+    const headingStart = editor.state.doc.firstChild!.nodeSize + 1
+    editor.commands.setTextSelection(headingStart)
+
+    pressKey(editor, "Backspace")
+
+    expect(serializeToMarkdown(editor.getJSON())).toBe("intro\n\nSection")
+    editor.destroy()
+  })
+
+  it("should still join a paragraph backward when the caret is at its start", () => {
+    const editor = createBehaviorEditor("# Title\n\nbody")
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize + 1)
+
+    pressKey(editor, "Backspace")
+
+    expect(serializeToMarkdown(editor.getJSON())).toBe("# Titlebody")
+    editor.destroy()
+  })
+
+  it("should leave an empty paragraph when Backspace follows the code block input rule", () => {
+    const editor = createBehaviorEditor("")
+    editor.commands.setTextSelection(1)
+    for (const char of "``` ") {
+      const { from, to } = editor.state.selection
+      const insert = () => editor.state.tr.insertText(char, from, to)
+      const handled = editor.view.someProp("handleTextInput", (handle) => handle(editor.view, from, to, char, insert))
+      if (!handled) editor.view.dispatch(insert())
+    }
+    expect(editor.state.doc.firstChild!.type.name).toBe("codeBlock")
+
+    pressKey(editor, "Backspace")
+
+    expect(editor.getJSON().content).toEqual([{ type: "paragraph", attrs: { blockId: null } }])
+    editor.destroy()
+  })
+})

@@ -11,6 +11,7 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createAnthropic } from "@ai-sdk/anthropic"
 import { stripMarkdownFences } from "./text-utils"
+import { AISpendDeniedError } from "./errors"
 import {
   DECISIONS_ENDPOINTS,
   isDecisionsModel,
@@ -94,22 +95,6 @@ export interface SpendAdmissionRequest {
 
 export interface SpendGate {
   admit(request: SpendAdmissionRequest): Promise<SpendDecision>
-}
-
-export class AISpendDeniedError extends Error {
-  readonly workspaceId: string
-  readonly userId: string | undefined
-  readonly functionId: string
-  readonly reason: AISpendDenialReason
-
-  constructor(request: SpendAdmissionRequest, reason: AISpendDenialReason) {
-    super(`AI call "${request.functionId}" denied for workspace ${request.workspaceId}: ${reason}`)
-    this.name = "AISpendDeniedError"
-    this.workspaceId = request.workspaceId
-    this.userId = request.userId
-    this.functionId = request.functionId
-    this.reason = reason
-  }
 }
 
 export type MessageRole = "system" | "user" | "assistant"

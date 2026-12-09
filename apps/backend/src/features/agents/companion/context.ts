@@ -96,6 +96,7 @@ export interface AgentContext {
   streamBrief: StreamBrief | null
   recalledMemos: RecalledMemo[]
   carriedSourceStreamIds: string[]
+  contextStreamIds: string[]
 }
 
 async function resolveScratchpadCustomPrompt(
@@ -332,6 +333,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
   for (const [id, name] of quotedAuthorNames) {
     if (!authorNames.has(id)) authorNames.set(id, name)
   }
+  const quotedStreamIds = new Set<string>()
   if (resolvedQuotes.size > 0) {
     streamContext.conversationHistory = streamContext.conversationHistory.map((m) => {
       const expanded = renderMessageWithQuoteContext(
@@ -340,7 +342,8 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
         authorNames,
         0,
         DEFAULT_MAX_QUOTE_DEPTH,
-        pinnedQuoteVersions
+        pinnedQuoteVersions,
+        quotedStreamIds
       )
       if (expanded === m.contentMarkdown) return m
       return { ...m, contentMarkdown: expanded }
@@ -348,6 +351,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
   }
 
   const sharedAccessibleStreamIds = accessibleStreamIds ?? new Set([stream.id])
+  const sharedSourceStreamIds = new Set<string>()
   const seedMessageIds = new Set(streamContext.conversationHistory.map((m) => m.id))
   const sharedRefIds = new Set<string>()
   const collected = new Set<string>()
@@ -384,6 +388,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       const sourceVisibleByGrant = !!grantTargets && [...grantTargets].some((t) => sharedAccessibleStreamIds.has(t))
       if (sourceVisibleByMembership || sourceVisibleByGrant) {
         allowedSources.set(id, source)
+        sharedSourceStreamIds.add(source.streamId)
       } else {
         logger.debug(
           { sharedSourceId: id, reason: "not_accessible" },
@@ -467,6 +472,18 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
 
   const messages = formatMessagesWithTemporal(streamContext.conversationHistory, streamContext, authorNames)
 
+  const contextStreamIds = new Set<string>([
+    ...streamContext.conversationHistory.map((m) => m.streamId),
+    ...(streamContext.threadContext?.path ?? []).flatMap((entry) =>
+      entry.anchorMessage ? [entry.anchorMessage.streamId] : []
+    ),
+    ...quotedStreamIds,
+    ...sharedSourceStreamIds,
+    ...(crossSurfaceStitch?.messages ?? []).map((m) => m.streamId),
+    ...carriedSourceStreamIds,
+    ...(streamBrief ? [resolveBriefStreamId(stream)] : []),
+  ])
+
   return {
     composeSystemPrompt,
     messages,
@@ -486,5 +503,6 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     streamBrief,
     recalledMemos,
     carriedSourceStreamIds,
+    contextStreamIds: [...contextStreamIds],
   }
 }

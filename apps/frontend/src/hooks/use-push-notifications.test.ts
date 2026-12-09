@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { getDeviceKey, usePushNotifications } from "./use-push-notifications"
 import { api } from "@/api/client"
+import { toast } from "sonner"
 
 const swDescriptor = Object.getOwnPropertyDescriptor(navigator, "serviceWorker")
 const notificationDescriptor = Object.getOwnPropertyDescriptor(window, "Notification")
@@ -222,6 +223,23 @@ describe("usePushNotifications", () => {
     }).toEqual({
       lastPost: ["/api/workspaces/ws_1/push/unsubscribe", { endpoint: "https://push.example/sub-1" }],
       browserUnsubscribes: 0,
+    })
+  })
+
+  it("should toast and stay subscribed when turning push off fails", async () => {
+    installBrowserPush(fakeSubscription())
+    vi.spyOn(api, "get").mockResolvedValue({ vapidPublicKey: "AQID", enabled: true })
+    vi.spyOn(api, "post").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("network down"))
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const toastError = vi.spyOn(toast, "error")
+    const { result } = renderHook(() => usePushNotifications("ws_1"))
+    await waitFor(() => expect(result.current.status).toBe("subscribed"))
+
+    await act(() => result.current.unsubscribe())
+
+    expect({ toasted: toastError.mock.calls, optedOut: result.current.optedOut }).toEqual({
+      toasted: [["Failed to turn off push notifications"]],
+      optedOut: false,
     })
   })
 })

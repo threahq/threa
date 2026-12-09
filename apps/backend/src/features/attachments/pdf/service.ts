@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
-import { getDocumentProxy, renderPageAsImage } from "unpdf"
+import { getDocumentProxy, getResolvedPDFJS, renderPageAsImage } from "unpdf"
+import type { PDFPageProxy } from "unpdf/pdfjs"
 import { createWorker } from "tesseract.js"
 import { withClient, withTransaction } from "../../../db"
 import { pdfPageId, pdfJobId, extractionId } from "../../../lib/id"
@@ -16,7 +17,7 @@ import type { PdfPageClassification, PdfSizeTier } from "@threahq/types"
 import { JobQueues } from "../../../lib/queue"
 import { OutboxRepository } from "../../../lib/outbox"
 import { logger } from "../../../lib/logger"
-import { classifyPage, type ClassificationInput, type TextItemWithPosition } from "./classifier"
+import { classifyPage, type TextItemWithPosition } from "./classifier"
 import {
   PDF_SIZE_THRESHOLDS,
   PDF_LAYOUT_MODEL_ID,
@@ -30,6 +31,57 @@ import {
   documentSummarySchema,
 } from "./config"
 import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types"
+
+let imageOps: ReadonlySet<number> | null = null
+
+async function getImageOps(): Promise<ReadonlySet<number>> {
+  if (imageOps) return imageOps
+  const { OPS } = await getResolvedPDFJS()
+  imageOps = new Set([
+    OPS.paintImageXObject,
+    OPS.paintImageXObjectRepeat,
+    OPS.paintInlineImageXObject,
+    OPS.paintInlineImageXObjectGroup,
+    OPS.paintImageMaskXObject,
+    OPS.paintImageMaskXObjectGroup,
+    OPS.paintImageMaskXObjectRepeat,
+  ])
+  return imageOps
+}
+
+export async function readPdfPage(
+  page: PDFPageProxy
+): Promise<{ classification: PdfPageClassification; rawText: string | null; imageCount: number }> {
+  const textContent = await page.getTextContent()
+  const textItems: TextItemWithPosition[] = []
+  const textStrings: string[] = []
+
+  for (const item of textContent.items) {
+    if ("str" in item && "transform" in item) {
+      const textItem = item as { str: string; transform: number[]; width: number; height: number }
+      if (textItem.str.length > 0) {
+        textStrings.push(textItem.str)
+        textItems.push({
+          str: textItem.str,
+          x: textItem.transform[4],
+          y: textItem.transform[5],
+          width: textItem.width ?? 0,
+          height: textItem.height ?? 0,
+        })
+      }
+    }
+  }
+
+  const rawText = textStrings.join(" ")
+
+  const operators = await page.getOperatorList()
+  const imageOpSet = await getImageOps()
+  const imageCount = operators.fnArray.filter((fn: number) => imageOpSet.has(fn)).length
+
+  const { classification } = classifyPage({ rawText, imageCount, textItems })
+
+  return { classification, rawText: rawText.length > 0 ? rawText : null, imageCount }
+}
 
 export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
   const png = await renderPageAsImage(pdfData, pageNumber, {
@@ -104,45 +156,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       pageInfos = []
       for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
         const page = await pdf.getPage(pageNum)
-
-        const textContent = await page.getTextContent()
-        const textItems: TextItemWithPosition[] = []
-        const textStrings: string[] = []
-
-        for (const item of textContent.items) {
-          if ("str" in item && "transform" in item) {
-            const textItem = item as { str: string; transform: number[]; width: number; height: number }
-            if (textItem.str.length > 0) {
-              textStrings.push(textItem.str)
-              textItems.push({
-                str: textItem.str,
-                x: textItem.transform[4],
-                y: textItem.transform[5],
-                width: textItem.width ?? 0,
-                height: textItem.height ?? 0,
-              })
-            }
-          }
-        }
-
-        const rawText = textStrings.join(" ")
-
-        const operators = await page.getOperatorList()
-        const imageCount = operators.fnArray.filter((fn: number) => fn === 82 || fn === 83).length
-
-        const classificationInput: ClassificationInput = {
-          rawText,
-          imageCount,
-          textItems,
-        }
-        const { classification } = classifyPage(classificationInput)
-
-        pageInfos.push({
-          pageNumber: pageNum,
-          classification,
-          rawText: rawText.length > 0 ? rawText : null,
-          imageCount,
-        })
+        pageInfos.push({ pageNumber: pageNum, ...(await readPdfPage(page)) })
       }
 
       log.info({ pageCount: pageInfos.length }, "Pages extracted and classified")
@@ -517,7 +531,16 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     attachment: { storagePath: string; workspaceId: string; id: string },
     pageNumber: number
   ): Promise<{ markdownContent: string | null }> {
-    return this.processComplexPage(attachment, pageNumber)
+    try {
+      return await this.processComplexPage(attachment, pageNumber)
+    } catch (error) {
+      if (!(error instanceof AISpendDeniedError)) throw error
+      logger.warn(
+        { attachmentId: attachment.id, pageNumber },
+        "Layout extraction spend-denied, keeping native text for mixed page"
+      )
+      return { markdownContent: null }
+    }
   }
 
   private async checkAndTriggerAssemble(workspaceId: string, attachmentId: string, pdfJobId: string): Promise<void> {

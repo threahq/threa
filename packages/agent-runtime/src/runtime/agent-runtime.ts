@@ -11,7 +11,8 @@ import {
   toolMutates,
   type AgentToolName,
 } from "@threahq/types"
-import { AISpendDeniedError, type AI, type CostContext, type TelemetryMetadataValue } from "../ai/ai"
+import type { AI, CostContext, TelemetryMetadataValue } from "../ai/ai"
+import { AISpendDeniedError } from "../ai/errors"
 import { logger } from "../logger"
 import { protectToolOutputText, untrustedMediaNote } from "./tool-trust-boundary"
 import { stripEchoedPointerTag } from "./output-guard"
