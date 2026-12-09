@@ -28,16 +28,28 @@ function snapshotRow(el: HTMLElement, id: string): { id: string; offsetPx: numbe
   return row ? { id, offsetPx: Math.round(row.getBoundingClientRect().top - el.getBoundingClientRect().top) } : null
 }
 
-type DetachedHold = { id: string; offsetPx: number; takenAt: number; contentTop: number | null }
+type DetachedHold = {
+  id: string
+  offsetPx: number
+  takenAt: number
+  contentTop: number | null
+  scrollHeightPx: number
+  scrollTopPx: number
+}
 
 export function takeHold(el: HTMLElement, row: { id: string; offsetPx: number }): DetachedHold {
-  return { ...row, takenAt: performance.now(), contentTop: row.offsetPx + el.scrollTop }
+  return {
+    ...row,
+    takenAt: performance.now(),
+    contentTop: row.offsetPx + el.scrollTop,
+    scrollHeightPx: el.scrollHeight,
+    scrollTopPx: el.scrollTop,
+  }
 }
 
 type HoldReading =
   | { state: "void" }
-  | { state: "held" | "reflowed"; row: { id: string; offsetPx: number } }
-  | { state: "scrolled" }
+  | { state: "held" | "reflowed" | "scrolled"; row: { id: string; offsetPx: number } }
 
 export function readHold(el: HTMLElement, hold: DetachedHold, userInteractedAt: number): HoldReading {
   if (userInteractedAt > hold.takenAt) return { state: "void" }
@@ -45,7 +57,19 @@ export function readHold(el: HTMLElement, hold: DetachedHold, userInteractedAt: 
   if (!row) return { state: "void" }
   if (Math.abs(row.offsetPx - hold.offsetPx) <= 1) return { state: "held", row }
   const scrolled = hold.contentTop !== null && Math.abs(row.offsetPx + el.scrollTop - hold.contentTop) <= 1
-  return scrolled ? { state: "scrolled" } : { state: "reflowed", row }
+  return scrolled ? { state: "scrolled", row } : { state: "reflowed", row }
+}
+
+export function isReflowScroll(
+  reading: HoldReading,
+  hold: DetachedHold,
+  scrollTopPx: number,
+  contentHeightPx: number
+): boolean {
+  if (reading.state !== "scrolled") return false
+  const scrollDelta = Math.abs(scrollTopPx - hold.scrollTopPx)
+  const heightDelta = Math.abs(contentHeightPx - hold.scrollHeightPx)
+  return heightDelta > 0 && Math.abs(scrollDelta - heightDelta) <= 2
 }
 
 export function isHoldCurrent(el: HTMLElement, hold: DetachedHold | null, userInteractedAt: number): boolean {
