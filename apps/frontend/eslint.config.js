@@ -220,4 +220,26 @@ export default [
     rules: { "threa/bootstrap-cache-read": "error" },
   },
   exemptionBlock(bootstrapCacheOwnerPaths("apps/frontend"), ["threa/bootstrap-cache-read"]),
+  {
+    files: [
+      "src/components/timeline/reminder-picker-sheet.tsx",
+      "src/components/timeline/reminder-popover-content.tsx",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
+          message: "INV-15: components never open the database. Read it through a store hook.",
+        },
+        ...["MemberExpression[property.name='timezone']", "ObjectPattern > Property[key.name='timezone']"].map(
+          (selector) => ({
+            selector,
+            message:
+              "Reminder pickers resolve presets in the device timezone (Intl), never a stored timezone preference: the native date/time inputs are device-local, so a preference timezone shifts every saved reminder.",
+          })
+        ),
+      ],
+    },
+  },
 ]

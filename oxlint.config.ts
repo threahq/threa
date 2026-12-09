@@ -122,11 +122,6 @@ export default {
       rules: { "react/rules-of-hooks": "error" },
     },
     {
-      files: ["apps/frontend/src/components/trace/trace-dialog.tsx"],
-      plugins: ["react"],
-      rules: { "react/rules-of-hooks": "off" },
-    },
-    {
       files: ["apps/memory/src/**"],
       rules: {
         "no-restricted-imports": [

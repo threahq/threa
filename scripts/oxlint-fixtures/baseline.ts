@@ -47,6 +47,14 @@ export default {
     source: "export const value = a ? b ? c : d : e",
     rule: "eslint-compat/no-nested-ternary",
   },
+  "apps/frontend/src/components/timeline/reminder-picker-sheet.tsx": {
+    source:
+      "export function useReminderTimezone() { const { preferences } = usePreferences(); return preferences.timezone }",
+    rule: "eslint-compat/no-restricted-syntax",
+  },
+  "apps/frontend/src/components/timeline/reminder-popover-content.tsx": {
+    source: "export const label = (zone: string) => `in ${zone}`",
+  },
   "apps/backoffice/src/components/Nested.tsx": {
     source: "export function Outer() { const Inner = () => <span />; return <Inner /> }",
     rule: "threa/no-nested-component-definitions",

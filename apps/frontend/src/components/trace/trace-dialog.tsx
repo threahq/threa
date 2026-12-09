@@ -68,8 +68,6 @@ export function TraceDialog() {
     closeTraceModal()
   }, [closeTraceModal])
 
-  if (!sessionId) return null
-
   let lineageSessions: AgentSession[] = []
   if (relatedSessions.length > 0) {
     lineageSessions = relatedSessions
@@ -90,6 +88,8 @@ export function TraceDialog() {
     const successorVersion = versionById.get(successor.id)
     return successorVersion ? `Version ${successorVersion}` : null
   }, [session, lineageSessions, versionById])
+
+  if (!sessionId) return null
 
   const sessionDuration = session?.completedAt
     ? formatDuration(new Date(session.completedAt).getTime() - new Date(session.createdAt).getTime())
