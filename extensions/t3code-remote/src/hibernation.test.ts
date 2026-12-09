@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import * as os from "node:os"
 import { join } from "node:path"
 import { loadT3Config, t3Install } from "./config"
 import { createT3Connector, type T3Connector } from "./connector"
-import { Hibernation } from "./hibernation"
+import { Hibernation, hibernationDir } from "./hibernation"
 import { until } from "./t3.test-support"
 
 const UNIT = "threa-t3-demo.service"
@@ -65,7 +65,7 @@ function startConnector(options: {
   /** The root an earlier hibernation of this unit recorded. */
   hibernatedRoot?: string
 }) {
-  const home = mkdtempSync(join(tmpdir(), "t3hib-"))
+  const home = mkdtempSync(join(os.tmpdir(), "t3hib-"))
   const install = t3Install(home)
   mkdirSync(install.workDir, { recursive: true })
   const creates: Array<Record<string, unknown>> = []
@@ -178,5 +178,23 @@ describe("a connector run as a unit", () => {
         ["stop", "--no-block", UNIT],
       ],
     })
+  })
+})
+
+describe("hibernationDir", () => {
+  test("should resolve under the account home from userInfo when HOME is overridden for the unit", () => {
+    const userInfo = spyOn(os, "userInfo").mockReturnValue({ homedir: "/home/account" } as ReturnType<
+      typeof os.userInfo
+    >)
+    const homedir = spyOn(os, "homedir").mockReturnValue("/tmp/unit-home")
+    const previousHome = process.env.HOME
+    process.env.HOME = "/tmp/unit-home"
+    try {
+      expect(hibernationDir()).toBe("/home/account/.threa/t3code-remote/hibernating")
+    } finally {
+      process.env.HOME = previousHome
+      userInfo.mockRestore()
+      homedir.mockRestore()
+    }
   })
 })
