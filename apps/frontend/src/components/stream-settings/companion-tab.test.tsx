@@ -123,10 +123,17 @@ describe("CompanionTab persona picker", () => {
     expect(screen.getByText(/Ariadne answers each new message/)).toBeInTheDocument()
   })
 
-  it("hides the persona picker on encrypted streams (enclave is Ariadne-only)", () => {
-    renderTab({ e2eEnabled: true })
+  it("should offer the companion mode toggle but no agent picker or brief section when the scratchpad is encrypted", async () => {
+    renderTab({ e2eEnabled: true, companionMode: "on" })
 
-    expect(screen.queryByRole("combobox", { name: "Agent" })).not.toBeInTheDocument()
+    const group = screen.getByRole("radiogroup", { name: "Agent replies" })
+    await userEvent.click(within(group).getByRole("radio", { name: "Quiet" }))
+
+    expect({
+      modeUpdates: companionMutate.mock.calls,
+      agentPicker: screen.queryByRole("combobox", { name: "Agent" }),
+      addBrief: screen.queryByRole("button", { name: "Add brief" }),
+    }).toEqual({ modeUpdates: [[{ companionMode: "off" }]], agentPicker: null, addBrief: null })
   })
 })
 
