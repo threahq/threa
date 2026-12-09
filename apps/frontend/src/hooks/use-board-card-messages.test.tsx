@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { db, type CachedEvent } from "@/db"
 import { createDraftPanelId } from "@/contexts/panel-context"
 import type { BoardViewPost } from "./use-stable-board-view"
+import type { MemoEmbedSummary } from "@threahq/types"
 import {
   publishOptimisticRailEvent,
   useBoardCardMessages,
@@ -466,5 +467,16 @@ describe("useBoardCardMessages — backfill-store merge precedence", () => {
       { id: "r1", contentMarkdown: "rail body" },
       { id: "r2", contentMarkdown: "backfill r2" },
     ])
+  })
+
+  it("should keep memo embeds when a reply renders from the backfill store", async () => {
+    const memoEmbeds = [{ memoId: "memo_1" }] as unknown as MemoEmbedSummary[]
+    await db.events.bulkPut([msgEvent("m1", "the opening", 1)])
+    await seedConversationMessages(WS, "conv_1", [{ ...backfillMessage("r2", "backfill r2"), memoEmbeds }])
+    const post = makePost({ messageIds: ["m1", "r2"], openingId: "m1", recentMessages: [] })
+    const { result } = renderHook(() => useBoardCardMessages(post))
+
+    await waitFor(() => expect(result.current.replies).toHaveLength(1))
+    expect(result.current.replies[0]?.memoEmbeds).toEqual(memoEmbeds)
   })
 })
