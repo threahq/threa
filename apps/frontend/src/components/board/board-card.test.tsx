@@ -33,10 +33,12 @@ import * as contextsModule from "@/contexts"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
 import * as streamStoreModule from "@/stores/stream-store"
 import * as revealAnchorModule from "@/hooks/use-board-card-reveal-anchor"
+import * as openAsideModule from "@/hooks/use-open-aside"
 import { spyOnExport } from "@/test/spy"
 
 const WS = "ws_1"
 const STREAM = "stream_1"
+const THREAD = "stream_thread_1"
 
 function openingMessage(overrides: Partial<BoardPostMessage> = {}): BoardPostMessage {
   return {
@@ -785,5 +787,75 @@ describe("BoardCard — archived gating with no anchor stream row", () => {
       )
     ).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
+  })
+})
+
+describe("BoardCard memo cards", () => {
+  it("should render a cited memo's card from the rail row's memoEmbeds when the message comes from the events rail", async () => {
+    const body = "See [Old label](memo:memo_1)"
+    const event = messageEvent("m_open", body, 10)
+    await db.events.bulkPut([
+      {
+        ...event,
+        payload: {
+          ...(event.payload as Record<string, unknown>),
+          memoEmbeds: [
+            {
+              memoId: "memo_1",
+              title: "Rotate tokens quarterly",
+              knowledgeType: "decision",
+              memoType: "message",
+              tags: [],
+              updatedAt: "2026-06-22T12:00:00.000Z",
+            },
+          ],
+        },
+      },
+    ])
+    const { container } = mountCard(makePost({}, { contentMarkdown: body }))
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-type="memo-embed"]')?.textContent).toContain("Rotate tokens quarterly")
+    )
+  })
+})
+
+describe("BoardCard conversation aside", () => {
+  it("should anchor the aside on a root row and leave a thread row unanchored when the card spans both", async () => {
+    const user = userEvent.setup()
+    const openAside = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(openAsideModule, "useOpenAside").mockReturnValue(openAside)
+    spyOnExport(streamStoreModule, "useStreamFromStore").mockReturnValue(((
+      workspaceId: string | undefined,
+      id: string | undefined
+    ) => {
+      if (workspaceId !== WS) return undefined
+      if (id === STREAM) return { id: STREAM, workspaceId: WS, type: "channel", archivedAt: null }
+      if (id === THREAD) {
+        return { id: THREAD, workspaceId: WS, type: "thread", parentStreamId: STREAM, rootStreamId: STREAM }
+      }
+      return undefined
+    }) as never)
+    await db.events.bulkPut([
+      messageEvent("m_open", "Opening body.", 10),
+      messageEvent("m_t1", "Reply in the thread.", 11, undefined, THREAD),
+    ])
+    mountCard({
+      ...makePost({ messageIds: ["m_open", "m_t1"] }),
+      streamIds: [STREAM, THREAD],
+      totalReplies: 1,
+    } as BoardViewPost)
+    await screen.findByText("Reply in the thread.")
+
+    for (const menu of screen.getAllByRole("button", { name: "Message actions" })) {
+      await user.click(menu)
+      await user.click(await screen.findByText("Open an aside here"))
+    }
+
+    const conversation = { kind: "conversation", hostStreamId: STREAM, conversationId: "conv_1" }
+    expect(openAside.mock.calls.map(([target]) => target)).toEqual([
+      { ...conversation, anchorId: "m_open" },
+      { ...conversation, anchorId: undefined },
+    ])
   })
 })
