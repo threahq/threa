@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { parseMarkdown } from "@threahq/prosemirror"
 import type { JSONContent } from "@threahq/types"
@@ -56,13 +57,13 @@ describe("seal-draft", () => {
     // Decrypt via the same primitive the shared decrypt-cache uses on read.
     const opened = await tryDecryptMessagePayload(
       { contentMarkdown: "", ciphertext: sealed.ciphertext, envelope: sealed.envelope, e2eVersion: sealed.e2eVersion },
-      {
+      decryptOpts({
         privateKey: unlockedSession.privateKey!,
         recipientKeyId: unlockedSession.keyId!,
         workspaceId,
         streamId,
         rootStreamId: streamId,
-      }
+      })
     )
     expect(opened?.contentJson).toEqual(parseMarkdown("hello e2e world"))
   })

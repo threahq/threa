@@ -30,7 +30,7 @@ import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmojiText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
-import { streamFallbackLabel } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
 import { copyStreamLink } from "@/lib/stream-links"
 import { CompanionModes, LabelableResourceTypes } from "@threahq/types"
 import {
@@ -121,8 +121,7 @@ export function ScratchpadItem({
   const agentSessions = useAgentActivityForStream(workspaceId, streamWithPreview.id)
   const agentActive = agentSessions.length > 0
 
-  const currentDisplayName = streamWithPreview.displayName ?? null
-  const name = currentDisplayName || streamFallbackLabel("scratchpad", "sidebar")
+  const name = streamLabel(streamWithPreview, "sidebar")
   // Resolved once by the stream-list builder off the shared name cache, so the
   // row shows a loader (not the "New scratchpad" placeholder) while an encrypted
   // scratchpad's sealed name is still decrypting on cold load — same treatment as

@@ -38,15 +38,8 @@ export function useDecryptedDraftContent(
   )
 
   useEffect(() => {
-    if (draft) {
-      requestDraftDecryption(
-        draft,
-        { privateKey: session.privateKey, recipientKeyId: session.keyId },
-        workspaceId,
-        rootStreamId
-      )
-    }
-  }, [draft, session.privateKey, session.keyId, workspaceId, rootStreamId])
+    if (draft) requestDraftDecryption(draft, session, workspaceId, rootStreamId)
+  }, [draft, session.status, session.privateKey, session.keyId, workspaceId, rootStreamId])
 
   return resolveDraftDecryption(draft, isE2eUnlocked(session), cached)
 }

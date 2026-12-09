@@ -1,6 +1,6 @@
 import type { CachedStream } from "@/db"
 import type { E2eSessionState } from "@/stores/e2e-session-store"
-import type { DecryptMessageOpts } from "./message-envelope"
+import type { DecryptMessageFields, DecryptMessageOpts } from "./message-envelope"
 
 /**
  * The session + key + hydration gate every render-time content decrypt shares.
@@ -64,7 +64,7 @@ export function resolveDecryptContext(
   if (streamRow === undefined) return { ready: false, reason: "unhydrated" }
   return {
     ready: true,
-    opts: {
+    opts: gatePassed({
       privateKey: session.privateKey,
       recipientKeyId: session.keyId,
       workspaceId,
@@ -72,6 +72,10 @@ export function resolveDecryptContext(
       // A thread resolves its SSK against the root; a top-level stream is its own
       // root, so `undefined` lets `DecryptMessageOpts` default rootStreamId to streamId.
       rootStreamId: streamRow.rootStreamId ?? undefined,
-    },
+    }),
   }
+}
+
+function gatePassed(fields: DecryptMessageFields): DecryptMessageOpts {
+  return fields as DecryptMessageOpts
 }

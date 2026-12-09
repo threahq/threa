@@ -3,7 +3,7 @@ import type { JSONContent } from "@threahq/types"
 import type { AttachmentRef } from "@threahq/crypto"
 import type { CachedDraft, DraftAttachment } from "@/db"
 import { getCachedDecryption, requestDecryption, type DecryptCacheEntry } from "@/lib/crypto/decrypt-cache"
-import { isSessionUnlocked } from "@/lib/crypto/decrypt-context"
+import { isSessionUnlocked, resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 import { rememberAttachmentRef } from "@/lib/crypto/attachment-crypto"
 import { isEmptyContent } from "@/lib/prosemirror-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -82,11 +82,13 @@ export function resolveDraftDecryption(
  */
 export function requestDraftDecryption(
   draft: CachedDraft,
-  keys: { privateKey: CryptoKey | null; recipientKeyId: string | null },
+  session: E2eSession,
   workspaceId: string,
   rootStreamId: string | null | undefined
 ): void {
-  if (draft.ciphertext == null || !rootStreamId || !keys.privateKey || !keys.recipientKeyId) return
+  if (draft.ciphertext == null || !rootStreamId) return
+  const ctx = resolveDecryptContext(workspaceId, rootStreamId, session, { rootStreamId })
+  if (!ctx.ready) return
   const cached = getCachedDecryption(draft.id)
   if (cached && cached.status !== "pending") {
     if (cached.status === "decrypted") rememberDecryptedRefs(cached)
@@ -95,13 +97,7 @@ export function requestDraftDecryption(
   void requestDecryption(
     draft.id,
     { contentMarkdown: "", ciphertext: draft.ciphertext, envelope: draft.envelope },
-    {
-      privateKey: keys.privateKey,
-      recipientKeyId: keys.recipientKeyId,
-      workspaceId,
-      streamId: rootStreamId,
-      rootStreamId,
-    }
+    ctx.opts
   ).then((entry) => {
     if (entry.status === "decrypted") rememberDecryptedRefs(entry)
   })

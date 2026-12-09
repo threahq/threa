@@ -1,5 +1,6 @@
 import { tryOpenStreamName, type DecryptMessageOpts } from "./message-envelope"
 import { createDecryptedCache, type DecryptStatus } from "./decrypted-cache"
+import type { E2eSessionStatus } from "@/stores/e2e-session-store"
 
 /**
  * In-memory cache for decrypted E2E stream names — a keyed-subscription instance
@@ -73,9 +74,27 @@ export function getCachedStreamName(key: string): string | null {
  * loader and fall back to the placeholder rather than spinning forever. A surface
  * uses this to avoid flashing the placeholder during the cold-load decrypt window.
  */
-export function isStreamNamePending(key: string): boolean {
+function isStreamNamePending(key: string): boolean {
   const entry = cache.peek(key)
   return entry === undefined || entry.status === "pending"
+}
+
+export interface SealedNameFields {
+  id: string
+  e2eEnabled?: boolean
+  sealedNameCiphertext?: string | null
+}
+
+export function isSealedNamePending(
+  workspaceId: string,
+  stream: SealedNameFields | null | undefined,
+  sessionStatus: E2eSessionStatus
+): boolean {
+  const ciphertext = stream?.sealedNameCiphertext ?? null
+  if (!stream?.e2eEnabled || !stream.id || !ciphertext) return false
+  if (sessionStatus === "unknown" || sessionStatus === "unlocking") return true
+  if (sessionStatus === "unlocked") return isStreamNamePending(streamNameCacheKey(workspaceId, stream.id, ciphertext))
+  return false
 }
 
 export interface RequestStreamNameInput {

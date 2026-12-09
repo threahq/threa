@@ -1,22 +1,21 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
-import { useE2eSession, type E2eSessionStatus } from "@/stores/e2e-session-store"
+import { useE2eSession } from "@/stores/e2e-session-store"
+import { resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 import {
   getCachedStreamName,
   getStreamNameCacheVersion,
-  isStreamNamePending,
+  isSealedNamePending,
   requestStreamName,
   streamNameCacheKey,
   subscribeStreamNameCache,
+  type SealedNameFields,
 } from "@/lib/crypto/stream-name-cache"
 
-interface SealedNameStream {
-  id: string
-  e2eEnabled?: boolean
-  sealedNameCiphertext?: string | null
+interface SealedNameStream extends SealedNameFields {
   sealedNameEnvelope?: unknown
   /** The root whose SSK seals this name; a scratchpad is its own root. */
-  rootStreamId?: string | null
+  rootStreamId: string | null
 }
 
 /**
@@ -46,7 +45,7 @@ export function useDecryptedStreamName(
   const e2eEnabled = stream?.e2eEnabled ?? false
   const ciphertext = stream?.sealedNameCiphertext ?? null
   const envelope = stream?.sealedNameEnvelope ?? null
-  const rootStreamId = stream?.rootStreamId ?? undefined
+  const rootStreamId = stream?.rootStreamId ?? null
   const unlocked = session.status === "unlocked"
   const keyId = session.keyId
   const privateKey = session.privateKey
@@ -54,12 +53,9 @@ export function useDecryptedStreamName(
   const key = e2eEnabled && streamId && ciphertext ? streamNameCacheKey(workspaceId, streamId, ciphertext) : null
 
   useEffect(() => {
-    if (!key || !streamId || !ciphertext || !envelope || !unlocked || !keyId || !privateKey) return
-    requestStreamName(
-      key,
-      { ciphertext, envelope },
-      { workspaceId, streamId, rootStreamId: rootStreamId ?? streamId, recipientKeyId: keyId, privateKey }
-    )
+    if (!key || !streamId || !ciphertext || !envelope) return
+    const ctx = resolveDecryptContext(workspaceId, streamId, session, { rootStreamId })
+    if (ctx.ready) requestStreamName(key, { ciphertext, envelope }, ctx.opts)
   }, [key, streamId, ciphertext, envelope, rootStreamId, unlocked, keyId, privateKey, workspaceId])
 
   return useMemo(
@@ -67,33 +63,6 @@ export function useDecryptedStreamName(
     // `version` re-reads the cache when a decrypt lands; the rest key the lookup.
     [key, unlocked, version]
   )
-}
-
-/**
- * Whether a sealed E2E stream's name is still resolving, given the session status:
- * the session is settling (`unknown`/`unlocking`) or it's unlocked and the decrypt
- * hasn't landed yet — so a surface can show a loader instead of flashing the
- * placeholder during the cold-load decrypt window. False for plaintext streams, a
- * locked/no-key session (the placeholder is then the settled answer), and once the
- * name has decrypted (or definitively failed).
- *
- * The pure decision. Surfaces never call this with a hand-wired session — they go
- * through {@link useSealedNamePendingResolver}, the single authority that binds it
- * to the live session + name cache. Reads the same cache as the name overlay, so
- * loader and label agree.
- */
-export function resolveSealedNamePending(
-  workspaceId: string,
-  stream: SealedNameStream | null | undefined,
-  sessionStatus: E2eSessionStatus
-): boolean {
-  const e2eEnabled = stream?.e2eEnabled ?? false
-  const streamId = stream?.id
-  const ciphertext = stream?.sealedNameCiphertext ?? null
-  if (!e2eEnabled || !streamId || !ciphertext) return false
-  if (sessionStatus === "unknown" || sessionStatus === "unlocking") return true
-  if (sessionStatus === "unlocked") return isStreamNamePending(streamNameCacheKey(workspaceId, streamId, ciphertext))
-  return false
 }
 
 /**
@@ -110,7 +79,7 @@ export function resolveSealedNamePending(
  */
 export function useSealedNamePendingResolver(
   workspaceId: string
-): (stream: SealedNameStream | null | undefined) => boolean {
+): (stream: SealedNameFields | null | undefined) => boolean {
   const userId = useWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
   // `version` re-binds the resolver when a decrypt settles (including a failure,
@@ -118,8 +87,7 @@ export function useSealedNamePendingResolver(
   const version = useSyncExternalStore(subscribeStreamNameCache, getStreamNameCacheVersion, getStreamNameCacheVersion)
 
   return useMemo(
-    () => (stream: SealedNameStream | null | undefined) =>
-      resolveSealedNamePending(workspaceId, stream, session.status),
+    () => (stream: SealedNameFields | null | undefined) => isSealedNamePending(workspaceId, stream, session.status),
     [workspaceId, session.status, version]
   )
 }
@@ -129,7 +97,7 @@ export function useSealedNamePendingResolver(
  * through the same {@link useSealedNamePendingResolver} authority the list
  * surfaces use, so loader and label never drift.
  */
-export function useStreamNameDecrypting(workspaceId: string, stream: SealedNameStream | null | undefined): boolean {
+export function useStreamNameDecrypting(workspaceId: string, stream: SealedNameFields | null | undefined): boolean {
   const resolve = useSealedNamePendingResolver(workspaceId)
   return resolve(stream)
 }

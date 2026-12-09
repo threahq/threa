@@ -109,7 +109,16 @@ export function getStreamName(stream: {
   slug?: string | null
   displayName?: string | null
 }): string | null {
-  if (stream.type === StreamTypes.CHANNEL) return stream.slug ? `#${stream.slug}` : null
+  const name = streamBareName(stream)
+  return stream.type === StreamTypes.CHANNEL && name ? `#${name}` : name
+}
+
+export function streamBareName(stream: {
+  type: string
+  slug?: string | null
+  displayName?: string | null
+}): string | null {
+  if (stream.type === StreamTypes.CHANNEL) return stream.slug || null
   return stream.displayName ?? null
 }
 
@@ -126,12 +135,19 @@ export function getStreamName(stream: {
  * Returns null when the peer user cannot be resolved yet (caller should fall
  * back to whatever name it already has).
  */
+export function findDmPeerUserId(
+  streamId: string,
+  dmPeers: ReadonlyArray<{ streamId: string; userId: string }>
+): string | undefined {
+  return dmPeers.find((peer) => peer.streamId === streamId)?.userId
+}
+
 export function resolveDmDisplayName(
   streamId: string,
   workspaceUsers: Array<{ id: string; name: string }>,
-  dmPeers: Array<{ streamId: string; userId: string }>
+  dmPeers: ReadonlyArray<{ streamId: string; userId: string }>
 ): string | null {
-  const peerUserId = dmPeers.find((peer) => peer.streamId === streamId)?.userId
+  const peerUserId = findDmPeerUserId(streamId, dmPeers)
   if (!peerUserId) return null
   return workspaceUsers.find((u) => u.id === peerUserId)?.name ?? null
 }

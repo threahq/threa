@@ -2,6 +2,7 @@ import { useCallback } from "react"
 import { StreamTypes, isOpenVisibility, isTopLevelDoc, type StreamType } from "@threahq/types"
 import { useEffectiveArchived, useLandJoinedMembership, useWorkspaceUserId } from "@/hooks"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
+import { findDmPeerUserId } from "@/lib/streams"
 import {
   useWorkspaceDmPeers,
   useWorkspaceStreamMembership,
@@ -40,7 +41,7 @@ export function useRootWriteAccess(workspaceId: string, rootStreamId: string | n
   if (!viewerUserId) return null
   if (!rootStreamId || membership === undefined) return false
   if (rootIsCopy) return false
-  const dmPeerUserId = dmPeers.find((peer) => peer.streamId === rootStreamId)?.userId
+  const dmPeerUserId = findDmPeerUserId(rootStreamId, dmPeers)
   return dmPeerUserId === undefined || guestDmOpen([dmPeerUserId])
 }
 

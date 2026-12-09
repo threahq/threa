@@ -6,7 +6,7 @@ import { db } from "@/db"
 import { useResolvedInAppLink } from "@/components/timeline/in-app-link-preview-card"
 import { useActors } from "@/hooks/use-actors"
 import { useCurrentWorkspaceUserId } from "@/hooks/use-current-workspace-user-id"
-import { resolveStreamName, streamChipParts } from "@/lib/streams"
+import { findDmPeerUserId, resolveStreamName, streamChipParts } from "@/lib/streams"
 import { useWorkspaceStreams, useWorkspaceUsers, useWorkspaceDmPeers } from "@/stores/workspace-store"
 
 type ChipIcon = ComponentType<{ className?: string }>
@@ -84,9 +84,9 @@ export function buildLocalMessageParts(params: {
   resolveName: (userId: string) => string
 }): ChipMessageParts {
   const { authorId, authorName, streamId, localName, dmPeers, currentUserId, resolveName } = params
-  const dmPeer = dmPeers.find((p) => p.streamId === streamId)
-  if (dmPeer) {
-    const recipientId = authorId === currentUserId ? dmPeer.userId : currentUserId
+  const peerUserId = findDmPeerUserId(streamId, dmPeers)
+  if (peerUserId !== undefined) {
+    const recipientId = authorId === currentUserId ? peerUserId : currentUserId
     return { lead: authorName, tail: recipientId ? ` to ${resolveName(recipientId)}` : "" }
   }
   return { lead: authorName, tail: localName ? ` in ${localName}` : "" }
@@ -183,13 +183,13 @@ export function useInAppLinkChip({
       const authorId = cachedMessageEvent?.actorId
       if (authorId) {
         const authorType = cachedMessageEvent.actorType ?? "user"
-        const dmPeer = dmPeers.find((p) => p.streamId === streamId)
-        const isDmStream = cachedType === "dm" || Boolean(dmPeer)
+        const peerUserId = findDmPeerUserId(streamId, dmPeers)
+        const isDmStream = cachedType === "dm" || peerUserId !== undefined
         // A DM chip names the other participant (viewer id + peer row). Until both
         // load, stay pending — which renders the baked label, not a skeleton — so
         // a half-resolved "author only" / "… in {peer}" label never flashes. No
         // wedge: a permanently-missing peer just keeps showing the baked label.
-        if (isDmStream && (currentUserId === null || !dmPeer)) {
+        if (isDmStream && (currentUserId === null || peerUserId === undefined)) {
           return { status: "pending" }
         }
         const lead = actors.getActorName(authorId, authorType)

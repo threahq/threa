@@ -39,9 +39,8 @@ export function useDecryptedDraftPreviews(workspaceId: string, inputs: DraftPrev
   )
 
   useEffect(() => {
-    const keys = { privateKey: session.privateKey, recipientKeyId: session.keyId }
-    for (const { draft, rootStreamId } of inputs) requestDraftDecryption(draft, keys, workspaceId, rootStreamId)
-  }, [inputs, session.privateKey, session.keyId, workspaceId])
+    for (const { draft, rootStreamId } of inputs) requestDraftDecryption(draft, session, workspaceId, rootStreamId)
+  }, [inputs, session.status, session.privateKey, session.keyId, workspaceId])
 
   return useMemo(() => {
     const map = new Map<string, DraftPreview>()

@@ -4,6 +4,7 @@ import {
   findArchivedAncestor,
   resolveDmDisplayName,
   resolveStreamName,
+  streamBareName,
   streamChipSlug,
   streamLabel,
 } from "./streams"
@@ -19,6 +20,16 @@ describe("streamLabel", () => {
 
   it("falls through to a context-appropriate placeholder when the stream has no name", () => {
     expect(streamLabel({ type: "scratchpad", slug: null, displayName: null }, "sidebar")).toBe("New scratchpad")
+  })
+})
+
+describe("streamBareName", () => {
+  it("names a channel by its slug without the sigil, and anything else by its displayName", () => {
+    expect([
+      streamBareName({ type: "channel", slug: "general", displayName: null }),
+      streamBareName({ type: "channel", slug: null, displayName: "Legacy" }),
+      streamBareName({ type: "scratchpad", slug: null, displayName: "Launch plan" }),
+    ]).toEqual(["general", null, "Launch plan"])
   })
 })
 

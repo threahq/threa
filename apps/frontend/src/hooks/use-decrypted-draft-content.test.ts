@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { renderHook, waitFor } from "@testing-library/react"
 import type { JSONContent } from "@threahq/types"
@@ -84,7 +85,13 @@ describe("useDecryptedDraftContent", () => {
     await requestDecryption(
       "draft_e",
       { contentMarkdown: "", ciphertext: "ct_sealed", envelope: { v: 2 } },
-      { privateKey: {} as CryptoKey, recipientKeyId: "ek_1", workspaceId, streamId: rootStreamId, rootStreamId }
+      decryptOpts({
+        privateKey: {} as CryptoKey,
+        recipientKeyId: "ek_1",
+        workspaceId,
+        streamId: rootStreamId,
+        rootStreamId,
+      })
     )
     const { result } = renderHook(() => useDecryptedDraftContent(workspaceId, sealedDraft(), rootStreamId))
     await waitFor(() => expect(result.current.status).toBe("failed"))

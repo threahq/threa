@@ -60,6 +60,7 @@ import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import { createStableSelect } from "@/lib/structural-sharing"
 import { GUEST_DM_READ_ONLY_REASON } from "@/lib/guest-dm-policy"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
+import { findDmPeerUserId, streamBareName } from "@/lib/streams"
 import { resolveFrontierEventId, resolveFrontierSequence } from "@/lib/read-frontier"
 import { useReadCommitQueue } from "@/sync/read-commit-queue"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
@@ -769,7 +770,7 @@ export function StreamContent({
   // The guest DM policy closes a DM and everything under it, so the peer is read off the root.
   const dmPeers = useWorkspaceDmPeers(workspaceId)
   const guestDmOpen = useGuestDmOpen(workspaceId)
-  const dmPeerUserId = dmPeers.find((peer) => peer.streamId === (stream?.rootStreamId ?? streamId))?.userId
+  const dmPeerUserId = findDmPeerUserId(stream?.rootStreamId ?? streamId, dmPeers)
   const isGuestDmClosed = dmPeerUserId !== undefined && !guestDmOpen([dmPeerUserId])
   // Archived state is inherited down the parent chain; the shared hook walks
   // the warm workspace-stream cache and falls back to the per-stream
@@ -3200,7 +3201,7 @@ export function StreamContent({
                       <JoinChannelBar
                         workspaceId={workspaceId}
                         streamId={streamId}
-                        streamName={stream?.slug ?? stream?.displayName ?? ""}
+                        streamName={(stream && streamBareName(stream)) ?? ""}
                         onJoined={handleJoined}
                         onHeightChange={handleComposerHeightChange}
                       />

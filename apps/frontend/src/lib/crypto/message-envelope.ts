@@ -163,7 +163,11 @@ export interface DecryptedMessageContent {
   sources?: SealedSourceItem[]
 }
 
-export interface DecryptMessageOpts {
+declare const decryptGatePassed: unique symbol
+
+export type DecryptMessageOpts = DecryptMessageFields & { readonly [decryptGatePassed]: true }
+
+export interface DecryptMessageFields {
   /** The viewer's unwrapped UIK private key. */
   privateKey: CryptoKey
   /** The viewer's UIK key id — selects the v1 recipient slot / v2 wrap row. */

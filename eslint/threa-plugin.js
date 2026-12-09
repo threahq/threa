@@ -34,6 +34,8 @@ import mentionIdentityById from "./rules/mention-identity-by-id.js"
 import datesViaLibDates from "./rules/dates-via-lib-dates.js"
 import noRawMarkdownRender from "./rules/no-raw-markdown-render.js"
 import noSuccessToast from "./rules/no-success-toast.js"
+import streamLabelOwner from "./rules/stream-label-owner.js"
+import noDecryptOptsAssertion from "./rules/no-decrypt-opts-assertion.js"
 
 export {
   aiProviderImportRestriction,
@@ -83,6 +85,8 @@ const threaPlugin = {
     "dates-via-lib-dates": datesViaLibDates,
     "no-raw-markdown-render": noRawMarkdownRender,
     "no-success-toast": noSuccessToast,
+    "stream-label-owner": streamLabelOwner,
+    "no-decrypt-opts-assertion": noDecryptOptsAssertion,
   },
 }
 

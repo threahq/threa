@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { buildDecisionAad, bytesToBase64, sealMessage } from "@threahq/crypto"
 import type { SealedDecisionContent } from "@threahq/types"
@@ -24,13 +25,13 @@ const unlockedSession = {
   error: null,
 } as ReturnType<typeof sessionStore.getE2eSessionState>
 
-const opts = {
+const opts = decryptOpts({
   privateKey: unlockedSession.privateKey!,
   recipientKeyId: unlockedSession.keyId!,
   workspaceId,
   streamId,
   rootStreamId: streamId,
-}
+})
 
 const content: SealedDecisionContent = {
   title: "Force-push the release branch?",

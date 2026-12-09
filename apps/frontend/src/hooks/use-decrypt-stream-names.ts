@@ -3,6 +3,7 @@ import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { useWorkspaceStreamsRaw } from "@/stores/workspace-store"
 import { requestStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
+import { resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 
 /**
  * Background decryptor for E2E stream names. Mounted once per workspace, it walks
@@ -33,7 +34,7 @@ export function useDecryptStreamNames(workspaceId: string): void {
         .filter((stream) => stream.e2eEnabled && stream.sealedNameCiphertext && stream.sealedNameEnvelope)
         .map((stream) => ({
           id: stream.id,
-          rootStreamId: stream.rootStreamId ?? stream.id,
+          rootStreamId: stream.rootStreamId,
           ciphertext: stream.sealedNameCiphertext as string,
           envelope: stream.sealedNameEnvelope,
         })),
@@ -41,18 +42,13 @@ export function useDecryptStreamNames(workspaceId: string): void {
   )
 
   useEffect(() => {
-    if (!unlocked || !keyId || !privateKey) return
     for (const target of targets) {
+      const ctx = resolveDecryptContext(workspaceId, target.id, session, target)
+      if (!ctx.ready) return
       requestStreamName(
         streamNameCacheKey(workspaceId, target.id, target.ciphertext),
         { ciphertext: target.ciphertext, envelope: target.envelope },
-        {
-          workspaceId,
-          streamId: target.id,
-          rootStreamId: target.rootStreamId,
-          recipientKeyId: keyId,
-          privateKey,
-        }
+        ctx.opts
       )
     }
   }, [targets, unlocked, keyId, privateKey, workspaceId])

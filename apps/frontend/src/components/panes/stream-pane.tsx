@@ -94,7 +94,13 @@ import {
   streamTypeCapabilities,
   isTopLevelDoc as isTopLevelDocStream,
 } from "@threahq/types"
-import { getStreamTypeLabel, offersArchiveToggle, streamFallbackLabel, streamLabel } from "@/lib/streams"
+import {
+  findDmPeerUserId,
+  getStreamTypeLabel,
+  offersArchiveToggle,
+  streamFallbackLabel,
+  streamLabel,
+} from "@/lib/streams"
 import { StreamSheet } from "@/components/stream-sheet"
 import { PaneHeader } from "./pane-header"
 import { PaneLanded } from "./pane-host"
@@ -248,7 +254,7 @@ export function StreamPane({
   )
   // Only the stream page sets a list beside its stream; under an aside it would land out of sight.
   const offersList = (isChannel || isDm) && hasTabs && offersContext
-  const dmPeerUserId = isDm ? dmPeers.find((p) => p.streamId === streamId)?.userId : null
+  const dmPeerUserId = isDm ? findDmPeerUserId(streamId, dmPeers) : null
 
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState("")

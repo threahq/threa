@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   buildWrapAad,
@@ -75,7 +76,7 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
 
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result?.contentMarkdown).toBe("hello **world**")
     expect(result?.contentJson).toBeDefined()
@@ -98,7 +99,7 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
 
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result).toBeNull()
   })
@@ -120,7 +121,7 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
 
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: tampered, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result).toBeNull()
   })
@@ -176,7 +177,13 @@ describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve a
 
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: THREAD, rootStreamId: STREAM }
+      decryptOpts({
+        privateKey: uik.privateKey,
+        recipientKeyId: KEY_ID,
+        workspaceId: WS,
+        streamId: THREAD,
+        rootStreamId: STREAM,
+      })
     )
     expect(result?.contentMarkdown).toBe("sealed in a thread")
   })
@@ -199,7 +206,7 @@ describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve a
     // wraps (and a copied wrap's AAD wouldn't match anyway) → undecryptable.
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: THREAD }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: THREAD })
     )
     expect(result).toBeNull()
   })
@@ -216,7 +223,7 @@ describe("sealStreamName + tryOpenStreamName (sealed stream name loopback)", () 
 
     const name = await tryOpenStreamName(
       { ciphertext: sealed.ciphertext, envelope: sealed.envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(name).toBe("Therapy notes")
   })
@@ -233,7 +240,7 @@ describe("tryDecryptMessagePayload (v1 fan-out read-compat)", () => {
 
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: envelope.ciphertext, envelope },
-      { privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM }
+      decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result?.contentMarkdown).toBe("legacy message")
   })

@@ -25,6 +25,7 @@ export type DecryptStatus = "pending" | "decrypted" | "failed"
 
 interface BaseEntry {
   status: DecryptStatus
+  value: unknown
 }
 
 export interface DecryptedCache<E extends BaseEntry> {

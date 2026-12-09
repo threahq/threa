@@ -4,6 +4,7 @@ import type { ChannelItem } from "./types"
 import { ChannelList } from "./channel-list"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import { rankMatches } from "@/lib/match-score"
+import { streamBareName } from "@/lib/streams"
 import { useSuggestion } from "./use-suggestion"
 
 /**
@@ -20,18 +21,20 @@ export function useInChannelFilterSuggestion() {
   const streams = useWorkspaceStreams(workspaceId ?? "")
 
   const channels = useMemo<ChannelItem[]>(() => {
-    return streams
-      // Slugged streams only (channels/scratchpads). Archived ones are kept on
-      // purpose: search is the one surface where scoping INTO archived content
-      // is legitimate, and their rows persist in the cache (archived-stream
-      // index) precisely so references like this stay resolvable.
-      .filter((stream) => stream.slug)
-      .map((stream) => ({
-        id: stream.id,
-        slug: stream.slug!,
-        name: stream.displayName ?? stream.slug!,
-        type: (stream.type === "scratchpad" ? "scratchpad" : "channel") as "channel" | "scratchpad",
-      }))
+    return (
+      streams
+        // Slugged streams only (channels/scratchpads). Archived ones are kept on
+        // purpose: search is the one surface where scoping INTO archived content
+        // is legitimate, and their rows persist in the cache (archived-stream
+        // index) precisely so references like this stay resolvable.
+        .filter((stream) => stream.slug)
+        .map((stream) => ({
+          id: stream.id,
+          slug: stream.slug!,
+          name: streamBareName(stream) ?? stream.slug!,
+          type: (stream.type === "scratchpad" ? "scratchpad" : "channel") as "channel" | "scratchpad",
+        }))
+    )
   }, [streams])
 
   const renderList = useCallback(

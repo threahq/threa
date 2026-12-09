@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react"
 import { db, type CachedBoardPost, type CachedDraft, type CachedStream } from "@/db"
 import { draftScopesSignature, useBoardDraftContext, useThreadAnchorContext } from "./use-board-draft-context"
 import { parseBoardDraftKey, type ParsedBoardDraftKey } from "@/lib/board/draft-keys"
-import { type CompanionMode } from "@threahq/types"
+import { StreamTypes, type CompanionMode } from "@threahq/types"
 import {
   deleteDraftScratchpadFromCache,
   useComposerLoadedFromStore,
@@ -286,6 +286,7 @@ function resolveDraftLocation(
   const stream = streamMap.get(parsed.id)
   if (stream) {
     const displayName =
+      // eslint-disable-next-line threa/stream-label-owner -- an aside or system draft falls back to the channel placeholder, not its own type's; streamLabel would retitle it
       getStreamName(stream) ?? streamFallbackLabel(isValidDraftType(stream.type) ? stream.type : "channel", "sidebar")
     return {
       draftType: isValidDraftType(stream.type) ? stream.type : "channel",
@@ -547,7 +548,10 @@ export function useAllDrafts(workspaceId: string) {
       const loadedDraft = loadedId ? draftsById.get(loadedId) : undefined
 
       if (loadedDraft && draftHasPayload(loadedDraft)) {
-        const displayName = scratchpad.displayName ?? streamFallbackLabel("scratchpad", "sidebar")
+        const displayName = streamLabel(
+          { type: StreamTypes.SCRATCHPAD, displayName: scratchpad.displayName },
+          "sidebar"
+        )
         result.push({
           id: scratchpad.id,
           type: "scratchpad",

@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { parseMarkdown } from "@threahq/prosemirror"
 import type { Draft, JSONContent } from "@threahq/types"
@@ -103,13 +104,13 @@ describe("E2E draft roam (seal → wire → apply → decrypt)", () => {
         envelope: stored!.envelope,
         e2eVersion: stored!.e2eVersion,
       },
-      {
+      decryptOpts({
         privateKey: session.privateKey!,
         recipientKeyId: session.keyId!,
         workspaceId,
         streamId,
         rootStreamId: streamId,
-      }
+      })
     )
     expect(opened?.contentJson).toEqual(parseMarkdown("roaming secret"))
   })
@@ -167,12 +168,7 @@ describe("E2E draft roam (seal → wire → apply → decrypt)", () => {
 
     // The composer's decrypt-on-read recovers the refs and re-registers them so a
     // later send on THIS device can re-seal the attachment by id.
-    requestDraftDecryption(
-      stored!,
-      { privateKey: session.privateKey!, recipientKeyId: session.keyId! },
-      workspaceId,
-      streamId
-    )
+    requestDraftDecryption(stored!, session, workspaceId, streamId)
     await vi.waitFor(() => expect(getAttachmentRef("att_1")).not.toBeNull())
     // The re-registered ref must carry the crypto material (key/iv), not just
     // display metadata — otherwise B couldn't view or re-seal the attachment.

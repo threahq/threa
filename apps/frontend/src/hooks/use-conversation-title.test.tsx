@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook } from "@testing-library/react"
 import * as streamStore from "@/stores/stream-store"
+import * as e2eSession from "@/stores/e2e-session-store"
+import * as workspaces from "@/hooks/use-workspaces"
 import { clearStreamNameCache, primeStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
-import { useConversationTitle } from "./use-conversation-title"
+import { useConversationTitle, useConversationTitleDetails } from "./use-conversation-title"
 
 const workspaceId = "workspace_1"
 const stream = {
@@ -12,6 +14,17 @@ const stream = {
   displayName: "Legacy plaintext",
   e2eEnabled: true,
   sealedNameCiphertext: "ciphertext_1",
+}
+
+function sessionWith(status: e2eSession.E2eSessionStatus): e2eSession.E2eSessionState {
+  return {
+    status,
+    keyId: "ek_owner",
+    publicKey: new Uint8Array(),
+    privateKey: status === "unlocked" ? ({} as CryptoKey) : null,
+    deviceTrusted: false,
+    error: null,
+  }
 }
 
 afterEach(() => {
@@ -31,5 +44,20 @@ describe("useConversationTitle", () => {
     act(() => primeStreamName(key, "Decrypted title"))
     expect(reader.result.current).toBe("Decrypted title")
     reader.unmount()
+  })
+
+  it.each([
+    ["locked", false],
+    ["unlocked", true],
+  ] as const)("reports the sealed title pending only while it can still resolve (%s session)", (status, pending) => {
+    vi.spyOn(streamStore, "useStreamFromStore").mockReturnValue(stream as never)
+    vi.spyOn(workspaces, "useWorkspaceUserId").mockReturnValue("user_1")
+    vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(sessionWith(status))
+
+    const { result } = renderHook(() =>
+      useConversationTitleDetails(workspaceId, { streamId: stream.id, topicSummary: null })
+    )
+
+    expect(result.current).toEqual({ title: null, isE2e: true, pending })
   })
 })

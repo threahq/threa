@@ -27,8 +27,20 @@ const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
 const COMPONENT_TESTS = ["src/components/**/*.{test,spec}.{ts,tsx}", "src/pages/**/*.{test,spec}.{ts,tsx}"]
 const TABS_OWNERS = ["src/components/layout/page-header-tabs.tsx", "src/components/quick-switcher/mode-tabs.tsx"]
 
+const streamRenameRestrictedImportPattern = {
+  regex: "^(@/|(\\.{1,2}/)+)(lib/)?(crypto/)?stream-rename$",
+  message:
+    "Only useRenameStream and useRegenerateTitle seal a stream rename: go through useRenameStream, which owns the unlocked-session gate.",
+}
+const STREAM_RENAME_SEALERS = [
+  "src/hooks/use-rename-stream.ts",
+  "src/hooks/use-regenerate-title.ts",
+  "src/hooks/**/*.test.{ts,tsx}",
+  "src/lib/**/*.test.{ts,tsx}",
+]
+
 function restrictedImports(...patterns) {
-  return ["error", { patterns: [dotenvRestrictedImportPattern, ...patterns] }]
+  return ["error", { patterns: [dotenvRestrictedImportPattern, streamRenameRestrictedImportPattern, ...patterns] }]
 }
 
 export default [
@@ -156,4 +168,29 @@ export default [
   ),
   exemptionBlock(["src/lib/dates.ts"], ["threa/dates-via-lib-dates"]),
   exemptionBlock(["src/hooks/use-cache-only-query.ts"], ["threa/no-queryclient-getquerydata-in-render"]),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/stream-label-owner": "error" },
+  },
+  exemptionBlock(["src/lib/streams.ts", "src/**/*.test.{ts,tsx}", "src/test/**"], ["threa/stream-label-owner"]),
+  {
+    files: STREAM_RENAME_SEALERS,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            dotenvRestrictedImportPattern,
+            primitiveRestrictedImportPattern,
+            floatingUiRestrictedImportPattern,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/no-decrypt-opts-assertion": "error" },
+  },
+  exemptionBlock(["src/lib/crypto/decrypt-context.ts", "src/test/**"], ["threa/no-decrypt-opts-assertion"]),
 ]

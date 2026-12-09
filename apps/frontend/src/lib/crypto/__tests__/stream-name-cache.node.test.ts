@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   applyDecryptedNameOverlay,
@@ -8,12 +9,12 @@ import {
 } from "../stream-name-cache"
 import * as messageEnvelope from "../message-envelope"
 
-const STUB_OPTS = {
+const STUB_OPTS = decryptOpts({
   privateKey: {} as CryptoKey,
   recipientKeyId: "e2ek_alice",
   workspaceId: "ws_1",
   streamId: "stream_1",
-}
+})
 
 const PAYLOAD = { ciphertext: "ct_1", envelope: { v: 2 } }
 const KEY = streamNameCacheKey("ws_1", "stream_1", "ct_1")

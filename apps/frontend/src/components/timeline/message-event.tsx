@@ -43,6 +43,7 @@ import { useDeleteMessage } from "@/hooks/use-delete-message"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useRerenderAt } from "@/hooks/use-rerender-at"
 import { formatStatusClearLabel } from "@/lib/status"
+import { getStreamName } from "@/lib/streams"
 import { useMessageMarkdownCopy } from "@/hooks/use-message-markdown-copy"
 import { useDecryptedMessageContent, type DecryptedMessageContent } from "@/hooks/use-decrypted-message-content"
 import { useEditLastMessage } from "./edit-last-message-context"
@@ -1035,7 +1036,7 @@ function pickShareTarget(row: CachedStream) {
  */
 function buildShareToStreamLabel(target: { type: string; displayName: string | null; slug: string | null }): string {
   if (target.type === "channel") {
-    const tag = target.slug ? `#${target.slug}` : (target.displayName ?? "channel")
+    const tag = getStreamName(target) ?? "channel"
     return `Share to ${tag}`
   }
   if (target.type === "dm") return "Share to DM"
@@ -1043,7 +1044,7 @@ function buildShareToStreamLabel(target: { type: string; displayName: string | n
   // Thread parent — only reachable from a nested thread. Use the display name
   // when available so the user can tell the two entries apart in the menu.
   if (target.type === "thread") {
-    const name = target.displayName ?? target.slug ?? "thread"
+    const name = getStreamName(target) ?? "thread"
     return `Share to thread (${name})`
   }
   return "Share to parent"
