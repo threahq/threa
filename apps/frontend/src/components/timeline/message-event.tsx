@@ -1545,10 +1545,7 @@ function SentMessageEvent({
       onReassignConversation:
         conversationOverlayRow && !batch?.enabled && !sharedCopy ? handleRequestConversationPicker : undefined,
       onShowInConversation: messageConversationId ? handleShowInConversation : undefined,
-      // Gated off E2E streams like Edit: the E2E create wire format carries no
-      // conversation directive, so the send would silently drop the filing.
-      onReplyInConversation:
-        messageConversationId && conversationReplyCtx && !e2eEnabled ? handleReplyInConversation : undefined,
+      onReplyInConversation: messageConversationId && conversationReplyCtx ? handleReplyInConversation : undefined,
       onMarkReadUpToHere: rowRead !== "read" ? () => dispatchMarkReadUpToHere(streamId, event.id) : undefined,
       onMarkUnread: rowRead !== "unread" ? () => dispatchMarkUnread(streamId, payload.messageId) : undefined,
       isLongMessage,

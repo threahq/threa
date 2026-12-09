@@ -356,7 +356,9 @@ export const messageActions: MessageAction[] = [
     label: "Reply in conversation",
     icon: Layers,
     groupId: "reply",
-    when: (ctx) => !!ctx.onReplyInConversation,
+    // Gated off E2E streams like Edit: the E2E create wire format carries no
+    // conversation directive, so the send would silently drop the filing.
+    when: (ctx) => ctx.e2eEnabled !== true && !!ctx.onReplyInConversation,
     action: (ctx) => ctx.onReplyInConversation?.(),
   },
   {

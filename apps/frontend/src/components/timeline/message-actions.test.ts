@@ -82,6 +82,18 @@ describe("getVisibleActions", () => {
     })
   })
 
+  it("should not offer reply in conversation when the row's stream is encrypted", () => {
+    const offersReply = (e2eEnabled: boolean) =>
+      getVisibleActions(createContext({ e2eEnabled, onReplyInConversation: () => {} })).some(
+        (action) => action.id === "reply-in-conversation"
+      )
+
+    expect({ plaintext: offersReply(false), encrypted: offersReply(true) }).toEqual({
+      plaintext: true,
+      encrypted: false,
+    })
+  })
+
   describe("see revisions action visibility", () => {
     it("should show see-revisions when message has editedAt", () => {
       const actions = getVisibleActions(createContext({ editedAt: "2026-02-17T12:00:00Z" }))

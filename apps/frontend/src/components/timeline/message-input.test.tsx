@@ -895,6 +895,43 @@ describe("MessageInput", () => {
       ])
       expect(materialized).toEqual(EMPTY_DOC)
     })
+
+    it("should materialize a reserved attachment as uploaded when it is sent mid-upload", () => {
+      const reference = (status: "uploading" | "uploaded"): JSONContent => ({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "attachmentReference",
+                attrs: {
+                  id: "attach_mid",
+                  filename: "report.pdf",
+                  mimeType: "application/pdf",
+                  sizeBytes: 42,
+                  status,
+                  imageIndex: null,
+                  error: null,
+                },
+              },
+            ],
+          },
+        ],
+      })
+
+      expect(
+        materializePendingAttachmentReferences(reference("uploading"), [
+          {
+            id: "attach_mid",
+            filename: "report.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 42,
+            status: "uploading",
+          },
+        ])
+      ).toEqual(reference("uploaded"))
+    })
   })
 
   describe("error handling", () => {

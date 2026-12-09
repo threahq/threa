@@ -447,4 +447,29 @@ describe("AgentSessionEvent effects", () => {
     expect(screen.getAllByText("Saved a memo")).toHaveLength(1)
     expect(screen.getByText(/dark/)).toBeInTheDocument()
   })
+
+  it("should list every attempt's writes when a session was interrupted twice before completing", async () => {
+    const interruptedAttempt = (attempt: number, effect: { kind: string; label: string; target: string }) => ({
+      ...createSessionEvent("agent_session:interrupted", {
+        sessionId: "session_fx",
+        stepCount: 1,
+        attempt,
+        maxAttempts: 5,
+        error: "boom",
+        effects: [effect],
+        interruptedAt: `2026-02-19T18:00:0${attempt}.500Z`,
+      }),
+      id: `event_interrupted_${attempt}`,
+    })
+
+    renderInWorkspace([
+      startedEvent(),
+      interruptedAttempt(0, { kind: "memo", label: "Memo A", target: "memo_1" }),
+      interruptedAttempt(1, { kind: "memo", label: "Memo B", target: "memo_2" }),
+      completedEvent([{ kind: "memo", label: "Memo C", target: "memo_3" }]),
+    ])
+
+    const rows = await screen.findAllByRole("button", { name: /Memo [ABC]/ })
+    expect(rows.map((row) => row.textContent)).toEqual(["Memo A›", "Memo B›", "Memo C›"])
+  })
 })

@@ -24,6 +24,7 @@ import * as streamContextBagModule from "@/hooks/use-stream-context-bag"
 import * as streamCommandsModule from "@/hooks/use-stream-commands"
 import { spyOnExport } from "@/test"
 import * as draftMessageModule from "@/hooks/use-draft-message"
+import { useDraftComposer } from "@/hooks/use-draft-composer"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { beginApplyWindow, endApplyWindow, resetApplyWindow } from "@/stores/apply-window"
@@ -646,6 +647,56 @@ describe("the timeline composer's durable target", () => {
     await waitFor(() => expect(screen.getByTestId("search-params")).toHaveTextContent(""))
     // The board draft stays where it was written (the × semantics).
     expect(await bodyOf(boardScope)).toBe("board body")
+  })
+
+  it("should leave the draft checked in and discoverable at its conversation scope when the user disarms", async () => {
+    await upsertLoadedDraft(workspaceId, hostScope, { contentJson: makeDoc("stashed stream body"), attachments: [] })
+    const stashedId = await stashLoadedDraft(workspaceId, hostScope)
+    await upsertLoadedDraft(workspaceId, boardScope, { contentJson: makeDoc("board body"), attachments: [] })
+    await act(async () => {
+      await seedDraftCacheFromIdb(workspaceId)
+    })
+    await setComposerTarget(workspaceId, hostScope, boardScope)
+
+    mount([`/?stash=${stashedId}`])
+
+    await waitFor(async () => expect(await db.composerLoaded.get([workspaceId, boardScope])).toBeUndefined())
+    const boardRows = await db.drafts.where("scope").equals(boardScope).toArray()
+    expect(boardRows.map((row) => ({ body: docText(row.contentJson), stashedAt: row.stashedAt }))).toEqual([
+      { body: "board body", stashedAt: undefined },
+    ])
+  })
+
+  it("should keep the board target when the conversation request fails with a non-404 error", async () => {
+    await seedDrafts()
+    await setComposerTarget(workspaceId, hostScope, boardScope)
+    loadFailed = true
+
+    mount()
+
+    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("board body"))
+    await settle()
+
+    expect({
+      body: screen.getByTestId("editor-body").textContent,
+      target: (await db.composerTarget.get([workspaceId, hostScope]))?.scope,
+    }).toEqual({ body: "board body", target: boardScope })
+  })
+
+  it("should yield the board scope when the conversation panel mounts a composer on it", async () => {
+    await seedDrafts()
+    await setComposerTarget(workspaceId, hostScope, boardScope)
+
+    mount()
+    await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("board body"))
+
+    function PanelComposer() {
+      useDraftComposer({ workspaceId, draftKey: boardScope, scopeId: "conv_1" })
+      return null
+    }
+    render(<PanelComposer />)
+
+    await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined())
   })
 })
 
