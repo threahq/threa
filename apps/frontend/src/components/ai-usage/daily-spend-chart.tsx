@@ -12,7 +12,6 @@ import { SectionLabel } from "./primitives"
 type DailyDatum = { date: string } & Record<string, string | number>
 
 function dateKeyInZone(instantMs: number, timeZone: string): string {
-  // en-CA renders as YYYY-MM-DD
   // eslint-disable-next-line threa/dates-via-lib-dates -- a YYYY-MM-DD bucket key in the reporting timezone, not display text
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(instantMs)
@@ -25,10 +24,6 @@ export function buildDailySpendData(
   periodEnd: string,
   timeZone: string
 ): DailyDatum[] {
-  // The backend labels buckets with days local to `timeZone`, so the fill
-  // walks calendar dates, not instants: resolve the period edges to local
-  // date strings (end is exclusive → step back 1ms), then iterate Y-M-D
-  // arithmetically, which is immune to DST-length days.
   const first = dateKeyInZone(Date.parse(periodStart), timeZone)
   const last = dateKeyInZone(Date.parse(periodEnd) - 1, timeZone)
   const [y, m, d] = first.split("-").map(Number)
@@ -58,11 +53,6 @@ export function DailySpendChart({
   byDay: AIUsageByDay[]
   periodStart: string
   periodEnd: string
-  /**
-   * The zone the backend bucketed `byDay` in — must be the same one the page
-   * sent as `?tz=`, or the zero-fill range and the bucket labels disagree at the
-   * month's boundary days and a real day silently drops off the chart.
-   */
   timeZone: string
   isLoading: boolean
 }) {

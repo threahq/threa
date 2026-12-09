@@ -9,10 +9,6 @@ import type {
   SetAIUserLimitsInput,
 } from "@threahq/types"
 
-// The dashboard's day buckets and month window are drawn server-side in the
-// timezone the caller names — the viewer's device zone or the workspace's
-// reporting zone, whichever they picked. Callers resolve the mode to an IANA
-// zone; this module just carries it.
 function tzQuery(timezone: string): string {
   return `?tz=${encodeURIComponent(timezone)}`
 }

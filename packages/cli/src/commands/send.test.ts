@@ -8,11 +8,6 @@ afterEach(() => {
   fetchSpy.mockReset()
 })
 
-/**
- * A send first reads the stream, because a sealed one has to be sealed here
- * rather than discovered by having the plaintext rejected. So the POST is the
- * second call, and the stream read answers a plaintext stream.
- */
 function serveSend(created: Response): void {
   fetchSpy.mockImplementation((async (input: RequestInfo | URL) =>
     new URL(String(input)).pathname.endsWith("/messages")

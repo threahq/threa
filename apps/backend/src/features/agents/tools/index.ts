@@ -58,9 +58,6 @@ export {
   type LinearToolDeps,
 } from "./linear"
 
-/**
- * A null `enabledTools` enables all tools (backwards-compatible default).
- */
 export function isToolEnabled(enabledTools: string[] | null, toolName: string): boolean {
   if (enabledTools === null) return true
   return enabledTools.includes(toolName)

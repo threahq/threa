@@ -69,15 +69,12 @@ import { hasHistoryBeneath } from "@/hooks/use-launch-ancestors"
 
 const ESCALATION_NONE = "__none__"
 
-/** How a ready attachment's context mode reads in the row (INV-46 — words from the structured value). */
 const CONTEXT_MODE_LABEL: Record<PersonaAttachmentContextMode, string> = {
   full: "In full",
   summary: "Summary only",
   name_only: "Name only",
 }
 
-/** Hover explanation for each context label: the budget is invisible otherwise,
- *  and "Summary only" reads as a silent downgrade without the why. */
 const CONTEXT_MODE_HINT: Record<PersonaAttachmentContextMode, string> = {
   full: "The file's full text is in the persona's context.",
   summary:
@@ -85,18 +82,11 @@ const CONTEXT_MODE_HINT: Record<PersonaAttachmentContextMode, string> = {
   name_only: "The persona's knowledge budget is used up, so only the filename is included.",
 }
 
-/** The file input's `accept` — the persona-attachment mime allowlist (INV-33 source). */
 const PERSONA_ATTACHMENT_ACCEPT = [
   ...PERSONA_ATTACHMENT_ALLOWED_MIME_PREFIXES.map((prefix) => `${prefix}*`),
   ...PERSONA_ATTACHMENT_ALLOWED_MIME_TYPES,
 ].join(",")
 
-/**
- * Narrow the 409's opaque `details.current` to a custom conflict at runtime — a
- * differently-shaped payload (e.g. a built-in's sparse patch) resolves to null
- * and surfaces the mismatch rather than silently falling through to the old
- * resolved config.
- */
 function asCustomConflict(current: unknown): PersonaCustomConflict | null {
   return typeof current === "object" && current !== null && "config" in current && "updatedAt" in current
     ? (current as PersonaCustomConflict)
@@ -108,22 +98,9 @@ interface CustomPersonaEditorProps {
   personaId: string
   config: PersonaConfigResponse
   onSyncStateChange?: (sync: SyncState) => void
-  /** Where to navigate after archiving. A workspace custom returns to the admin
-   *  roster (`?settings=workspace-ai`); a personal persona returns to its owner's
-   *  personal settings AI tab (`?settings=ai`), which a non-admin can actually
-   *  open. Defaults to the admin roster. */
   returnTo?: string
 }
 
-/**
- * The full editor for a CUSTOM (workspace) persona: every field is editable and a
- * Save writes the whole config verbatim (there is no defaults baseline / v0
- * floor). Optimistic concurrency runs off the row's `updatedAt`; a concurrent
- * admin's commit surfaces the inline conflict banner (INV-63). Drafts (a sparse
- * diff over the row), the test-drive pane, and the History panel are the same
- * substrate the built-in editor uses. Built-ins render the restricted
- * `PersonaEditorForm` instead.
- */
 export function CustomPersonaEditor({
   workspaceId,
   personaId,
@@ -155,9 +132,6 @@ export function CustomPersonaEditor({
 
   const [promptJson, setPromptJson] = useState<JSONContent>(() => parsePromptMarkdown(values.systemPrompt))
   const lastSerializedPromptRef = useRef(values.systemPrompt)
-  // Re-seed the prompt editor only on an external baseline swap (discard,
-  // load-their-changes, broadcast refetch) — the user's own keystrokes advance
-  // the ref first so the incoming value matches and this no-ops (no cursor churn).
   useEffect(() => {
     if (values.systemPrompt === lastSerializedPromptRef.current) return
     lastSerializedPromptRef.current = values.systemPrompt
@@ -179,8 +153,6 @@ export function CustomPersonaEditor({
   const archive = useArchivePersona(workspaceId)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const attachmentInputRef = useRef<HTMLInputElement>(null)
-  // The cap counts committed rows AND in-flight uploads, so rapid picks can't
-  // overrun it while binds are still landing.
   const attachmentCount = config.attachments.length + knowledge.rows.length
   const remainingSlots = PERSONA_ATTACHMENT_MAX_COUNT - attachmentCount
   const atAttachmentCap = remainingSlots <= 0
@@ -189,11 +161,6 @@ export function CustomPersonaEditor({
     () => buildModelOptions(config.availableModels, [values.model, resolved.model]),
     [config.availableModels, values.model, resolved.model]
   )
-  // Escalation is governed workspace-wide, personal personas included — the
-  // backend refuses anything outside the delegation set. The row's own current
-  // value stays offered so a set narrowed after the fact still saves; an
-  // unresolved bootstrap falls back to the shipped default rather than claiming
-  // nothing is governed.
   const workspaceSettings = bootstrap?.workspaceSettings ?? null
   const governedModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const escalationOptions = useMemo(
@@ -218,8 +185,6 @@ export function CustomPersonaEditor({
     (values.brevityPrompt?.length ?? 0) <= PERSONA_SLOT_MAX_CHARS
   const canSave = isDirty && nameValid && promptValid && withinCaps && !update.isPending
 
-  // Adopt another admin's committed config as the known baseline (Save/restore
-  // 409). Local edits stay; nothing is lost silently (INV-63).
   const applyCustomConflict = useCallback(
     (current: PersonaOverrideConflict | PersonaCustomConflict | null) => {
       const next = current && "config" in current ? current.config : null
@@ -295,8 +260,6 @@ export function CustomPersonaEditor({
     event.target.value = ""
     if (picked.length === 0) return
 
-    // Pre-check against the same mime/size rules the server enforces so a doomed
-    // upload never starts (INV-11 — loud, no silent drops).
     const valid: File[] = []
     const rejected: string[] = []
     for (const file of picked) {
@@ -307,7 +270,6 @@ export function CustomPersonaEditor({
     }
     if (rejected.length > 0) toast.error(`Can't add ${rejected.join(", ")}`)
 
-    // Never overrun the cap: take the first N that fit and say what was dropped.
     const accepted = valid.slice(0, Math.max(remainingSlots, 0))
     if (accepted.length < valid.length) {
       toast.error(`Only ${remainingSlots} more file${remainingSlots === 1 ? "" : "s"} can be added`)
@@ -487,9 +449,6 @@ export function CustomPersonaEditor({
                     {attachment.processingStatus === "processing" && " · Processing…"}
                     {attachment.processingStatus === "ready" && attachment.contextMode && (
                       <Tooltip>
-                        {/* A real focusable trigger: native `title` never fires on
-                            touch and a bare span can't take keyboard focus, which
-                            hid the budget explanation from two input modalities. */}
                         <TooltipTrigger asChild>
                           <button type="button" className="cursor-default">
                             {` · ${CONTEXT_MODE_LABEL[attachment.contextMode]}`}

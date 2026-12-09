@@ -10,13 +10,6 @@ import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { URGENCY_COLORS } from "@/components/layout/sidebar/config"
 import type { QuickSwitcherItem } from "./types"
 
-/**
- * Optional batch-selection layer. While `enabled`, every row becomes a toggle
- * (its leading icon/avatar swaps in place for a check circle — same footprint,
- * no layout shift per INV-21), navigation is suppressed, and per-row actions
- * hide. Mirrors the message timeline's batch-select look (`bg-primary/[0.07]`
- * ring-inset on the checked row).
- */
 export interface ItemListSelection {
   enabled: boolean
   selectedIds: Set<string>
@@ -33,12 +26,6 @@ interface ItemListProps {
   selection?: ItemListSelection
 }
 
-/**
- * Leading check circle shown in a row's leading slot while batch selection is
- * on. Sized to the footprint of the visual it replaces — the `h-7 w-7` avatar
- * on avatar rows, the `h-4 w-4` icon otherwise — so entering select mode swaps
- * in place without shifting the row (INV-21).
- */
 function SelectionToggle({ checked, large }: { checked: boolean; large?: boolean }) {
   return (
     <span
@@ -98,10 +85,6 @@ export function ItemList({
 
   const selectionEnabled = selection?.enabled ?? false
 
-  // Move focus relative to the option that currently holds it, in RENDER order.
-  // Rows render grouped, so the flat `data-index` is not visual order — a group
-  // can own non-adjacent indices. Walking the live `[data-index]` node list
-  // keeps Up/Down matching what the user sees.
   const focusOptionFrom = (currentIndex: number, to: "next" | "prev" | "first" | "last") => {
     const list = listRef.current
     if (!list) return
@@ -117,9 +100,6 @@ export function ItemList({
     options[target]?.focus()
   }
 
-  // Roving arrow-key navigation for selection mode: the listbox is one tab stop
-  // (only the active option has tabIndex 0), and Up/Down/Home/End move focus
-  // between options, per the WAI-ARIA listbox pattern. Enter/Space toggle.
   const handleSelectionKeyDown = (e: React.KeyboardEvent, index: number, itemId: string) => {
     switch (e.key) {
       case "Enter":
@@ -153,14 +133,12 @@ export function ItemList({
 
   const handleClick = (e: React.MouseEvent, item: QuickSwitcherItem) => {
     if (selectionEnabled) {
-      // In batch mode the whole row is a selection toggle — never navigate.
       e.preventDefault()
       selection?.onToggle(item.id)
       return
     }
     const isModifier = e.metaKey || e.ctrlKey
     if (isModifier && item.href) {
-      // Let the browser handle Cmd+click on links natively (opens in new tab)
       return
     }
     e.preventDefault()
@@ -196,11 +174,6 @@ export function ItemList({
   )
 }
 
-/**
- * One list row. A component (not inlined in the map) because a row owns
- * hook-driven state: the long-press gesture that opens its context drawer on
- * touch.
- */
 function ItemRow({
   item,
   index,
@@ -223,23 +196,10 @@ function ItemRow({
   const Icon = item.icon
   const touchCapable = useTouchCapable()
 
-  // A long press on a navigating row has to suppress the synthetic click that
-  // follows it, or the drawer opens AND the row routes away underneath it. A
-  // timestamp window, not a boolean: with no synthetic click (the platform does
-  // not always send one) a boolean latch would swallow the user's next real tap.
-  // Same shape as `useSidebarItemDrawer`, whose rows are also links.
   const suppressClicksUntilRef = useRef(0)
 
-  // Additive touch gesture; a mouse never fires it, and batch mode owns the whole
-  // row as a selection toggle. NOTE: no `deferToInteractiveElements` — these
-  // handlers sit ON the row's own `<a href>`, and that option's `closest()` test
-  // matches the element itself, so it would refuse every touch on the row and the
-  // gesture would never fire at all. The menu button is kept from arming it by
-  // stopping touchstart at its wrapper instead.
   const longPress = useLongPress({
     enabled: touchCapable && !selectionEnabled && !!item.onLongPress,
-    // The action drawer is Vaul gesture-aware. Mount it only after the held
-    // touch ends so the opening finger cannot drive its first release frame.
     triggerOnTouchEnd: true,
     onLongPress: () => {
       suppressClicksUntilRef.current = Date.now() + 750
@@ -247,7 +207,6 @@ function ItemRow({
     },
   })
 
-  // Roving tabindex in selection mode: active option is the tab stop.
   let rowTabIndex: number | undefined
   if (selectionEnabled) rowTabIndex = isHighlighted ? 0 : -1
   const iconFallback = Icon ? <Icon className="h-3.5 w-3.5 opacity-60" /> : item.label.slice(0, 1).toUpperCase()
@@ -288,14 +247,12 @@ function ItemRow({
         </div>
         {(item.mentionCount ?? 0) > 0 && <MentionIndicator count={item.mentionCount!} className="ml-auto" />}
         {!selectionEnabled && item.contextMenu && (
-          // The row is a <Link>; a menu click must never navigate it.
           <div
             className="shrink-0"
             onClick={(e) => {
               e.preventDefault()
               e.stopPropagation()
             }}
-            // Holding the ⋮ trigger must not also arm the row's long press.
             onTouchStart={(e) => e.stopPropagation()}
           >
             {item.contextMenu}
@@ -308,18 +265,12 @@ function ItemRow({
   const className = cn(
     "group reveal-host relative flex select-none items-stretch rounded-[10px] text-sm outline-none transition-colors",
     selectionEnabled ? "cursor-pointer" : "cursor-default",
-    // ring-inset keeps the checked outline from nudging neighbours (INV-21).
     isChecked && "bg-primary/[0.07] ring-1 ring-primary/45 ring-inset",
-    // In selection mode the highlight tracks real DOM focus, so a keyboard user
-    // sees which focusable row Enter/Space will toggle, and it can never desync
-    // from a separate index-based highlight.
     !isChecked && selectionEnabled && "hover:bg-muted focus:bg-muted",
     !isChecked && !selectionEnabled && (isHighlighted ? "bg-muted" : "hover:bg-muted"),
     longPress.isPressed && "bg-muted"
   )
 
-  // In batch mode a row never navigates, so it renders as a toggle <div> even
-  // when it carries an href.
   if (item.href && !selectionEnabled) {
     return (
       <Link
@@ -328,8 +279,6 @@ function ItemRow({
         aria-selected={isHighlighted}
         data-index={index}
         className={className}
-        // Moving the pointer selects, not entering: a row that appears under a resting
-        // pointer as results change must not take Enter from the top match.
         onPointerMove={() => onSelectIndex(index)}
         onClick={(e) => {
           if (suppressClicksUntilRef.current > Date.now()) {
@@ -355,14 +304,8 @@ function ItemRow({
       role="option"
       aria-selected={selectionEnabled ? isChecked : isHighlighted}
       data-index={index}
-      // Roving tabindex: only the active option is a tab stop, so the list is
-      // one Tab stop and Arrow keys move between options (handled in
-      // onSelectionKeyDown). Plain nav rows aren't focusable.
       tabIndex={rowTabIndex}
       className={className}
-      // In selection mode the roving anchor follows focus, not hover, so the
-      // sole tab stop can't drift out from under the focused row (hover
-      // highlight is CSS-only via focus:/hover:bg-muted).
       onPointerMove={selectionEnabled ? undefined : () => onSelectIndex(index)}
       onFocus={selectionEnabled ? () => onSelectIndex(index) : undefined}
       onClick={(e) => onClick(e, item)}

@@ -24,10 +24,6 @@ function assertWorkspaceRoleSlug(value: string, userId: string): asserts value i
   }
 }
 
-// WorkOS membership carries one role per organization in practice
-// (see `extractRoleSlugs` in workos-org-service.ts), so we pick the first
-// recognized slug. Empty/unknown arrays fall back to `users.role` to keep
-// the display value defined while the mirror catches up.
 function pickMirroredRole(slugs: readonly string[] | null, fallback: string): string {
   if (!slugs) return fallback
   for (const slug of slugs) {
@@ -70,7 +66,6 @@ interface UserAccessRow extends Partial<UserRow> {
 export interface User {
   id: string
   workspaceId: string
-  /** Null for a user nobody has claimed yet; such a user cannot sign in. */
   workosUserId: string | null
   email: string | null
   role: WorkspaceRoleSlug
@@ -91,11 +86,9 @@ export interface User {
   notificationsPausedIndefinitely: boolean
   setupCompleted: boolean
   joinedAt: Date
-  /** The host workspace a shared channel copied this user from; null for this workspace's own people. */
   originWorkspaceId: string | null
 }
 
-/** A user someone has signed in as. Only claimed users authenticate. */
 export type ClaimedUser = User & { workosUserId: string }
 
 export function isClaimedUser(user: User): user is ClaimedUser {
@@ -123,7 +116,6 @@ export interface InsertUserParams {
   setupCompleted?: boolean
 }
 
-/** A partner workspace's copy of a host user who wrote or reacted in a shared channel. */
 export interface InsertUserCopyParams {
   id: string
   workspaceId: string
@@ -160,14 +152,6 @@ const SELECT_FIELDS = `
   setup_completed, joined_at, origin_workspace_id
 `
 
-// Read paths derive `role` from the WorkOS authz mirror so role changes
-// fanned out from the control plane reflect on next request without a
-// dedicated regional write to `users.role`. `users.role` is the fallback
-// for rows whose mirror entry hasn't landed yet (e.g. between invite
-// acceptance and the next WorkOS event poll) or whose membership is no
-// longer active. Mutation paths still write `users.role` so this fallback
-// stays meaningful. `'active'` mirrors the gate in
-// `WorkspaceAuthzService.resolveActivePermissions`.
 const JOIN_AUTHZ_MIRROR = `
   LEFT JOIN workspace_user_permissions wup
     ON wup.workspace_id = u.workspace_id
@@ -188,11 +172,9 @@ const SELECT_FIELDS_WITH_ALIAS = `
   wup.role_slugs AS mirror_role_slugs
 `
 
-// composeSql splices `{ text, values }` fragments inline and would parametrize a bare `sql.raw` value.
 const SELECT_FIELDS_FRAGMENT = sql`${sql.raw(SELECT_FIELDS_WITH_ALIAS)}`
 export const USERS_FROM_FRAGMENT = sql`${sql.raw(USERS_WITH_PERMISSIONS_FROM)}`
 
-// No scope means a rendering or admin read of a known id; a read that picks for a viewer passes one.
 function optionalScopeSql(workspaceId: string, scope: PeopleScope | undefined): QueryConfig {
   return scope ? peopleScopeSql(workspaceId, scope) : sql`TRUE`
 }
@@ -200,18 +182,11 @@ function optionalScopeSql(workspaceId: string, scope: PeopleScope | undefined): 
 function mapRowToUser(row: UserRow): User {
   const role = pickMirroredRole(row.mirror_role_slugs, row.role)
   assertWorkspaceRoleSlug(role, row.id)
-  // Mask expired/empty statuses at the read boundary so the wire contract (and
-  // every broadcast) never carries a stale status — the owner's session also
-  // clears it authoritatively, but this keeps fresh reads honest regardless.
   const status = resolveActiveStatus({
     statusEmoji: row.status_emoji,
     statusText: row.status_text,
     statusExpiresAt: row.status_expires_at ? row.status_expires_at.toISOString() : null,
   })
-  // Mask an elapsed manual pause at the read boundary, mirroring how the status
-  // above is masked, so the wire (and every broadcast) never reports a pause
-  // that has already lifted. Truthy-guard the timestamp the same way the status
-  // line does, so a partial row (e.g. a narrowed test fixture) is tolerated.
   const pausedUntilActive = !!row.notifications_paused_until && row.notifications_paused_until.getTime() > Date.now()
   return {
     id: row.id,
@@ -231,7 +206,6 @@ function mapRowToUser(row: UserRow): User {
     statusEmoji: status?.emoji ?? null,
     statusText: status?.text ?? null,
     statusExpiresAt: status ? row.status_expires_at : null,
-    // A pause flag only matters while its status is live, so drop it with the status.
     statusPausesNotifications: status ? Boolean(row.status_pauses_notifications) : false,
     notificationsPausedUntil: pausedUntilActive ? row.notifications_paused_until : null,
     notificationsPausedIndefinitely: Boolean(row.notifications_paused_indefinitely),
@@ -339,7 +313,6 @@ export const UserRepository = {
     scope: PeopleScope,
     filters?: { query?: string; limit?: number; cursorJoinedAt?: Date; cursorId?: string }
   ): Promise<User[]> {
-    // LIMIT NULL is no limit: callers that want a page pass one.
     const limit = filters?.limit ?? null
 
     if (filters?.query) {
@@ -379,11 +352,6 @@ export const UserRepository = {
     return result.rows.map(mapRowToUser)
   },
 
-  /**
-   * The people `scope` may see, nearest to `askerId` first: circle 1 is the asker and the members and authors
-   * of `roomStreamIds`, circle 2 the people of the other streams the asker is a member of, circle 3 everyone
-   * else. `limit` cuts from the far end.
-   */
   async listByCircle(
     db: Querier,
     workspaceId: string,
@@ -394,7 +362,6 @@ export const UserRepository = {
       workspaceId,
       composeSql`SELECT s.id FROM streams s WHERE s.workspace_id = ${workspaceId} AND s.id = ANY(${roomStreamIds})`
     )
-    // Members only: authors across every stream the asker is in would scan all of their messages.
     // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: the circle is people who share a stream with the asker
     const shared = composeSql`u.id IN (
       SELECT mate.member_id FROM stream_members mate
@@ -460,7 +427,6 @@ export const UserRepository = {
     return result.rows.length > 0
   },
 
-  /** Emails of users someone has signed in as; an unclaimed user's email is free to invite. */
   async findClaimedEmails(db: Querier, workspaceId: string, emails: string[]): Promise<Set<string>> {
     if (emails.length === 0) return new Set()
 
@@ -471,7 +437,6 @@ export const UserRepository = {
     return new Set(result.rows.map((r) => r.email))
   },
 
-  /** The earliest-joined unclaimed user with this email, compared case-insensitively. */
   async findUnclaimedByEmail(db: Querier, workspaceId: string, email: string): Promise<User | null> {
     const result = await db.query<UserRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS_WITH_ALIAS)}
@@ -483,7 +448,6 @@ export const UserRepository = {
     return result.rows[0] ? mapRowToUser(result.rows[0]) : null
   },
 
-  /** Null when someone else bound the user first. Keeps the user's role unless `role` is given. */
   async bindWorkosUserIdIfUnclaimed(
     db: Querier,
     workspaceId: string,
@@ -516,7 +480,6 @@ export const UserRepository = {
     return result.rows[0] ? mapRowToUser(result.rows[0]) : null
   },
 
-  /** Keyed by lowercased email; when several users share one, the earliest to join wins. */
   async findIdsByEmails(db: Querier, workspaceId: string, emails: string[]): Promise<Map<string, string>> {
     if (emails.length === 0) return new Map()
 
@@ -619,12 +582,6 @@ export const UserRepository = {
     return result.rows[0] ? mapRowToUser(result.rows[0]) : null
   },
 
-  /**
-   * Refresh the user's device timezone, writing only when the value actually
-   * changed. Single conditional statement (INV-20) so concurrent reporters
-   * (multiple tabs/devices) can't interleave a read-then-write; last write wins.
-   * Returns the updated row, or null when the stored timezone already matched.
-   */
   async updateTimezoneIfChanged(
     db: Querier,
     workspaceId: string,
@@ -677,7 +634,6 @@ export const UserRepository = {
     return result.rows.length > 0
   },
 
-  /** The workspace each user was copied from, null for a local user. Ids with no row here are absent. */
   async findOrigins(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, string | null>> {
     if (ids.length === 0) return new Map()
     const result = await db.query<{ id: string; origin_workspace_id: string | null }>(sql`
@@ -687,10 +643,6 @@ export const UserRepository = {
     return new Map(result.rows.map((row) => [row.id, row.origin_workspace_id]))
   },
 
-  /**
-   * A copy has no login and no email, so nobody can sign in as it. Returns null
-   * when a row with this id already exists here.
-   */
   async insertCopy(db: Querier, params: InsertUserCopyParams): Promise<User | null> {
     const result = await db.query<UserRow>(sql`
       WITH inserted AS (
@@ -714,7 +666,6 @@ export const UserRepository = {
     return result.rows[0] ? mapRowToUser(result.rows[0]) : null
   },
 
-  /** Renames copied users. Returns only the copies whose name changed. */
   async renameCopies(db: Querier, workspaceId: string, users: { id: string; name: string }[]): Promise<User[]> {
     if (users.length === 0) return []
     const result = await db.query<UserRow>(sql`
@@ -743,11 +694,6 @@ export const UserRepository = {
     return result.rows.map(mapRowToUser)
   },
 
-  /**
-   * Sets the name and avatar of copies from one workspace, each only while its
-   * name and avatar are still the observed ones: a copy another write changed
-   * since is left for the next refresh. Returns only the copies that changed.
-   */
   async updateCopyProfiles(
     db: Querier,
     workspaceId: string,
@@ -779,11 +725,6 @@ export const UserRepository = {
     return result.rows.map(mapRowToUser)
   },
 
-  /**
-   * Search for users in a workspace by name, email, or slug.
-   * Uses pg_trgm trigram similarity for fuzzy matching (handles typos),
-   * combined with ILIKE for exact substring matches.
-   */
   async searchByNameOrSlug(
     db: Querier,
     workspaceId: string,

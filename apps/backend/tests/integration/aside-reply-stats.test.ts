@@ -1,11 +1,3 @@
-/**
- * An aside is anchored like a thread (`parentStreamId` + `parentAnchorId`) but
- * is never the anchor's thread: a message sent in it must not bump reply
- * stats or emit `thread:updated` into the host room — that patch hands the
- * host message the aside as its `threadId` (thread card, reply count, and the
- * aside's own draft advertised under the host message).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"

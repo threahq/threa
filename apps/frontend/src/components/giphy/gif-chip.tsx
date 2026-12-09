@@ -2,13 +2,6 @@ import { type ReactNode } from "react"
 import { Film } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/**
- * Presentational inline GIF chip shared by the composer NodeView
- * (`GiphyEmbedView`) and the timeline markdown renderer (`MarkdownLink`'s
- * `giphy:` branch). The GIF itself renders separately below the message
- * (`GiphyPreviewList`), the same way memo cards and attachments do — so the
- * inline body stays text-like instead of embedding media mid-sentence.
- */
 export function GifChip({ label, className }: { label: ReactNode; className?: string }) {
   return (
     <span

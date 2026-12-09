@@ -36,40 +36,15 @@ import { useComposerAnchor } from "./use-composer-anchor"
 
 interface ScheduledMessagesPickerProps {
   workspaceId: string
-  /** Scope the popover to a single stream (the composer's current stream). */
   streamId: string
-  /** True when the composer has something worth scheduling — controls the "Schedule send" button. */
   canSchedule: boolean
-  /** Called when the user picks a time. Composer-side handler runs the schedule mutation. */
   onSchedule: (when: Date, options?: ComposerSubmitOptions) => void
-  /** When `controlsDisabled`, the trigger button is disabled (e.g. composer is sending). */
   controlsDisabled?: boolean
-  /**
-   * Visual size of the trigger button. `compact` matches the 7x7 toolbar row on
-   * desktop inline; `fab` matches the 30x30 floating drawer in expanded mode.
-   */
   size?: "compact" | "fab"
 }
 
 type Mode = "list" | "picking"
 
-/**
- * Unified scheduled-messages picker for the composer toolbar. Mirrors the
- * StashedDraftsPicker shape: single trigger button
- * with a presence dot when there are pending sends, popover with an action
- * in the header and a list below.
- *
- * Two modes share the popover:
- *   - **list**: pending rows for this stream + a "Schedule send" button in
- *     the header. Clicking a row links to the full /scheduled page; the row
- *     trash icon cancels.
- *   - **picking**: preset chips + custom datetime input. Picking a time
- *     calls `onSchedule(when)` and closes the popover. Back returns to list.
- *
- * Folding both into one button avoids the "two scheduling icons in the
- * composer" smell — the action and the inventory live behind a single
- * affordance.
- */
 export function ScheduledMessagesPicker({
   workspaceId,
   streamId,
@@ -86,44 +61,20 @@ export function ScheduledMessagesPicker({
   const [showCustom, setShowCustom] = useState(false)
   const [showDuration, setShowDuration] = useState(false)
   const [editing, setEditing] = useState<ScheduledMessageView | null>(null)
-  // Lifted out of the row so the drawer stacks above the popover. Local
-  // state inside `ScheduledRow` only worked when the popover stayed open,
-  // which produced an obvious z-index fight (popover painting over the
-  // bottom sheet). We instead close the popover when long-press fires and
-  // render the drawer at the picker's top level, outside the popover tree.
   const [actionTarget, setActionTarget] = useState<ScheduledMessageView | null>(null)
   const { setTriggerRef, anchor } = useComposerAnchor(open)
 
   const { items } = useScheduledList(workspaceId, "pending", streamId)
   const cancelMutation = useCancelScheduled(workspaceId)
   const sendNowMutation = useSendScheduledNow(workspaceId)
-  // Virtual-keyboard guard keys off the ACTIVE input — a soft keyboard is only
-  // up when the user is actually typing with a finger.
   const isTouchInput = useInputMode() === "touch"
   const actionSide = useComposerActionSide()
-  // Browser-local timezone is the default everywhere in the UI — native
-  // pickers operate in device-local, so we keep the custom-time path on
-  // device-local to avoid silent drift. The user's saved profile timezone
-  // (`prefTimezone`) is offered as an *opt-in alternative* on the calendar
-  // preset rows ("Tomorrow 9am"): when the two timezones resolve a preset
-  // to different instants, the row becomes a split button so the user can
-  // pick either "9am in my current location" or "9am in my home timezone".
   const timezone = deviceTimezone()
-  // Pull from `UserPreferences.timezone` (always set, defaults to "UTC") via
-  // the preferences context — `User.timezone` is `string | null` on the
-  // domain model and frequently null on accounts that haven't completed the
-  // setup wizard, which silently disabled the alt-tz split for those users.
   const prefTimezone = usePreferencesOptional()?.preferences?.timezone ?? null
-  // Calendar presets ("Tomorrow morning", "Next week") resolve against the
-  // viewer's working schedule — start of work replaces 9am, working-week start
-  // replaces Monday.
   const workSchedule = useEffectiveWorkSchedule(workspaceId)
 
   const count = items.length
-  // The phone foot hides this trigger and shows presence on its "+" instead,
-  // so the count has to travel up to the composer.
   useReportScheduledCount(count)
-  // Re-anchor relative-time labels each time the popover opens.
   const now = useMemo(() => new Date(), [open])
 
   const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-md bg-background shadow-md" : "h-7 w-7"
@@ -142,8 +93,6 @@ export function ScheduledMessagesPicker({
   }, [controlsDisabled])
   useRegisterScheduledMessagesOpen(openFromFoot)
   const bridge = useStashedDraftsBridge()
-  // A handed-off schedule may open the composer's question; Enter there answers it,
-  // so focus returns to the composer instead of this trigger.
   const handedOffRef = useRef(false)
   const focusProps = keepEditorFocusProps(isTouchInput)
   const handleCloseAutoFocus = (event: Event) => {
@@ -155,9 +104,6 @@ export function ScheduledMessagesPicker({
   }
 
   const handleOpenChange = (next: boolean) => {
-    // Block opens while controls are disabled (sending in flight), but
-    // always honor closes — otherwise Escape / outside-click can't dismiss
-    // the popover if disable flips on while it's open.
     if (controlsDisabled && next) return
     setOpen(next)
     if (!next) resetToList()
@@ -169,9 +115,6 @@ export function ScheduledMessagesPicker({
     setShowDuration(false)
   }
 
-  // A picked time is the END of the schedule flow — only then does the
-  // popover close. The "Schedule send" mode switch and the picking UI itself
-  // never close: the flow stays open until a time is actually chosen.
   const finishSchedule = (when: Date) => {
     const schedule = (options?: ComposerSubmitOptions) => onSchedule(when, options)
     if (bridge) {
@@ -185,7 +128,6 @@ export function ScheduledMessagesPicker({
   }
 
   const handlePreset = (preset: ReminderPreset, overrideTz?: string) => {
-    // Default to device-local; pref-tz is opt-in via the split-button dropdown.
     finishSchedule(computeRemindAt(preset, new Date(), overrideTz ?? timezone, workSchedule))
   }
 
@@ -196,8 +138,6 @@ export function ScheduledMessagesPicker({
   const handleCustomSubmit = () => {
     const when = parseLocalDateTime(customDate, customTime)
     if (!when) return
-    // Clamp 30s into the future so the server's 5s clamp doesn't surprise a
-    // user picking "now-ish" as a way of saying "send shortly".
     const minMs = Date.now() + 30_000
     finishSchedule(when.getTime() < minMs ? new Date(minMs) : when)
   }
@@ -209,19 +149,11 @@ export function ScheduledMessagesPicker({
   }, [customDate, customTime, timezone])
 
   const handleEdit = (scheduled: ScheduledMessageView) => {
-    // Close the popover first, then defer mounting the dialog to the next
-    // tick. Same pointerdown that triggered the row click would otherwise
-    // bubble to vaul's outside-click detection on the brand-new drawer
-    // overlay and dismiss it immediately. Same defer pattern is used by
-    // the action drawer below.
     setOpen(false)
     setTimeout(() => setEditing(scheduled), 0)
   }
 
   const handleRequestActions = (scheduled: ScheduledMessageView) => {
-    // Long-press on a row routes here. Close the popover first so its
-    // backdrop doesn't paint over the bottom sheet, then surface the drawer
-    // (rendered at the top level below, outside the popover tree).
     setOpen(false)
     setTimeout(() => setActionTarget(scheduled), 0)
   }
@@ -229,9 +161,6 @@ export function ScheduledMessagesPicker({
   return (
     <>
       <Popover open={open} onOpenChange={handleOpenChange}>
-        {/* Anchor above the whole composer (not the trigger) so the popover
-            doesn't paint over the editor — null in the expanded FAB layout,
-            where the trigger anchors normally. */}
         {anchor && <PopoverAnchor virtualRef={{ current: anchor }} />}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -300,8 +229,6 @@ export function ScheduledMessagesPicker({
               onDurationSubmit={handleDurationSubmit}
               onToggleDuration={() => setShowDuration((prev) => !prev)}
               onShowCustom={() => {
-                // Built fresh each time — the composer is mounted for the
-                // lifetime of a session, so a memoized seed would go stale.
                 const seed = new Date(Date.now() + 60 * 60_000)
                 setCustomMinDate(toDateInputValue(new Date()))
                 setCustomDate(toDateInputValue(seed))
@@ -325,9 +252,6 @@ export function ScheduledMessagesPicker({
           }}
           scheduled={actionTarget}
           onEdit={() => {
-            // Close the action drawer first, defer the edit-dialog mount to
-            // the next tick — same reason as `handleEdit` above (vaul outside-
-            // click detection vs. the click that triggered this transition).
             setActionTarget(null)
             setTimeout(() => setEditing(actionTarget), 0)
           }}
@@ -465,9 +389,6 @@ function PickingMode({
   onCustomTimeChange,
   onCustomSubmit,
 }: PickingModeProps) {
-  // Disable Schedule until both halves are filled — `parseLocalDateTime`
-  // returns null on either-empty, which would otherwise let the click fire
-  // and silently no-op.
   const canSubmit = Boolean(customDate && customTime)
   return (
     <>
@@ -518,10 +439,6 @@ function PickingMode({
         </div>
       ) : (
         <div className="flex flex-col gap-3 p-3">
-          {/* Use the canonical DateTimeField (split native date + time inputs)
-              rather than a single `<input type="datetime-local">` — Android only
-              opens its picker via the trailing calendar icon on the combo input,
-              which made the time half effectively un-editable on phones. */}
           <DateTimeField
             date={customDate}
             time={customTime}
@@ -550,39 +467,17 @@ interface PresetRowProps {
   onPreset: (preset: ReminderPreset, overrideTz?: string) => void
 }
 
-/**
- * Single row in the preset list. Renders as a plain button by default; when
- * the user has a saved profile timezone that resolves a *calendar* preset
- * ("Tomorrow 9am", "Next Monday 9am") to a different instant than the
- * device-local timezone does, we render a split button instead — main click
- * still fires in device-local (the established default), the chevron opens
- * a side-menu listing both resolved times so the user can opt into "9am in
- * my home timezone" without having to do offset math.
- *
- * Visual matches the `GroupedItem` split-button in `message-context-menu`
- * (the "Copy as Markdown ↘ Plain text" pattern): each half owns its own
- * hover/focus background, separated by a `border-l`; the chevron's menu
- * opens to the right like a Radix submenu rather than below the row.
- *
- * Duration presets ("In 15 minutes") are timezone-invariant, so the split
- * never appears for them.
- */
 function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: PresetRowProps) {
   const now = useMemo(() => new Date(), [])
   const localDate = useMemo(
     () => computeRemindAt(preset, now, timezone, workSchedule),
     [preset, now, timezone, workSchedule]
   )
-  // Calendar presets only — duration presets resolve to the same instant in
-  // every timezone.
   const prefDate = useMemo(() => {
     if (preset.kind !== "calendar") return null
     if (!prefTimezone || prefTimezone === timezone) return null
     return computeRemindAt(preset, now, prefTimezone, workSchedule)
   }, [preset, now, timezone, prefTimezone, workSchedule])
-  // Even with different tz strings the offsets can match at the resolved
-  // wall-clock (e.g. London ↔ Lisbon at certain times of year). Don't show
-  // the split when both options would fire at the same moment.
   const hasAlt = prefDate !== null && prefDate.getTime() !== localDate.getTime()
   const localLabel = formatFutureTime(localDate, now, { timezone })
   const prefLabel = prefDate ? formatFutureTime(prefDate, now, { timezone }) : null
@@ -647,25 +542,9 @@ interface ScheduledRowProps {
   onEdit: (scheduled: ScheduledMessageView) => void
   onSendNow: (id: string) => void
   onCancel: (id: string) => void
-  /**
-   * Mobile long-press handler — the picker hosts the action drawer at its
-   * top level (above the popover) so we just bubble the request up; the
-   * picker closes the popover and opens the drawer in one shot. Keeping
-   * the drawer state out of the row is what fixes the popover-paints-over-
-   * drawer z-index fight.
-   */
   onRequestActions: (scheduled: ScheduledMessageView) => void
 }
 
-/**
- * Row inside the composer popover. Mirrors the `/scheduled` list-row:
- *   - Body click opens the edit dialog.
- *   - The Send-now / Edit / Cancel triplet (shared `ScheduledActions` cluster)
- *     hover/focus-reveals for a mouse and is hidden for a finger
- *     (`reveal-actions-hover-only`).
- *   - Touch reaches the actions via long-press → bottom-sheet drawer, or via
- *     the edit dialog opened by the body tap.
- */
 function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, onRequestActions }: ScheduledRowProps) {
   const touchCapable = useTouchCapable()
   const longPress = useLongPress({
@@ -707,10 +586,6 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
             {attachmentCount > 0 && <span className="ml-1.5">· {attachmentCount} 📎</span>}
           </p>
         </button>
-        {/* Mouse: hover/focus-reveal the inline triplet. Touch: hidden — a
-            finger taps the body (→ edit dialog, which now carries Send now +
-            Delete) or long-presses for the action drawer, so the persistent
-            icons that used to clutter the popover row are gone on mobile. */}
         <div className="flex shrink-0 items-center gap-1 reveal-actions-hover-only">
           <ScheduledActions
             scheduled={scheduled}

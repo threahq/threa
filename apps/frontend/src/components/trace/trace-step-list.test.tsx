@@ -173,7 +173,6 @@ describe("TraceStepList", () => {
     expect(screen.getByText("Working in progress")).toBeInTheDocument()
     expect(screen.getByText("Run current test")).toBeInTheDocument()
     expect(screen.getByText("latest preview")).toBeInTheDocument()
-    // The settled phase keeps its headline as a chip, but never a stale preview body.
     expect(screen.getByText("Read old file")).toBeInTheDocument()
     expect(screen.queryByText("old preview")).not.toBeInTheDocument()
   })
@@ -292,7 +291,6 @@ describe("TraceStepList", () => {
       lifecycleStep("tool_1", 1, "read_file: a.ts", { duration: 500 }),
       lifecycleStep("tool_2", 2, "read_file: b.ts", { duration: 1000 }),
     ]
-    // The trailing thinking step makes the group inactive, so only the open row can drive the spinner.
     const after = thinking("think_4", 4, "Reading the output")
     const view = renderList(
       [...done, lifecycleStep("tool_3", 3, "terminal: ls", { completedAt: undefined }), after],

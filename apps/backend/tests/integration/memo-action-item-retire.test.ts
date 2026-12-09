@@ -23,7 +23,6 @@ import { addTestMember, setupTestDatabase, testMessageContent, withTransaction }
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
-/** A unit vector along `axis`, or the zero vector, which is near nothing. */
 function vectorAlong(axis: number | null): number[] {
   return Array.from({ length: 1536 }, (_, i) => (i === axis ? 1 : 0))
 }
@@ -153,7 +152,6 @@ describe("memo capture: a conversation showing an action item done retires it wi
     return rows.map((row) => row.title)
   }
 
-  /** The production memorizer, behind a model that writes no memo and names `retiresMemoIds`. */
   function serviceRetiring(retiresMemoIds: string[], whileModelRuns?: () => Promise<void>): MemoService {
     return serviceAnswering(async () => {
       await whileModelRuns?.()
@@ -161,7 +159,6 @@ describe("memo capture: a conversation showing an action item done retires it wi
     })
   }
 
-  /** The production memorizer, behind a model that answers each conversation by its id. */
   function serviceAnswering(
     answer: (conversationId: string) => Promise<unknown>,
     embed: (text: string) => number[] = () => vectorAlong(null),

@@ -167,7 +167,6 @@ describe("POST /slack/events with a channel allowlist", () => {
     await app.stop()
   })
 
-  /** Each stored event's type with whether its job is queued. */
   async function storedAndQueued(): Promise<Record<string, { eventType: string; queued: boolean }>> {
     const result = await app.db.pool.query<{ event_id: string; event_type: string; queued: boolean }>(sql`
       SELECT e.event_id, e.event_type, EXISTS (

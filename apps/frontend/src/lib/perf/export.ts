@@ -8,10 +8,6 @@ import { currentAppVersion } from "@/lib/app-build"
 import { perfCaptureId } from "@/lib/ids"
 import { type PerfCaptureLike } from "./capture"
 
-/**
- * Coarse buckets from core count and memory only. Neither value is reported
- * verbatim: a raw `(cores, memory)` pair is a fingerprint, a bucket is not.
- */
 export function deviceClass(): PerfDeviceClass {
   const nav = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { deviceMemory?: number })
   const cores = nav?.hardwareConcurrency ?? 0

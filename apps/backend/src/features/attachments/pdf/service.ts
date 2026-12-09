@@ -1,9 +1,3 @@
-/**
- * Fan-out/fan-in PDF pipeline: prepare() classifies and fans out page jobs,
- * processPage() handles each page, assemble() fans in. Each phase follows the
- * three-phase pattern (INV-41) so no DB connection is held during AI/OCR work.
- */
-
 import type { Pool } from "pg"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { getDocumentProxy, renderPageAsImage } from "unpdf"
@@ -37,11 +31,6 @@ import {
 } from "./config"
 import type { PdfProcessingServiceDeps, PdfProcessingServiceLike } from "./types"
 
-/**
- * Takes the PDF bytes, never a document proxy: unpdf installs its canvas factory
- * only while creating the document, so a `getDocumentProxy` proxy throws on image
- * XObjects. Throws on failure; callers let processPage mark the page FAILED.
- */
 export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
   const png = await renderPageAsImage(pdfData, pageNumber, {
     canvasImport: () => import("@napi-rs/canvas"),
@@ -66,7 +55,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
   async prepare(workspaceId: string, attachmentId: string): Promise<void> {
     const log = logger.child({ attachmentId, phase: "prepare" })
 
-    // Claim the attachment for processing.
     const attachment = await withClient(this.pool, async (client) => {
       const att = await AttachmentRepository.findById(client, workspaceId, attachmentId)
       if (!att) {
@@ -96,7 +84,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
 
     log.info({ filename: attachment.filename }, "Starting PDF preparation")
 
-    // Download and analyze the PDF with no DB connection held (INV-41).
     let pdfData: Uint8Array
     let pageInfos: Array<{
       pageNumber: number
@@ -127,8 +114,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
             const textItem = item as { str: string; transform: number[]; width: number; height: number }
             if (textItem.str.length > 0) {
               textStrings.push(textItem.str)
-              // transform is [scaleX, skewX, skewY, scaleY, translateX, translateY]
-              // translateX (index 4) is x position, translateY (index 5) is y position
               textItems.push({
                 str: textItem.str,
                 x: textItem.transform[4],
@@ -143,7 +128,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
         const rawText = textStrings.join(" ")
 
         const operators = await page.getOperatorList()
-        const imageCount = operators.fnArray.filter((fn: number) => fn === 82 || fn === 83).length // paintImageXObject ops
+        const imageCount = operators.fnArray.filter((fn: number) => fn === 82 || fn === 83).length
 
         const classificationInput: ClassificationInput = {
           rawText,
@@ -201,9 +186,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     )
     const pagesAlreadyComplete = totalPages - pagesNeedingProcessing.length
 
-    // Pre-increment pages_completed for text_rich/empty pages since they don't need processing.
-    // This ensures the fan-in coordination check (pages_completed + pages_failed >= total_pages)
-    // works correctly for PDFs with mixed page types.
     if (pagesAlreadyComplete > 0) {
       await withTransaction(this.pool, async (client) => {
         for (let i = 0; i < pagesAlreadyComplete; i++) {
@@ -212,7 +194,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       })
     }
 
-    // Fan out page jobs outside the transaction.
     for (const page of pagesNeedingProcessing) {
       await this.jobQueue.send(JobQueues.PDF_PROCESS_PAGE, {
         attachmentId,
@@ -236,11 +217,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     )
   }
 
-  /**
-   * Process a single page. Handling depends on classification: text_rich/empty
-   * are already done in prepare(); scanned runs Tesseract OCR; complex_layout
-   * and mixed run vision-model extraction.
-   */
   async processPage(workspaceId: string, attachmentId: string, pageNumber: number, pdfJobId: string): Promise<void> {
     const log = logger.child({ attachmentId, pageNumber, pdfJobId, phase: "processPage" })
 
@@ -279,14 +255,12 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     })
 
     if (!page || !attachment) {
-      // An already-claimed/missing page still counts toward the fan-in check.
       await this.checkAndTriggerAssemble(workspaceId, attachmentId, pdfJobId)
       return
     }
 
     log.info({ classification: page.classification }, "Processing page")
 
-    // Process with no DB connection held (INV-41).
     let processedContent: {
       ocrText?: string | null
       markdownContent?: string | null
@@ -311,8 +285,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
           break
       }
     } catch (error) {
-      // The page stays PROCESSING, which the claim re-enters, so the queue's
-      // deferred retry picks it up once spend allows.
       if (error instanceof AISpendDeniedError) throw error
       log.error({ error }, "Page processing failed")
 
@@ -356,7 +328,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       const pdfJob = await PdfProcessingJobRepository.findById(client, workspaceId, pdfJobId)
       const pageExtractions = await PdfPageExtractionRepository.findByAttachmentId(client, workspaceId, attachmentId)
 
-      // Claim the assembling status to fence out a concurrent assemble.
       if (pdfJob) {
         await PdfProcessingJobRepository.updateStatus(client, workspaceId, pdfJobId, PdfJobStatuses.ASSEMBLING, {
           onlyIfStatus: PdfJobStatuses.PROCESSING_PAGES,
@@ -373,7 +344,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
 
     log.info({ pageCount: pages.length }, "Assembling document")
 
-    // Generate the document summary with no DB connection held (INV-41).
     let summary: {
       title: string | null
       summary: string
@@ -401,7 +371,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
       } else {
         const summaryPrompt = PDF_SUMMARY_USER_PROMPT.replace("{totalPages}", String(pages.length)).replace(
           "{content}",
-          fullText.slice(0, 50000) // Cap content sent for summarization.
+          fullText.slice(0, 50000)
         )
 
         const { value } = await this.ai.generateObject({
@@ -446,7 +416,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
         workspaceId: attachment.workspaceId,
         contentType: "document",
         summary: summary.summary,
-        fullText: sizeTier === PdfSizeTiers.LARGE ? null : fullText, // Large docs keep summary only, not full text.
+        fullText: sizeTier === PdfSizeTiers.LARGE ? null : fullText,
         structuredData: null,
         sourceType: "pdf",
         pdfMetadata: {
@@ -460,9 +430,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
 
       await AttachmentRepository.updateProcessingStatus(client, workspaceId, attachmentId, ProcessingStatuses.COMPLETED)
 
-      // Emit the same extraction-completed event the shared `processAttachment`
-      // path emits, so PDFs flow through `AttachmentEmbeddingHandler` for the
-      // summary embedding (INV-7 — atomic with the extraction insert).
       await OutboxRepository.insert(client, "attachment:extraction_completed", {
         workspaceId: attachment.workspaceId,
         attachmentId,
@@ -491,7 +458,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
 
     const worker = await createWorker("eng")
     try {
-      // Tesseract accepts a Buffer as an ImageLike input.
       const { data } = await worker.recognize(image)
       log.info({ textLength: data.text.length }, "OCR complete")
       return { ocrText: data.text || null }
@@ -551,7 +517,6 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
     attachment: { storagePath: string; workspaceId: string; id: string },
     pageNumber: number
   ): Promise<{ markdownContent: string | null }> {
-    // Mixed pages need both text and image handling, which the layout path covers.
     return this.processComplexPage(attachment, pageNumber)
   }
 

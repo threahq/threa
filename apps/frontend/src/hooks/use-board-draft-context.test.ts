@@ -38,9 +38,6 @@ describe("useBoardDraftContext retention", () => {
   })
 
   it("does not report a signature as loaded while its read is still in flight", async () => {
-    // The live query keeps serving the previous signature's result until the new
-    // one settles, so an unstamped read would call a context resolved for the
-    // ids we just left "loaded" for the ids we are asking about now.
     const { result, rerender } = renderHook(({ signature }) => useBoardDraftContext(workspaceId, signature), {
       initialProps: { signature: "board:reply:conv_1" },
     })

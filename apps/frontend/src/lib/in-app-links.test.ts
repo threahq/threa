@@ -40,7 +40,6 @@ describe("classifyDraftLink", () => {
       url: "https://example.com/post",
       host: "example.com",
     })
-    // Same origin but not an in-app resource → web chip on our own host.
     expect(classifyDraftLink(`${ORIGIN}/w/ws_1/settings`, ORIGIN)).toMatchObject({ kind: "web", host: "app.threa.io" })
   })
 })

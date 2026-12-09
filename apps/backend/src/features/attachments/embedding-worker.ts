@@ -11,21 +11,6 @@ export interface AttachmentEmbeddingWorkerDeps {
   embeddingService: EmbeddingServiceLike
 }
 
-/**
- * Generate a summary embedding for an attachment extraction so it becomes
- * semantically searchable.
- *
- * Three-phase pattern (INV-41) — embeddings call out to the model provider
- * and we must not hold a DB connection during that hop:
- *   Phase 1: fetch extraction (single query)
- *   Phase 2: generate embedding (no connection)
- *   Phase 3: write embedding (single query)
- *
- * Idempotent: re-running for the same attachment overwrites the column. The
- * worker re-applies the eligibility check defensively — even though the outbox
- * handler filters at enqueue time, an extraction can be reprocessed with a
- * different `content_type` between enqueue and execution.
- */
 export function createAttachmentEmbeddingWorker(
   deps: AttachmentEmbeddingWorkerDeps
 ): JobHandler<AttachmentEmbeddingJobData> {

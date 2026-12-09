@@ -21,9 +21,6 @@ export function useCreateEncryptedScratchpad(workspaceId: string, currentUserId:
   const queryClient = useQueryClient()
   const syncEngine = useSyncEngine()
 
-  // E2E scratchpads default to having Ariadne (the enclave actor) invited so
-  // they get AI replies out of the box; the no-AI "encrypted quick note" path
-  // passes `withAriadne: false`.
   return useCallback(
     async (withAriadne: boolean = true): Promise<string> => {
       if (!currentUserId) {
@@ -31,9 +28,6 @@ export function useCreateEncryptedScratchpad(workspaceId: string, currentUserId:
       }
       const session = getE2eSessionState(workspaceId, currentUserId)
       if (session.status !== "unlocked" || !session.keyId || !session.publicKey) {
-        // Callers onboard first (the sidebar opens setup/unlock inline before
-        // calling this), so reaching here is a programming error, not a
-        // user-facing state — never surface a "go set up encryption" message.
         throw new Error("createEncryptedScratchpad called without an unlocked E2E session")
       }
       const ownerKeyId = session.keyId
@@ -44,17 +38,8 @@ export function useCreateEncryptedScratchpad(workspaceId: string, currentUserId:
         e2eOwnerKeyId: ownerKeyId,
       })
 
-      // Two-phase E2E setup: the stream id is minted server-side, and the SSK
-      // wrap's AAD binds to that id — so we provision the generation-0 SSK only
-      // once the id is known. INV-E1: no plaintext can be written before this
-      // lands — the send path refuses to seal until it can resolve the SSK. If
-      // this throws (e.g. the wrap store fails) the stream is left with zero
-      // wraps; rather than tear it down, the locked-state repair affordance
-      // re-runs the same provisioning path to finish setup.
       await provisionOwnerStreamKey({ workspaceId, streamId: stream.id, ownerKeyId, ownerPublicKey })
 
-      // Mirror useCreateStream: subscribe immediately so creator gets stream-level
-      // realtime before the workspace socket echo or next bootstrap catches up.
       void syncEngine.subscribeStream(stream.id)
 
       const membership: StreamMember = {
@@ -90,10 +75,6 @@ export function useCreateEncryptedScratchpad(workspaceId: string, currentUserId:
         }),
       ])
 
-      // Primary path: invite Ariadne (the enclave actor) so encrypted scratchpads
-      // get AI replies by default. Best-effort — the scratchpad already exists and
-      // is usable; surface a non-fatal toast if the invite/wrap fails so the user
-      // can re-invite via the in-stream affordance.
       if (withAriadne) {
         try {
           await inviteActorToStream({

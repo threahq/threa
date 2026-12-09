@@ -9,12 +9,6 @@ import { AgentSessionRepository, hashCallbackToken, type AgentSession, type Agen
 import { MessageRepository } from "../messaging"
 import * as dbModule from "../../db"
 
-// Phase 2 sealed bot `/steps` + `/steps/started`: the external sibling of the
-// enclave's session-callback steps. A sealed-capable bot harness streams sealed
-// trace steps back; the server persists ciphertext it can't read and broadcasts
-// the live trace frames. Auth is the bot API key + the neutral
-// `X-Threa-Callback-Token` header verified against the session's binding.
-
 const CALLBACK_TOKEN = "tok_1"
 const REPLY_ENVELOPE = { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" }
 
@@ -221,14 +215,12 @@ describe("recordBotInvocationSealedStep", () => {
 
     expect(update.mock.calls[0]?.slice(1, 3)).toEqual(["ws_1", "step_1"])
     const updateParams = update.mock.calls[0]?.[3] as unknown as Record<string, unknown>
-    // sessionId scopes the finalize so a caller-supplied stepId can't touch another session's step.
     expect(updateParams).toMatchObject({
       sessionId: "binv_1",
       contentCiphertext: "c2VhbGVk",
       contentEnvelope: REPLY_ENVELOPE,
     })
     expect(updateParams.completedAt).toBeInstanceOf(Date)
-    // No fallback insert when the in-flight row was finalized.
     expect(append).not.toHaveBeenCalled()
     expect(emitted.map((e) => e.event)).toContain("agent_session:step:completed")
     expect((payloads[0] as { data: { stepId: string } }).data.stepId).toBe("step_1")
@@ -255,7 +247,6 @@ describe("recordBotInvocationSealedStep", () => {
     const appendParams = append.mock.calls[0]?.[2] as unknown as Record<string, unknown>
     expect(appendParams).toMatchObject({ id: "step_1", contentCiphertext: "c2VhbGVk" })
     expect(appendParams.completedAt).toBeInstanceOf(Date)
-    // The fallback advances the inline indicator (progress) plus the completed frame.
     expect(emitted.map((e) => e.event)).toEqual(
       expect.arrayContaining(["agent_session:progress", "agent_session:step:completed"])
     )

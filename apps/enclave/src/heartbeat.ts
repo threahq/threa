@@ -9,15 +9,6 @@ export interface Heartbeat {
   stop: () => void
 }
 
-/**
- * Sends a heartbeat to the backend on the configured interval. If the backend
- * returns 404, the row was tombstoned (likely because we restarted faster
- * than staleness eviction) — re-register and continue.
- *
- * Heartbeat failures other than 404 are logged and the next tick retries;
- * this matches the staleness contract (backend treats us as live until
- * `last_seen_at + 2min`).
- */
 export function startHeartbeat(
   config: EnclaveConfig,
   keyPair: EnclaveKeyPair,

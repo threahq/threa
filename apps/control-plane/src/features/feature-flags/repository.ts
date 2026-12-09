@@ -53,7 +53,6 @@ export const FeatureFlagOverrideRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Race-safe upsert (INV-20) — concurrent admin writes converge on last write. */
   async setOverride(
     db: Querier,
     params: { workspaceId: string; subjectType: FeatureFlagScope; subjectId: string; flagKey: string; value: string }
@@ -68,7 +67,6 @@ export const FeatureFlagOverrideRepository = {
     )
   },
 
-  /** Remove an override (revert the flag to its explicit default). */
   async deleteOverride(
     db: Querier,
     params: { workspaceId: string; subjectType: FeatureFlagScope; subjectId: string; flagKey: string }

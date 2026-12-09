@@ -54,7 +54,6 @@ export const markdownParser: TextParser = {
       const next = headings[i + 1]
       const endLine = next ? next.lineNumber : totalLines
 
-      // Walk back to ancestor headings of lower level to build a nested path.
       const ancestors: string[] = []
       for (let j = i - 1; j >= 0; j--) {
         if (headings[j].level < current.level) {

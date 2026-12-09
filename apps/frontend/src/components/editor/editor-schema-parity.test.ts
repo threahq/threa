@@ -4,8 +4,6 @@ import type { Schema } from "@tiptap/pm/model"
 import { getThreaSchema } from "@threahq/prosemirror/schema"
 import { createEditorExtensions } from "./editor-extensions"
 
-// `parseDOM` rules hold closures that never compare equal; `allowGapCursor` is
-// the gap-cursor extension's own addition.
 const EDITOR_ONLY_SPEC_KEYS = new Set(["allowGapCursor", "parseDOM", "toDOM"])
 
 function attrDefaults(attrs: Record<string, { default?: unknown }> | undefined) {
@@ -35,7 +33,6 @@ describe("editor schema parity", () => {
     expect(nodeShapes(editorSchema)).toEqual(nodeShapes(sharedSchema))
   })
 
-  // The editor's link mark defaults `class` to its styling; the attr itself is shared.
   const expectedMarks = markShapes(sharedSchema).map((mark) =>
     mark.name === "link" ? { ...mark, attrs: { ...mark.attrs, class: expect.any(String) } } : mark
   )

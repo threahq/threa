@@ -16,7 +16,6 @@ interface MentionListProps {
   placement?: Placement
 }
 
-/** Avatar background and text colors by mention type */
 const avatarStyles: Record<Mentionable["type"], string> = {
   user: "bg-[hsl(200_70%_50%/0.15)] text-[hsl(200_70%_50%)]",
   persona: "bg-primary/15 text-primary",
@@ -24,7 +23,6 @@ const avatarStyles: Record<Mentionable["type"], string> = {
   broadcast: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
 }
 
-/** Type badge styles - small pill next to the slug */
 const typeBadgeStyles: Record<Mentionable["type"], string> = {
   user: "bg-[hsl(200_70%_50%/0.1)] text-[hsl(200_70%_50%)]",
   persona: "bg-primary/10 text-primary",
@@ -78,10 +76,6 @@ function MentionItem({ item }: { item: Mentionable }) {
   )
 }
 
-/**
- * Autocomplete list for @mentions.
- * Shows users, personas, and broadcast options with keyboard navigation.
- */
 export const MentionList = forwardRef<MentionListRef, MentionListProps>(function MentionList(
   { items, clientRect, command, placement },
   ref

@@ -19,7 +19,6 @@ function makeChunks(overrides: Partial<DictationChunkRecord> = {}): Map<string, 
   ])
 }
 
-/** Appends a decoration-style chunk element the inspector can anchor to. */
 function appendChunkEl() {
   const chunkEl = document.createElement("span")
   chunkEl.dataset.chunkId = "chunk-1"
@@ -28,7 +27,6 @@ function appendChunkEl() {
   return chunkEl
 }
 
-/** Mounts the inspector plus a chunk element it can anchor to. */
 function setup(chunks = makeChunks()) {
   const chunkEl = appendChunkEl()
   const onToggle = vi.fn()
@@ -36,11 +34,6 @@ function setup(chunks = makeChunks()) {
   return { chunkEl, onToggle }
 }
 
-/**
- * Harness that mimics the dictation hook's session toggle: onToggle flips
- * which version every chunk shows, so the test can assert the user-visible
- * label swap instead of inspecting the mock.
- */
 function ToggleHarness() {
   const [showing, setShowing] = useState<"polished" | "raw">("polished")
   return (
@@ -78,14 +71,10 @@ describe("DictationChunkInspector hover lifecycle", () => {
     const { chunkEl } = setup()
     hoverChunk(chunkEl)
 
-    // Cursor leaves the chunk into the gap between chunk and popover
-    // (relatedTarget is neither the chunk nor the popover).
     fireEvent.pointerOut(chunkEl, { pointerType: "mouse", relatedTarget: document.body })
 
-    // Still open during the grace window...
     const popover = screen.getByRole("dialog", { name: "Dictation polish comparison" })
 
-    // ...and landing on the popover cancels the pending close for good.
     fireEvent.pointerOver(popover, { pointerType: "mouse" })
     act(() => {
       vi.advanceTimersByTime(HOVER_CLOSE_GRACE_MS * 2)
@@ -104,8 +93,6 @@ describe("DictationChunkInspector hover lifecycle", () => {
     fireEvent.pointerOver(popover, { pointerType: "mouse" })
     fireEvent.click(screen.getByRole("button", { name: "Show original" }))
 
-    // The popover stays open after the flip so the user can read the swap,
-    // and the switch label reflects that the editor now shows the raw take.
     expect(screen.getByRole("dialog", { name: "Dictation polish comparison" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Show polished" })).toBeInTheDocument()
   })

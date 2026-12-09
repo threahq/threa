@@ -1,7 +1,6 @@
 import { LabelableResourceTypes, StreamTypes, type DocEditor, type DocListItem, type StreamType } from "@threahq/types"
 import { collectSealedStreamIds, streamLabel } from "@/lib/streams"
 
-/** The `/docs` page's filters, each one search param (INV-59). */
 export const DOC_LIST_PARAMS = {
   query: "q",
   host: "host",
@@ -38,13 +37,10 @@ interface DocListAssignment {
 export interface DocRow {
   doc: DocListStream
   title: string
-  /** Null when the viewer cannot read the host (a doc readable only through a share grant). */
   host: DocListStream | null
   isTopLevel: boolean
-  /** The last edit, else when the doc was created. */
   activityAt: string
   edited: boolean
-  /** Newest first. */
   editors: DocEditor[]
   labelIds: string[]
 }
@@ -69,19 +65,11 @@ export function writeDocListFilters(params: URLSearchParams, patch: Partial<DocL
   return next
 }
 
-/** The `/docs` page's URL with `patch` applied to the filters in `params`; other params are kept. */
 export function docListHref(workspaceId: string, params: URLSearchParams, patch: Partial<DocListFilters> = {}) {
   const search = writeDocListFilters(params, patch).toString()
   return search ? `/w/${workspaceId}/docs?${search}` : `/w/${workspaceId}/docs`
 }
 
-/**
- * The viewer's live (or `archived`) docs, last activity first. `items` (the backend's list, fetched at
- * `listedAt`) decides which docs list. The cached streams give fresher titles and hosts. For live docs they
- * also give fresher archival: a doc archived, or under an archived ancestor, drops out, and a cached doc
- * missing from `items` lists when created after the fetch. A doc the cache lacks lists under its listed
- * title, and a doc whose host the viewer cannot read has no host.
- */
 export function buildDocRows({
   streams,
   items,
@@ -155,7 +143,6 @@ export function filterDocRows(rows: readonly DocRow[], filters: DocListFilters) 
   )
 }
 
-/** What each filter can pick from: hosts by name, labels in use, and editors by their latest edit. */
 export function docFilterOptions(rows: readonly DocRow[]) {
   const hosts = new Map<string, DocListStream>()
   const labelIds = new Set<string>()

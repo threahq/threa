@@ -2,9 +2,7 @@
 interface Props {
   title: string
   description: string
-  /** Open Graph object type; docs pages pass "article". */
   ogType?: "website" | "article"
-  /** Page-specific JSON-LD blocks, appended after the site-wide Organization/WebSite. */
   schema?: Record<string, unknown>[]
 }
 
@@ -14,7 +12,6 @@ const site = Astro.site!
 const canonical = new URL(Astro.url.pathname, site)
 const ogImage = new URL("/og.png", site)
 
-/* Site-wide entities, referenced by @id from page-level schema blocks. */
 const ORG_ID = new URL("/#organization", site).href
 const jsonLd = [
   {
@@ -71,8 +68,6 @@ const jsonLd = [
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="sitemap" type="application/xml" href="/sitemap-index.xml" />
 
-<!-- Social cards: Open Graph + Twitter. The image is the shared 1200x630 card
-     in public/og.png; pages contribute title/description via Layout props. -->
 <meta property="og:type" content={ogType} />
 <meta property="og:site_name" content="Threa" />
 <meta property="og:locale" content="en_US" />
@@ -88,8 +83,6 @@ const jsonLd = [
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={ogImage.href} />
 
-<!-- Agent entry points: a markdown index of the developer docs and the full
-     API contract, discoverable from every page (robots.txt names them too). -->
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt: markdown index of the developer docs" />
 <link rel="alternate" type="application/json" href="/openapi.json" title="OpenAPI 3.0 contract for the Threa API" />
 <script>
@@ -97,8 +90,6 @@ const jsonLd = [
 </script>
 
 <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
-<!-- Self-hosted type (Switzer body, Cabinet Grotesk display, Commit Mono);
-     @font-face in styles/global.css. Preload the two first-paint faces. -->
 <link rel="preload" href="/fonts/switzer.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/cabinet-grotesk.woff2" as="font" type="font/woff2" crossorigin />
 <title>{title}</title>

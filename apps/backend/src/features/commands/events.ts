@@ -21,12 +21,6 @@ export interface RuntimeCommandInvocationMetadata {
   }
 }
 
-/**
- * Returns the metadata bag in the shape BotRuntimeService expects
- * (`Record<string, unknown>`). The internal shape is enforced by the
- * `satisfies` clause so consumers parsing the bag back out (via
- * `parseRuntimeCommandInvocationMetadata`) see the same fields.
- */
 export function buildRuntimeCommandInvocationMetadata(params: {
   commandId: string
   name: string
@@ -64,7 +58,6 @@ export async function insertCommandDispatchedEvent(
     eventId?: string
     name: string
     args: string
-    /** The conversation the dispatching composer wrote into, when it had one. */
     conversationId?: string
     executionKind?: "server" | "bot-runtime"
   }
@@ -105,7 +98,6 @@ export async function insertCommandCompletedEvent(
     userId: string
     commandId: string
     result?: unknown
-    /** The runtime's own account of what the command did, when it sent one. */
     summary?: string
   }
 ): Promise<StreamEvent> {

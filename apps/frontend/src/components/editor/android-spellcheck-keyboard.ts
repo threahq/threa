@@ -3,21 +3,10 @@ import { Plugin, PluginKey } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import { KEYBOARD_VIEWPORT_THRESHOLD_PX } from "@/hooks/use-visual-viewport"
 
-/** The menu opens a double-tap timeout after the tap on the word; a drop later than this was not caused by it. */
 const TAP_TO_DROP_MS = 3_000
-/** The suggestion menu is answered within seconds; an older drop was a Back gesture. */
 const ARMED_MS = 15_000
-/** A touch that travels further than this was a scroll or a drag, not a tap on a word. */
 const TAP_SLOP_PX = 10
 
-/**
- * Chrome on Android's spelling menu is a focusable popup that drops the keyboard while the editor keeps DOM focus,
- * and the keyboard stays down after a pick or Delete. The menu's only trace on the page is the
- * `insertReplacementText` input both fire, so a drop right after a tap on the editor arms a blur+refocus for that
- * input (`navigator.virtualKeyboard.show()` does not raise the keyboard, Chrome 142). A swiped-away menu sends
- * nothing and reopens on the next tap of the same word, so that tap pauses spellcheck, which clears spelling
- * squiggles, until the user moves past the word or leaves the editor.
- */
 export const AndroidSpellcheckKeyboard = Extension.create({
   name: "androidSpellcheckKeyboard",
   addProseMirrorPlugins() {
@@ -72,7 +61,6 @@ function watchKeyboardDrop(view: EditorView) {
 
   const onWordFinished = (event: InputEvent) => {
     if (!isSpellcheckPaused() || !movesPastWord(event)) return
-    // After the input lands, so Chrome checks the word that was just finished along with the rest.
     setTimeout(resumeSpellcheck, 0)
   }
 
@@ -80,7 +68,6 @@ function watchKeyboardDrop(view: EditorView) {
     if (event.inputType !== "insertReplacementText" || !isArmed()) return
     phase = IDLE
     clearTimeout(restoreTimer)
-    // After ProseMirror has read the replacement from the DOM; a blur inside the input event would strand it.
     restoreTimer = window.setTimeout(() => {
       if (view.isDestroyed || !view.hasFocus()) return
       view.dom.blur()
@@ -107,7 +94,6 @@ function watchKeyboardDrop(view: EditorView) {
   }
 }
 
-/** Reports a touch that starts and ends in `target` without travelling; a pan ends in pointercancel instead. */
 function watchTaps(target: HTMLElement, on: { tap: () => void; touchElsewhere: () => void }) {
   let start: { x: number; y: number } | null = null
 

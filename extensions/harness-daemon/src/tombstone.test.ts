@@ -50,7 +50,6 @@ function agent(overrides: Partial<ManagedAgent> = {}): ManagedAgent {
   }
 }
 
-/** Writes through the real inventory, so a dry run and a wet run are compared against real state. */
 function deps(overrides: Partial<TombstoneDeps> = {}): { deps: TombstoneDeps; persisted: ManagedAgent[] } {
   const persisted: ManagedAgent[] = []
   return {
@@ -112,9 +111,6 @@ test("a row whose worktree still exists is kept even when the scratchpad is arch
 })
 
 test("a row the revive path is already backing off is not probed again", async () => {
-  // Same endpoint, same rows. Re-asking hammers exactly the scratchpads the
-  // backoff exists to protect — and because a row is never deleted and an
-  // inaccessible one can never be tombstoned, that set only ever grows.
   upsertAgent(agent({ probeFailures: 27, probeBackoffUntil: "2026-07-29T06:00:00.000Z" }))
   let probes = 0
   const context = deps({

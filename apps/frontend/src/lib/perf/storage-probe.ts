@@ -2,7 +2,6 @@ import type { PerfCaptureLike } from "./capture"
 
 const PROBE_INTERVAL_MS = 500
 const MIN_RECORDED_MS = 30
-// An IndexedDB probe this slow is a stall worth comparing against the file probe.
 const STALL_MS = 200
 const PROBE_NAME = "threa-perf-probe"
 const PROBE_STORE = "probe"
@@ -37,13 +36,6 @@ async function openProbeFile(): Promise<FileSystemFileHandle> {
   return handle
 }
 
-/**
- * Tells an IndexedDB engine stall apart from slow device storage: every 500 ms
- * it reads one row from a separate IndexedDB database and one small OPFS file.
- * When an IndexedDB read stalls, it records how many file reads finished during
- * the stall and the slowest of them. File reads keep finishing = IndexedDB's own
- * engine is stuck; they stall too = the device's storage is.
- */
 export function startStorageProbe(capture: PerfCaptureLike): () => void {
   if (typeof indexedDB === "undefined" || typeof navigator === "undefined" || !navigator.storage?.getDirectory) {
     return () => {}

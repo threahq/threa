@@ -5,10 +5,6 @@ import { CursorLock, ensureListenerFromLatest, type ProcessResult } from "./curs
 import type { OutboxHandler } from "./dispatcher"
 import { OutboxRepository, type OutboxEvent } from "./repository"
 
-/**
- * Tunables shared by every debounced outbox handler. All optional — omitted
- * fields fall back to the canonical defaults below.
- */
 export interface DebouncedOutboxHandlerConfig {
   batchSize?: number
   debounceMs?: number
@@ -19,11 +15,6 @@ export interface DebouncedOutboxHandlerConfig {
   baseBackoffMs?: number
 }
 
-/**
- * Canonical tunables shared by every feature outbox handler. Handlers that
- * need different values pass overrides in super() rather than redefining the
- * whole block.
- */
 class PartialBatchError extends Error {
   constructor(
     cause: unknown,
@@ -43,30 +34,6 @@ const DEFAULT_CONFIG = {
   baseBackoffMs: 1_000,
 }
 
-/**
- * Base class for outbox handlers that debounce notifications and process
- * events one batch at a time under a {@link CursorLock}.
- *
- * It owns the scaffolding every feature handler shares:
- * - canonical {@link DEFAULT_CONFIG} merged with per-handler overrides,
- * - {@link CursorLock} + {@link DebounceWithMaxWait} construction,
- * - `ensureListener()` / `handle()` wiring,
- * - the `processEvents()` batch loop with seen-tracking and the
- *   partial-progress error path.
- *
- * Subclasses implement {@link processEvent} with their event-dispatch and
- * domain logic. The base catches per-batch errors and returns them with the
- * ids processed so far, so an event that throws mid-batch retries without
- * losing the events already handled.
- *
- * `processEvents` is `protected` (not private) so a rare handler that needs a
- * different batch shape (pre-filtering, batch-level grouping) can override it
- * while still reusing the construction and wiring above.
- *
- * `E` is the host's typed view of an outbox row. Rows are read untyped and
- * handed over as `E` unchecked, the same trust the host's own typed outbox
- * repository places in what it wrote.
- */
 export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEvent> implements OutboxHandler {
   readonly listenerId: string
 
@@ -115,7 +82,6 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
     this.debouncer.trigger()
   }
 
-  /** Drops a pending batch and waits out a running one, so nothing queries the pool once the host closes it. */
   async stop(): Promise<void> {
     this.stopped = true
     this.debouncer.cancel()
@@ -162,12 +128,5 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
     }
   }
 
-  /**
-   * Handle a single outbox event. Implementations filter on `event.eventType`
-   * and skip-and-return for events they don't care about; the base marks every
-   * event as processed once this resolves. Throwing aborts the batch at this
-   * event — the events already processed are persisted, this one and the rest
-   * are retried.
-   */
   protected abstract processEvent(event: E): Promise<void>
 }

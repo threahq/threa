@@ -17,7 +17,6 @@ function createChangeEvent(files: File[]): ChangeEvent<HTMLInputElement> {
   return { target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>
 }
 
-/** Reservation ids assigned per filename so multi-file tests are deterministic. */
 const ID_BY_NAME: Record<string, string> = {
   "test.txt": "attach_123",
   "image1.png": "attach_1",
@@ -60,8 +59,6 @@ describe("useAttachments", () => {
         result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")]))
       })
 
-      // Reservation lands: the chip flips temp→server id but stays uploading —
-      // and the id is ALREADY attachable (this is what send binds).
       await waitFor(() => {
         expect(result.current.pendingAttachments[0]?.id).toBe("attach_123")
         expect(result.current.pendingAttachments[0]?.status).toBe("uploading")
@@ -94,13 +91,11 @@ describe("useAttachments", () => {
       })
       await waitFor(() => expect(result.current.uploadedIds).toEqual(["attach_123"]))
 
-      // Message sent — the composer clears, the upload must keep going.
       act(() => result.current.clear())
       expect(result.current.pendingAttachments).toHaveLength(0)
       expect(aborted).toBe(false)
       expect(findUploadJob("attach_123")?.status).toBe("uploading")
 
-      // The released job settles and frees itself.
       finishUpload()
       await waitFor(() => expect(findUploadJob("attach_123")).toBeUndefined())
     })
@@ -124,7 +119,6 @@ describe("useAttachments", () => {
         result.current.handleFileSelect(createChangeEvent([createFile("test.txt", "text/plain")]))
       })
 
-      // No id yet — the file would be silently dropped from a send.
       await waitFor(() => expect(result.current.isReserving).toBe(true))
       expect(result.current.uploadedIds).toEqual([])
 
@@ -255,9 +249,6 @@ describe("useAttachments", () => {
       })
       await waitFor(() => expect(result.current.pendingAttachments.some((a) => a.id === "attach_1")).toBe(true))
 
-      // The draft persists ids as reservations land, and its write-back re-read
-      // restores while the rest of the batch is still reserving/streaming — the
-      // composer must keep holding every picked file, not just the persisted one.
       act(() => {
         result.current.restore([{ id: "attach_1", filename: "image1.png", mimeType: "image/png", sizeBytes: 12 }])
       })
@@ -279,21 +270,17 @@ describe("useAttachments", () => {
 
       const { result } = renderHook(() => useAttachments(workspaceId))
 
-      // File A: pick and let it fully settle.
       act(() => {
         result.current.handleFileSelect(createChangeEvent([createFile("image1.png", "image/png")]))
       })
       await waitFor(() => expect(result.current.pendingAttachments[0]?.status).toBe("uploaded"))
 
-      // File B arrives as a SEPARATE pick — the held-set change must not
-      // release (and thereby free) the settled job for A.
       act(() => {
         result.current.handleFileSelect(createChangeEvent([createFile("doc.pdf", "application/pdf")]))
       })
       await waitFor(() => expect(result.current.pendingAttachments.map((a) => a.id)).toEqual(["attach_1", "attach_3"]))
       await waitFor(() => expect(result.current.uploadedIds).toEqual(["attach_1", "attach_3"]))
 
-      // And removing B must not drop A either.
       act(() => result.current.removeAttachment("attach_3"))
       expect(result.current.pendingAttachments.map((a) => a.id)).toEqual(["attach_1"])
       expect(result.current.uploadedIds).toEqual(["attach_1"])

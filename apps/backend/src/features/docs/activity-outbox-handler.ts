@@ -22,7 +22,6 @@ function rollupJobFor(event: OutboxEvent): RollupJob | null {
   }
 }
 
-/** Schedules one roll-up per doc per quiet window from its non-system `doc:updated` flushes. */
 export class DocActivityOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,

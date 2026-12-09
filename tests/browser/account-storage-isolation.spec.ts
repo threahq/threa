@@ -2,31 +2,14 @@ import { test, expect, type Page } from "@playwright/test"
 import { currentAccount, expectApiOk, loginAndCreateWorkspace } from "./helpers"
 import { workspaceIdFrom } from "./account-fixtures"
 
-/**
- * What a browser already holds when this ships, and what it holds afterwards.
- *
- * Before account-owned storage, a staged composer body was keyed by workspace
- * and scope alone and a cached database was named for whichever account the
- * pointer happened to name — neither is proof of who wrote it, because the build
- * that wrote them could resolve one account's identity while writing another
- * account's storage. Upgrading must therefore reveal none of it, replay none of
- * it to the server, and destroy none of it either: whose it is, is exactly what
- * is unknown.
- *
- * The second test is the other half — work created *after* the upgrade has a
- * known owner and has to survive leaving the account and coming back.
- */
-
 test.describe.configure({ timeout: 240_000 })
 
-/** Every draft the server holds for the signed-in account in this workspace. */
 async function serverDraftBodies(page: Page, workspaceId: string): Promise<string> {
   const response = await page.request.get(`/api/workspaces/${workspaceId}/drafts`)
   await expectApiOk(response, "List drafts")
   return await response.text()
 }
 
-/** Seed a database under the pre-ownership name, with a workspace row an upgrade would surface. */
 async function seedLegacyDatabase(page: Page, accountId: string, leakedName: string): Promise<void> {
   await page.evaluate(
     async ({ dbName, name }) => {
@@ -109,26 +92,18 @@ test.describe("Local state an upgrade inherits", () => {
     )
     await seedLegacyDatabase(page, accountId, leakedWorkspaceName)
 
-    // The upgrade: the app starts again over that storage and runs its startup
-    // draft reconcile and its cache hydration.
     await page.goto(`/w/${workspaceId}`)
     await expect(page.getByRole("navigation", { name: "Sidebar navigation" })).toBeVisible({ timeout: 30_000 })
-    // Give the reconcile and the operation queue a real chance to run before
-    // concluding they did not: a leak here is asynchronous, not immediate.
     await expect(page.getByText(stagedBody)).toHaveCount(0, { timeout: 15_000 })
     await expect(page.getByText(leakedWorkspaceName)).toHaveCount(0)
 
-    // The unowned body never reached the server as this account's draft.
     expect(await serverDraftBodies(page, workspaceId)).not.toContain(stagedBody)
 
-    // The app is reading a database that names its owner, not the one whose
-    // contents nobody can vouch for.
     const databases = await page.evaluate(async () =>
       (await indexedDB.databases()).map((entry) => entry.name).filter((name): name is string => !!name)
     )
     expect(databases).toContain(`threa_v2_${accountId}`)
 
-    // Both legacy records survive untouched: unreadable is not the same as gone.
     expect(await page.evaluate((key) => localStorage.getItem(key), legacyStagingKey)).toContain(stagedBody)
     expect(await legacyDatabaseRowCount(page, accountId)).toBe(1)
   })

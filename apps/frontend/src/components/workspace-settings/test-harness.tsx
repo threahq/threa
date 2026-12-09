@@ -13,10 +13,6 @@ function LocationProbe() {
   return <output data-testid="location">{location.search}</output>
 }
 
-/**
- * Mounts a workspace settings page inside the providers the settings window
- * gives it. `permissions: null` leaves the bootstrap unloaded.
- */
 export function renderWorkspaceSettings(
   ui: ReactElement,
   {

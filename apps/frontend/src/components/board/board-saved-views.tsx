@@ -24,8 +24,6 @@ import type { BoardViewSelection } from "@/lib/board/filter-state"
 
 export type { BoardViewSelection }
 
-/** Expand a saved view into the canonical board URL it bookmarks (INV-59): the
- *  explicit `?lens=` plus its filter axes. */
 export function savedViewHref(workspaceId: string, view: BoardView): string {
   const params = new URLSearchParams()
   params.set(BOARD_LENS_PARAM, view.baseLens)
@@ -38,26 +36,18 @@ export function savedViewHref(workspaceId: string, view: BoardView): string {
   return `/w/${workspaceId}/board?${params.toString()}`
 }
 
-/** The lens's URL (INV-59): `?lens=` rewritten in the current search so the
- *  filter axes (and an open `?panel=`) ride along a lens switch. Sibling of
- *  {@link savedViewHref}; shared by the board-mode sidebar block's lens list so
- *  the two can't drift (INV-35). */
 export function lensHref(workspaceId: string, lens: BoardLens, search: string): string {
   const params = new URLSearchParams(search)
   params.set(BOARD_LENS_PARAM, lens)
   return `/w/${workspaceId}/board?${params.toString()}`
 }
 
-/** Order-independent membership equality — URL params carry no stable order, so
- *  `?in=a,b` and `?in=b,a` are the same selection. */
 function sameMembers(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false
   const set = new Set(a)
   return b.every((x) => set.has(x))
 }
 
-/** A saved view is active when the live lens and every filter axis match what it
- *  bookmarked. Archived is not part of a saved view, so it doesn't participate. */
 export function isViewActive(view: BoardView, selection: BoardViewSelection): boolean {
   return (
     view.baseLens === selection.lens &&
@@ -70,18 +60,10 @@ export function isViewActive(view: BoardView, selection: BoardViewSelection): bo
   )
 }
 
-/** Count phrase: `3 streams`, `1 label`. */
 function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`
 }
 
-/**
- * The explicit URL the bare query-less `/board` entry alias redirects to: the
- * saved-view home when the configured `boardDefaultViewId` resolves, else the
- * home lens. Always a `?lens=`-carrying URL, never the bare path — the redirect
- * cannot loop. A stale/deleted view id degrades to the home lens. Pure so the
- * landing decision is unit-testable without mounting the page.
- */
 export function boardHomeHref(
   workspaceId: string,
   defaultViewId: string | null,
@@ -92,7 +74,6 @@ export function boardHomeHref(
   return view ? savedViewHref(workspaceId, view) : lensHref(workspaceId, homeLens, "")
 }
 
-/** A one-line summary of what a view filters to, under its name. */
 export function summarizeBoardView(view: BoardView): string {
   const parts: string[] = []
   if (view.baseLens !== DEFAULT_BOARD_LENS) parts.push(view.baseLens.replace("-", " "))
@@ -107,12 +88,6 @@ export function summarizeBoardView(view: BoardView): string {
   return parts.join(" · ") || "Everything"
 }
 
-/**
- * Save the board's live selection as a new view, reusing the same
- * {@link SaveViewDialog} the rename flow opens (INV-35 — one dialog, no
- * duplicate). Used by the board-mode sidebar chips' "Save view". Silent on
- * success (INV-63).
- */
 export function SaveCurrentViewDialog({
   workspaceId,
   open,
@@ -156,11 +131,8 @@ interface SaveViewDialogProps {
   onSubmit: (name: string) => void
 }
 
-/** The name prompt shared by "Save current view" and a view rename (INV-35). */
 export function SaveViewDialog({ open, initialName, isRename, onOpenChange, onSubmit }: SaveViewDialogProps) {
   const [value, setValue] = useState(initialName)
-  // Re-seed only on an open transition, so a concurrent update to `initialName`
-  // (e.g. a rename landing via the live list) can't wipe in-progress typing.
   const wasOpen = useRef(false)
   useEffect(() => {
     if (open && !wasOpen.current) setValue(initialName)

@@ -1,9 +1,3 @@
-/*
- * The quickstart's progress bar marks each step once the reader reaches it:
- * its heading scrolls up to where a click on its segment lands it, or the page
- * hits bottom, which reaches every step left.
- */
-
 const WAKE_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const
 
 function trackProgress(): void {
@@ -15,8 +9,6 @@ function trackProgress(): void {
   const nav = document.querySelector<HTMLElement>(".docs-nav")
   if (!steps.length || !status || !nav) return
 
-  // Fills are instant until the reader moves, so a reload or a deep link
-  // restores the bar as it was instead of replaying it.
   guide.classList.add("is-still")
   const wake = () => {
     guide.classList.remove("is-still")
@@ -32,7 +24,6 @@ function trackProgress(): void {
       frame = 0
       document.documentElement.style.setProperty("--docs-nav-h", `${nav.offsetHeight}px`)
       const offset = nav.offsetHeight + (parseFloat(getComputedStyle(guide).getPropertyValue("--guide-bar-h")) || 0)
-      // The headings' scroll-margin-top lands them at offset + 16; the slack absorbs subpixel rounding.
       const line = offset + 24
       const atBottom = scrollY >= document.documentElement.scrollHeight - innerHeight - 2
       let next = 1
@@ -40,7 +31,6 @@ function trackProgress(): void {
         if (atBottom || h2.getBoundingClientRect().top <= line) next = Math.max(next, i + 1)
       })
       if (next === reached) return
-      // Several steps reached in one frame (a jump or a fast fling) fill in turn.
       segs.forEach((seg, i) => {
         seg.style.setProperty("--fill-delay", `${Math.max(0, i - reached) * 90}ms`)
         seg.style.setProperty("--fill", i < next ? "1" : "0")

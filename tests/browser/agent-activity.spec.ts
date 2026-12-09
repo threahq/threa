@@ -1,20 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { createChannel, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * Tests for agent activity indicator and session card behavior.
- *
- * When a user @mentions a persona in a channel:
- * 1. Agent creates a thread and runs there
- * 2. Session card (started/completed) appears in the thread, NOT the channel
- * 3. Agent response appears in the thread
- *
- * With USE_STUB_COMPANION=true, the agent sends a canned response
- * but the full session lifecycle (create → complete) still fires.
- */
-
-// Stub companion is fast but session lifecycle (create → complete) involves
-// multiple async hops (outbox → broadcast → UI). 15s accommodates CI slowness.
 const AGENT_COMPLETION_TIMEOUT = 30_000
 
 test.describe("Agent Activity", () => {
@@ -65,7 +51,6 @@ test.describe("Agent Activity", () => {
     throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
   }
 
-  /** Send an @ariadne mention in the current channel editor */
   async function sendMention(page: import("@playwright/test").Page, message: string) {
     const editor = page.locator("[contenteditable='true']")
     await editor.click()
@@ -87,16 +72,12 @@ test.describe("Agent Activity", () => {
 
     await sendMention(page, "do your thing")
 
-    // Wait for agent to complete
     const { workspaceId, streamId, threadId } = await waitForThreadId(page, "do your thing")
 
-    // Session card should NOT be visible in the channel view
     await expect(page.getByText("Session complete")).not.toBeVisible({ timeout: 2000 })
 
-    // Open thread
     await page.goto(`/w/${workspaceId}/s/${streamId}?panel=${threadId}`)
 
-    // Session card SHOULD be visible in the thread
     await expect(page.getByText("Session complete")).toBeVisible({ timeout: 10000 })
   })
 })

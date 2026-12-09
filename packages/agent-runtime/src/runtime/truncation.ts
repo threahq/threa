@@ -1,25 +1,12 @@
 import type { ModelMessage } from "ai"
 import { logger } from "../logger"
 
-/**
- * Maximum context size in characters for messages sent to the model.
- * This is a conservative limit to stay well under the 200k token limit.
- * Roughly 4 chars per token, so 400k chars ≈ 100k tokens.
- */
 export const MAX_MESSAGE_CHARS = 400_000
 
-/**
- * Maximum size for any single message in characters.
- * Individual messages larger than this will be truncated.
- * This prevents a single huge message from consuming all context.
- */
 const MAX_SINGLE_MESSAGE_CHARS = 50_000
 
 function getMessageLength(message: ModelMessage): number {
   if (message.role === "tool") {
-    // Tool messages have ToolContent = Array<ToolResultPart>
-    // ToolResultPart.output is a six-way union in v7; only 'execution-denied' has no `value`,
-    // hence the "value" in part.output guard.
     return message.content.reduce((sum, part) => {
       if (part.type === "tool-result" && "value" in part.output) {
         if (part.output.type === "text") return sum + part.output.value.length
@@ -91,7 +78,6 @@ function truncateSingleMessage(message: ModelMessage, maxChars: number): ModelMe
           remainingChars = 0
         }
       } else {
-        // Keep non-text parts (images, etc.)
         truncatedParts.push(part)
       }
       if (remainingChars === 0) break
@@ -103,17 +89,6 @@ function truncateSingleMessage(message: ModelMessage, maxChars: number): ModelMe
   return message
 }
 
-/**
- * Truncate messages to stay within context limits.
- * Keeps recent messages, preserving tool call/response pairs.
- *
- * Strategy:
- * 1. First, truncate any individual messages that are too large
- * 2. Calculate total length of all messages
- * 3. If under limit, return all messages
- * 4. Otherwise, keep the most recent messages that fit
- * 5. Always keep at least the last message for context
- */
 export function truncateMessages(messages: ModelMessage[], maxChars: number): ModelMessage[] {
   if (messages.length === 0) return messages
 
@@ -138,7 +113,6 @@ export function truncateMessages(messages: ModelMessage[], maxChars: number): Mo
     const msg = truncatedIndividual[i]
     const msgLength = getMessageLength(msg)
 
-    // Always keep at least one message, even if it alone exceeds the limit.
     if (keptLength + msgLength > maxChars && kept.length > 0) {
       break
     }

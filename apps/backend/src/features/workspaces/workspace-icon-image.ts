@@ -7,19 +7,14 @@ const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "gif", "svg"])
 const SVG_DEFAULT_DENSITY = 72
 const SVG_MAX_DENSITY = 100_000
 const SVG_MIN_LONG_SIDE = 1024
-/** Four times the largest tile: enough detail to fit from, small enough to hold as raw RGBA. */
 const WORKING_SIZE = 1024
-/** Below this a rounded-corner app icon (~0.9) still counts as filled, while a logo with air around its shape does not. */
 const FILLED_COVERAGE = 0.85
-/** Leaves a quarter of the tile as backing so a mark never touches the tile's rounded corners. */
 const MARK_SCALE = 0.75
-/** Midpoint of 0–255 luminance: art darker than this reads best on the light backing. */
 const DARK_ART_LUMINANCE = 128
 const LIGHT_BACKING = { r: 255, g: 255, b: 255 }
 const DARK_BACKING = { r: 0x18, g: 0x18, b: 0x1b }
 const WEBP_QUALITY = 90
 
-/** Bakes any accepted image into opaque square WebP tiles keyed by size; a logo is never cropped. */
 export async function processWorkspaceIcon(buffer: Buffer): Promise<Map<number, Buffer>> {
   const { options, pixels } = await readInput(buffer).catch(refuseUnreadable)
   if (pixels > MAX_DECODED_PIXELS) {
@@ -67,7 +62,6 @@ export async function processWorkspaceIcon(buffer: Buffer): Promise<Map<number, 
 }
 
 async function readInput(buffer: Buffer): Promise<{ options: SharpOptions; pixels: number }> {
-  // Header only, so the limit is lifted here to tell "too large" apart from "unreadable".
   const meta = await sharp(buffer, { limitInputPixels: false }).metadata()
   if (!ACCEPTED_FORMATS.has(meta.format)) throw new Error(`Unaccepted format ${meta.format}`)
   const options: SharpOptions = { autoOrient: true, limitInputPixels: MAX_DECODED_PIXELS }
@@ -84,7 +78,6 @@ async function readInput(buffer: Buffer): Promise<{ options: SharpOptions; pixel
   return { options: { ...options, density }, pixels: area * (density / SVG_DEFAULT_DENSITY) ** 2 }
 }
 
-/** Alpha-weighted coverage and mean luminance of the content, and the mean colour along its edge. */
 function measure(data: Buffer, width: number, box: Region) {
   let alpha = 0
   let luminance = 0

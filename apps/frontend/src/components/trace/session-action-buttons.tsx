@@ -1,8 +1,5 @@
 import { StopCircle, MessageSquarePlus } from "lucide-react"
 
-// Hover tints are inline styles rather than Tailwind arbitrary variants because
-// Tailwind JIT can't pick up template-interpolated class names, and these
-// colours are only used here.
 const STOP_HOVER = {
   border: "hsl(0 72% 51% / 0.45)",
   bg: "hsl(0 72% 51% / 0.08)",
@@ -16,11 +13,6 @@ const REDIRECT_HOVER = {
 
 interface SessionActionButtonProps {
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void
-  /**
-   * Set to true when the button is rendered inside a clickable wrapper (e.g. the
-   * timeline card's outer `<Link>`). Prevents the click from bubbling to the
-   * wrapper and accidentally navigating.
-   */
   stopPropagation?: boolean
 }
 
@@ -62,23 +54,11 @@ function SessionActionButton({
       title={title}
     >
       {icon}
-      {/* Icon-only below `sm`: the pair shares a row with the card title on
-          phones, and two full-width labels squeeze it to nothing. aria-label
-          keeps the accessible name when the text hides. */}
       <span className="max-sm:hidden">{label}</span>
     </button>
   )
 }
 
-/**
- * Compact "Stop" button for a running agent session. Shared between the
- * timeline card and the in-flight trace step card so the two surfaces stay
- * visually identical. Always visible while the session runs (not a
- * hover-reveal) so the interrupt action is discoverable without guessing.
- *
- * Stop is graceful: the session halts at its next safe checkpoint and wraps
- * up with whatever it has, rather than failing.
- */
 export function StopSessionButton({ onClick, stopPropagation }: SessionActionButtonProps) {
   return (
     <SessionActionButton
@@ -92,11 +72,6 @@ export function StopSessionButton({ onClick, stopPropagation }: SessionActionBut
   )
 }
 
-/**
- * Compact "Redirect" button for a running agent session. Focuses the stream's
- * composer so the user can type a steering message; the running session folds
- * mid-run messages into its current work (no new backend call needed).
- */
 export function RedirectSessionButton({ onClick, stopPropagation }: SessionActionButtonProps) {
   return (
     <SessionActionButton

@@ -1,21 +1,3 @@
-/**
- * Sealed (E2EE) turn support for bot-runtime harnesses.
- *
- * A harness that serves an end-to-end-encrypted scratchpad holds a keyring of
- * BIKs (Bot Identity Keys): X25519 keypairs the owner wraps the stream's
- * symmetric key (SSK) to. One key per host is the default, so every runtime on
- * a box shares it; a key can also be pinned to a single stream. On a winning
- * claim the backend hands the harness a
- * `sealedContext` — SSK wraps addressed to one of its keys plus the sealed
- * trigger and history ciphertext — and the harness seals every reply and trace step back
- * under the same SSK. The server never sees plaintext (INV-E7); the owner's
- * client opens the harness's output exactly as it opens the enclave's.
- *
- * This module is pure crypto + a small keystore; it does no HTTP. Transport
- * routing lives in `BotRuntimeTransport` (sealed steps) and each harness's own
- * HTTP client (sealed complete / interim messages, low-frequency writes).
- */
-
 import { ulid } from "ulid"
 import type { E2eKeyRecord, E2eKeyring } from "./keyring"
 import {
@@ -130,8 +112,6 @@ export interface SealedStepFrame {
   envelope: StreamEnvelope
   durationMs?: number
 }
-
-// ── keyring ───────────────────────────────────────────────────────────────────
 
 /** Mint a fresh identity key record: a `bik_…` id and an X25519 keypair, base64. */
 export async function mintE2eKeyRecord(): Promise<E2eKeyRecord> {
@@ -253,8 +233,6 @@ async function importAll(records: E2eKeyRecord[]): Promise<BotIdentityKey[]> {
   return identities
 }
 
-// ── sealed claim wire validation ─────────────────────────────────────────────
-
 function isEnvelope(value: unknown): value is StreamEnvelope {
   if (typeof value !== "object" || value === null) return false
   const v = value as Record<string, unknown>
@@ -333,15 +311,6 @@ export function parseSealedTurnContext(raw: unknown): SealedTurnContext | undefi
   }
 }
 
-// ── sealed turn crypto (pure; no module state or I/O) ─────────────────────────
-
-/**
- * Recover one wrap's stream key with whichever of this runtime's keys it was
- * addressed to. The wire wraps carry no recipient id, so the holder of a
- * keyring has to try: the wrap AAD binds the key id, so every key but the right
- * one fails to authenticate. A wrap nothing opens is a generation this runtime
- * was not invited to, which is why the miss is `undefined` and not a throw.
- */
 async function unwrapWithAny(params: {
   wrap: SealedSskWrap
   identities: BotIdentityKey[]
@@ -555,8 +524,6 @@ export function scrubSealedError(error: unknown): string {
   return error instanceof Error ? error.name || "Error" : "Error"
 }
 
-// ── session-control sealed ack ────────────────────────────────────────────────
-
 /**
  * The minimal sealed material a claim carries for a session-control command
  * (e.g. `/model`) on an E2E scratchpad: the current-generation SSK wraps
@@ -617,8 +584,6 @@ export async function openSealedAck(params: {
     callbackToken: "",
   }
 }
-
-// ── stream-key provisioning (harness-created E2E scratchpads) ─────────────────
 
 /** One recipient a freshly-minted stream key is wrapped to. */
 export interface ProvisionRecipient {

@@ -12,13 +12,7 @@ import type { QueueMetrics } from "./metrics"
 import { queueId, workerId, tickerId, cronId } from "../id"
 import { isUniqueViolation, safeErrorCode } from "../errors"
 
-/**
- * Per-tier configuration. Each tier has its own concurrency budget so that
- * slow heavy work (PDF/image/memo) cannot starve interactive work (persona
- * agent responses) by holding every available token.
- */
 export interface TierConfig {
-  /** Max tokens in flight at once for this tier. */
   maxActiveTokens: number
 }
 
@@ -27,23 +21,19 @@ export interface QueueManagerConfig {
   queueRepository: typeof QueueRepository
   tokenPoolRepository: typeof TokenPoolRepository
   metrics?: QueueMetrics
-  /**
-   * Returns how long to defer a job whose handler threw `error`, or null to
-   * treat it as a failure. A deferred job keeps its retry budget.
-   */
   deferFor?: (error: Error) => number | null
 
-  lockDurationMs?: number // Default 10000 (10s)
-  refreshIntervalMs?: number // Default 5000 (5s)
-  maxRetries?: number // Default 5
-  baseBackoffMs?: number // Default 500
-  scalingThreshold?: number // Default 50 (TODO: implement chunking)
-  claimBatchSize?: number // Default 20 (messages to claim per token)
-  processingConcurrency?: number // Default 5 (parallel message processing per worker)
+  lockDurationMs?: number
+  refreshIntervalMs?: number
+  maxRetries?: number
+  baseBackoffMs?: number
+  scalingThreshold?: number
+  claimBatchSize?: number
+  processingConcurrency?: number
 
-  pollIntervalMs?: number // Default 500 (sleep between cycles when idle)
-  refillDebounceMs?: number // Default 100 (debounce before fetching more tokens)
-  stuckTokenWarnMs?: number // Default 60000 (warn once when token runs suspiciously long)
+  pollIntervalMs?: number
+  refillDebounceMs?: number
+  stuckTokenWarnMs?: number
 
   tiers?: Partial<Record<QueueTier, TierConfig>>
 }
@@ -62,13 +52,8 @@ const DEFAULT_CONFIG = {
   tierBudget: 5,
 }
 
-/** Synthetic tier used when no `tiers` config is provided. */
 const DEFAULT_TIER: QueueTier = QueueTiers.INTERACTIVE
 
-/**
- * Mutable per-tier runtime state. Kept on the QueueManager so polling cycles
- * can enforce each tier's budget independently.
- */
 interface TierRuntimeState {
   tier: QueueTier
   budget: number
@@ -80,15 +65,6 @@ interface TierRuntimeState {
   fillInProgress: boolean
 }
 
-/**
- * Custom PostgreSQL queue system that replaces pg-boss.
- *
- * Provides:
- * - High-throughput parallel processing via workspace sharding
- * - Fair scheduling (prevents workspace starvation)
- * - Time-based locks with background refresh
- * - No connection pool exhaustion
- */
 export class QueueManager<M extends QueueJobMap<M>> {
   private readonly pool: Pool
   private readonly queueRepo: typeof QueueRepository
@@ -116,15 +92,11 @@ export class QueueManager<M extends QueueJobMap<M>> {
   private isStarted = false
   private isStopping = false
 
-  // Adaptive polling state. Keyed by `${tier}::${fairness}` — a tier may be
-  // split across fairness modes, so each combination gets its own budget slot.
   private pollTimer: Timer | null = null
   private readonly tierState = new Map<string, TierRuntimeState>()
   private cycleStart = 0
 
-  // Track cron tick workers for graceful shutdown (separate from token processing)
   private readonly activeCronWorkers = new Set<Promise<void>>()
-  // Settle signals for polling cycles and slot refills, whose lease queries stop() must outwait
   private readonly activePolls = new Set<Promise<void>>()
 
   constructor(config: QueueManagerConfig) {
@@ -173,13 +145,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     this.managerId = tickerId()
   }
 
-  /**
-   * Register handler for a queue.
-   * Must be called before start().
-   *
-   * Handlers can declare a `tier` (concurrency budget bucket) and `fairness`
-   * (per-workspace vs. global token leasing). See QueueTiers / QueueFairness.
-   */
   registerHandler<Q extends keyof M & string>(
     queueName: Q,
     handler: JobHandler<M[Q]>,
@@ -202,7 +167,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     }
   }
 
-  /** Job-identifying log fields; a `privateLogs` queue logs only its name, counts and an error code. */
   private jobLogFields(
     queueName: string,
     fields: { messageId?: string; messageIds?: string[]; workspaceId?: string; err?: unknown }
@@ -215,23 +179,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     }
   }
 
-  /**
-   * Build per-tier runtime state from registered handlers. Called once at
-   * start() so every handler registration is accounted for.
-   *
-   * Queues in the same tier can have different fairness modes. When they do,
-   * the tier is split into sub-buckets per fairness mode so each sub-bucket
-   * can use the correct lease query. Each sub-bucket gets the **full** tier
-   * budget — splitting the budget evenly would starve one sub-bucket under
-   * single-mode bursts (e.g. with heavy budget=3 and memo(workspace) +
-   * pdf/image(none), the larger group of queues would only get 1–2 slots).
-   *
-   * Consequence: a tier with mixed fairness can temporarily exceed its
-   * configured budget (at most N× where N = number of sub-buckets). In
-   * practice the sub-buckets rarely saturate simultaneously, and the
-   * alternative (strict split) has a worse failure mode. Tune per-tier
-   * budgets lower if you rely on mixed fairness.
-   */
   private buildTierState(): void {
     const groups = new Map<string, { tier: QueueTier; fairness: QueueFairnessMode; queueNames: string[] }>()
     for (const queueName of this.handlers.keys()) {
@@ -262,11 +209,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     }
   }
 
-  /**
-   * Schedule a recurring job. Idempotent via INSERT ... ON CONFLICT (INV-20):
-   * creates the schedule or updates its interval if it already exists.
-   * `workspaceId` null means system-wide.
-   */
   async schedule<Q extends keyof M & string>(
     queueName: Q,
     intervalSeconds: number,
@@ -295,10 +237,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     options?: {
       processAfter?: Date
       messageId?: string
-      /**
-       * Enqueues inside the caller's transaction. A duplicate `messageId` then throws, since the violation has
-       * already aborted that transaction.
-       */
       querier?: Querier
     }
   ): Promise<string> {
@@ -376,7 +314,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
       }
     }
 
-    // A lease in flight hands its tokens and ticks over only once it returns, so it settles before the snapshot below.
     await Promise.all(this.activePolls)
 
     const allActiveTokens: Promise<void>[] = []
@@ -411,14 +348,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     logger.info("QueueManager stopped")
   }
 
-  /**
-   * Run a single polling cycle.
-   *
-   * Do NOT wait for active tokens to drain before scheduling the next cycle.
-   * A single hung handler would otherwise freeze the current cycle forever,
-   * preventing later-arriving work from ever being leased even when the tier
-   * still has spare budget.
-   */
   private async runCycle(): Promise<void> {
     if (this.isStopping) {
       return
@@ -432,14 +361,10 @@ export class QueueManager<M extends QueueJobMap<M>> {
       return
     }
 
-    // A tier that found nothing last cycle gets another chance.
     for (const state of this.tierState.values()) {
       state.cycleExhausted = false
     }
 
-    // allSettled so a transient lease failure in one tier doesn't abort the
-    // cycle for others — interactive work should keep draining even if the
-    // heavy tier's lease query hiccups.
     const fillResults = await Promise.allSettled(
       Array.from(this.tierState.values()).map((state) => this.fillSlots(state))
     )
@@ -455,10 +380,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     this.scheduleNextCycle(elapsed)
   }
 
-  /**
-   * Fill available token slots for a single tier, up to its remaining budget.
-   * Sets cycleExhausted when no more tokens are available.
-   */
   private async fillSlots(state: TierRuntimeState): Promise<void> {
     if (this.isStopping || state.cycleExhausted || state.fillInProgress) {
       return
@@ -512,10 +433,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     }
   }
 
-  /**
-   * Refill slots after refillDebounceMs, so the DB isn't hammered when many
-   * tokens complete in quick succession.
-   */
   private debouncedFillSlots(state: TierRuntimeState): void {
     if (this.isStopping || state.cycleExhausted) {
       return
@@ -529,13 +446,11 @@ export class QueueManager<M extends QueueJobMap<M>> {
       state.refillTimer = null
       this.trackPoll(() => this.fillSlots(state)).catch((err) => {
         logger.error({ err, tier: state.tier }, "Error filling slots, marking tier exhausted")
-        // Stop refilling this cycle to prevent hammering on persistent errors
         state.cycleExhausted = true
       })
     }, this.refillDebounceMs)
   }
 
-  /** Schedule the next polling cycle, sleeping the remainder of pollIntervalMs. */
   private scheduleNextCycle(elapsedMs: number): void {
     if (this.isStopping) {
       return
@@ -548,13 +463,11 @@ export class QueueManager<M extends QueueJobMap<M>> {
       this.pollTimer = null
       this.trackPoll(() => this.runCycle()).catch((err) => {
         logger.error({ err }, "Error in polling cycle")
-        // Schedule next cycle anyway to recover
         this.scheduleNextCycle(0)
       })
     }, sleepMs)
   }
 
-  /** Runs `poll` with its settlement registered for stop(); the caller keeps its result and its rejection. */
   private async trackPoll(poll: () => Promise<void>): Promise<void> {
     const settled = Promise.withResolvers<void>()
     this.activePolls.add(settled.promise)
@@ -638,7 +551,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
       clearInterval(tokenRenewTimer)
       clearTimeout(stuckWarnTimer)
 
-      // Wait for any in-progress renewal to complete before releasing token
       while (tokenRenewalInProgress) {
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
@@ -683,7 +595,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
         return
       }
 
-      // Filter out completed messages from renewal
       const idsToRenew = messageIds.filter((id) => !completedMessageIds.has(id))
       if (idsToRenew.length === 0) {
         return
@@ -719,7 +630,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     }
   }
 
-  /** Returns false if the lease was lost. */
   private async renewTokenLease(tokenId: string): Promise<boolean> {
     const now = new Date()
 
@@ -754,7 +664,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     completedMessageIds: Set<string>
   ): Promise<void> {
     const workspaceId = message.workspaceId
-    // Handler must exist - we only lease tokens for queues with registered handlers
     const handler = this.handlers.get(message.queueName)!
 
     const startTime = process.hrtime.bigint()
@@ -859,11 +768,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     })
   }
 
-  /**
-   * If an onDLQ hook is registered, it runs in a savepoint:
-   * - Hook writes only persist if the DLQ move commits
-   * - Hook failure is logged but doesn't prevent the DLQ move
-   */
   private async moveMessageToDlq(
     message: {
       id: string
@@ -889,7 +793,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
           dlqAt: now,
         })
 
-        // Run hook in savepoint - failure doesn't prevent DLQ move
         try {
           await withTransaction(client, async (hookClient) => {
             await onDLQHook(hookClient, { id: message.id, name: message.queueName, data: message.payload }, error, {
@@ -922,7 +825,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     })
   }
 
-  /** Runs in the background - does not block the polling cycle. */
   private executeTick(tick: CronTick): void {
     const workerPromise = (async () => {
       try {
@@ -948,7 +850,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
             leasedBy: this.managerId,
           })
         } catch (err) {
-          // Log but don't throw - tick may have already been deleted or lease lost
           logger.warn({ tickId: tick.id, err }, "Failed to delete cron tick")
         }
       }
@@ -958,7 +859,6 @@ export class QueueManager<M extends QueueJobMap<M>> {
     workerPromise.finally(() => this.activeCronWorkers.delete(workerPromise))
   }
 
-  /** All job types must include workspaceId. */
   private extractWorkspaceId(queueName: string, data: unknown): string {
     const isObject = data !== null && typeof data === "object"
     const workspaceId = isObject ? (data as Record<string, unknown>).workspaceId : undefined

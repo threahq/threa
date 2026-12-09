@@ -70,7 +70,6 @@ export class CustomEmojiService {
     let entry: EmojiEntry | null
     try {
       entry = await withTransaction(this.pool, async (client) => {
-        // The checks above ran before the slow image work; concurrent uploads all pass them at cap - 1.
         await CustomEmojiRepository.lockWorkspace(client, workspaceId)
         if ((await CustomEmojiRepository.count(client, workspaceId)) >= CUSTOM_EMOJI_MAX_PER_WORKSPACE) {
           throw limitReached()
@@ -101,7 +100,6 @@ export class CustomEmojiService {
     const deleted = await withTransaction(this.pool, async (client) => {
       const [row] = await CustomEmojiRepository.deleteMany(client, workspaceId, [emojiId])
       if (!row) return null
-      // Removed on purpose: reading its pack again offers the file as skipped, not as new.
       if (row.packSource && row.packFile) {
         await EmojiPackSkipRepository.insertMany(client, workspaceId, toEmojiPack(row.packSource).url, [row.packFile])
       }
@@ -112,7 +110,6 @@ export class CustomEmojiService {
     await deleteCustomEmojiImage(this.storage, customEmojiStorageKey(workspaceId, deleted.imageId))
   }
 
-  /** Removes every emoji of the pack and forgets its skipped files; one emoji the actor may not change refuses all. */
   async deletePack(params: {
     workspaceId: string
     userId: string

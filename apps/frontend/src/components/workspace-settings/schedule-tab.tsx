@@ -8,7 +8,6 @@ interface ScheduleTabProps {
   workspaceId: string
 }
 
-/** Every edit saves, since the editor can only produce valid shifts. */
 export function ScheduleTab({ workspaceId }: ScheduleTabProps) {
   const access = useWorkspaceAccess(workspaceId)
   const saved = useWorkspaceDefaultWorkSchedule(workspaceId)

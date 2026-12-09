@@ -8,13 +8,6 @@ import { connectionNotFound } from "./errors"
 import { enqueueProfileRefreshes, linkedRemoteWorkspaceId } from "./profiles"
 import { StreamConnectionRepository, type ConnectionRef } from "./repository"
 
-/**
- * Pokes that land in one window share a pull, which runs once the window has
- * closed and so reads every change a poke in it announced. Windows come from
- * the local clock, so a replica running behind another can fold a poke into a
- * window whose pull already ran; that change waits for the next poke or the
- * sweep.
- */
 const PULL_COALESCE_MS = 1_000
 
 interface Dependencies {
@@ -22,10 +15,6 @@ interface Dependencies {
   featureFlagService: FeatureFlagService
 }
 
-/**
- * Brings a shared channel's changes from the host's region into a partner
- * workspace of this region, and either end's user changes into the other's copies.
- */
 export class StreamConnectionImportService {
   private readonly pool: Pool
   private readonly featureFlagService: FeatureFlagService
@@ -35,7 +24,6 @@ export class StreamConnectionImportService {
     this.featureFlagService = deps.featureFlagService
   }
 
-  /** A host's poke: queues a pull of the connection, if the caller is the host it names. */
   async requestPull(params: { workspaceId: string; connectionId: string; callerWorkspaceId: string }): Promise<void> {
     const flag = await this.featureFlagService.getWorkspaceFlag(params.workspaceId, "streamConnections")
     if (flag !== "on") throw connectionNotFound()
@@ -48,7 +36,6 @@ export class StreamConnectionImportService {
     await enqueuePulls(this.pool, [{ workspaceId: params.workspaceId, connectionId: params.connectionId }])
   }
 
-  /** The other end's poke about its users: queues a refresh of this end's copies of them. */
   async requestProfileRefresh(params: {
     workspaceId: string
     connectionId: string
@@ -61,18 +48,15 @@ export class StreamConnectionImportService {
     await enqueueProfileRefreshes(this.pool, [{ workspaceId: params.workspaceId, connectionId: params.connectionId }])
   }
 
-  /** The sweep: queues a pull of every active connection, so a lost poke delays a change rather than dropping it. */
   async enqueueAllPulls(): Promise<void> {
     await enqueuePulls(this.pool, await StreamConnectionRepository.listActivePartnerConnections(this.pool))
   }
 
-  /** The sweep's counterpart for user changes: queues a profile refresh at both ends of every active connection. */
   async enqueueAllProfileRefreshes(): Promise<void> {
     await enqueueProfileRefreshes(this.pool, await StreamConnectionRepository.listActiveLinkedConnections(this.pool))
   }
 }
 
-/** Queues a pull of each connection, folded into the current window's pull when one is already queued. */
 export async function enqueuePulls(db: Querier, connections: ConnectionRef[]): Promise<void> {
   const now = Date.now()
   const window = Math.floor(now / PULL_COALESCE_MS)

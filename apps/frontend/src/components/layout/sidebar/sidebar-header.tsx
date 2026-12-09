@@ -55,8 +55,6 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
   }
 
   const now = new Date()
-  // The journal outlives the streams cache: a deleted or not-yet-hydrated
-  // stream has no name to show and no page to open, so its row is skipped.
   const recentActions: SidebarActionItem[] = recent.flatMap((entry) => {
     const label = resolveStreamName(entry.streamId, { streams, users, dmPeers }, "sidebar")
     if (!label) return []
@@ -78,8 +76,6 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
 
   const searchLabel = searchBinding ? `Search messages (${formatKeyBindingText(searchBinding)})` : "Search messages"
 
-  // A keyboard hint is noise on a touch device, so the shortcut rides the
-  // description line only where a keyboard is the active input.
   const switcherActions: SidebarActionItem[] = [
     {
       id: "jump-to-stream",
@@ -99,8 +95,6 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
   ]
 
   return (
-    // Mirrors the h-12 page-header row so the sidebar toggle sits in the
-    // identical viewport position whether the sidebar is open or not.
     <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b px-4">
       <SidebarToggle location="sidebar" />
       <Link
@@ -208,7 +202,6 @@ function HistoryStep({
         to={target.to}
         state={target.state}
         onClick={(event) => {
-          // A modified or non-primary click opens another tab: this tab's cursor stays.
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
           onNavigate(target)
         }}
@@ -237,7 +230,6 @@ const SettingsLink = memo(function SettingsLink({ onClick }: { onClick: () => vo
   )
 })
 
-/** Its own leaf: the settings url changes on every navigation, the memoized header and the tooltip around it must not. */
 const SettingsAnchor = forwardRef<HTMLAnchorElement, Omit<ComponentPropsWithoutRef<typeof Link>, "to">>(
   function SettingsAnchor(props, ref) {
     const { getSettingsUrl } = useSettings()

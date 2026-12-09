@@ -58,7 +58,5 @@ export function saveMediaPreferences(prefs: MediaPreferences): void {
   }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
-  } catch {
-    // Quota / private-mode failures leave the in-session preference in place.
-  }
+  } catch {}
 }

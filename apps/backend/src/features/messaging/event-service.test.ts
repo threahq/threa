@@ -30,7 +30,6 @@ import { StreamConnectionRepository } from "../stream-connections"
 import { StreamContextRepository } from "../stream-context"
 import { UserPreferencesRepository } from "../user-preferences"
 
-// Answers only checkStreamAccess's statement with the ids it lets through.
 function clientReading(...readableStreamIds: string[]) {
   return {
     query: async ({ text }: { text: string }) => {
@@ -40,9 +39,6 @@ function clientReading(...readableStreamIds: string[]) {
   }
 }
 
-// The suites below drive the service with a bare `{}` client, so the
-// "In this stream" projection writes are stubbed globally; the suite that
-// asserts them re-spies with its own recorders.
 beforeEach(() => {
   spyOn(StreamContextRepository, "insertMany").mockResolvedValue(0)
   spyOn(StreamContextRepository, "replaceForMessage").mockResolvedValue(0)
@@ -51,15 +47,10 @@ beforeEach(() => {
   spyOn(StreamRepository, "adjustMessageCount").mockResolvedValue(null)
   spyOn(StreamRepository, "listAncestorChainIds").mockImplementation(async (_db, _ws, ids) => [...ids])
   spyOn(StreamRepository, "findByIdsForUpdateBlocking").mockResolvedValue([])
-  // Default inboxClearMode ("interaction", no override) for every hold/clear
-  // site `resolveInboxClearMode` reaches on the shared `{}` fixture client.
   spyOn(UserPreferencesRepository, "findOverride").mockResolvedValue(null)
   spyOn(ReadStateRepository, "clearInboxHeld").mockResolvedValue([])
 })
 
-// The last describe in this file has no nested afterEach of its own, so
-// without this the two spies above leak past this file into whichever
-// suite runs next in the same process.
 afterEach(() => {
   mock.restore()
 })
@@ -179,7 +170,6 @@ describe("EventService attachment safety checks", () => {
     expect(AttachmentRepository.attachToMessage).not.toHaveBeenCalled()
   })
 
-  // Shared plumbing for the pending-reservation (send-while-uploading) cases.
   const pendingRow = (overrides: Record<string, unknown> = {}) => ({
     id: "attach_pending",
     workspaceId: "ws_1",
@@ -311,7 +301,6 @@ describe("EventService attachment safety checks", () => {
         sizeBytes: 100,
       },
     ] as any)
-    // No matching stream → checkStreamAccess returns null.
     spyOn(StreamRepository, "findById").mockResolvedValue(null)
     spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
     spyOn(AttachmentReferenceRepository, "hasViewerAccessByReference").mockResolvedValue(false)
@@ -331,11 +320,6 @@ describe("EventService attachment safety checks", () => {
   })
 
   it("rejects persona-authored references whose source stream is outside the agent's scope", async () => {
-    // The agent's `accessibleStreamIds` is scope-restricted by
-    // `AgentAccessSpec` (e.g. a public-channel agent only sees public
-    // streams). An attachment whose source stream isn't in scope and has no
-    // referencing rows inside scope must fail the gate even though the
-    // invoking user might have full access to it from elsewhere.
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
       {
         id: "attach_secret",
@@ -384,13 +368,7 @@ describe("EventService.editMessage version capture", () => {
       callback({})) as any)
     spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue(existingMessage as any)
     spyOn(MessageRepository, "findById").mockResolvedValue(existingMessage as any)
-    // editMessageInternal refuses edits in E2E streams at the sink (INV-E1); default to
-    // non-E2E so the plaintext edit path runs.
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    // editMessageInternal looks up the stream post-edit to decide whether to publish a
-    // thread-summary update to the parent (for reply edits). Default to a
-    // non-thread stream so the emitThreadUpdate branch short-circuits
-    // — tests that care about the thread path can override per case.
     spyOn(StreamRepository, "findById").mockResolvedValue({
       id: "stream_1",
       type: "scratchpad",
@@ -428,9 +406,6 @@ describe("EventService.editMessage version capture", () => {
     spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
     spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
     spyOn(SharedMessageRepository, "insert").mockResolvedValue({} as any)
-    // Edit path also refreshes the attachment_references projection in the same
-    // transaction; default mocks let the version-capture tests run without
-    // exercising the projection. Tests that care override these.
     spyOn(AttachmentReferenceRepository, "deleteByMessageId").mockResolvedValue(0)
     spyOn(AttachmentReferenceRepository, "insertMany").mockResolvedValue(0)
   })
@@ -470,10 +445,6 @@ describe("EventService.editMessage version capture", () => {
 })
 
 describe("EventService.editMessage attachment_references refresh", () => {
-  // INV-7: edits that add or remove `attachment:` links must rewrite the
-  // `attachment_references` projection in the same transaction. Without it,
-  // download authorization stops matching the persisted body and copy-paste
-  // resends fail. These tests pin the delete-then-insert behavior.
   const existingMessage = {
     id: "msg_edit",
     streamId: "stream_target",
@@ -490,7 +461,6 @@ describe("EventService.editMessage attachment_references refresh", () => {
       callback({})) as any)
     spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue(existingMessage as any)
     spyOn(MessageRepository, "findById").mockResolvedValue(existingMessage as any)
-    // editMessageInternal refuses edits in E2E streams at the sink (INV-E1).
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
     spyOn(StreamRepository, "findById").mockResolvedValue({
       id: "stream_target",
@@ -529,8 +499,6 @@ describe("EventService.editMessage attachment_references refresh", () => {
   })
 
   it("rewrites attachment_references rows when the new content adds an attachment ref", async () => {
-    // The "add an attachment" case: an edit gains an `attachment:` link, so
-    // a fresh row must be inserted for download authorization to match.
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
       {
         id: "att_a",
@@ -553,7 +521,6 @@ describe("EventService.editMessage attachment_references refresh", () => {
       contentMarkdown: "now with image",
       actorId: "usr_1",
       attachmentIds: ["att_a"],
-      // Persona-flavor scope so the set-membership gate accepts stream_source.
       accessibleStreamIds: ["stream_target", "stream_source"],
     })
 
@@ -565,9 +532,6 @@ describe("EventService.editMessage attachment_references refresh", () => {
   })
 
   it("rejects fresh-upload attachment ids on edit (messageId === null)", async () => {
-    // Edits cannot claim ownership of a fresh upload — that's a create-time
-    // operation. Throw loudly so we don't orphan the upload or leave the
-    // attachment row in an inconsistent state.
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
       {
         id: "att_fresh",
@@ -736,9 +700,6 @@ describe("EventService.createMessage author born-read", () => {
 
     await service.createMessage(baseParams)
 
-    // The born-read lands in stream_read_state on the same tx client with the
-    // same (stream, author, event) — the author's own message isn't counted
-    // unread. Default (interaction) mode: a send never creates a new hold.
     const createdEventId = (StreamEventRepository.insert as any).mock.calls[0][1].id
     expect(ReadStateRepository.advance).toHaveBeenCalledWith({}, "ws_1", "stream_1", "usr_1", createdEventId, {
       holdInInbox: false,
@@ -860,13 +821,10 @@ describe("EventService INV-E1 sink guard", () => {
       status: 400,
       code: "E2E_STREAM_REQUIRES_CIPHERTEXT",
     })
-    // The guard fires before any write — no orphaned event row.
     expect(insert).not.toHaveBeenCalled()
   })
 
   it("rejects a half-formed sealed create (ciphertext, no envelope/e2eVersion) into an E2E stream", async () => {
-    // A ciphertext row with no envelope is undecryptable — the sink must require
-    // the full E2E triple, not just the presence of ciphertext.
     spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", e2eEnabled: true } as any)
     const insert = spyOn(StreamEventRepository, "insert")
     const service = new EventService({} as any)
@@ -909,7 +867,6 @@ describe("EventService INV-E1 sink guard", () => {
         actorId: "usr_1",
       })
     ).rejects.toMatchObject({ status: 400, code: "E2E_STREAM_EDIT_UNSUPPORTED" })
-    // Refused before loading or mutating the message.
     expect(findForUpdate).not.toHaveBeenCalled()
   })
 })
@@ -992,9 +949,7 @@ describe("EventService.createMessage parent thread update (reply in thread)", ()
 
     await service.createMessage(baseParams)
 
-    // Reply-count maintenance lives on the thread stream row (INV-20 atomic +1).
     expect(StreamRepository.bumpThreadReplyCount).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_thread", 1)
-    // Anchor-agnostic patch, replyCount read off the thread stream row.
     expect(OutboxRepository.insert).toHaveBeenCalledWith(
       expect.anything(),
       "thread:updated",
@@ -1006,8 +961,6 @@ describe("EventService.createMessage parent thread update (reply in thread)", ()
         threadSummary: null,
       })
     )
-    // The legacy message:updated reply_count patch is gone — thread:updated is
-    // the sole projection for every anchor kind.
     const emitted = (OutboxRepository.insert as any).mock.calls.map((c: unknown[]) => c[1])
     expect(emitted).toContain("thread:updated")
     expect(emitted).not.toContain("message:updated")
@@ -1028,8 +981,6 @@ describe("EventService sharedMessages wire enrichment", () => {
       callback(clientReading("stream_source"))) as any)
     spyOn(messagesTotal, "inc").mockImplementation(() => undefined)
     spyOn(StreamEventRepository, "countMessagesThrough").mockResolvedValue(1)
-    // Target stream (create-path E2E check, post-write thread lookup) vs.
-    // source stream (share validation's findStream / checkStreamAccess).
     spyOn(StreamRepository, "findById").mockImplementation((async (_client: any, _workspaceId: string, id: string) => {
       if (id === "stream_source") {
         return {
@@ -1072,8 +1023,6 @@ describe("EventService sharedMessages wire enrichment", () => {
     spyOn(MessageRepository, "findByClientMessageId").mockResolvedValue(null)
     spyOn(ReadStateRepository, "advance").mockResolvedValue({ state: null, held: false } as any)
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    // Share validation runs over mocked repos (house style — the service
-    // itself is not stubbed).
     spyOn(SharedMessageRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
     spyOn(UnsharedReferenceRepository, "deleteByShareMessageId").mockResolvedValue()
     spyOn(SharedDocRepository, "deleteByShareMessageId").mockResolvedValue(new Set())
@@ -1095,12 +1044,9 @@ describe("EventService sharedMessages wire enrichment", () => {
     )
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
     spyOn(streamsModule, "findReadersWithoutAccess").mockResolvedValue(new Map())
-    // Hydration itself is covered in sharing/hydration.test.ts — stub the
-    // wire entry and assert what rides the outbox payload.
     spyOn(sharing, "hydrateSharedMessageRefsForRoom").mockResolvedValue({
       [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry,
     } as any)
-    // Edit-path plumbing.
     spyOn(MessageRepository, "findByIdForUpdate").mockResolvedValue({
       id: "msg_1",
       streamId: "stream_1",
@@ -1131,8 +1077,6 @@ describe("EventService sharedMessages wire enrichment", () => {
     })
 
     const created = (OutboxRepository.insert as any).mock.calls.find((c: unknown[]) => c[1] === "message:created")
-    // Dual-publish: the same hydration value rides both the canonical
-    // namespaced map and the temporary legacy bare-key map.
     expect(created?.[2].sharedMessages).toEqual({ msg_source: hydratedEntry })
     expect(created?.[2].slots).toEqual({ [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry })
   })
@@ -1267,8 +1211,6 @@ describe("EventService.moveMessagesToThread destination slot carrier (B3)", () =
     })) as any)
     spyOn(StreamEventRepository, "countMessagesByStreamBatch").mockResolvedValue(new Map([["stream_src", 5]]))
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
-    // Hydration itself is covered in sharing/hydration.test.ts — stub the wire
-    // entry and assert what rides the outbox payload.
     spyOn(sharing, "hydrateSharedMessageRefsForRoom").mockResolvedValue({
       [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry,
     } as any)
@@ -1289,8 +1231,6 @@ describe("EventService.moveMessagesToThread destination slot carrier (B3)", () =
       leaseKey: "lease_1",
     })
 
-    // One room-uniform hydration for the DESTINATION thread over the moved
-    // messages' share refs.
     const hydrationCall = (sharing.hydrateSharedMessageRefsForRoom as any).mock.calls[0]
     expect(hydrationCall.slice(0, 3)).toEqual([{}, "ws_1", "stream_thread"])
     expect([...hydrationCall[3]]).toEqual([{ messageId: "msg_source", version: null, range: null }])
@@ -1298,8 +1238,6 @@ describe("EventService.moveMessagesToThread destination slot carrier (B3)", () =
     expect(moved?.[2].slots).toEqual({ [sharedMessageSlotKey("msg_source", 1)]: hydratedEntry })
     expect(moved?.[2].sharedMessages).toEqual({ msg_source: hydratedEntry })
 
-    // A3: the moved events' source read frontiers are repointed on the same tx
-    // client (same source stream, event+source-sequence pairs).
     expect(ReadStateRepository.repointForMovedEvents).toHaveBeenCalledWith({}, "ws_1", "stream_src", expect.any(Array))
     expect(SparseReadRepository.rehomeReads).toHaveBeenCalledWith(
       {},
@@ -1347,8 +1285,6 @@ describe("EventService stream-context projection", () => {
       actorType: "user",
       createdAt: new Date("2026-07-20T10:00:00.000Z"),
     } as any)
-    // Deliberately EARLIER than the event's created_at: the landmark must come
-    // from the message row (transaction start), not the app-clock event stamp.
     spyOn(MessageRepository, "insert").mockImplementation((async (_client: any, params: any) => ({
       ...params,
       createdAt: new Date("2026-07-20T09:59:59.500Z"),
@@ -1469,8 +1405,6 @@ describe("EventService.createMessage outbox pairing (the sidebar's single previe
     const created = calls.find((call) => call[1] === "message:created")
     const activity = calls.find((call) => call[1] === "stream:activity")
 
-    // The sidebar preview is written from `stream:activity` alone, so this
-    // pairing — and the markdown it carries — is load-bearing.
     expect({
       createdEventId: (created?.[2] as any)?.event?.id,
       createdStreamId: (created?.[2] as any)?.streamId,
@@ -1498,17 +1432,6 @@ describe("EventService.createMessage outbox pairing (the sidebar's single previe
   })
 })
 
-/**
- * The client-side single preview writer rests on two source-level properties the
- * mocked-transaction test above cannot see: `message:created` is emitted only from
- * the recorded sites, and `stream:activity` rides with each. An unrecorded emit site
- * added anywhere in `apps/backend/src` keeps that test green while silently freezing
- * the sidebar for those messages — the preview is written from `stream:activity` alone.
- * The shared-channel replica is the second site; its pairing is proven end to end in
- * `tests/e2e/stream-connection-pull.test.ts`.
- *
- * Same shape as the INV-68 ratchet: recorded counts, which may only go down.
- */
 describe("message:created outbox emit sites", () => {
   const EXPECTED_EMIT_SITES = {
     "features/messaging/event-service.ts": 1,

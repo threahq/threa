@@ -107,7 +107,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
     return id
   }
 
-  /** The topic memo, buried under twenty newer unrelated ones. */
   async function seedBuriedPrice(c: Channel, stream?: string): Promise<string> {
     const price = await seedMemo(c, "Price is $9", axis(TOPIC_AXIS), { stream })
     for (let i = 1; i <= 20; i++) await seedMemo(c, `Unrelated ${i}`, axis(i))
@@ -132,7 +131,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
     })
   }
 
-  /** Captures "Price is $12", superseding `target` whenever it was shown. */
   async function capture(
     c: Channel,
     target: string,

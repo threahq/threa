@@ -14,20 +14,11 @@ interface AsideDraftTrayProps {
   className?: string
 }
 
-/**
- * The aside's drafts as a tray: a count with a chevron, folding to one line
- * the way the composer's attachment tray does, over the pills themselves.
- */
 export function AsideDraftTray({ workspaceId, asideId, surface, className }: AsideDraftTrayProps) {
   const drafts = useAsideDrafts(workspaceId, asideId)
   const expanded = useAsideTrayExpanded(asideId)
 
   return (
-    // preventDefault keeps editor focus — and the phone's keyboard — through
-    // taps anywhere in the tray, the same guard the composer's attachment tray
-    // uses. Safe as a blanket here: every child is one of our own buttons,
-    // nothing portaled. Without it, folding the tray closed the keyboard, and
-    // the sheet dropped out of its keyboard lift with it.
     <div className={cn(ASIDE_TRAY, "flex-col gap-1.5", className)} onMouseDown={(event) => event.preventDefault()}>
       <button
         type="button"
@@ -60,18 +51,9 @@ interface AsideDraftsProps {
   asideId: string
   surface: AsideDraftSurface
   className?: string
-  /** The dragged split height, when a draft is open. */
   style?: React.CSSProperties
 }
 
-/**
- * What you are writing here, as opposed to what you are saying to Ariadne, on
- * a surface with room for both at once.
- *
- * Two things stacked, each carrying its own controls: the tray of drafts, and
- * — below it, so its controls sit against the thing they act on — the draft
- * currently open for writing.
- */
 export function AsideDrafts({ workspaceId, asideId, surface, className, style }: AsideDraftsProps) {
   const drafts = useAsideDrafts(workspaceId, asideId)
   const open = surface.openScope

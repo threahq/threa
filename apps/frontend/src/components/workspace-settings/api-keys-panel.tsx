@@ -57,10 +57,8 @@ type ApiKey = Pick<
   "id" | "name" | "keyPrefix" | "scopes" | "apiVersion" | "lastUsedAt" | "revokedAt" | "createdAt"
 >
 
-/** Where one owner's keys live: personal keys or a bot's. */
 interface ApiKeysSource {
   queryKey: QueryKey
-  /** Shown before each key's prefix, such as `threa_uk_`. */
   secretPrefix: string
   list: () => Promise<ApiKey[]>
   create: (input: CreateApiKeyInput) => Promise<{ key: { name: string }; value: string }>
@@ -69,11 +67,6 @@ interface ApiKeysSource {
   revoke: (keyId: string) => Promise<unknown>
 }
 
-/**
- * A key owner's list: the new-key secret, active keys with a ⋯ menu each,
- * revoked keys behind a disclosure, and the create, permissions and revoke
- * dialogs. `children` places the New key button and the list in a row.
- */
 export function ApiKeysPanel({
   source,
   readOnly = false,
@@ -82,7 +75,6 @@ export function ApiKeysPanel({
   children,
 }: {
   source: ApiKeysSource
-  /** An archived owner: no new or duplicated keys. */
   readOnly?: boolean
   nameLabel: string
   namePlaceholder: string
@@ -255,7 +247,6 @@ export function ApiKeysPanel({
   return <>{children({ newKeyButton, list })}</>
 }
 
-/** Revoked keys or webhooks, collapsed under a count. */
 export function RevokedList({
   noun,
   items,

@@ -4,40 +4,14 @@ import { renderLinkPreviewContext } from "@threahq/memory"
 
 export interface StableRenderInput {
   preamble: string
-  /** When present, the stable body is rendered inline (small-thread case). */
   inlineItems?: RenderableMessage[]
-  /** When present, the stable body is the cached summary (large-thread case). */
   summaryText?: string
   refLabel: string
-  /**
-   * The id of the message the bag is anchored on. When present and found in
-   * `inlineItems`,
-   * the renderer splits the inline list into "Messages before" / "Focused
-   * message" / "Messages after" sections and marks the focal with `►`.
-   */
   focalMessageId?: string | null
-  /**
-   * The messages that were on screen when an aside was opened (a viewport
-   * ref) and when the capture happened. When present and found in
-   * `inlineItems`, the renderer splits the inline list into "before" / "on
-   * screen" / "after" sections around the span from the first to the last
-   * visible message and marks each visible message with `►`. Takes precedence
-   * over `focalMessageId`.
-   */
   viewport?: { visibleMessageIds: string[]; capturedAt: string } | null
-  /**
-   * Rendered in place of items when a ref resolved to nothing it can show —
-   * the source is named and the reason stated, never silently dropped (INV-11).
-   */
   notice?: string
 }
 
-/**
- * Build the stable region of the prompt. This region MUST stay byte-identical
- * across turns for already-rendered content so the Anthropic prompt-cache
- * prefix survives — do not mutate here based on later edits/deletes; those go
- * in the volatile delta region instead.
- */
 export function renderStable(input: StableRenderInput): string {
   const parts: string[] = [input.preamble.trim(), "", `## Context source: ${input.refLabel}`]
 
@@ -102,14 +76,7 @@ export function renderStable(input: StableRenderInput): string {
 function formatInlineMessage(item: RenderableMessage, options?: { focal?: boolean }): string {
   const ts = item.createdAt
   const edited = item.editedAt ? ` (edited ${item.editedAt})` : ""
-  // `►` marks the focal message inline so the model has a redundant cue
-  // alongside the section header. Bullet stays a simple dash everywhere
-  // else for prompt-cache stability across non-focal renders.
   const bullet = options?.focal ? "►" : "-"
-  // Attachments render as a sibling line under the message body so the model
-  // (and the trace UI) can see what was attached. We only carry filename +
-  // mime + size — full text is loaded on demand through the existing
-  // attachment tools, keeping the stable region small.
   const attachments =
     item.attachments && item.attachments.length > 0 ? `\n  ${formatAttachments(item.attachments)}` : ""
   const previewContext = renderLinkPreviewContext(item.linkPreviews ?? [])
@@ -124,19 +91,9 @@ function formatAttachments(attachments: NonNullable<RenderableMessage["attachmen
 
 export interface DeltaRenderInput {
   diff: DiffResult
-  /**
-   * Lookup for current renderable content, keyed by messageId. Edits/appends
-   * pull `contentMarkdown` from here; deletes use `previous.contentFingerprint`
-   * only (we don't retain the deleted text and honestly signalling "deleted"
-   * is enough for Ariadne to reason about the change).
-   */
   currentByMessageId: Map<string, RenderableMessage>
 }
 
-/**
- * Build the volatile "since last turn" section. Returns an empty string when
- * there is no drift so callers can conditionally include the whole block.
- */
 export function renderDelta(input: DeltaRenderInput): string {
   const { diff, currentByMessageId } = input
   if (diff.appends.length === 0 && diff.edits.length === 0 && diff.deletes.length === 0) {

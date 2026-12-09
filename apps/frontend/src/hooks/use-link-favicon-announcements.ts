@@ -9,10 +9,6 @@ interface LinkFaviconReadyPayload {
   host: string
 }
 
-/**
- * Redraws link icons on every surface as their favicons arrive: a posted link's preview carries its icon once cached,
- * and a doc's favicon job announces each icon it stores, in the rooms the viewer has joined.
- */
 export function useLinkFaviconAnnouncements(workspaceId: string): void {
   const socket = useSocket()
   const reconnectCount = useSocketReconnectCount()
@@ -38,8 +34,6 @@ export function useLinkFaviconAnnouncements(workspaceId: string): void {
     }
   }, [socket, workspaceId])
 
-  // INV-53: announcements sent while away from the workspace or disconnected are gone, so every missed icon is asked
-  // again on each subscription.
   useEffect(() => {
     refreshLinkFavicons(workspaceId, null)
   }, [workspaceId, reconnectCount])

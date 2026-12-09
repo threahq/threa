@@ -1,8 +1,3 @@
-/**
- * Parse and serialize search queries with filter support.
- *
- * Supports filters: from:@user, with:@user, in:#channel, in:@user (DM), is:streamType, type:streamType (alias), status:archiveStatus, after:date, before:date
- */
 import {
   MAX_SEARCH_REFINES,
   MAX_SEARCH_REFINE_CHARS,
@@ -16,7 +11,6 @@ export type FilterType = "from" | "with" | "in" | "type" | "status" | "after" | 
 export interface ParsedFilter {
   type: FilterType
   value: string
-  /** Original text in the query (e.g., "from:@martin") */
   raw: string
 }
 
@@ -27,15 +21,6 @@ export interface ParsedQuery {
   semanticText: string
 }
 
-/**
- * Parse a search query string into filters and remaining text.
- *
- * Examples:
- * - "from:@martin hello" → { filters: [{type: "from", value: "martin"}], text: "hello" }
- * - "in:#general is:thread" → { filters: [{type: "in", value: "general"}, {type: "type", value: "thread"}], text: "" }
- * - "status:archived bug" → { filters: [{type: "status", value: "archived"}], text: "bug" }
- * - "is:scratchpad bug" → { filters: [{type: "type", value: "scratchpad"}], text: "bug" }
- */
 export function parseSearchQuery(query: string): ParsedQuery {
   const filters: ParsedFilter[] = []
   const textParts: string[] = []
@@ -113,9 +98,6 @@ function extractFilterType(prefix: string): FilterType | null {
   }
 }
 
-/**
- * Build a search query string from filters and text.
- */
 export function serializeSearchQuery(filters: ParsedFilter[], text: string): string {
   const filterParts = filters.map((f) => f.raw)
   const parts = [...filterParts]
@@ -127,30 +109,16 @@ export function serializeSearchQuery(filters: ParsedFilter[], text: string): str
   return parts.join(" ")
 }
 
-/**
- * Remove a filter from the query string.
- */
 export function removeFilterFromQuery(query: string, filterIndex: number): string {
   const { filters, text } = parseSearchQuery(query)
   const newFilters = filters.filter((_, i) => i !== filterIndex)
   return serializeSearchQuery(newFilters, text)
 }
 
-/**
- * The refine trail the backend accepts: prose trimmed, non-empty and within the
- * length cap, row refinements carrying a conversation, and only the newest
- * `MAX_SEARCH_REFINES`. Applied when a refine is committed and when a trail is
- * restored from a URL, so both shapes are validated in one place.
- */
 export function boundRefines(refines: SearchRefinement[]): SearchRefinement[] {
   return refines.flatMap((refine) => parseRefine(refine) ?? []).slice(-MAX_SEARCH_REFINES)
 }
 
-/**
- * One refinement as it travels in a URL (`?refine=`): `more:conv_x` /
- * `drop:conv_x` name a row, anything else is prose. Returns null for a value
- * the backend would reject.
- */
 export function parseRefine(refine: SearchRefinement): SearchRefinement | null {
   if (typeof refine !== "string") {
     return refine.conversationId.length > 0 ? refine : null
@@ -164,20 +132,12 @@ export function parseRefine(refine: SearchRefinement): SearchRefinement | null {
   return prose.length > 0 && prose.length <= MAX_SEARCH_REFINE_CHARS ? prose : null
 }
 
-/**
- * Only a conversation id after the kind, so prose the user typed as "drop:
- * anything from Bob" stays prose (INV-2 prefixed ids, no spaces).
- */
 const ROW_REFINE_PATTERN = new RegExp(`^(${SEARCH_REFINEMENT_KINDS.join("|")}):(conv_[A-Za-z0-9]+)$`)
 
-/** The inverse of {@link parseRefine}: what a `?refine=` param carries. */
 export function serializeRefine(refine: SearchRefinement): string {
   return typeof refine === "string" ? refine : `${refine.kind}:${refine.conversationId}`
 }
 
-/**
- * Add a filter to the query string.
- */
 export function addFilterToQuery(query: string, type: FilterType, value: string): string {
   const { filters, text } = parseSearchQuery(query)
 
@@ -210,9 +170,6 @@ export function addFilterToQuery(query: string, type: FilterType, value: string)
   return serializeSearchQuery([...filters, newFilter], text)
 }
 
-/**
- * Get display label for a filter value.
- */
 export function getFilterLabel(filter: ParsedFilter): string {
   switch (filter.type) {
     case "from":

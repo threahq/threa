@@ -19,7 +19,6 @@ export function createMemoService(deps: {
   decisionsAvailability: DecisionsAvailability
   embeddingService: EmbeddingServiceLike
   analyticsReporter: AnalyticsReporter
-  /** The decision model unpinned workspaces classify with; null when the deployment runs none, so all take inference. */
   decisionsModel?: string | null
   now?: () => Date
 }): MemoService {

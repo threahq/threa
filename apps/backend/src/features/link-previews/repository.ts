@@ -9,8 +9,6 @@ import {
   isInAppLinkContentType,
 } from "@threahq/types"
 
-/** Union of all rich provider preview types persisted in `link_previews.preview_type`. */
-/** Union of all rich provider preview payloads stored in `link_previews.preview_data`. */
 export type RichPreview = GitHubPreview | LinearPreview | VideoPreview
 
 export interface LinkPreview {
@@ -34,20 +32,7 @@ export interface LinkPreview {
   targetConversationId: string | null
   targetDelegationId: string | null
   fetchedAt: Date | null
-  /**
-   * Optimistic-concurrency counter for the webhook force-refresh path. Every
-   * metadata write increments it; a refresh captures it pre-fetch and passes it
-   * back as the compare-and-set expectation (`overwriteMetadata` under
-   * `expectedRefreshVersion`). Replaces the old `fetched_at` CAS, which the
-   * TIMESTAMPTZ-vs-Date precision mismatch broke.
-   */
   refreshVersion: number
-  /**
-   * ETag of the preview's primary provider resource, sent as `If-None-Match` by
-   * the conditional (viewport-nudge) refresh path. Null until the first
-   * conditional refresh harvests one; a stale value only costs one counted 200
-   * that re-harvests, so unconditional writers may leave it untouched.
-   */
   refreshEtag: string | null
   expiresAt: Date | null
   createdAt: Date
@@ -78,7 +63,6 @@ export interface UpdateLinkPreviewParams {
   previewData?: RichPreview | null
   status: LinkPreviewStatus
   expiresAt?: Date | null
-  /** When present, overwrites `refresh_etag`; when absent, the stored value is preserved. */
   refreshEtag?: string | null
 }
 
@@ -113,8 +97,6 @@ function mapRow(row: Record<string, unknown>): LinkPreview {
 
 export const LinkPreviewRepository = {
   async insert(querier: Querier, params: InsertLinkPreviewParams): Promise<LinkPreview> {
-    // In-app links resolve through the permission-checked endpoint, never a
-    // network fetch — they are complete the moment the row exists.
     const status = isInAppLinkContentType(params.contentType) ? "completed" : "pending"
     const result = await querier.query(
       sql`INSERT INTO link_previews (id, workspace_id, url, normalized_url, content_type, status,
@@ -204,22 +186,6 @@ export const LinkPreviewRepository = {
     return result.rows.length > 0 ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Unconditional overwrite of an already-fetched row, always bumping
-   * `refresh_version`. When `options` carries an `expectedRefreshVersion` key the
-   * write becomes a compare-and-set on that version: the webhook-refresh path
-   * reads `refresh_version` before its out-of-transaction network fetch and passes
-   * it here so a slower concurrent refresh (or a message-path write that already
-   * advanced the version) can't blind-overwrite a newer write. A CAS miss returns
-   * null (0 rows) without writing — the caller re-reads to distinguish a conflict
-   * from a vanished row. Callers that omit the key (message-driven extract path)
-   * keep the unconditional semantics.
-   *
-   * An integer version replaces the former `fetched_at` CAS: TIMESTAMPTZ stores
-   * microseconds but pg maps `fetched_at` to a millisecond JS `Date`, so a
-   * read-back value never equalled the stored one and every uncontended refresh
-   * spuriously conflicted.
-   */
   async overwriteMetadata(
     querier: Querier,
     workspaceId: string,
@@ -227,9 +193,6 @@ export const LinkPreviewRepository = {
     params: UpdateLinkPreviewParams,
     options?: { expectedRefreshVersion?: number }
   ): Promise<LinkPreview | null> {
-    // A single predicate handles both modes so the SET clause isn't duplicated:
-    // when CAS is off, `$13` is true and the guard is a no-op; when CAS is on,
-    // `$13` is false and the write requires `refresh_version` to equal `$14`.
     const cas = options !== undefined && "expectedRefreshVersion" in options
     const hasEtag = "refreshEtag" in params
     const result = await querier.query(
@@ -263,13 +226,6 @@ export const LinkPreviewRepository = {
     return result.rows.length > 0 ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Record that a conditional refresh confirmed the provider content unchanged
-   * (a 304 answer): advance `fetched_at` so the debounce gate re-arms, without
-   * touching the rendered metadata or broadcasting anything. Compare-and-set on
-   * `refresh_version` — losing the CAS to a concurrent real refresh is fine, the
-   * winner's write already advanced `fetched_at`.
-   */
   async touchRefreshCheck(
     querier: Querier,
     workspaceId: string,
@@ -307,22 +263,6 @@ export const LinkPreviewRepository = {
     )
   },
 
-  /**
-   * Every completed preview row whose normalized URL starts with `prefix`, for
-   * webhook-driven refresh matching. `prefix` MUST already be LIKE-escaped by the
-   * caller (see `escapeLikePattern`); the trailing `%` and `ESCAPE` are applied
-   * here so a repo name containing `_`/`%` can't widen the match. The caller
-   * re-validates each row (parse the URL, compare owner/repo/number) — the prefix
-   * is only a coarse DB-side narrowing.
-   *
-   * `ILIKE` (not `LIKE`): the caller's identity re-check lowercases owner/repo
-   * (GitHub treats them case-insensitively), but `normalizeUrl` preserves path
-   * casing, so a preview stored from a pasted non-canonical URL (`.../React/...`)
-   * keeps that casing in `normalized_url` while a webhook derives the canonical
-   * lowercase base (`.../react/...`). A case-sensitive prefix would drop the row
-   * here before the case-insensitive re-check could confirm it, so this step must
-   * be case-insensitive to agree with the re-check.
-   */
   async findByNormalizedUrlPrefix(
     querier: Querier,
     workspaceId: string,
@@ -336,7 +276,6 @@ export const LinkPreviewRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Message ids currently linked to a preview row (reverse of `findByMessageId`). */
   async findMessageIdsByPreviewId(querier: Querier, workspaceId: string, linkPreviewId: string): Promise<string[]> {
     const result = await querier.query(
       sql`SELECT message_id FROM message_link_previews WHERE workspace_id = $1 AND link_preview_id = $2`,

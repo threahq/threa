@@ -117,12 +117,6 @@ export const UserE2eKeysRepository = {
     return mapRow(result.rows[0]!)
   },
 
-  /**
-   * Re-wrap the private bundle of an existing active key in place. The row's
-   * `key_id` is deliberately preserved: every `stream_e2e_key_wraps` row and
-   * `e2e_streams.owner_user_key_id` addresses the key by that id, and the wrap
-   * AAD binds it, so a new id would strand the user's sealed streams.
-   */
   async updateBundle(db: Querier, params: UpdateUserE2eKeyBundleParams): Promise<UserE2eKey> {
     const result = await db.query<UserE2eKeyRow>(sql`
       UPDATE user_e2e_keys

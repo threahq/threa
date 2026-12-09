@@ -12,15 +12,8 @@ interface CodeViewerProviderProps {
   children: ReactNode
 }
 
-/**
- * Owns the single full-screen code viewer for the workspace shell. Any rendered
- * code block opens it imperatively with its code; the dialog is mounted once
- * here so the block itself never nests a Dialog per message.
- */
 export function CodeViewerProvider({ children }: CodeViewerProviderProps) {
   const [item, setItem] = useState<CodeViewerItem | null>(null)
-  // Bumped per open so the viewer remounts with fresh session state (wrap
-  // toggle, copy feedback) instead of inheriting the previous block's.
   const [openId, setOpenId] = useState(0)
 
   const open = useCallback((next: CodeViewerItem) => {
@@ -39,7 +32,6 @@ export function CodeViewerProvider({ children }: CodeViewerProviderProps) {
   )
 }
 
-/** Null outside the workspace shell (standalone previews, tests) — callers hide their trigger. */
 export function useCodeViewerOptional(): CodeViewerContextValue | null {
   return useContext(CodeViewerContext)
 }

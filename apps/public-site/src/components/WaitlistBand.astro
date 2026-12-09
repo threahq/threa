@@ -2,7 +2,6 @@
 import { apiBase } from "../lib/config"
 
 interface Props {
-  /** Page identifier recorded with the signup. */
   source: string
   lede?: string
 }
@@ -25,8 +24,6 @@ const {
           <input type="email" name="email" id="wl-email" placeholder="you@yourdomain.com" autocomplete="email" required aria-describedby="wl-status" />
           <button type="submit" class="btn btn-primary" id="wl-submit">Join the waitlist</button>
         </div>
-        <!-- Honeypot: off-screen, never shown to humans. Bots that fill every
-             field trip it and the submission is silently dropped server-side. -->
         <input type="text" name="company" id="wl-hp" class="wl-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <p class="wl-status" id="wl-status" aria-live="polite">No spam. One email when your invite is ready.</p>
       </form>

@@ -1,19 +1,3 @@
-/**
- * One-shot owner backfill: assign the `owner` role to every workspace creator
- * who isn't already recorded as owner in the WorkOS mirror.
- *
- * Idempotent — running after a clean pass reports zero changes.
- *
- * Usage:
- *   bun apps/control-plane/scripts/backfill-workspace-owners.ts [--check]
- *
- * Flags:
- *   --check  Classify candidates and report intent without mutating WorkOS.
- *
- * Connects using the same env-driven config loader as the CP itself
- * (DATABASE_URL, WORKOS_API_KEY, USE_STUB_AUTH, ...).
- */
-
 import path from "path"
 import { createDatabasePool, runMigrations, StubWorkosOrgService, WorkosOrgServiceImpl } from "@threahq/backend-common"
 import { loadControlPlaneConfig } from "../src/config"
@@ -27,8 +11,6 @@ async function main() {
   const config = loadControlPlaneConfig()
   const pool = createDatabasePool(config.databaseUrl, { max: 4 })
 
-  // Make sure the schema is up to date so a freshly cloned DB can run this
-  // without first booting the CP.
   await runMigrations(pool, [path.join(import.meta.dirname, "../src/db/migrations")])
 
   const workosOrgService = config.useStubAuth ? new StubWorkosOrgService() : new WorkosOrgServiceImpl(config.workos)

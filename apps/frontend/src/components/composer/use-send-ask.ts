@@ -27,18 +27,12 @@ function askKeyOf(sendWarning: ComposerSendWarning | null): string {
   return `${targetKey}|${warning.tone}:${warning.exposed.reveal.join(",")}:${warning.exposed.unreachable.join(",")}`
 }
 
-/** A reveal and an unreachable link are separate consents: seeing one never answers the other. */
 function consentKeys(targetKey: string, exposed: SendWarning["exposed"]): string[] {
   return (["reveal", "unreachable"] as const).flatMap((tone) =>
     exposed[tone].map((streamId) => `${targetKey}|${tone}|${streamId}`)
   )
 }
 
-/**
- * What the draft exposes once the alternative converted its refs: shares
- * turned into links stop revealing (the author declined that), message links
- * turned into shares now reveal.
- */
 function exposedAfterAlternative({ tone, exposed, convertibleStreamIds }: SendWarning): SendWarning["exposed"] {
   const converted = new Set(convertibleStreamIds)
   if (tone === "reveal") {
@@ -50,16 +44,10 @@ function exposedAfterAlternative({ tone, exposed, convertibleStreamIds }: SendWa
   return { reveal: convertibleStreamIds, unreachable: exposed.unreachable }
 }
 
-/** Only an answer about exactly these refs may tell the server the reveal was seen. */
 function submitOptionsFor(sendWarning: ComposerSendWarning | null): ComposerSubmitOptions | undefined {
   return sendWarning?.settled && sendWarning.warning.tone === "reveal" ? { confirmedPrivacyWarning: true } : undefined
 }
 
-/**
- * Send asks once per exposing source, tone and destination. Consent lasts until
- * the draft empties; an open question lasts until the draft's content (not its
- * display stamps) or its warning changes.
- */
 export function useSendAsk({
   sendWarning,
   awaitSendWarning,
@@ -85,7 +73,6 @@ export function useSendAsk({
     if (contentIsEmpty) consented.current = new Set()
   }, [contentIsEmpty])
 
-  // Markdown, not JSON: an editor round-trip fills in default attrs without the author changing anything.
   const signature = useMemo(() => unstampedMarkdown(content), [content])
   const open = useMemo(
     () => (sendWarning && asked?.key === askKey && asked.signature === signature ? asked : null),
@@ -136,16 +123,13 @@ export function useSendAsk({
         decide(current, send, verb)
         return
       }
-      // A link pasted a moment ago has no answer yet; asking from the old one would skip it.
       const before = unstampedMarkdown(latest.current.content)
       const settled = await awaitSettled()
-      // The answer is about the content Send was pressed on; a draft typed into since, or a cancel, waits for the next Send.
       if (unstampedMarkdown(latest.current.content) === before && waiting.current === mine) decide(settled, send, verb)
     },
     [decide]
   )
 
-  /** Asking again for the action the open question names answers it; another action takes the question over. */
   const submit = useCallback(
     async (send: Send, verb: SendVerb = "Send") => {
       if (waiting.current) return
@@ -170,12 +154,10 @@ export function useSendAsk({
   }, [open, sendWarning, sendAndRecord])
 
   const dismiss = useCallback(() => setAsked(null), [])
-  /** Drops the question or waiting Send for `verb` only, once that action changed meaning; another Send may start at once. */
   const cancel = useCallback((verb: SendVerb) => {
     if (waiting.current?.verb === verb) waiting.current = null
     setAsked((current) => (current?.verb === verb ? null : current))
   }, [])
-  /** The question's alternative converted refs; it answers for what the draft now holds. */
   const recordAlternative = useCallback(() => {
     if (sendWarning) record(sendWarning.targetKey, exposedAfterAlternative(sendWarning.warning))
   }, [record, sendWarning])

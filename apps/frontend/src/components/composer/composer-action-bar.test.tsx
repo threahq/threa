@@ -6,8 +6,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import * as elementWidthModule from "@/hooks/use-element-width"
 import { ComposerActionBar, planActionOverflow, planTriggerVisibility } from "./composer-action-bar"
 
-// Mirrors the real bar's secondary actions: array order is the left-to-right
-// display order; `collapsePriority` (lower folds first) is independent of it.
 const ACTIONS = [
   { key: "expand", collapsePriority: 1 },
   { key: "emoji", collapsePriority: 2 },
@@ -18,17 +16,14 @@ const ACTIONS = [
 
 const keys = (list: { key: string }[]) => list.map((a) => a.key)
 
-// 5 pinned controls (Aa + Send + mic + stash + schedule) → reserved = 6 * 34 = 204px.
 const PINNED = 5
 
 describe("planActionOverflow", () => {
   it("folds the lowest-priority actions first as the bar narrows", () => {
-    // ~360px: room for 4 inline → only the single lowest priority (command) folds.
     const narrow = planActionOverflow(ACTIONS, 360, PINNED)
     expect(keys(narrow.overflow)).toEqual(["command"])
     expect(keys(narrow.inline)).toEqual(["expand", "emoji", "mention", "attach"])
 
-    // ~300px: room for 2 inline → the three lowest priorities fold.
     const narrower = planActionOverflow(ACTIONS, 300, PINNED)
     expect(new Set(keys(narrower.overflow))).toEqual(new Set(["command", "expand", "emoji"]))
     expect(keys(narrower.inline)).toEqual(["mention", "attach"])
@@ -46,11 +41,8 @@ describe("planActionOverflow", () => {
 
 describe("planTriggerVisibility", () => {
   it("drops triggers from the tail only when squeezed past the all-folded minimum", () => {
-    // ~170px → 5 slots: 3 reserved (+ Aa Send) leaves room for 2 triggers.
     expect(planTriggerVisibility(170, 3)).toBe(2)
-    // ~140px → 4 slots: room for 1 trigger.
     expect(planTriggerVisibility(140, 3)).toBe(1)
-    // ~100px → 2 slots: nothing left for triggers, but never negative.
     expect(planTriggerVisibility(100, 3)).toBe(0)
     expect(planTriggerVisibility(40, 3)).toBe(0)
   })
@@ -59,7 +51,6 @@ describe("planTriggerVisibility", () => {
     const CONTROL_PX = 34
     for (const width of [120, 150, 180, 210, 240, 300]) {
       const visible = planTriggerVisibility(width, 3)
-      // Worst case: every action folded, so inline = "+" + Aa + Send + visible triggers.
       const inlineControls = 3 + visible
       expect(inlineControls * CONTROL_PX).toBeLessThanOrEqual(width)
     }
@@ -72,9 +63,6 @@ describe("squeezed trigger mounting", () => {
   })
 
   it("keeps a dropped trigger mounted (hidden) so its shortcut registration survives", () => {
-    // 100px → 0 visible triggers (see planTriggerVisibility cases above). The
-    // stash trigger must stay in the DOM: the drafts picker registers the
-    // empty-composer Cmd/Ctrl+S handler on mount.
     vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(100)
     render(
       <TooltipProvider>
@@ -149,13 +137,10 @@ describe("action side", () => {
         />
       </TooltipProvider>
     )
-    // The mirror is a flex-direction flip, so the class on the row is the only
-    // signal jsdom can see — it has no layout to measure.
     return screen.getByRole("button", { name: "Formatting" }).parentElement
   }
 
   it("anchors the overflow menu to the edge the '+' trigger moved to", async () => {
-    // 170px folds every collapsible action, so the "+" trigger renders.
     vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(170)
     renderBar("left")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))

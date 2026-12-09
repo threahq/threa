@@ -69,8 +69,6 @@ export function createThreaMcpServer(config: ThreaConfig, deps: ThreaMcpServerDe
   })
   const resolver = new RefResolver({ client })
   const tokenStore = deps.tokenStore ?? new TokenStore()
-  // Resolves a key only once a sealed stream actually turns up, so a plaintext
-  // workspace never touches a key store.
   const sealed = sealedStreams({
     client,
     config,

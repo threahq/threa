@@ -20,9 +20,7 @@ interface Dependencies {
   streamService: Pick<StreamService, "moveDoc" | "previewDocMove">
 }
 
-/** ~3 MB decoded, under the 10 MB JSON body limit with room for a pasted long document. */
 const MAX_UPDATE_BASE64_LENGTH = 4_000_000
-/** A Yjs state vector: two varints per client that ever wrote to the doc. */
 const MAX_STATE_VECTOR_BASE64_LENGTH = 65_536
 
 const paramsSchema = z.object({ docId: z.string().min(1) })
@@ -41,13 +39,11 @@ const postUpdateSchema = z.object({
   update: z.base64().min(1).max(MAX_UPDATE_BASE64_LENGTH),
 })
 
-// No `toStreamId` previews a lift to the top level.
 const movePreviewQuerySchema = z.object({
   toStreamId: z.string().min(1).optional(),
   visibility: visibilitySchema.optional(),
 })
 
-// A null stream is the top level.
 const moveSchema = z.object({
   fromStreamId: z.string().min(1).nullable(),
   toStreamId: z.string().min(1).nullable(),

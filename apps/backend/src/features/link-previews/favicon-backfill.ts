@@ -4,8 +4,6 @@ import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backe
 import type { LinkFaviconService } from "./favicon-service"
 
 export const LINK_FAVICONS_BACKFILL_NAME = "link-favicons"
-// Hosts in a chunk are fetched one at a time, each bounded by the 5 s fetch deadline: ten keeps a
-// chunk of dead hosts under the queue's 60 s stuck-token warning.
 const CHUNK_SIZE = 10
 
 export type LinkFaviconsChunk = { items: Array<{ pageUrl: string; faviconUrl: string }> }
@@ -19,7 +17,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<L
           ORDER BY fetched_at DESC NULLS LAST, id DESC`,
       [workspaceId]
     ),
-    // A remembered miss is planned again: a host may only have had an icon format the service could not store yet.
     ctx.pool.query<{ host: string }>(
       sql`SELECT host FROM link_favicons WHERE workspace_id = $1 AND bytes IS NOT NULL`,
       [workspaceId]

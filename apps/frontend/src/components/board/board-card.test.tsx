@@ -84,8 +84,6 @@ function mountCard(post: BoardViewPost = makePost(), conversations: Record<strin
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (current: BoardViewPost) => cardTree(current, conversations, queryClient)
   const result = render(tree(post))
-  // Re-render the SAME card with a fresh post — the shape a live board update
-  // takes (the Dexie liveQuery hands the card a new post object in place).
   return { ...result, rerenderPost: (next: BoardViewPost) => result.rerender(tree(next)) }
 }
 
@@ -113,8 +111,6 @@ function cardTree(post: BoardViewPost, conversations: Record<string, unknown>, q
   )
 }
 
-/** A minimal cached agent-session event on the card's stream, seeded into IDB so
- *  the card's rail picks it up like the timeline does. */
 function sessionEvent(
   eventType: "agent_session:started" | "agent_session:completed" | "agent_session:interrupted",
   seconds: number,
@@ -135,8 +131,6 @@ function sessionEvent(
   }
 }
 
-/** A command lifecycle event, author-scoped like the wire. Hosted on the card's
- *  stream unless a host stream is named (a branch-reply command). */
 function commandEvent(
   eventType: "command_dispatched" | "command_completed" | "command_failed",
   seconds: number,
@@ -177,8 +171,6 @@ beforeEach(async () => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // BoardCard hosts the inline branch composer, whose queue hook needs the
-  // pending-messages provider — stub the hook so the harness stays lean.
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage: vi.fn().mockResolvedValue({ clientId: "client_1" }),
     currentUserId: "usr_me",
@@ -226,9 +218,6 @@ describe("BoardCard agent activity", () => {
   })
 
   it("renders an agent session whose invoking message is a conversation member", async () => {
-    // A session triggered by the card's opening message (m_open ∈ messageIds) —
-    // the "agent triggered from a card looks dead" gap this closes. The events ride
-    // the same rail the card reads; the card interleaves them via STREAM_ROW_SPEC.
     await db.events.bulkPut([
       sessionEvent("agent_session:started", 30, {
         sessionId: "sess_A",
@@ -290,7 +279,6 @@ describe("BoardCard agent activity", () => {
   })
 })
 
-/** A delegation event on the card's stream, seeded into IDB like the session ones. */
 function delegationEvent(
   eventType: "delegation:created" | "delegation:status_changed",
   seconds: number,
@@ -331,7 +319,6 @@ describe("BoardCard delegations", () => {
         contextRefs: [],
         sourceConversationId: "conv_1",
       }),
-      // Another conversation's delegation must stay off this card.
       delegationEvent("delegation:created", 40, {
         delegationId: "dlg_2",
         title: "Somebody else's task",
@@ -367,9 +354,6 @@ describe("BoardCard conversation actions", () => {
     await user.click(await screen.findByRole("button", { name: "Conversation actions" }))
     await user.click(await screen.findByText("Mark resolved"))
 
-    // The menu item's onClick fires the mutation on a microtask after the click
-    // resolves, so assert via waitFor — a bare synchronous expect races the
-    // dispatch and flakes under CI load (still asserting the exact call args).
     await waitFor(() => expect(updateConversation).toHaveBeenCalledWith(WS, "conv_1", { status: "resolved" }))
   })
 })
@@ -392,11 +376,9 @@ describe("BoardCard collapse", () => {
 
     await user.click(screen.getByLabelText("Collapse conversation"))
 
-    // Header (topic + count) stays; the body remains mounted and visually clipped.
     expect(screen.getByText("Rotate the API tokens")).toBeTruthy()
     expect(screen.getByText("1 message")).toBeTruthy()
     expect(screen.getByText("Opening body.")).toBeTruthy()
-    // Folded by hand: the gear lands on the folded height, which hand folds use.
     expect(screen.getByRole("link", { name: "Collapsed card settings" }).getAttribute("href")).toMatch(
       /[?&]setting=board-card-collapse-to$/
     )
@@ -409,8 +391,6 @@ describe("BoardCard collapse", () => {
 
 describe("BoardCard deleted messages", () => {
   it("renders a tombstone, not a blank row, for a deleted reply on the cached projection", async () => {
-    // No IDB events: the rail never sees the conversation, so the card falls back
-    // to the server projection, whose deleted rows arrive blanked but flagged.
     const post = makePost({ messageIds: ["m_open", "m_r1"] })
     ;(post as unknown as { recentMessages: unknown[] }).recentMessages = [
       {
@@ -435,8 +415,6 @@ describe("BoardCard deleted messages", () => {
   })
 })
 
-/** A `message_created` row on the card's stream, seeded into IDB so the card's
- *  rail reads it like the timeline does. */
 function messageEvent(
   messageId: string,
   contentMarkdown: string,
@@ -454,8 +432,6 @@ function messageEvent(
   }
 }
 
-/** The settling mark's own elements on a rendered row: the dashed rail overlay
- *  and the content block whose opacity the texture mutes. */
 function settlingParts(container: HTMLElement, messageId: string) {
   const row = container.querySelector(`[data-message-id="${messageId}"]`) as HTMLElement | null
   if (!row) throw new Error(`no row for ${messageId}`)
@@ -509,8 +485,6 @@ describe("BoardCard settling actions", () => {
 
 describe("BoardCard backfill invalidation", () => {
   it("refetches when membership gains an id neither the rail nor the store can render", async () => {
-    // The card shares `useConversationBackfill` with the panel, so it revalidates
-    // on a genuinely new member instead of waiting out the 60s `staleTime`.
     const getBoardMessages = vi
       .fn()
       .mockResolvedValue([
@@ -532,9 +506,6 @@ describe("BoardCard backfill invalidation", () => {
   })
 })
 
-/** `count` replies on the local rail, each a two-line body: the first line is
- *  what a collapsed ledger row leads with, the second only exists on the full
- *  message row — so "collapsed" and "expanded" are distinguishable by text. */
 async function seedLedgerRail(count: number, options: { deletedIndex?: number } = {}) {
   const ids = Array.from({ length: count }, (_, i) => `m_r${i + 1}`)
   await db.events.bulkPut([
@@ -559,25 +530,20 @@ describe("BoardCard ledger", () => {
   it("keeps the newest reply full and renders every older one as a lead line", async () => {
     const { container } = mountCard(await seedLedgerRail(8))
 
-    // The newest reply is the full row: its body is on screen.
     expect(await screen.findByText("Body of reply 8.")).toBeTruthy()
-    // The seven older ones are leads — first line only, body withheld.
     await waitFor(() => expect(ledgerRows(container).length).toBe(7))
     expect(screen.getByText("Reply 7.")).toBeTruthy()
     expect(screen.queryByText("Body of reply 7.")).toBeNull()
     expect(screen.queryByText("Body of reply 1.")).toBeNull()
-    // Everything fits the ledger window, so there is no earlier-mass head row.
     expect(screen.queryByText(/earlier/)).toBeNull()
   })
 
   it("collapses the mass above the ledger window into one head row linking to the panel", async () => {
-    // 20 replies: 1 stays full, 15 ledger rows, the remaining 4 are earlier mass.
     const { container } = mountCard(await seedLedgerRail(20))
 
     const head = await screen.findByText(/^4 earlier · /)
     expect(ledgerRows(container).length).toBe(15)
     expect(head.closest("a")?.getAttribute("href")).toBe(`/w/${WS}/board?panel=conv:conv_1`)
-    // The head row stands for the oldest four; the fifth is the ledger's first row.
     expect(screen.queryByText("Reply 4.")).toBeNull()
     expect(screen.getByText("Reply 5.")).toBeTruthy()
   })
@@ -600,9 +566,6 @@ describe("BoardCard ledger", () => {
     await screen.findByText("Body of reply 8.")
     await waitFor(() => expect(ledgerRows(container).length).toBe(7))
 
-    // A newer reply lands on the rail. A rolling window would demote m_r8 (its
-    // MessageItem unmounting, taking any open edit buffer with it); the monotone
-    // tail keeps it full and appends the new row.
     await db.events.bulkPut([messageEvent("m_r9", "Reply 9.\n\nBody of reply 9.", 19)])
     const grown = makePost({ messageIds: ["m_open", ...Array.from({ length: 9 }, (_, i) => `m_r${i + 1}`)] })
     ;(grown as unknown as { totalReplies: number }).totalReplies = 9
@@ -616,8 +579,6 @@ describe("BoardCard ledger", () => {
   })
 
   it("says it is loading, then offers a retry, when the earlier mass is only on the server", async () => {
-    // The rail carries the newest reply only, so the ledger's older rows have to
-    // come from the backfill — the wait and its failure take the head row's slot.
     const getBoardMessages = vi.fn().mockRejectedValue(new Error("offline"))
     await db.events.bulkPut([messageEvent("m_open", "Opening body.", 10), messageEvent("m_r9", "Reply 9.", 30)])
     const post = makePost({ messageIds: ["m_open", ...Array.from({ length: 9 }, (_, i) => `m_r${i + 1}`)] })
@@ -625,10 +586,7 @@ describe("BoardCard ledger", () => {
     mountCard(post, { getBoardMessages })
 
     expect(await screen.findByText("Loading older messages…")).toBeTruthy()
-    // The label lands only after the query's single retry (#1714), which waits out
-    // TanStack's ~1s backoff — past findByText's default timeout.
     const failed = await screen.findByText("Couldn't load older messages. Retry.", undefined, { timeout: 5000 })
-    // One row, whatever it says: no head row beside the failure (INV-21).
     expect(screen.queryByText(/earlier/)).toBeNull()
 
     getBoardMessages.mockClear()
@@ -637,8 +595,6 @@ describe("BoardCard ledger", () => {
   })
 })
 
-/** Installs a controllable IntersectionObserver: jsdom ships none, and the card
- *  fails open without one. Returns a setter that drives every live observer. */
 function stubIntersectionObserver(initiallyIntersecting: boolean) {
   interface Entry {
     isIntersecting: boolean
@@ -689,8 +645,6 @@ function stubIntersectionObserver(initiallyIntersecting: boolean) {
 describe("BoardCard backfill arming", () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  /** A card whose rail has READ and holds the opening, but whose one reply member
-   *  is outside the rail's window — the only shape that wants a backfill. */
   async function railResolvedIncompletePost() {
     await db.events.bulkPut([messageEvent("m_open", "Opening body.", 10)])
     const post = makePost({ messageIds: ["m_open", "m_r1"] })
@@ -699,8 +653,6 @@ describe("BoardCard backfill arming", () => {
   }
 
   it("does not fetch on a projection-sourced card: its rail hasn't read yet", async () => {
-    // No IDB events at all → `source === "projection"`. Every mounted card firing
-    // here was the whole board's mount-time fetch storm.
     stubIntersectionObserver(true)
     const getBoardMessages = vi.fn().mockResolvedValue([])
     const post = makePost({ messageIds: ["m_open", "m_r1"] })
@@ -710,7 +662,6 @@ describe("BoardCard backfill arming", () => {
     await screen.findByText("Opening body.")
     await waitFor(() => expect(screen.getByText(/1 earlier/)).toBeTruthy())
     expect(getBoardMessages).not.toHaveBeenCalled()
-    // ...and it says so honestly: no "Loading…" label with no request behind it.
     expect(screen.queryByText("Loading older messages…")).toBeNull()
   })
 
@@ -734,8 +685,6 @@ describe("BoardCard backfill arming", () => {
       closeReveal,
     })) as never)
     stubIntersectionObserver(true)
-    // Idle: a complete rail wants no backfill, so nothing arms — a live tail reply
-    // must still push the view normally.
     await db.events.bulkPut([messageEvent("m_open", "Opening body.", 10), messageEvent("m_r1", "Reply 1.", 11)])
     const complete = makePost({ messageIds: ["m_open", "m_r1"] })
     ;(complete as unknown as { totalReplies: number }).totalReplies = 1
@@ -744,11 +693,8 @@ describe("BoardCard backfill arming", () => {
     expect(beginReveal).not.toHaveBeenCalled()
     idle.unmount()
 
-    // In flight: armed, holding a row element that is actually in the document.
     await db.events.clear()
     const getBoardMessages = vi.fn(() => new Promise<never>(() => {}))
-    // The rail holds the opening and the newest reply; the older member (m_r1) is
-    // only on the server, so it lands ABOVE the tail — the jump this compensates.
     await db.events.bulkPut([messageEvent("m_open", "Opening body.", 10), messageEvent("m_r2", "Reply 2.", 12)])
     const post = makePost({ messageIds: ["m_open", "m_r1", "m_r2"] })
     ;(post as unknown as { totalReplies: number }).totalReplies = 2

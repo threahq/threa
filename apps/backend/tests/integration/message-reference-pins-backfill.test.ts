@@ -1,11 +1,3 @@
-/**
- * The `message-reference-pins` backfill against the real schema (INV-68).
- *
- * Legacy rows are inserted through the repository rather than the write path,
- * because the write path now pins everything — an unpinned node can only exist
- * as stored history, which is exactly what this backfill has to converge.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import type { JSONContent } from "@threahq/types"
@@ -28,7 +20,6 @@ function docOf(text: string): JSONContent {
   return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }
 }
 
-/** A quote node as the pre-pinning client wrote it: a snippet and no version. */
 function legacyQuote(sourceId: string, sourceStreamId: string, snippet: string, author: string): JSONContent {
   return {
     type: "quoteReply",

@@ -29,7 +29,6 @@ interface DelegationPublicApiDeps {
   botAccessRequestService: BotAccessRequestService
 }
 
-/** Wire shape for a delegation on the public API. Claim-related secrets never appear here. */
 function serializeDelegation(delegation: DelegatedTask) {
   return {
     id: delegation.id,
@@ -45,26 +44,6 @@ function serializeDelegation(delegation: DelegatedTask) {
   }
 }
 
-/**
- * Public API for the delegation lifecycle (roadmap 5.3) — how an agent closes
- * the loop on a `delegate_task` hand-off: list the open queue, claim one,
- * report progress, and complete with a result message or fail.
- *
- * Identity model mirrors public `sendMessage`, two branches per key kind:
- * a user-scoped key is the key owner's own local agent (INV-65) — the result
- * message is authored as the user with `sentVia` API-key provenance; a
- * workspace (bot) key is a shared runner — the result is authored as the bot
- * entity. Access is symmetrical: user keys see streams the user can access,
- * bot keys see the bot's channel grants. Either way the message enters the
- * normal pipeline, so GAM memorizes the outcome.
- *
- * Claim binding: `claim` mints the token (returned once in cleartext; sha256
- * at rest via the service); every later transition authenticates with the
- * `X-Threa-Callback-Token` header — the sealed-claim pattern. A lapsed, stolen,
- * or already-terminal claim makes the token-guarded CAS match nothing → 404,
- * mirroring bot-invocation renew/complete. Direct claiming CASes either `open`
- * or a historical `expired` row to `claimed`; queue listing remains open-only.
- */
 export function createDelegationPublicApiHandlers({
   pool,
   delegationService,
@@ -87,14 +66,6 @@ export function createDelegationPublicApiHandlers({
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
 
-  /**
-   * Delegations are a participation surface — claiming one puts the bot's name
-   * on a card other members see, and completing it writes terminal state — so
-   * bot keys gate on the consent-gated ACTIONABLE set (public ∪ grants), never
-   * the read-as-owner-widened one. A reads-as-owner bot that merely reads a
-   * stream must not claim work there, and `requestDelegationAccess`'s
-   * already-granted short-circuit must keep meaning "a grant exists".
-   */
   async function streamAccessibleFor(identity: KeyIdentity, workspaceId: string, streamId: string): Promise<boolean> {
     if (identity.kind === "user") {
       return (await streamService.tryAccess(streamId, workspaceId, identity.userId)) !== null
@@ -102,15 +73,6 @@ export function createDelegationPublicApiHandlers({
     return botChannelService.isStreamActionableForBot(workspaceId, identity.botId, streamId)
   }
 
-  /**
-   * Load a delegation the key may act on, or 404. Every lifecycle op gates on
-   * CURRENT stream access, not just claim time: a key that loses access
-   * mid-claim (revoked channel grant, removed member) can no longer drive the
-   * card — its status notes stop landing and its lapsed claim reopens instead
-   * of renewing a zombie it can never finish.
-   * 404 (not 403) so a non-member probing ids can't tell an existing
-   * delegation from a missing one, mirroring the first-party cancel handler.
-   */
   async function resolveAccessibleDelegation(
     identity: KeyIdentity,
     workspaceId: string,
@@ -132,7 +94,6 @@ export function createDelegationPublicApiHandlers({
   }
 
   return {
-    /** The claimable queue, filtered to streams the key's identity can access (INV-62 / channel grants). */
     async listDelegations(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const workspaceId = req.workspaceId!
@@ -164,12 +125,6 @@ export function createDelegationPublicApiHandlers({
       })
     },
 
-    /**
-     * CAS `open|expired → claimed`. Exactly one concurrent claimer wins; a lost race is
-     * 409 (the delegation exists but is not open), an invisible or missing id
-     * is 404. The response is the executor's full working set: the brief, the
-     * context refs, and the claim token (cleartext, returned exactly once).
-     */
     async claimDelegation(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const workspaceId = req.workspaceId!
@@ -210,7 +165,6 @@ export function createDelegationPublicApiHandlers({
       res.json({ data: serializeDelegation(reopened) })
     },
 
-    /** Push the claim TTL forward. Liveness only — no status change, no card event. */
     async heartbeatDelegation(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const claimToken = requireCallbackToken(req)
@@ -227,7 +181,6 @@ export function createDelegationPublicApiHandlers({
       res.json({ data: { claimExpiresAt: claimExpiresAt.toISOString() } })
     },
 
-    /** Progress report: `claimed|running → running`, note lands on the card, TTL renews. */
     async reportDelegationStatus(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const claimToken = requireCallbackToken(req)
@@ -246,13 +199,6 @@ export function createDelegationPublicApiHandlers({
       res.json({ data: serializeDelegation(running) })
     },
 
-    /**
-     * Terminal success. When a result is given, the message insert and the
-     * `completed` CAS share one transaction, so a lost claim race (cancelled /
-     * reopened under us) rolls the message back instead of leaving an orphan —
-     * the `completeBotInvocation` shape. The author follows the key kind:
-     * user key → the user (with via-API provenance), bot key → the bot.
-     */
     async completeDelegation(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const workspaceId = req.workspaceId!
@@ -262,10 +208,6 @@ export function createDelegationPublicApiHandlers({
 
       const delegation = await resolveAccessibleDelegation(identity, workspaceId, id)
 
-      // Idempotent retry: a completion can commit and then lose its response
-      // in transit. The terminal row keeps the claim token hash, so a retry
-      // bearing the same token gets the committed outcome back instead of a
-      // false 404 it has no other endpoint to disambiguate.
       if (
         delegation.status === DelegationStatuses.COMPLETED &&
         delegation.claimTokenHash === hashCallbackToken(claimToken)
@@ -325,7 +267,6 @@ export function createDelegationPublicApiHandlers({
       res.json({ data: { ...serializeDelegation(completed), resultMessageId, resultThreadId } })
     },
 
-    /** Terminal failure: records why on the card. */
     async failDelegation(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       const claimToken = requireCallbackToken(req)
@@ -339,8 +280,6 @@ export function createDelegationPublicApiHandlers({
         statusNote: errorMessage,
       })
       if (!failed) {
-        // Same lost-response retry story as complete: a fail that already
-        // committed answers the retry with its outcome, not a false 404.
         const existing = await delegationService.getById({
           workspaceId: req.workspaceId!,
           id: req.params.delegationId!,
@@ -357,19 +296,6 @@ export function createDelegationPublicApiHandlers({
       res.json({ data: serializeDelegation(failed) })
     },
 
-    /**
-     * File an access request for a delegation the bot runtime learned of via the
-     * workspace-wide `delegation:available` nudge but cannot claim (no stream
-     * grant). Bot keys only — a user key's access follows its user, so it is
-     * pointed at joining the stream instead (400). Unlike the lifecycle ops,
-     * this deliberately does NOT gate on current access: it must find the
-     * delegation even when the bot LACKS access (the whole point). An unknown id
-     * still 404s — the existence-hiding carve-out is scoped to ids the workspace
-     * bot plane already saw broadcast on the nudge. When the bot already has
-     * access, short-circuit with `already_granted` and file no card; otherwise
-     * the request is idempotent per (bot, stream) — a re-request returns the same
-     * open row without spawning a duplicate card.
-     */
     async requestDelegationAccess(req: Request, res: Response) {
       const identity = resolveKeyIdentity(req)
       if (identity.kind === "user") {
@@ -391,9 +317,6 @@ export function createDelegationPublicApiHandlers({
         return
       }
 
-      // Snapshot the bot name from the roster: the card is roster-independent
-      // (non-members cannot resolve an ungranted personal bot), so the name must
-      // ride the request row and event payload.
       const bot = await delegationCompletionService.findLiveBot(workspaceId, identity.botId)
 
       const { request } = await botAccessRequestService.request({

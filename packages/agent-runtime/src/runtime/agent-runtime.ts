@@ -36,8 +36,6 @@ const FINAL_ITERATION_PROMPT =
   `No more lookups are available this turn. End the turn now with the tool that ends it, answering from what ` +
   `you already have, and say plainly what you could not find or check.`
 
-// Shared by all three mid-turn reconsideration prompts so the guidance can't
-// drift between the text-draft, pending-send, and keep-response paths.
 const SIDE_CONVERSATION_GUIDANCE =
   "Check who authored the new messages and who they address — in group conversations they are often participants talking to each other, not to you."
 
@@ -51,32 +49,13 @@ export interface NewMessageAwareness {
   lastProcessedSequence: bigint
 }
 
-/**
- * The slice of `AI` the loop actually calls. Narrowed from the full wrapper so
- * alternative hosts (e.g. the enclave) can supply just `generateTextWithTools`
- * over their own transport without implementing — or bundling — the embeddings,
- * cost, and telemetry surface of the production `createAI`. The backend's full
- * `AI` still satisfies this by structural subtyping.
- */
 export type AgentRuntimeAI = Pick<AI, "generateTextWithTools">
 
 export interface AgentRuntimeConfig {
   ai: AgentRuntimeAI
   model: LanguageModel
-  /**
-   * Original provider:model string for `model`, for AI usage tracking — the
-   * resolved LanguageModel does not expose the prefix the cost recorder needs.
-   */
   modelString: string
   systemPrompt: string
-  /**
-   * The part of the system prompt that is re-derived every turn (temporal
-   * grounding, turn digests, per-turn purpose). Kept separate from
-   * `systemPrompt` so the prompt-cache breakpoint can sit between them: with
-   * this content inside the cached span the prefix changes every turn and
-   * nothing is reused across turns. Omit it and the whole prompt is treated as
-   * stable, which is correct for hosts that assemble their own prompt.
-   */
   volatileSystemPrompt?: string
   messages: ModelMessage[]
   tools: AgentTool[]
@@ -85,92 +64,33 @@ export interface AgentRuntimeConfig {
   maxIterations?: number
   observers?: AgentObserver[]
   telemetry: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
-  /** Cost context forwarded to every AI call the runtime makes. */
   costContext: CostContext
 
-  /**
-   * Terminal action — sends a message to the conversation.
-   *
-   * `sources` is required on the commit payload (empty array means "none"):
-   * a host that ignores citations no longer compiles, instead of silently
-   * narrowing the contract the way the enclave once did (E2EE-9). For sealed
-   * (E2E) hosts the sources must ride inside the sealed payload — never a
-   * cleartext column or wire field.
-   */
   sendMessage: (input: {
     content: string
     sources: SourceItem[]
   }) => Promise<{ messageId: string; operation?: "created" | "edited" }>
-  /** Normalize host-resolvable references once, immediately before commit. */
   repairMessageContent?: (content: string) => Promise<string>
 
-  /**
-   * The turn's initial context for the trace — emitted as one `context:received`
-   * event at run start, so the leading CONTEXT step rides the same observer
-   * pipeline as every other step on every surface (no host hand-builds it).
-   * Omit when the host has no renderable trigger context.
-   */
   initialContext?: {
     messages: TraceContextMessage[]
-    /** Spread into the step content JSON alongside `messages` — see the event's `extras`. */
     extras?: Record<string, unknown>
   }
 
-  /** Optional new-message awareness (companion uses this, simpler agents don't) */
   newMessages?: NewMessageAwareness
 
-  /** Optional cancellation hook (e.g., when session was externally deleted/superseded). */
   shouldAbort?: () => Promise<string | null>
 
-  /**
-   * Optional per-tool-call AbortSignal provider. Returned signals are passed into
-   * the tool's `execute` via `opts.signal`. Unlike `shouldAbort` (which throws and
-   * kills the session), this is a cooperative cancellation channel for tools that
-   * can return partial results gracefully.
-   */
   toolSignalProvider?: (toolCallId: string, toolName: string) => AbortSignal | undefined
 
-  /**
-   * Reviews every tier-2+ tool call before it executes (see `ToolGuardian`).
-   *
-   * Required whenever `tools` contains one: the constructor throws otherwise,
-   * rather than the loop discovering it call-by-call. A missing guardian is a
-   * wiring mistake, and the only safe behaviours are "refuse to start" and
-   * "deny every guarded call" — of those, refusing to start is the one that
-   * surfaces at the seam where the mistake was made instead of looking, at
-   * runtime, like a model that simply never chose the tool.
-   */
   toolGuardian?: ToolGuardian
 
-  /**
-   * Calls run before the model's first step, as if it had made them: what the
-   * turn is plainly about, such as the pages behind the trigger message's
-   * links. Their results reach the model in a user message, because a replayed
-   * tool call carries no reasoning and providers that require it refuse one.
-   */
   openingCalls?: Array<{ toolName: string; input: unknown }>
 
-  /**
-   * Optional run-level graceful stop signal (a user Stop). When it aborts, the
-   * loop finishes the current step and returns whatever it holds — a reply
-   * already committed, or no message — instead of throwing. It is threaded into
-   * the LLM call so a pending iteration with no tool running is cancelled at its
-   * next await, and checked at the top of each iteration so a Stop that lands
-   * between steps halts promptly. Distinct from `shouldAbort`, which throws and
-   * fails the session; this is cooperative, like `toolSignalProvider`.
-   */
   runAbortSignal?: AbortSignal
 
-  /**
-   * Allow sessions to complete without sending a new message.
-   * Used for supersede reruns where retaining prior responses is a valid outcome.
-   */
   allowNoMessageOutput?: boolean
 
-  /**
-   * Optional validation hook for candidate final responses.
-   * Return a reason string to reject and force another iteration.
-   */
   validateFinalResponse?: (content: string) => Promise<string | null> | string | null
 }
 
@@ -181,13 +101,6 @@ export interface AgentRuntimeResult {
   lastProcessedSequence: bigint
   sources: SourceItem[]
   noMessageReason?: string
-  /**
-   * True when the run ended without a message BECAUSE repeated drafts failed
-   * `validateFinalResponse` (the MAX_REPEATED_INVALID_DRAFTS terminal) — the
-   * model could not produce a valid revision. Deliberate keeps (keep_response)
-   * and user Stops do not set this. Dispatch persists it so the next supersede
-   * rerun of the same work can escalate to a stronger model (roadmap 2.3).
-   */
   responseValidationFailed?: boolean
 }
 
@@ -238,12 +151,6 @@ function buildRevisionPrompt(reason: string, pendingMessages: PendingMessage[]):
   )
 }
 
-/**
- * What the model sees when the guardian denies a call. Shaped as an instruction
- * rather than an error: the model must not retry, and must not stay silent
- * either — a silent no-op is indistinguishable from a broken feature, which is
- * the outcome this layer exists to prevent.
- */
 function denialResult(toolName: string, reason: string): Record<string, unknown> {
   return {
     status: "not_taken_pending_user_approval",
@@ -263,11 +170,6 @@ interface ToolCallOutcome {
   systemContext?: string
 }
 
-/**
- * A registered tool that writes nothing and posts nothing, so it can run
- * alongside others. Host-local tools are left out: nothing registers what
- * they touch.
- */
 function readsOnly(toolName: string): boolean {
   if (!(AGENT_TOOL_NAMES as readonly string[]).includes(toolName)) return false
   const categories: readonly string[] = TOOL_CATEGORIES_BY_NAME[toolName as AgentToolName]
@@ -320,10 +222,6 @@ export class AgentRuntime {
     }
   }
 
-  /**
-   * Build the complete set of tool definitions the LLM sees.
-   * Includes all AgentTool schemas plus send_message (terminal action the runtime intercepts).
-   */
   private buildToolDefs(): Record<string, Tool<any, any>> {
     const defs = toVercelToolDefs(this.config.tools)
     defs[AgentToolNames.SEND_MESSAGE] = createSendMessageTool()
@@ -339,8 +237,6 @@ export class AgentRuntime {
     const inputSummary = this.extractInputSummary()
     await this.emit({ type: "session:start", sessionId: nm?.sessionId ?? "", inputSummary })
 
-    // Lead the trace with the turn's context. emit() isolates observer failures
-    // (warn + continue), so a trace hiccup can never block the turn.
     if (this.config.initialContext) {
       const { messages, extras } = this.config.initialContext
       await this.emit({ type: "context:received", messages, ...(extras !== undefined ? { extras } : {}) })
@@ -379,11 +275,6 @@ export class AgentRuntime {
     let sources: SourceItem[] = []
     let retrievedContext: string | null = null
     let lastAssistantText: string | undefined
-    // Most recent non-empty assistant text observed across the loop, including
-    // text emitted alongside tool calls. Used as a fallback so that a session
-    // can never end with 0 messages when the model actually said something
-    // user-facing — covers the case where reconsideration ends in keep_response
-    // but earlier iterations produced real content.
     let lastContentStep: string | null = null
     let hasTextReconsidered = false
     let lastProcessedSequence = nm?.lastProcessedSequence ?? BigInt(0)
@@ -396,14 +287,6 @@ export class AgentRuntime {
     let validationFailureTerminal = false
     let invalidDraftTerminal = false
 
-    // Two thresholds because the two turn kinds have different fallbacks. A
-    // supersede rerun (allowNoMessageOutput) already has a committed reply to
-    // fall back on, so it gets the full iteration budget to revise and only
-    // stops when the model is provably stuck — repeating the SAME rejected
-    // draft MAX_REPEATED_INVALID_DRAFTS times. An ordinary reply has nothing to
-    // fall back on and its failure mode is burning the whole budget on varied
-    // rejected drafts, so it is capped at MAX_INVALID_DRAFTS rejections total.
-    // Both paths cover plain assistant text and send_message tool calls.
     const registerInvalidDraft = (draft: string): boolean => {
       invalidDraftCount += 1
       if (lastInvalidDraft === draft) {
@@ -447,20 +330,14 @@ export class AgentRuntime {
         throw new Error(`Agent session aborted: ${abortReason}`)
       }
 
-      // A user Stop that landed between steps: halt before spending another LLM
-      // call. Falls into the finalization below, which returns gracefully.
       if (this.config.runAbortSignal?.aborted) {
         stoppedByUser = true
         break
       }
 
-      // Offering tools on the last iteration lets the turn end mid-research with
-      // nothing sent, so the final call can only answer.
       const isFinalIteration = iteration === this.maxIterations - 1
       if (isFinalIteration) this.pushRuntimePrompt(conversation, FINAL_ITERATION_PROMPT)
 
-      // Workspace-research context is retrieved mid-loop, so it joins the
-      // volatile tail rather than the cached prefix.
       const volatileSystemPrompt = [this.config.volatileSystemPrompt, retrievedContext].filter(Boolean).join("\n\n")
       const preparedConversation = this.prepareConversationForModel(conversation)
       const truncatedMessages = truncateMessages(preparedConversation, MAX_MESSAGE_CHARS)
@@ -480,18 +357,10 @@ export class AgentRuntime {
           telemetry: this.config.telemetry,
           context: this.config.costContext,
           abortSignal: this.config.runAbortSignal,
-          // One quick retry: a provider that fails twice is left for the
-          // session's next queue attempt, which runs the fallback model.
           maxRetries: 1,
-          // The loop re-sends tools + system prompt + conversation once per
-          // iteration, so from the second iteration onward the prefix is read
-          // back rather than reprocessed.
           cachePrefix: true,
         })
       } catch (err) {
-        // A Stop that fired mid-call aborts the LLM request. Treat it as a
-        // graceful halt (return what the turn holds), not a session failure —
-        // unlike an unrelated error, which still propagates.
         if (this.config.runAbortSignal?.aborted) {
           stoppedByUser = true
           break
@@ -512,10 +381,6 @@ export class AgentRuntime {
       }
 
       const assistantMsg = result.response.messages[0]
-      // Defence in depth: @openrouter/ai-sdk-provider 2.0.2 (PR #344) stopped
-      // duplicating reasoning_details across the reasoning part and every tool
-      // call, which used to 400 Anthropic on replay. Idempotent no-op on a fixed
-      // provider; kept because this boundary has regressed twice.
       if (assistantMsg) conversation.push(sanitizeAssistantReplay(assistantMsg))
 
       if (result.toolCalls.length === 0) {
@@ -655,10 +520,6 @@ export class AgentRuntime {
         } else if (execResult.keepResponseReason) {
           if (newMessages.length === 0) {
             keptResponseReason = execResult.keepResponseReason
-            // Don't emit response:kept here — defer until after the loop so
-            // that, if we end up falling back to a captured content step, the
-            // trace reflects the message we sent rather than a misleading
-            // "kept previous response" step.
             break
           }
 
@@ -683,7 +544,6 @@ export class AgentRuntime {
           lastProcessedSequence = maxSeq
         }
       } else {
-        // No new-message awareness — commit pending messages immediately
         if (execResult.pendingMessages.length > 0) {
           const invalidPending = await this.findInvalidPendingMessage(execResult.pendingMessages)
           if (invalidPending) {
@@ -705,20 +565,11 @@ export class AgentRuntime {
 
         if (execResult.keepResponseReason) {
           keptResponseReason = execResult.keepResponseReason
-          // Defer response:kept emit; see equivalent comment above.
           break
         }
       }
     }
 
-    // Fallback: if the loop ended without committing a message but the model
-    // produced real assistant text along the way (e.g. a thinking step that
-    // was actually user-directed content like "Found it! You shared this in
-    // your Casual Greeting conversation"), commit that content. Otherwise an
-    // edit-triggered rerun whose chain ends in a reconsider/keep_response
-    // would silently emit nothing.
-    // Skip this salvage on a user Stop: committing a half-formed thinking step
-    // the user just interrupted would surface content they chose to cut off.
     if (sent.ids.length === 0 && lastContentStep && !stoppedByUser && !invalidDraftTerminal) {
       const validationError = this.config.validateFinalResponse
         ? await this.config.validateFinalResponse(lastContentStep)
@@ -753,9 +604,6 @@ export class AgentRuntime {
           lastProcessedSequence,
           sources,
           noMessageReason,
-          // Set only on this no-message exit: if the salvage above committed
-          // despite an earlier validation terminal, the turn DID produce a
-          // valid revision and the with-message return carries no marker.
           responseValidationFailed: validationFailureTerminal,
         }
       }
@@ -776,15 +624,6 @@ export class AgentRuntime {
     return { messagesSent, sentMessageIds: sent.ids, sentContents: sent.contents, lastProcessedSequence, sources }
   }
 
-  /**
-   * Review one guarded call and project the verdict onto its open step.
-   *
-   * Fails CLOSED: a guardian that errors, times out, or is somehow absent
-   * denies. The user loses a round-trip; they do not lose a write they never
-   * asked for. The denial is emitted through `tool:complete` so the step
-   * finalizes on the same path a real result would, rather than sitting open
-   * for the rest of the turn.
-   */
   private async reviewGuardedCall(
     agentTool: AgentTool,
     tc: { toolCallId: string; toolName: string; input: unknown },
@@ -792,9 +631,6 @@ export class AgentRuntime {
   ): Promise<ToolGuardianVerdict> {
     const startedAt = Date.now()
 
-    // Marks the step as under review before the call that decides it, so the
-    // trace shows the check running rather than materializing a verdict out of
-    // nothing several seconds later.
     await this.emit({
       type: "tool:verification",
       toolCallId: tc.toolCallId,
@@ -870,7 +706,6 @@ export class AgentRuntime {
     let sources = currentSources
     let retrievedContext = currentContext
 
-    // Order: early-phase tools first, then normal, then send_message (staged)
     const sendMessageCalls = toolCalls.filter((tc) => tc.toolName === AgentToolNames.SEND_MESSAGE)
     const keepResponseCalls = this.config.allowNoMessageOutput
       ? toolCalls.filter((tc) => tc.toolName === KEEP_RESPONSE_TOOL_NAME)
@@ -883,8 +718,6 @@ export class AgentRuntime {
     const earlyCalls = agentToolCalls.filter((tc) => this.toolMap.get(tc.toolName)?.config.executionPhase === "early")
     const normalCalls = agentToolCalls.filter((tc) => this.toolMap.get(tc.toolName)?.config.executionPhase !== "early")
 
-    // Reads next to each other run at once; anything that writes or posts runs
-    // alone, so it still sees every call the model placed before it.
     const ordered = [...earlyCalls, ...normalCalls]
     const outcomes: ToolCallOutcome[] = []
     for (let from = 0; from < ordered.length; ) {
@@ -892,8 +725,6 @@ export class AgentRuntime {
       if (readsOnly(ordered[from]!.toolName)) {
         while (to < ordered.length && to - from < MAX_PARALLEL_READS && readsOnly(ordered[to]!.toolName)) to++
       }
-      // Every call in the batch finishes, and closes its trace step, before a
-      // failure ends the turn.
       const settled = await Promise.allSettled(ordered.slice(from, to).map((tc) => this.runToolCall(tc, conversation)))
       for (const result of settled) {
         if (result.status === "rejected") throw result.reason
@@ -910,7 +741,6 @@ export class AgentRuntime {
       if (newCtx) retrievedContext = retrievedContext ? `${retrievedContext}\n\n${newCtx}` : newCtx
     }
 
-    // Stage send_message calls (prep-then-send)
     for (const tc of sendMessageCalls) {
       pendingMessages.push({
         content: (tc.input as { content: string }).content,
@@ -961,15 +791,6 @@ export class AgentRuntime {
       return { resultPart: makeToolResult(tc, JSON.stringify({ error: `Unknown tool: ${tc.toolName}` })) }
     }
 
-    // Validate against the tool's OWN schema before anything else runs.
-    //
-    // `generateTextWithTools` hands back whatever the provider produced as the
-    // call's arguments (`input: tc.input`, typed `unknown`); nothing between
-    // the model and here re-checks it. Every tool was therefore trusting an
-    // upstream validator it cannot see — and for a guarded tool that means
-    // the guardian reviews one object while `execute` receives another, and a
-    // write tool's allowlist is enforced by hope. Doing it here fixes every
-    // tool at once instead of leaving each one to remember.
     const validated = agentTool.config.inputSchema.safeParse(tc.input)
     if (!validated.success) {
       const detail = validated.error.issues
@@ -1013,7 +834,6 @@ export class AgentRuntime {
 
     try {
       const onProgress = (substep: string) => {
-        // Fire-and-forget: don't back-pressure the tool with observer latency.
         void this.emit({
           type: "tool:progress",
           toolCallId: tc.toolCallId,
@@ -1062,8 +882,6 @@ export class AgentRuntime {
         ),
         sources: toolResult.sources,
         systemContext: toolResult.systemContext,
-        // Multimodal media → injected as user messages (tool results are
-        // text-only on the wire; images/files must ride a user turn).
         extraMessage:
           toolResult.multimodal && toolResult.multimodal.length > 0
             ? {
@@ -1093,7 +911,6 @@ export class AgentRuntime {
         error: String(error),
         durationMs,
       })
-      // The workspace is out of budget: another model step would be denied too.
       if (error instanceof AISpendDeniedError) throw error
       return { resultPart: makeToolResult(tc, JSON.stringify({ error: String(error) })) }
     }
@@ -1103,9 +920,6 @@ export class AgentRuntime {
     pending: { content: string; sources: SourceItem[] },
     sent: { ids: string[]; contents: string[] }
   ): Promise<number> {
-    // Repair is cosmetic: a failed lookup must not discard a completed reply
-    // (same judgment as strip-inaccessible-refs — lose the pointer, not the
-    // response). Fall back to the unrepaired body and let the next turn try.
     const content = this.config.repairMessageContent
       ? await this.config.repairMessageContent(pending.content).catch((error) => {
           logger.warn({ error }, "Message reference repair failed; sending unrepaired content")
@@ -1134,7 +948,6 @@ export class AgentRuntime {
       sources: traceSources,
     })
 
-    // User-visible response updates (both creates and edits) count as sent output.
     return 1
   }
 
@@ -1157,11 +970,6 @@ export class AgentRuntime {
       return conversation
     }
 
-    // Neutral wording for the may-end-silently case: this fires for supersede
-    // reruns, fired follow-ups, and research alike, so it must not assume an
-    // "updated context" edit (that phrasing leaked supersede framing onto
-    // follow-up turns). The supersede system-prompt section carries the
-    // edit-comparison instructions where they actually belong.
     const continuationPrompt = this.config.allowNoMessageOutput
       ? "Review the conversation above and follow the system instructions, then call keep_response or send_message."
       : "Continue from the conversation above and follow the system instructions."
@@ -1186,10 +994,6 @@ export class AgentRuntime {
 
     await this.emit({ type: "context:received", messages: newMessages })
 
-    // Same `[msg:… author:…] [@Name]` surface as turn-start history (pointer-tag
-    // contract) — without it the model cannot tell who a mid-turn message is
-    // from, and mistakes side conversation between participants for input
-    // addressed to it.
     const userMessages: ModelMessage[] = newMessages.map((m) => ({
       role: "user" as const,
       content: `[msg:${m.messageId} author:${m.authorId}] [@${m.authorName}] ${m.content}`,

@@ -22,11 +22,6 @@ function mapRow(row: ActorCopyRow): ActorCopy {
 }
 
 export const ActorCopyRepository = {
-  /**
-   * Writes the origin's actors in one statement. Returns only the copies that
-   * were inserted or whose name or emoji changed. A copy held under another
-   * origin is left as it is and not returned.
-   */
   async upsert(
     db: Querier,
     params: { workspaceId: string; originWorkspaceId: string; actors: BridgeActor[] }

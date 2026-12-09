@@ -5,21 +5,12 @@ import {
   SLOW_REQUEST_MS,
 } from "@/lib/connectivity-diagnostics/facade"
 
-/**
- * Uploads over XMLHttpRequest. `fetch` still has no upload-progress events,
- * so the upload manager's progress reporting rides XHR's `upload.onprogress`.
- * No timeout — large files on slow links legitimately take minutes; the
- * caller owns cancellation via `signal`.
- */
-
 import { accountAssertionHeaders } from "@/api/account-assertion"
 
 export interface XhrUploadParams {
   url: string
-  /** The upload payload (original file, or ciphertext for E2E). */
   blob: Blob
   filename: string
-  /** Extra multipart fields, appended before the file part. */
   fields?: Record<string, string>
   signal?: AbortSignal
   onProgress?: (fraction: number) => void
@@ -43,7 +34,6 @@ export interface XhrUploadResponse {
   body: unknown
 }
 
-/** Network-level failure (connection dropped, DNS, offline) — retryable. */
 export class XhrNetworkError extends Error {
   constructor() {
     super("Network error during upload")
@@ -78,8 +68,6 @@ function sendXhr({
 
     const observation = beginConnectivityObservation({ method, route: categorizeRoute(url), transport: "xhr" })
     const startedAt = performance.now()
-    // Phase detail (headers/body) is only evidence for slow requests; fast ones
-    // would triple telemetry volume without improving diagnosis.
     const isSlow = () => performance.now() - startedAt >= SLOW_REQUEST_MS
     const stopStallTimer = observation.stall()
     let uploadComplete = false
@@ -113,7 +101,6 @@ function sendXhr({
     xhr.onreadystatechange = () => {
       if (xhr.readyState !== XMLHttpRequest.HEADERS_RECEIVED || headersRecorded) return
       headersRecorded = true
-      // Not getResponseHeader: it logs a console error for a header the response does not expose, which is every part sent to storage.
       const correlationId = /^x-railway-request-id:\s*(.+)$/im.exec(xhr.getAllResponseHeaders())?.[1].trim()
       responseFields = { status: xhr.status, correlationId }
       if (isSlow()) observation.record("http_headers", responseFields)
@@ -123,9 +110,7 @@ function sendXhr({
       let body: unknown = null
       try {
         body = JSON.parse(xhr.responseText)
-      } catch {
-        // Non-JSON body (proxy error page, S3 XML) — status alone drives handling.
-      }
+      } catch {}
       if (isSlow()) observation.record("http_body_complete", responseFields)
       if (xhr.status < 200 || xhr.status >= 300) {
         observation.record("http_failure", { ...responseFields, reason: "server" })
@@ -160,9 +145,6 @@ export function xhrUpload({
   const formData = new FormData()
   for (const [name, value] of Object.entries(fields ?? {})) formData.append(name, value)
   formData.append("file", blob, filename)
-  // No Content-Type header — the browser sets it with the multipart boundary.
-  // The account this transfer was formed for rides along as it does on `apiFetch`:
-  // the cookie alone can't say which signed-in account is streaming these bytes.
   return sendXhr({
     method: "POST",
     url,
@@ -174,19 +156,10 @@ export function xhrUpload({
   })
 }
 
-/**
- * PUT raw bytes to a presigned storage URL. No credentials and no headers: the
- * URL signs the body's content-length, and any custom header would force a
- * CORS preflight the bucket does not allow.
- */
 export function xhrPut({ url, blob, signal, onProgress }: XhrPutParams): Promise<XhrUploadResponse> {
   return sendXhr({ method: "PUT", url, body: blob, credentials: false, headers: {}, signal, onProgress })
 }
 
-/**
- * Credentialed JSON POST that resolves `{ status, body }` for every HTTP status
- * and has no timeout, so upload control calls report the way `xhrUpload` does.
- */
 export function xhrPostJson({ url, body, signal }: XhrJsonParams): Promise<XhrUploadResponse> {
   return sendXhr({
     method: "POST",

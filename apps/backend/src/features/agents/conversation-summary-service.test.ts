@@ -32,19 +32,11 @@ function makeMessage(sequence: bigint, content: string): Message {
 }
 
 describe("ConversationSummaryService", () => {
-  // Module-level spies on shared repositories leak past this file's tests
-  // unless we tear them down. Bun's `spyOn` returns the existing spy when a
-  // method is already patched, so a downstream file calling
-  // `spyOn(MessageRepository, "list")` would inherit our call history and
-  // break `expect(...).not.toHaveBeenCalled()` assertions.
   afterAll(() => mock.restore())
 
   const TEST_MODEL_ID = "openrouter:anthropic/claude-haiku-4.5"
   const TEST_TEMPERATURE = 0.1
 
-  // The companion folds through the shared `foldRollingSummary`, which calls
-  // `generateTextWithTools` (the narrow surface the enclave shares) rather than
-  // `generateObject` — so the summary is plain text, not a schema'd object.
   const mockGenerateText = mock((_options: unknown) =>
     Promise.resolve({
       text: "Updated summary with key decisions and pending task",
@@ -160,9 +152,6 @@ describe("ConversationSummaryService", () => {
 
     expect(findSummarySpy).toHaveBeenCalledWith({}, "ws_1", "stream_1", "persona_1")
     expect(listByRangeSpy).toHaveBeenCalledWith({}, "ws_1", "stream_1", 51n, 79n, { limit: 40 })
-    // The fold carries the cost-attribution context and telemetry through to the
-    // shared `generateTextWithTools` call, and folds the prior summary in (so the
-    // running memory accumulates rather than restarting each batch).
     const firstFoldCall = mockGenerateText.mock.calls[0]?.[0] as
       | { context?: unknown; telemetry?: unknown; temperature?: number; messages?: { content: string }[] }
       | undefined

@@ -1,11 +1,3 @@
-/**
- * Render every line inside a blockquote as its own line.
- *
- * The serializer writes each quoted paragraph as a consecutive `> ` line, which
- * CommonMark folds into one paragraph joined by soft breaks. Outside a quote the
- * composer's lines are blank-line separated paragraphs, so turning the soft
- * breaks into hard ones is what makes a quote read the way it was typed.
- */
 interface MdastNode {
   type: string
   value?: string

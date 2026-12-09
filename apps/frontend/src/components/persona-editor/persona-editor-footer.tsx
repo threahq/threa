@@ -19,7 +19,6 @@ interface PersonaEditorFooterProps {
   workspaceId: string
   personaId: string
   kind: PersonaKind
-  /** The `overrideUpdatedAt` a restore asserts against (same OCC token as Save). */
   expectedUpdatedAt: string | null
   onOverrideConflict: (current: PersonaOverrideConflict | PersonaCustomConflict | null) => void
   sync: SyncState
@@ -30,13 +29,6 @@ interface PersonaEditorFooterProps {
   onSave: () => void
 }
 
-/**
- * The sticky editor footer shared by both persona editors (restricted built-in,
- * full custom): the History panel, the draft-sync hint, the Discard confirmation
- * dialog, and the Save button. The two editors differ only in their Save/Discard
- * enablement predicates and pending flags — passed in — so the dialog copy and
- * layout live in one place and can't drift between them.
- */
 export function PersonaEditorFooter({
   workspaceId,
   personaId,

@@ -21,15 +21,12 @@ describe("Auth", () => {
     const client = new TestClient()
     await loginAs(client, "logout-test@example.com", "Logout Tester")
 
-    // Verify logged in
     const meRes = await client.get("/api/auth/me")
     expect(meRes.status).toBe(200)
 
-    // Logout (returns redirect)
     const logoutRes = await client.get("/api/auth/logout")
     expect(logoutRes.status).toBe(302)
 
-    // Session should be cleared — me should fail
     const afterRes = await client.get("/api/auth/me")
     expect(afterRes.status).toBe(401)
   })
@@ -44,8 +41,6 @@ describe("Auth", () => {
       const location = res.headers.get("location")
       expect(location).toBeTruthy()
 
-      // Stub builds `/test-auth-login?state=<b64>&redirect_uri=<uri>`.
-      // We only need a URL-lax parse for the query string.
       const url = new URL(location!, "http://localhost")
       expect(url.pathname).toBe("/test-auth-login")
       expect(url.searchParams.get("redirect_uri")).toBe("https://admin.threa.io/api/auth/callback")

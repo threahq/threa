@@ -307,9 +307,7 @@ async function toApiError(response: Response): Promise<HermesApiError> {
     const parsed = JSON.parse(body) as { error?: { code?: unknown; message?: unknown } }
     code = str(parsed.error?.code)
     message = str(parsed.error?.message) ?? message
-  } catch {
-    // A non-JSON body is kept verbatim on `body`.
-  }
+  } catch {}
   return new HermesApiError(message, {
     status: response.status,
     ...(code === undefined ? {} : { code }),
@@ -335,9 +333,7 @@ export async function* parseSseEvents(body: ReadableStream<Uint8Array>): AsyncIt
     try {
       const parsed = JSON.parse(raw) as unknown
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as HermesRunEvent
-    } catch {
-      // A frame we cannot parse is dropped; the run's own terminal event still governs.
-    }
+    } catch {}
     return undefined
   }
 

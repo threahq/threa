@@ -26,7 +26,6 @@ describe("UserE2eKeysService.setUserKey key identity", () => {
     await pool.end()
   })
 
-  /** Workspace + owner + a sealed scratchpad whose SSK is wrapped to the owner's UIK. */
   async function seed() {
     const wsId = workspaceId()
     const sealedId = streamId()

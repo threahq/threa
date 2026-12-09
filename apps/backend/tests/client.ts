@@ -1,8 +1,3 @@
-/**
- * HTTP client for E2E tests with cookie jar support.
- * Black box testing - treats the API as an external service.
- */
-
 import { io, type Socket } from "socket.io-client"
 import { INTERNAL_API_KEY_HEADER } from "@threahq/backend-common"
 import {
@@ -19,7 +14,6 @@ import {
 } from "@threahq/types"
 
 export function getBaseUrl(): string {
-  // Read at call time, not import time, so setup.ts can set it
   return process.env.TEST_BASE_URL || "http://localhost:3001"
 }
 
@@ -54,7 +48,6 @@ export class TestClient {
       body: body ? JSON.stringify(body) : undefined,
     })
 
-    // Parse Set-Cookie headers
     const setCookies = response.headers.getSetCookie?.() || []
     for (const cookie of setCookies) {
       const [pair] = cookie.split(";")
@@ -91,9 +84,6 @@ export class TestClient {
     return this.request<T>("DELETE", path)
   }
 
-  /**
-   * Upload a file using multipart/form-data.
-   */
   async uploadFile<T = unknown>(
     path: string,
     file: { content: string | Buffer; filename: string; mimeType: string },
@@ -120,7 +110,6 @@ export class TestClient {
       body: formData,
     })
 
-    // Parse Set-Cookie headers
     const setCookies = response.headers.getSetCookie?.() || []
     for (const cookie of setCookies) {
       const [pair] = cookie.split(";")
@@ -141,13 +130,11 @@ export class TestClient {
     this.cookies.clear()
   }
 
-  /** Request with internal API key header for inter-service endpoints */
   internalRequest<T = unknown>(method: string, path: string, body?: unknown) {
     return this.request<T>(method, path, body, { [INTERNAL_API_KEY_HEADER]: getInternalApiKey() })
   }
 }
 
-// Helpers for common operations
 export interface User {
   id: string
   email: string
@@ -501,7 +488,6 @@ export async function reserveAttachment(
   return data
 }
 
-/** Raw response so tests can assert the failure paths (400/403/404/409). */
 export async function uploadReservedContent(
   client: TestClient,
   workspaceId: string,
@@ -569,7 +555,6 @@ export async function createThread(
 
 export interface BootstrapData {
   stream: Stream
-  /** The nearest archived ancestor of a sealed stream; null/absent otherwise. */
   archivedAncestor?: { streamId: string; archivedAt: string } | null
   events: StreamEvent[]
   members: StreamMember[]
@@ -673,13 +658,13 @@ export interface SearchResult {
 
 export interface SearchParams {
   query?: string
-  from?: string // Single author ID
-  with?: string[] // User IDs (AND logic)
-  in?: string[] // Stream IDs
-  type?: ("scratchpad" | "channel" | "dm" | "thread")[] // Stream types (OR logic)
-  status?: ("active" | "archived")[] // Archive status filter
-  before?: string // Exclusive (<)
-  after?: string // Inclusive (>=)
+  from?: string
+  with?: string[]
+  in?: string[]
+  type?: ("scratchpad" | "channel" | "dm" | "thread")[]
+  status?: ("active" | "archived")[]
+  before?: string
+  after?: string
   limit?: number
 }
 
@@ -746,7 +731,6 @@ export async function getWorkspaceBootstrap(client: TestClient, workspaceId: str
   return data.data
 }
 
-/** Database queries a response reports in `Server-Timing` when its request sent `QUERY_COUNT_REQUEST_HEADER`. */
 export function queryCount(headers: Headers): number {
   const match = headers.get("server-timing")?.match(/\bdb;[^,]*desc="(\d+) queries"/)
   if (!match) throw new Error(`Response has no db Server-Timing entry: ${headers.get("server-timing")}`)
@@ -764,7 +748,6 @@ export async function getSyncCatchUp(
   workspaceId: string,
   after: string = "0"
 ): Promise<SyncCatchUpResult> {
-  // The sync endpoint returns the catch-up body directly (not wrapped in `data`).
   const { status, data } = await client.get<SyncCatchUpResult>(
     `/api/workspaces/${workspaceId}/sync?after=${after}&limit=100`
   )
@@ -774,10 +757,6 @@ export async function getSyncCatchUp(
   return data
 }
 
-/**
- * Get the current user's workspace user ID in a workspace.
- * Fetches workspace bootstrap and finds the user matching the given WorkOS user ID.
- */
 export async function getUserId(client: TestClient, workspaceId: string, workosUserId: string): Promise<string> {
   const bootstrap = await getWorkspaceBootstrap(client, workspaceId)
   const workspaceUser = bootstrap.users.find((u) => u.workosUserId === workosUserId)
@@ -976,8 +955,6 @@ export async function deleteCustomEmoji(client: TestClient, workspaceId: string,
   }
 }
 
-// Raw helpers that return { status, data } for asserting on errors
-
 export function updateStream(client: TestClient, workspaceId: string, streamId: string, body: Record<string, unknown>) {
   return client.patch<unknown>(`/api/workspaces/${workspaceId}/streams/${streamId}`, body)
 }
@@ -1013,7 +990,6 @@ export function connectSocket(socket: Socket): Promise<void> {
   })
 }
 
-/** Like {@link joinRoom}, but resolves with the server's ack instead of rejecting a refusal. */
 export function joinAck(socket: Socket, room: string): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error(`Socket join timeout for room: ${room}`)), 5000)
@@ -1024,10 +1000,6 @@ export function joinAck(socket: Socket, room: string): Promise<{ ok: boolean; er
   })
 }
 
-/**
- * Joins a socket.io room with acknowledgment callback.
- * Waits for the server to confirm the join succeeded.
- */
 export async function joinRoom(socket: Socket, room: string, timeoutMs: number = 5000): Promise<void> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {

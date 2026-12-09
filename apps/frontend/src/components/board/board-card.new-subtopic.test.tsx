@@ -152,16 +152,11 @@ beforeEach(async () => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // The queue seam: the inline composers' sends land here; each test asserts the
-  // exact directive the gesture queued.
   queueDraftMessage = vi.fn().mockResolvedValue({ clientId: "client_1" })
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage,
     currentUserId: "usr_me",
   } as unknown as ReturnType<typeof queueDraftModule.useQueueDraftMessage>)
-  // Swap the heavy editor form for a stub that surfaces its placeholder and a
-  // send button forwarding to `onSubmit` — the routing under test lives in the
-  // gesture hook, not the editor mechanics.
   spyOnExport(inlineComposerModule, "InlineComposerForm").mockReturnValue(((props: {
     placeholder: string
     contextChip?: string
@@ -250,7 +245,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     await user.click(screen.getByRole("button", { name: "Message actions" }))
     await user.click(screen.getByText("New sub-topic"))
 
-    // No navigation, no panel: the composer expands in place under the row.
     expect(await screen.findByText("Start a sub-topic…")).toBeTruthy()
 
     await user.click(screen.getByRole("button", { name: "Send inline" }))
@@ -272,10 +266,8 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     const user = userEvent.setup()
     mount(parent)
     await screen.findByText("Child branch message.")
-    // The branch is a collapsed ledger row on the card — expand it to reach its tail.
     await user.click(screen.getByRole("button", { name: "GPU budget, 1 message" }))
     await user.click(screen.getByRole("button", { name: "Reply…" }))
-    // The chip names the reply target — the inline forms all look alike.
     expect(await screen.findByText("Replying in GPU budget")).toBeTruthy()
 
     await user.click(screen.getByRole("button", { name: "Send inline" }))
@@ -290,9 +282,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
   })
 
   it("offers Reply on a pending branch and queues it through the idempotent sub-topic path", async () => {
-    // The child conversation echo hasn't landed (or was dropped by a flaky
-    // socket): the pending branch must still let the author continue — routed
-    // as another newSubtopic send, which mints-or-attaches server-side.
     await db.streams.bulkPut([cachedStream("stream_1", StreamTypes.CHANNEL)])
     const post = makePost({
       id: "conv_parent",
@@ -310,13 +299,10 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     await user.click(screen.getByText("New sub-topic"))
     await user.click(await screen.findByRole("button", { name: "Send inline" }))
 
-    // Simulate the queue's optimistic write so the pending branch renders.
     await db.events.put(messageEvent("pend_1", createDraftPanelId("stream_1", "m_open"), 30, "Pending sub-topic body."))
     await screen.findByText("Pending sub-topic body.")
 
     await user.click(await screen.findByRole("button", { name: "Reply…" }))
-    // The pending branch has no extracted topic yet, so the chip names the target
-    // generically rather than echoing the "New sub-topic" placeholder back.
     expect(await screen.findByText("Replying in this sub-topic")).toBeTruthy()
     await user.click(screen.getByRole("button", { name: "Send inline" }))
 
@@ -352,9 +338,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     await db.events.put(messageEvent("pend_1", createDraftPanelId("stream_1", "m_open"), 30, "Sub-topic body."))
     await screen.findByText("Sub-topic body.")
 
-    // The echo lands: the thread stream and the child conversation materialize,
-    // so the graph branch (under a conversation id the card has never seen)
-    // replaces the pending one.
     await db.streams.put(
       cachedStream("thread_child", StreamTypes.THREAD, {
         parentStreamId: "stream_1",
@@ -373,8 +356,6 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
       })
     )
 
-    // The branch stays open across the hand-off — the message just sent is still
-    // a rendered body, not a folded ledger row.
     expect(await screen.findByRole("button", { name: "Collapse GPU budget" })).toBeTruthy()
     expect(await screen.findByText("Sub-topic body.")).toBeTruthy()
     expect(document.body.querySelector("[data-ledger-branch-row]")).toBeNull()
@@ -386,15 +367,10 @@ describe("BoardCard — inline sub-topic + branch reply", () => {
     const user = userEvent.setup()
     mount(parent)
     await screen.findByText("Child branch message.")
-    // The branch is a collapsed ledger row on the card — expand it to reach its tail.
     await user.click(screen.getByRole("button", { name: "GPU budget, 1 message" }))
-    // Open the branch-tail reply…
     await user.click(screen.getByRole("button", { name: "Reply…" }))
-    // The composer stub renders the reply chip once it's mounted in the tail.
     expect(await screen.findByText("Replying in GPU budget")).toBeTruthy()
 
-    // …then open New sub-topic under the branch's message row: the reply
-    // composer closes (one inline composer per card).
     const menus = screen.getAllByRole("button", { name: "Message actions" })
     await user.click(menus[menus.length - 1])
     await user.click(screen.getByText("New sub-topic"))

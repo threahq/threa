@@ -14,13 +14,6 @@ import { UserRepository } from "../workspaces"
 import * as e2eStreams from "../e2e-streams"
 import * as dbModule from "../../db"
 
-/**
- * A `/spawn` brief answers inside a thread, so nobody watching the scratchpad
- * root sees the session's own stream events. The claim has to announce itself to
- * the parent room keyed on the thread's anchor, or the row Kris typed into stays
- * dark until he opens the thread.
- */
-
 const THREAD = {
   id: "stream_thread",
   workspaceId: "ws_1",

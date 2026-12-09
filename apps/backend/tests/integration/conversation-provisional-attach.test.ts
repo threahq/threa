@@ -1,10 +1,3 @@
-/**
- * Send-time provisional conversation attach: an UNDECLARED human message joins
- * the stream's most recent conversation in the send transaction, marked
- * settling, so the board sees it before the debounced extractor runs — and the
- * extractor can still overturn it. Real schema (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll, afterEach, spyOn } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupIsolatedTestDatabase, testMessageContent } from "./setup"
@@ -206,7 +199,6 @@ describe("provisional conversation attach", () => {
       intent: null,
     })
 
-    // Activity bumped and the aggregate broadcast carries the settling member.
     expect(conversation!.lastActivityAt.getTime()).toBeGreaterThan(0)
     expect(await conversationUpdatedPayloads()).toContainEqual(
       expect.objectContaining({ conversationId: convId, settlingMessageIds: [sent.message.id] })
@@ -323,8 +315,6 @@ describe("provisional conversation attach", () => {
       throw new Error(`Timed out waiting for ${count} placements to block`)
     }
 
-    // Holding a SHARE lock on the table lets both placements read but blocks their inserts, so without the
-    // thread-placement lock each reads an empty thread before the other's conversation lands.
     const blocker = await pool.connect()
     let placed: Awaited<ReturnType<typeof extraction.processMessage>>
     let sent: Awaited<ReturnType<typeof send>>
@@ -379,14 +369,12 @@ describe("provisional conversation attach", () => {
     }).toEqual({
       decidedConversationId: otherConvId,
       guessedMembers: [opener.message.id],
-      // The evicted author is gone; the remaining message's author stays.
       guessedParticipants: [otherUserId],
       otherMembers: [sent.message.id],
       rowConversationId: otherConvId,
       state: "settling",
     })
 
-    // INV-23: the move is announced, and both sides' aggregates are refreshed.
     const reassigned = await pool.query<{ payload: Record<string, unknown> }>(
       sql`SELECT payload FROM outbox WHERE event_type = 'conversation:message_reassigned'`
     )
@@ -411,8 +399,6 @@ describe("provisional conversation attach", () => {
     const otherConvId = await seedConversation({})
 
     const sent = await send("Provisionally attached")
-    // Simulates a concurrent send landing in the source conversation after the
-    // pass read its snapshot: a new author joins message_ids/participant_ids.
     const concurrent = await send("Concurrent send", { authorId: otherUserId })
     await withTransaction(pool, async (client) => {
       await ConversationRepository.addPrimaryMessage(
@@ -453,7 +439,6 @@ describe("provisional conversation attach", () => {
     expect({
       messagePersisted: persisted.rows.length,
       returnedConversationId: sent!.conversationId,
-      // The membership write inside the failed block rolled back with it.
       memberIds: conversation!.messageIds,
       settling: await settlingRow(sent!.message.id),
     }).toEqual({

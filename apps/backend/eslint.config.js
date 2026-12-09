@@ -17,13 +17,6 @@ import threaPlugin, {
   envAccessBlocks,
 } from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for Threa backend.
- *
- * Enforces AGENTS.md invariants with clean syntactic signals:
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- * - INV-28: raw provider SDK imports stay inside the AI wrapper
- */
 export default [
   {
     files: ["src/**/*.ts", "tests/**/*.ts", "evals/**/*.ts", "scripts/**/*.ts"],
@@ -75,11 +68,7 @@ export default [
     },
   },
 
-  // INV-68: SQL correctness is verified against a real schema, never by
-  // asserting on the query text a repository emits. The files below predate the
-  // rule; their counts are frozen in `sqlTextAssertionAllowlist` and enforced by
   // eslint/ratchets/no-sql-text-assertion.test.ts, which is what stops them
-  // growing (ESLint can only see a violation, not that one was removed).
   {
     files: ["src/**/*.{test,spec}.ts"],
     ignores: sqlTextAssertionExemptions("apps/backend"),
@@ -88,8 +77,6 @@ export default [
     },
   },
 
-  // INV-8: every statement constrains workspace_id on the workspace-scoped tables it touches.
-  // Files in `unscopedSqlAllowlist` predate the rule; eslint/ratchets/workspace-scoped-sql.test.ts holds each to its frozen count.
   {
     files: ["src/**/*.ts"],
     ignores: ["src/**/*.test.ts", "src/db/migrations/**", ...unscopedSqlExemptions("apps/backend")],

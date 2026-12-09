@@ -14,7 +14,6 @@ export function useActivityCounts(workspaceId: string) {
   const activityCounts = unreadState?.activityCounts ?? {}
   const unreadActivityCount = unreadState?.unreadActivityCount ?? 0
 
-  // Refs keep callback identity stable so sidebar memos don't cascade
   const mentionCountsRef = useRef(mentionCounts)
   mentionCountsRef.current = mentionCounts
   const activityCountsRef = useRef(activityCounts)

@@ -1,20 +1,3 @@
--- WorkOS authz mirror — passive read-side mirror of organization memberships
--- driven by WorkOS event polling.
---
--- Design notes:
--- - Keys on (workos_organization_id, workos_user_id) so the table is a true
---   mirror of WorkOS state. Workspace scoping is implicit via the join to
---   workspace_registry.workos_organization_id when callers need it.
--- - last_event_at is the timestamp guard for race-safe upserts (INV-20):
---   regular event upserts use a `WHERE existing.last_event_at < EXCLUDED.last_event_at`
---   guard so out-of-order or duplicated events never clobber newer state.
---   Backfill stamps NOW() and last_event_id = NULL — backfill is an explicit
---   operator action, last-write-wins is intentional there.
--- - status is TEXT (validated in app code, INV-3): 'active' | 'inactive' | 'pending'.
--- - role_slugs is TEXT[] so we can mirror WorkOS' multi-role membership shape
---   even though Phase 1 still has a single role per membership in practice.
--- - workos_event_poller_state is keyed by `name` so additional pollers can be
---   added later without a schema change. Phase 1 uses one row: 'workos-events'.
 
 CREATE TABLE workos_event_poller_state (
     name TEXT PRIMARY KEY,

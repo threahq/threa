@@ -12,16 +12,8 @@ import { SANDBOX_TOKEN_PREFIX, type SandboxSession, type SandboxSessionTokenServ
 declare global {
   namespace Express {
     interface Request {
-      /** Set when authenticated via a user-scoped API key */
       userApiKey?: ValidatedUserApiKey
-      /** Set when authenticated via a bot API key */
       botApiKey?: ValidatedBotApiKey
-      /**
-       * Set when authenticated via a sandbox token. Never paired with
-       * `req.user`, so no handler branch meant for user keys runs with the
-       * invoking user's full reach. `scopes` is the invoker's current
-       * workspace permissions.
-       */
       sandboxSession?: SandboxSession & { scopes: ReadonlySet<string> }
     }
   }
@@ -68,19 +60,12 @@ export function createPublicApiAuthMiddleware({
         return
       }
 
-      // Resolve workspace user for stream access checks
       const user = await UserRepository.findById(pool, workspaceId, validated.userId)
       if (!user || !isClaimedUser(user)) {
         next(new HttpError("API key does not have access to this workspace", { status: 403, code: "FORBIDDEN" }))
         return
       }
 
-      // Clamp the key's stored scopes against the owner's current workspace
-      // permissions (PR-3 INV-20 mirror). A user-scoped key minted while the
-      // owner was admin must not retain admin-only scopes after demotion. If
-      // the mirror row is missing or inactive the credential is no longer
-      // usable — reject as 401 (owner-inactive), not 403, to distinguish from
-      // a normal scope shortfall.
       const ownerPermissions = await workspaceAuthzService.resolveActivePermissions(workspaceId, user.workosUserId)
       if (ownerPermissions === null) {
         next(
@@ -161,12 +146,6 @@ export function createPublicApiAuthMiddleware({
   }
 }
 
-/**
- * What code in an agent's sandbox may call: reading the streams and files of
- * the turn that minted its token, and uploading output files. Everything else
- * answers 404, like a missing scope. Signed download URLs stay out: a URL is a
- * bearer credential that would outlive the token.
- */
 const SANDBOX_OPERATIONS: ReadonlySet<OperationId> = new Set<OperationId>([
   "searchMessages",
   "listStreams",

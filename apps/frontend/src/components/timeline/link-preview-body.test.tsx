@@ -3,11 +3,6 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { LinkPreviewBody, LINK_PREVIEW_BODY_HEIGHT_PX } from "./link-preview-body"
 
-/**
- * jsdom reports `scrollHeight` as 0 for every element, so we stub it with a
- * configurable getter. This lets a test pretend the content overflows (or
- * doesn't) independently of layout.
- */
 function stubScrollHeight(value: number) {
   const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight")
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", {

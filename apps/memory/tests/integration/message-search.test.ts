@@ -45,7 +45,6 @@ const linksOf = (hits: Hit[]) =>
   hits.map(({ content, permalink }) => ({ content, permalink })).toSorted((a, b) => a.content.localeCompare(b.content))
 const ingested = (ops: MessageOp[]): Hit[] => ops.map((op) => ({ content: op.markdown, permalink: op.permalink }))
 
-/** Ada and Bea, a public channel with a thread, and a private channel of Ada's with a thread; returns both personal keys. */
 async function seedWorkspace(app: MemoryTestApp, ops: IngestOp[]) {
   const { workspaceId, integrationKey } = await app.createWorkspace()
   const { status, body } = await app.ingest(integrationKey, [
@@ -115,7 +114,6 @@ describe("message search through the memory service", () => {
     })
     const publicOnly = contentsOf(ingested([publicParent, publicReply]))
     const everything = contentsOf(ingested([publicParent, publicReply, privateParent, privateReply]))
-    // The stub embedding is a zero vector, so the semantic leg returns every readable message, whatever the query.
     expect({ outsider: readableTo(outsider), member: readableTo(member) }).toEqual({
       outsider: { results: publicOnly, clusterHits: publicOnly },
       member: { results: everything, clusterHits: everything },

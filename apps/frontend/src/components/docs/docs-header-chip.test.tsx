@@ -60,7 +60,6 @@ describe("DocsHeaderChip", () => {
       }))
   }
 
-  // The pane's wiring: the chip mounts only while the host has docs.
   function HostHeader() {
     const docs = useHostedDocs(WORKSPACE_ID, HOST_ID)
     return docs.length > 0 ? <DocsHeaderChip workspaceId={WORKSPACE_ID} hostId={HOST_ID} docs={docs} /> : null

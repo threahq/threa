@@ -77,9 +77,6 @@ export function WorkspaceDetailFlagsPage() {
     },
     onSuccess: (_data, vars) => {
       if (!id) return
-      // Patch the overrides cache in place — the write is synchronous on the
-      // control plane, so what we wrote is what a refetch would return. The
-      // default value clears the override (only deviations are stored).
       queryClient.setQueryData<WorkspaceFeatureFlags>(backofficeKeys.workspaceFeatureFlags(id), (prev) => {
         if (!prev) return prev
         const rest = prev.overrides.filter(
@@ -217,9 +214,6 @@ function FlagCard({
   const overridden = new Set(memberOverrides.map((o) => o.subjectId))
   const draft = draftId && !overridden.has(draftId) ? draftId : null
   const inheritedValue = workspaceScoped ? workspaceValue : flag.default
-  // Writing a member's default value clears their override, so while the
-  // workspace has moved off the default a member can't be pinned to it. A new
-  // row also can't pick what the member already inherits: nothing would change.
   const pinUnavailable = workspaceOverride !== undefined ? [flag.default] : []
   const newRowUnavailable = [...pinUnavailable, inheritedValue]
   const canAdd = userScoped && flag.values.some((v) => !newRowUnavailable.includes(v))

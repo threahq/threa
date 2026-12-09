@@ -101,7 +101,6 @@ describe("push source revalidation", () => {
     return row!
   }
 
-  /** `plannedStreamId` defaults to the row's current stream, i.e. nothing moved since planning. */
   async function resolve(ws: string, userId: string, activityId: string, plannedStreamId?: string | null) {
     const planned =
       plannedStreamId !== undefined
@@ -161,7 +160,6 @@ describe("push source revalidation", () => {
       const root = await channel(ws, author.id, Visibilities.PRIVATE)
       await StreamMemberRepository.insertMany(pool, ws, root.id, [author.id, recipient.id])
       const child = await thread(ws, root, author.id)
-      // A direct thread row must not keep access alive without the root (INV-62).
       await StreamMemberRepository.insert(pool, ws, child.id, recipient.id)
       const message = await post(ws, child.id, author.id, "hi")
       const row = await activity({
@@ -228,7 +226,6 @@ describe("push source revalidation", () => {
         streamId: root.id,
         actorId: author.id,
       })
-      // The end state of a message move: the message now lives in another stream.
       await pool.query("UPDATE messages SET stream_id = $1 WHERE id = $2", [other.id, movedMsg.id])
 
       const before = await Promise.all([readRow, deletedRow, movedRow].map((r) => resolve(ws, recipient.id, r.id)))
@@ -241,7 +238,6 @@ describe("push source revalidation", () => {
 
       expect([...before, sealed, missing, wrongUser, wrongWorkspace]).toEqual([
         { valid: false, reason: "read" },
-        // Deleting a message clears its unread activity in the same transaction.
         { valid: false, reason: "read" },
         { valid: false, reason: "moved" },
         { valid: false, reason: "sealed" },
@@ -288,7 +284,6 @@ describe("push source revalidation", () => {
         messageId: message.id,
         actorId: author.id,
       })
-      // The thread has no e2e_streams row of its own; only the root is marked.
       await E2eStreamsRepository.markStreamE2e(pool, {
         streamId: root.id,
         workspaceId: ws,

@@ -58,8 +58,6 @@ function makeService(overrides: Partial<VoiceTranscriptionServiceDeps> = {}) {
 }
 
 afterEach(() => {
-  // Bun restores spies created with spyOn at the end of each test file scope,
-  // but restore explicitly so cross-test leakage can't happen.
   ;(VoiceSessionRepository.insert as ReturnType<typeof spyOn>)?.mockRestore?.()
   ;(VoiceSessionRepository.findOwned as ReturnType<typeof spyOn>)?.mockRestore?.()
   ;(VoiceSessionRepository.finalizeOwned as ReturnType<typeof spyOn>)?.mockRestore?.()

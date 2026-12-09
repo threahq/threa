@@ -2,10 +2,6 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import { useFloating, offset, flip, shift, autoUpdate, type Placement } from "@floating-ui/react"
 import { cn } from "@/lib/utils"
 
-/**
- * Common interface for suggestion list keyboard handling.
- * Each list component (MentionList, ChannelList, CommandList) implements this.
- */
 export interface SuggestionListRef {
   onKeyDown: (event: KeyboardEvent) => boolean
 }
@@ -18,35 +14,12 @@ export interface SuggestionListProps<T> {
   ariaLabel: string
   width?: string
   renderItem: (item: T) => ReactNode
-  /** Preferred placement direction. Defaults to "bottom-start". Uses flip() to auto-adjust. */
   placement?: Placement
-  /** Content shown when items is empty. When omitted, the list returns null for zero results. */
   emptyState?: ReactNode
-  /**
-   * Opt in to a highlight that survives an items recompute. The highlight then
-   * follows the row's key and resets only when this value changes, so a list
-   * whose data ticks underneath it (an upload's progress) keeps the row the user
-   * arrowed to. Pass the query for a list that re-ranks as you type — typing
-   * must still land on the best match, not strand the highlight on a row that
-   * has since fallen down the ranking.
-   *
-   * Omitted, every items change resets to the first row.
-   */
   highlightResetKey?: string
-  /**
-   * Open with no row armed: nothing is highlighted and Enter falls through to
-   * the editor until the user arrows or hovers. For a list that opens on a
-   * prefix which is also markdown (`##` is an h2 marker) — the rows are visible
-   * so the user knows to keep typing, and the key that would send still sends.
-   * Tab still completes; see its case in `onKeyDown`.
-   */
   deferSelection?: boolean
 }
 
-/**
- * Generic autocomplete suggestion list with keyboard navigation.
- * Used as the base for MentionList, ChannelList, and CommandList.
- */
 function SuggestionListInner<T>(
   {
     items,
@@ -64,18 +37,10 @@ function SuggestionListInner<T>(
   ref: React.ForwardedRef<SuggestionListRef>
 ) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  // Mirrors `selectedKey` synchronously. The key handler runs from a native
-  // ProseMirror listener, so React may not have re-rendered between an arrow
-  // and the Enter that follows it; the handler reads the highlight from here so
-  // the second key sees the row the first one armed, instead of falling
-  // through to the editor and sending the message.
   const selectedKeyRef = useRef<string | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const keys = items.map(getKey)
-  // The highlight follows the row's key, not its position, so a recompute that
-  // only changes array identity can't move it. A key no longer in the list
-  // resolves to the first row.
   const indexOfKey = (key: string | null) => {
     const explicitIndex = key === null ? -1 : keys.indexOf(key)
     return deferSelection && explicitIndex < 0 ? -1 : Math.max(0, explicitIndex)
@@ -101,7 +66,6 @@ function SuggestionListInner<T>(
     arm(null)
   }, [highlightResetKey, followsKey])
 
-  // Drop a highlight whose row is gone, so the state matches what is painted.
   useEffect(() => {
     if (!followsKey) return
     const prev = selectedKeyRef.current
@@ -141,9 +105,6 @@ function SuggestionListInner<T>(
           event.preventDefault()
           arm(keys[selectedIndex < 0 ? 0 : (selectedIndex + 1) % items.length])
           return true
-        // Tab completes, armed row or not: falling through reaches the
-        // editor's indent keymap, which types a literal tab into the message
-        // instead of finishing the word the list is offering.
         case "Tab":
           event.preventDefault()
           command(items[Math.max(0, selectedIndex)])
@@ -197,9 +158,6 @@ function SuggestionListInner<T>(
                   "hover:bg-muted",
                   index === selectedIndex && "bg-muted"
                 )}
-                // Keep focus in the editor: the arg picker's session is
-                // focus-gated, so a button that took focus on mousedown would
-                // unmount the list before the click landed.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => command(item)}
                 onMouseEnter={() => setSelectedKey(getKey(item))}
@@ -214,7 +172,6 @@ function SuggestionListInner<T>(
   )
 }
 
-// forwardRef doesn't preserve generics, so we cast it
 export const SuggestionList = forwardRef(SuggestionListInner) as <T>(
   props: SuggestionListProps<T> & { ref?: React.ForwardedRef<SuggestionListRef> }
 ) => ReturnType<typeof SuggestionListInner>

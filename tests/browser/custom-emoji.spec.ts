@@ -2,12 +2,6 @@ import { test, expect, type Page } from "@playwright/test"
 import { expectApiOk, loginAndCreateWorkspaceViaApi } from "./helpers"
 import { makePng } from "./synthetic-png"
 
-/**
- * Custom emoji end to end: a member adds one in settings, sends and reacts
- * with it, then deletes it: the message falls back to the :name: text and the
- * reaction to a placeholder named by it.
- */
-
 const NAME = "party_parrot"
 const TOKEN = `:${NAME}:`
 
@@ -38,7 +32,6 @@ test.describe("Custom emoji", () => {
       "Create anchor message"
     )
 
-    // 1. Add it in settings.
     const section = await openEmojiSettings(page, workspaceId, stream.id)
     await section.getByRole("button", { name: "New emoji" }).click()
     const dialog = page.getByRole("dialog", { name: "New emoji" })
@@ -56,7 +49,6 @@ test.describe("Custom emoji", () => {
     await page.getByRole("button", { name: "Close settings" }).click()
     await expect(page).not.toHaveURL(/settings=/)
 
-    // 2. Send it from the composer.
     const anchor = timelineMessage(page, anchorText)
     await expect(anchor).toBeVisible({ timeout: 10_000 })
     const editor = page.getByRole("main").locator("[contenteditable='true']").first()
@@ -67,7 +59,6 @@ test.describe("Custom emoji", () => {
     const sent = timelineMessage(page, "Look")
     await expect(sent.locator(`img[alt="${TOKEN}"]`)).toBeVisible({ timeout: 10_000 })
 
-    // 3. React with it through the picker.
     await anchor.hover()
     await anchor.getByRole("button", { name: "Add reaction" }).first().click()
     await page.getByPlaceholder("Search emoji...").last().fill(NAME)
@@ -76,7 +67,6 @@ test.describe("Custom emoji", () => {
     await expect(pill).toBeVisible({ timeout: 5_000 })
     await expect(pill).toContainText("1")
 
-    // 4. Delete it; the message falls back to text, the reaction to a placeholder named by it.
     const reopened = await openEmojiSettings(page, workspaceId, stream.id)
     await reopened.getByRole("button", { name: `Remove ${TOKEN}` }).click()
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click()

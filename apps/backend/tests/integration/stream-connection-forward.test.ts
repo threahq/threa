@@ -47,7 +47,6 @@ const UNSUPPORTED = { status: 400, code: StreamConnectionErrorCodes.COPY_WRITE_U
 
 type Address = Parameters<BridgeClient["getManifest"]>[0]
 
-/** Answers the partner's bridge calls from the host's services in-process. */
 class DirectBridgeClient extends BridgeClient {
   readonly sent: Array<Parameters<BridgeClient["sendMessage"]>[1]> = []
 
@@ -102,7 +101,6 @@ class DirectBridgeClient extends BridgeClient {
   }
 }
 
-/** Rewrites each page the host returns, to hand a pull a page the real host would never send. */
 class TamperedBridgeClient extends DirectBridgeClient {
   constructor(
     host: ConstructorParameters<typeof DirectBridgeClient>[0],
@@ -116,7 +114,6 @@ class TamperedBridgeClient extends DirectBridgeClient {
   }
 }
 
-/** Runs `afterSend` once the host has taken a send, before the partner pulls it back. */
 class AfterSendBridgeClient extends DirectBridgeClient {
   constructor(
     host: ConstructorParameters<typeof DirectBridgeClient>[0],
@@ -132,7 +129,6 @@ class AfterSendBridgeClient extends DirectBridgeClient {
   }
 }
 
-/** Runs a competing pull between fetching its first page and returning it, so the page is stale when it arrives. */
 class RacedBridgeClient extends DirectBridgeClient {
   private rival: (() => Promise<boolean>) | null
 
@@ -150,7 +146,6 @@ class RacedBridgeClient extends DirectBridgeClient {
   }
 }
 
-/** Reports the first `losses` pulls as having lost the cursor race, without pulling. */
 class LosingPullService extends StreamConnectionPullService {
   readonly calls: Array<{ streamId?: string }> = []
 
@@ -206,7 +201,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
   const forwardVia = (bridgeClient: BridgeClient, pullService = pullVia(bridgeClient)) =>
     new StreamConnectionForwardService({ pool, bridgeClient, pullService, featureFlagService })
 
-  /** A host with a shared channel, a thread under it and a partner that has already copied both. */
   async function seedWorld() {
     const hostWs = await seedWorkspace("Forward host")
     const partner = await seedWorkspace("Forward partner")
@@ -286,7 +280,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     })
   }
 
-  /** The partner user a write is made by, in the copy stream it is made in. */
   const asPat = (world: World, stream: Stream = world.channelCopy) => ({
     workspaceId: world.partner.id,
     userId: world.pat.id,
@@ -306,7 +299,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     slug: user.slug,
   })
 
-  /** What a refused or failed write reports, so a test compares the whole outcome. */
   async function outcome(write: Promise<unknown>) {
     try {
       await write
@@ -336,7 +328,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
     return rows.map((row) => row.id)
   }
 
-  /** A host standing in for an unreachable or refusing one, recording what it was asked. */
   function startStubHost(respondWith: () => number) {
     const requests: Array<{ call: string; callerWorkspace: string | null }> = []
     const server = Bun.serve({
@@ -543,7 +534,6 @@ describe("A partner's writes forwarded to a shared channel's host", () => {
   })
 
   describe("when the partner's write carries files", () => {
-    /** A file a partner user uploaded on the partner, bound to nothing yet unless `messageId` is given. */
     async function partnerUpload(
       world: World,
       uploadedBy: string,

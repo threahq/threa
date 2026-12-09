@@ -22,7 +22,6 @@ interface DocSuggestionListProps {
   placement?: Placement
   emptyState?: ReactNode
   highlightResetKey?: string
-  /** The "New doc" row's doc is being created. */
   creatingNewDoc?: boolean
 }
 
@@ -49,10 +48,6 @@ function NewDocRow({ item, creating }: { item: NewDocItem; creating: boolean }) 
   )
 }
 
-/**
- * Autocomplete list for the inline `/docs` and `/doc` triggers: each doc's title with the stream that hosts it,
- * and for `/doc` the row that creates one.
- */
 export const DocSuggestionList = forwardRef<DocSuggestionListRef, DocSuggestionListProps>(function DocSuggestionList(
   { items, clientRect, command, placement, emptyState = "No docs found", creatingNewDoc = false, highlightResetKey },
   ref

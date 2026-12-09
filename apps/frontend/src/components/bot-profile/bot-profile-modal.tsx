@@ -121,7 +121,6 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
   manageParams.set(SETTINGS_PARAM, bot.type === "personal" ? "developer" : "bots")
   manageParams.set(SETTINGS_BOT_PARAM, bot.id)
 
-  // Only the owner learns a personal bot reads through them; bot settings promise members never see that.
   const showReadAccess = bot.type === "shared" || canManage
   const readsEverything = bot.type === "personal" && bot.readsAsOwner
   const runtimeStatus = runtime ? RUNTIME_STATUS[runtime.status] : null

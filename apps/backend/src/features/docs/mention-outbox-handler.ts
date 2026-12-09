@@ -23,11 +23,6 @@ function leftABlock(previous: string[] | null, next: string[]): boolean {
   return previous !== null && previous.some((blockId) => !next.includes(blockId))
 }
 
-/**
- * Schedules mention settling per (doc, author) from non-system, block-touching `doc:updated`
- * flushes: one job a quiet window after the author's writes, and one at once when a write leaves a
- * block the author's previous write touched, or is an agent/API rewrite.
- */
 export class DocMentionOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,
@@ -72,7 +67,6 @@ export class DocMentionOutboxHandler extends DebouncedOutboxHandler<OutboxEvent>
     for (const { data, processAfter, messageId } of jobs.values()) {
       await this.jobQueue.send(JobQueues.DOC_MENTION_SETTLE, data, { processAfter, messageId })
     }
-    // Recorded only once the jobs are queued, so a retried batch compares against the same blocks.
     for (const writes of byAuthor.values()) {
       const { workspaceId, streamId: docId, actorId, touchedBlockIds } = writes.at(-1)!.payload
       await DocMentionStateRepository.setLastBlockIds(this.db, workspaceId, docId, actorId, touchedBlockIds)

@@ -84,8 +84,6 @@ describe("LabelPicker", () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([
       { id: ME, workosUserId: "workos_me" },
     ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>)
-    // Two of the viewer's own labels: "Mine" is applied to this stream,
-    // "Unapplied" is not.
     vi.spyOn(workspaceStoreModule, "useWorkspaceLabels").mockReturnValue([
       label({ id: "label_mine", name: "Mine" }),
       label({ id: "label_unapplied", name: "Unapplied" }),
@@ -131,7 +129,6 @@ describe("LabelPicker", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Unapplied" }))
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Failed to apply label"))
-    // The failed toggle left the box unchecked — nothing was persisted.
     expect(screen.getByRole("checkbox", { name: "Unapplied" })).not.toBeChecked()
   })
 })

@@ -7,14 +7,6 @@ import {
   panesSettled,
 } from "./helpers"
 
-/**
- * The stream page lays its timeline and thread panel out as flat panes of one
- * grid, so opening, closing, and crossing the phone breakpoint restyle them in
- * place. Every DOM node a reader can lose state in — the timeline scroller, the
- * thread's scroller, the thread's half-typed reply — must be the same node
- * afterwards. Nodes are tagged with an expando: a remount drops it.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 async function post(page: Page, workspaceId: string, streamId: string, content: string): Promise<string> {
@@ -34,7 +26,6 @@ async function seedStreamWithThread(page: Page) {
       await post(page, workspaceId, streamId, `filler ${String(i).padStart(2, "0")} gives the timeline a scroll`)
     )
   }
-  // Mid-stream, so a reader can sit on it away from the tail.
   const parentId = ids[20]
   const response = await page.request.post(`/api/workspaces/${workspaceId}/streams`, {
     data: { type: "thread", parentStreamId: streamId, parentAnchorId: parentId },
@@ -43,10 +34,7 @@ async function seedStreamWithThread(page: Page) {
   const threadId = ((await response.json()) as { stream: { id: string } }).stream.id
   await post(page, workspaceId, threadId, "a reply in the thread")
   await page.goto(`/w/${workspaceId}/s/${streamId}`)
-  // A cold load of a 40-message stream can take a while on a busy runner.
   await expect(scroller(page, streamId)).toBeVisible({ timeout: 30_000 })
-  // The cold-load settle pins the timeline to its tail every frame behind this mask; a scroll or click before it
-  // lifts is undone.
   await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 30_000 })
   return { streamId, threadId, parentId }
 }
@@ -66,7 +54,6 @@ async function tagOf(target: Locator): Promise<string | null> {
   return target.first().evaluate((el) => (el as unknown as Record<string, string>).__paneTag ?? null)
 }
 
-/** Scroll the timeline up until the mid-stream parent renders, then center it. */
 async function revealParent(page: Page, streamId: string, parentId: string) {
   await expect
     .poll(async () => {
@@ -78,8 +65,6 @@ async function revealParent(page: Page, streamId: string, parentId: string) {
   await parentRow(page, parentId).evaluate((el) => el.scrollIntoView({ block: "center" }))
 }
 
-// Keyboard activation: lazy rows keep re-measuring around the centered parent, so a pointer click can land on
-// whatever slid under the link's last hit-tested point.
 async function openThread(page: Page, parentId: string, threadId: string) {
   await parentRow(page, parentId)
     .getByRole("link", { name: /1 reply/i })
@@ -95,7 +80,6 @@ test("should keep the timeline and thread panel mounted through open, close and 
   await tag(scroller(page, streamId), "main")
   await revealParent(page, streamId, parentId)
 
-  // Desktop: the panel docks beside the timeline at its default width.
   await openThread(page, parentId, threadId)
   await expect.poll(async () => Math.round((await page.getByTestId("panel").boundingBox())?.width ?? 0)).toBe(480)
   await panesSettled(page)
@@ -106,8 +90,6 @@ test("should keep the timeline and thread panel mounted through open, close and 
   await getPanelEditor(page).click()
   await page.keyboard.type("half a thought")
 
-  // Phone: the panel takes the whole content area over the timeline, which
-  // stays mounted underneath and out of reach.
   await page.setViewportSize({ width: 400, height: 800 })
   await expect.poll(async () => Math.round((await page.getByTestId("panel").boundingBox())?.width ?? 0)).toBe(400)
   await expect(scroller(page, streamId)).not.toBeVisible()
@@ -115,14 +97,12 @@ test("should keep the timeline and thread panel mounted through open, close and 
   expect(await tagOf(scroller(page, streamId))).toBe("main")
   await expect(getPanelEditor(page)).toContainText("half a thought")
 
-  // Back to desktop: same nodes, same draft.
   await page.setViewportSize({ width: 1400, height: 900 })
   await expect.poll(async () => Math.round((await page.getByTestId("panel").boundingBox())?.width ?? 0)).toBe(480)
   expect(await tagOf(threadReply(page, threadId))).toBe("thread")
   expect(await tagOf(scroller(page, streamId))).toBe("main")
   await expect(getPanelEditor(page)).toContainText("half a thought")
 
-  // Closing unmounts the thread at once and the main pane glides over where it was; the timeline stays.
   await page.goBack()
   await expect(threadReply(page, threadId)).toHaveCount(0)
   await expect

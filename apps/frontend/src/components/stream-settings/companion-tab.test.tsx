@@ -118,8 +118,6 @@ describe("CompanionTab persona picker", () => {
     })
     renderTab({ companionPersonaId: null })
 
-    // Defaults pin at CREATE; a legacy null pointer displays (and dispatches
-    // as) the built-in default, never the currently-configured one.
     expect(screen.getByText(/Ariadne answers each new message/)).toBeInTheDocument()
   })
 

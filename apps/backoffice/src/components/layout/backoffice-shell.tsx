@@ -5,15 +5,8 @@ import { useAuth } from "@/auth"
 import { cn } from "@/lib/utils"
 import { MobileUserMenu, SidebarUserMenu } from "./user-menu"
 
-/**
- * Persistent shell for the backoffice, drawn like the main app's settings
- * window: a quiet left rail (brand, pages, account) beside the content column.
- * Phones get a sticky header with the brand and account, and the pages as an
- * evenly split tab strip under it.
- */
 const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon; end?: boolean }> = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  // `end` is omitted so NavLink treats `/workspaces/:id` as active too.
   { to: "/workspaces", label: "Workspaces", icon: Users },
   { to: "/waitlist", label: "Waitlist", icon: ClipboardList },
   { to: "/invites/workspace-owners", label: "Invitations", icon: MailPlus },

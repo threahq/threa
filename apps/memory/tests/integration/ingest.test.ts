@@ -38,7 +38,6 @@ describe("ingest API", () => {
     return body.results
   }
 
-  /** Three authors, a public channel and a private one whose members are Ada and Bea. */
   async function setUpWorkspace(): Promise<Workspace> {
     const { workspaceId, integrationKey } = await app.createWorkspace()
     const results = await ingest({ integrationKey }, [
@@ -75,7 +74,6 @@ describe("ingest API", () => {
     return result.rows[0] ?? null
   }
 
-  /** The message events written for one workspace, in outbox order, reduced to what each case asserts on. */
   async function messageEvents(workspaceId: string) {
     const result = await app.db.pool.query<{ event_type: string; payload: Record<string, any> }>(sql`
       SELECT event_type, payload FROM outbox
@@ -100,7 +98,6 @@ describe("ingest API", () => {
     })
   }
 
-  /** The text and search columns of a message row, where a delete must leave nothing of what was said. */
   async function storedText(workspaceId: string, id: string) {
     const result = await app.db.pool.query<{
       content_markdown: string
@@ -117,7 +114,6 @@ describe("ingest API", () => {
     return result.rows[0] ?? null
   }
 
-  /** Where `phrase` is still stored for the workspace: its message rows and its message events. */
   async function placesHolding(workspaceId: string, phrase: string) {
     const result = await app.db.pool.query<{ place: string }>(sql`
       SELECT 'messages' AS place FROM messages

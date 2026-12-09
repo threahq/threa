@@ -49,8 +49,6 @@ interface FileConfig {
 
 function readFileConfig(): FileConfig {
   const explicit = process.env.THREA_CONFIG
-  // process.env.HOME first: Bun's homedir() ignores a runtime HOME override,
-  // which would leak the developer's real ~/.threa config into tests.
   const home = process.env.HOME ?? homedir()
   const candidates = explicit ? [explicit] : [join(home, ".threa", "config.json"), join(home, ".threa", "mcp.json")]
 
@@ -61,9 +59,7 @@ function readFileConfig(): FileConfig {
       raw = readFileSync(candidate, "utf8")
       path = candidate
       break
-    } catch {
-      // try the next candidate
-    }
+    } catch {}
   }
   if (raw === undefined || path === undefined) {
     if (explicit) {
@@ -89,8 +85,6 @@ function readFileConfig(): FileConfig {
 export function loadConfig(): ThreaConfig {
   const file = readFileConfig()
 
-  // A file named by THREA_CONFIG is the caller binding an identity (a runtime's
-  // bot key), so it wins over an ambient THREA_API_KEY inherited from a shell.
   const explicit = Boolean(process.env.THREA_CONFIG)
   const apiKey = explicit ? file.apiKey || process.env.THREA_API_KEY : process.env.THREA_API_KEY || file.apiKey
   const workspaceId = explicit
@@ -151,16 +145,12 @@ export function loadConfig(): ThreaConfig {
   }
 }
 
-/** A THREA_CONFIG file is the caller binding an identity, so it wins over the ambient environment. */
 function pick(explicit: boolean, fromFile: string | undefined, fromEnv: string | undefined): string | undefined {
   return explicit ? (fromFile ?? fromEnv) : (fromEnv ?? fromFile)
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"])
 
-// The bearer key rides every request to this host — a plaintext or mistyped
-// base URL hands the key to whoever answers, so reject anything but HTTPS
-// (loopback HTTP allowed for local dev stacks).
 export function assertSafeBaseUrl(baseUrl: string, setting = "[threa] THREA_BASE_URL"): void {
   let url: URL
   try {

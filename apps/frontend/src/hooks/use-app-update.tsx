@@ -13,10 +13,6 @@ const AppUpdateContext = createContext<AppUpdateController | null>(null)
 
 interface AppUpdateProviderProps {
   children: ReactNode
-  /**
-   * Optional controller for real-boundary tests. When omitted, a browser-bound
-   * controller is constructed once at provider mount and disposed on unmount.
-   */
   controller?: AppUpdateController
 }
 
@@ -29,8 +25,6 @@ export function AppUpdateProvider({ children, controller: propController }: AppU
     const onMessage = (event: MessageEvent<unknown>) => {
       const data = event.data as { type?: string } | undefined
       if (data?.type === SW_MSG_QUERY_BUILD) {
-        // The SW transfers a MessageChannel port so the reply reaches the
-        // waiting GC handler; fall back to event.source for older protocols.
         const replyPort = event.ports?.[0]
         const reply = { type: SW_MSG_BUILD_REPLY, buildId: currentAppBuildId() ?? "" }
         if (replyPort) {
@@ -59,10 +53,6 @@ export function useAppUpdate(): AppUpdateState & {
   if (!controller) {
     throw new Error("useAppUpdate must be used within AppUpdateProvider")
   }
-  // Explicit shared snapshot: getState() returns the same object reference
-  // until setState actually changes something, so this never over-renders.
-  // check/apply/dismissNotice are bound once in the controller's constructor,
-  // so handing them out directly keeps stable identities without an effect.
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
 
   return {

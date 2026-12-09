@@ -12,17 +12,11 @@ const pickUnreadCounts = (state: CachedUnreadState) => ({ unreadCounts: state.un
 export interface LiveThread {
   name: string | null
   replyCount: number | null
-  /** "Author: text" for the thread's newest message, as the sidebar shows it. */
   latest: { line: string; createdAt: string } | null
   unreadCount: number
   agentActive: boolean
 }
 
-/**
- * A thread row's live state from the workspace store, the rows the sidebar reads and
- * the socket keeps current. Null when the thread isn't in the store (never joined or
- * opened); the caller falls back to the context feed's snapshot.
- */
 export function useLiveThread(workspaceId: string, threadId: string | null): LiveThread | null {
   const streams = useWorkspaceStreams(workspaceId)
   const unreadCounts = useWorkspaceUnreadState(workspaceId, pickUnreadCounts)?.unreadCounts

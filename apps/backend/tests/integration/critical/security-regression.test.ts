@@ -88,9 +88,6 @@ describe("P0 Security Regression Coverage", () => {
   const runId = Math.random().toString(36).slice(2)
 
   describe("Auth Redirect Sanitization", () => {
-    // Auth callback redirect is tested in apps/control-plane/tests/e2e/auth.test.ts
-    // because the control-plane owns the /api/auth/* routes.
-
     test("stub auth login falls back to / for external redirect target", async () => {
       const response = await fetch(`${getBaseUrl()}/test-auth-login`, {
         method: "POST",
@@ -185,7 +182,6 @@ describe("P0 Security Regression Coverage", () => {
         const ownerActivity = await ownerActivityPromise
         expect(ownerActivity.streamId).toBe(privateStream.id)
 
-        // Workspace-scoped outsider must never see private stream activity.
         expect(outsiderActivity.getEvents().some((event) => event.streamId === privateStream.id)).toBe(false)
       } finally {
         outsiderActivity.stop()

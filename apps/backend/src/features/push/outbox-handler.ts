@@ -18,15 +18,6 @@ interface PushNotificationHandlerDeps {
   pushService: PushService
 }
 
-/**
- * Listens for outbox events and delegates push planning to PushService.
- * Handles activity:created, saved_reminder:fired, and e2e:rewrap_nudge —
- * every event here results in a VISIBLE notification. stream:read events are
- * deliberately not consumed: pushing a notification-less "clear" burns the
- * browser's silent-push quota and gets the subscription revoked (see
- * PushService.sendAndEvictStale); dismissal is socket + sweep instead.
- * Infrastructure-only: cursor management, batching, and error handling (INV-34).
- */
 export class PushNotificationHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly pushService: PushService
 
@@ -35,12 +26,6 @@ export class PushNotificationHandler extends DebouncedOutboxHandler<OutboxEvent>
     this.pushService = deps.pushService
   }
 
-  // Planning is sequential within the batch: it stops at the first throw, so
-  // the cursor never advances past an event whose delivery rows and jobs were
-  // not committed. Planning does no provider I/O — sends happen in the
-  // push.deliver worker — so nothing here holds the cursor across the network.
-  // The only exception is a legacy saved_reminder:fired event (no reminder
-  // generation) from a replica predating durable delivery, sent inline once.
   protected async processEvent(event: OutboxEvent): Promise<void> {
     if (event.eventType === "activity:created") {
       const payload = event.payload as ActivityCreatedOutboxPayload

@@ -190,10 +190,6 @@ describe("renderPdfPageToPng", () => {
   })
 })
 
-/**
- * One 200x200 page painting an embedded JPEG, the shape the classifier sends to the
- * scanned/mixed paths. Image XObjects are what the proxy-without-factory bug broke.
- */
 function buildImagePagePdf(jpeg: Buffer): Buffer {
   const content = "q 200 0 0 200 0 0 cm /Im1 Do Q\n"
   const header = [

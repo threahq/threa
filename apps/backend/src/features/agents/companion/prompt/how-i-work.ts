@@ -2,16 +2,12 @@ import { AgentToolNames, TOOL_CATEGORIES_BY_NAME, type AgentToolName } from "@th
 import type { AgentAccessSpec } from "../../researcher/access-spec"
 import { WORKSPACE_RESEARCH_TOOL_NAME } from "../../tools/workspace-research-tool"
 
-/** Conversation-stable inputs of the card, so it can sit in the cached half of the prompt. */
 export type SelfKnowledge =
-  /** End-to-end-encrypted scratchpad: the enclave runs the turn and owns its toolset. */
   | { sealed: true }
   | {
       sealed: false
-      /** `null` when no human triggered the turn, so there is no one's access to borrow. */
       access: AgentAccessSpec["type"] | null
       memoryCapture: "on" | "off"
-      /** The model a person delegated this thread to, when the turn runs inside a subagent thread. */
       subagentModel: string | null
     }
 
@@ -23,11 +19,6 @@ interface CardPersona {
 
 type CardToolName = AgentToolName | typeof WORKSPACE_RESEARCH_TOOL_NAME
 
-/**
- * One line per capability, phrased from only the tools wired this turn: a
- * persona can enable any subset, and stream policy drops tools too, so a line
- * never claims a sibling tool that isn't there.
- */
 const CAPABILITIES: Array<{
   parts: Array<[CardToolName, string | ((workspace: boolean) => string)]>
   line: (phrases: string) => string
@@ -159,11 +150,6 @@ const CAPABILITIES: Array<{
   },
 ]
 
-/**
- * Tools that read beyond this conversation; without one, the access spec reaches
- * nothing. `general_research` is not listed: it reads the workspace only when
- * the stream policy grants it (see `workspaceGranted`).
- */
 export const WORKSPACE_REACH_TOOLS: ReadonlySet<string> = new Set<CardToolName>([
   WORKSPACE_RESEARCH_TOOL_NAME,
   AgentToolNames.SEARCH_MESSAGES,
@@ -174,12 +160,6 @@ export const WORKSPACE_REACH_TOOLS: ReadonlySet<string> = new Set<CardToolName>(
   AgentToolNames.DESCRIBE_MEMO,
 ])
 
-/**
- * `general_research` runs its own toolset under the same stream policy, so it
- * searches the workspace only where the policy grants `workspace`. Any wired
- * `workspace` tool proves the grant, including `workspace_research`, which has no
- * `TOOL_CATEGORIES_BY_NAME` row; with none the card underclaims, never over.
- */
 function workspaceGranted(toolNames: readonly string[]): boolean {
   return toolNames.some(
     (tool) =>
@@ -188,7 +168,6 @@ function workspaceGranted(toolNames: readonly string[]): boolean {
   )
 }
 
-/** Whether a wired tool is in `set`, counting `general_research` where it reaches the workspace. */
 function wiresAny(toolNames: readonly string[], set: ReadonlySet<string>): boolean {
   return (
     toolNames.some((tool) => set.has(tool)) ||
@@ -209,7 +188,6 @@ const REACH: Record<AgentAccessSpec["type"], string> = {
     "In a DM you reach only what both people in it can access, so neither sees something through you that they couldn't open themselves.",
 }
 
-/** The enclave owns a sealed turn's toolset and describes it in the tool sections it appends. */
 const SEALED_CAPABILITIES =
   "- At most: search the web, read web pages, research the web, and read files shared in this scratchpad. Only the tools described further down are available this turn."
 
@@ -236,7 +214,6 @@ function modelLine(persona: CardPersona, self: SelfKnowledge): string {
     return `In this thread you run on \`${self.subagentModel}\`, the model a person asked to answer here. Your tools and instructions are configured in Threa's persona settings, not by you.`
   }
   const settings = "Your model, tools and instructions are configured in Threa's persona settings, not by you."
-  // The enclave never escalates, so a sealed turn always runs the persona's own model.
   return persona.escalationModel && persona.escalationModel !== persona.model && !self.sealed
     ? `You normally run on \`${persona.model}\`, and Threa may rerun a reply that fails its checks on \`${persona.escalationModel}\`. ${settings}`
     : `You run on \`${persona.model}\`. ${settings}`
@@ -260,7 +237,6 @@ function reachLine(self: SelfKnowledge, toolNames: readonly string[]): string {
   return `${REACH[self.access]} Archived streams you can reach stay readable and searchable but are read-only: you can't post or react in them.`
 }
 
-/** Tools that find messages again later, memo or not; `general_research` joins them as in `workspaceGranted`. */
 const MESSAGE_SEARCH_TOOLS: ReadonlySet<string> = new Set<CardToolName>([
   WORKSPACE_RESEARCH_TOOL_NAME,
   AgentToolNames.SEARCH_MESSAGES,
@@ -275,7 +251,6 @@ function memoryLine(self: SelfKnowledge, toolNames: readonly string[]): string {
     self.memoryCapture === "on"
       ? "Memory capture is on here, so decisions, facts and how-tos from this conversation can become memos the workspace can recall later. Casual chat usually becomes none."
       : `Memory capture is off here, so nothing from this conversation becomes a memo${onRequest}.`
-  // Memo recall is scoped to the person who triggered the turn, so an untriggered turn has none.
   if (self.access === null) {
     return `${capture} Between conversations you remember only through summaries of your earlier sessions in this stream.`
   }
@@ -285,12 +260,6 @@ function memoryLine(self: SelfKnowledge, toolNames: readonly string[]): string {
   return `${capture} As time passes, the few messages that settled something get buried in the past under everything said since. A memo condenses what they settled into one clear entry, so a search still finds it long after, and nobody has to piece those messages back together each time. Memos are not the only record, though: every message stays searchable whether or not it became a memo, so you can find this conversation, or any other within your reach, again by searching. Between conversations you also have summaries of your earlier sessions in this stream. Never suggest something is lost because it wasn't saved as a memo.`
 }
 
-/**
- * The `## How You Work` card: what this persona can see, reach and do, so it
- * can answer questions about itself truthfully instead of guessing. The
- * capability list comes from the tools actually wired this turn, which the
- * prompt already treats as conversation-stable.
- */
 export function buildHowIWorkSection(persona: CardPersona, self: SelfKnowledge, toolNames: readonly string[]): string {
   const capabilities = self.sealed ? SEALED_CAPABILITIES : capabilityBlock(toolNames)
 

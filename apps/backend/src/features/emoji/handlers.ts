@@ -72,7 +72,6 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
           if (!res.headersSent) {
             res.set("Cache-Control", "no-store").status(500).end()
           } else {
-            // Aborting keeps a truncated body from reading as a complete, immutably cached file.
             res.destroy()
           }
         })

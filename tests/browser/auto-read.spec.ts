@@ -1,20 +1,6 @@
 import { test, expect, type Page, type Browser } from "@playwright/test"
 import { loginAndCreateWorkspace, loginInNewContext, createChannel, expectApiOk, sendApiOk } from "./helpers"
 
-/**
- * Auto-mark-as-read fires for real: opening an unread stream and reading it
- * (scrolling to the tail, or just having it all on screen) advances the
- * SERVER read state — unreadCounts for the stream reaches 0 without any
- * manual mark. Reported intermittent ("auto read doesn't always fire") after
- * the atomic-landing stack (#1875/#1876) changed when the settle mask clears,
- * which is the arming gate for the read-frontier scan (settledAtBottom in
- * StreamContent).
- *
- * Ground truth is the workspace bootstrap's unreadCounts (server-derived from
- * stream_read_state), not the sidebar badge — the badge has known optimistic
- * races that would mask a server-side miss.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 function extractIds(page: Page): { workspaceId: string; streamId: string } {
@@ -60,8 +46,6 @@ async function serverActivityCount(page: Page, workspaceId: string, streamId: st
   return counts[streamId] ?? 0
 }
 
-// "At the tail" means flush: a wheel loop can stop ~60px short, leaving a compact
-// last row hidden behind the composer, so it is never read.
 async function distanceFromBottom(page: Page): Promise<number | null> {
   return page.evaluate(() => {
     const el = document.querySelector("[data-suppress-pull-refresh]")
@@ -70,7 +54,6 @@ async function distanceFromBottom(page: Page): Promise<number | null> {
   })
 }
 
-/** Owner reads 10 messages, leaves, a second user posts `unreadCount` more. */
 async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount: number) {
   const owner = await loginAndCreateWorkspace(ownerPage, "auto-read")
   const testId = owner.testId
@@ -94,7 +77,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
       .filter({ hasText: `${prefix} msg-010` })
   ).toBeVisible({ timeout: 20000 })
 
-  // Navigate away so the unreads arrive while not viewing.
   await ownerPage.goto(`/w/${workspaceId}/drafts`)
   await expect(ownerPage).toHaveURL(new RegExp(`/w/${workspaceId}/drafts`))
 
@@ -127,7 +109,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
     .toBe(201)
   if (unreadCount > 1) await seedFrom(other.page, workspaceId, streamId, unreadCount - 1, `${prefix}-unread`, 2)
 
-  // The unread run is real server-side before the owner opens the stream.
   await expect
     .poll(() => serverUnreadCount(ownerPage, workspaceId, streamId), {
       timeout: 10000,
@@ -140,9 +121,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
 
 test.describe("Timeline auto-read", () => {
   test("a message arriving while viewing at the tail re-marks the stream read", async ({ page, browser }) => {
-    // The prod signature: watermark written at t, a new message lands at t+4s
-    // while the viewer is still on the stream — and no re-mark ever fires,
-    // leaving the stream unread-by-one.
     const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page, 25)
     await page.setViewportSize({ width: 1024, height: 500 })
 
@@ -154,7 +132,6 @@ test.describe("Timeline auto-read", () => {
       .first()
     await expect(firstUnread).toBeVisible({ timeout: 20000 })
 
-    // Read down to the tail and let the full mark land server-side.
     const scroller = page.locator("[data-suppress-pull-refresh]")
     const box = await scroller.boundingBox()
     expect(box).not.toBeNull()
@@ -176,9 +153,6 @@ test.describe("Timeline auto-read", () => {
       })
       .toBe(0)
 
-    // A few seconds later — viewer still parked at the tail, no gestures — the
-    // other user posts. The new message appends into the followed tail; the
-    // read frontier must advance through it and re-mark without any input.
     await page.waitForTimeout(3000)
     const late = await otherContext.pages()[0]!.request.post(`/api/workspaces/${workspaceId}/messages`, {
       data: { streamId, content: `${prefix}-late arrival msg-999` },
@@ -205,21 +179,12 @@ test.describe("Timeline auto-read", () => {
     page,
     browser,
   }) => {
-    // The #1895 regression class: a trailing event that renders no timeline row
-    // of its own (a reaction, an agent-session terminal, a command terminal)
-    // left the last loaded index unreachable, pinning `tailVisible` false and
-    // killing the watermark-anchored activity heal — the reaction activity on a
-    // fully-read stream stayed lit through every visit. The watermark cannot
-    // advance here (nothing unread), so the heal is the ONLY dismissal path and
-    // the assert fails deterministically without the gate-bridged tail.
     const owner = await loginAndCreateWorkspace(page, "auto-read")
     const testId = owner.testId
     const prefix = `[${testId}]`
 
     await createChannel(page, `healreact-${testId}`)
     const { workspaceId, streamId } = extractIds(page)
-    // Reactions notify a channel message's author only at the ACTIVITY /
-    // EVERYTHING notification level — the default level drops them.
     await expectApiOk(
       await page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/notification-level`, {
         data: { notificationLevel: "everything" },
@@ -228,10 +193,6 @@ test.describe("Timeline auto-read", () => {
     )
     await seedFrom(page, workspaceId, streamId, 4, prefix)
 
-    // The second user joins BEFORE the reaction target is posted: their
-    // member_joined chrome renders a row, and a rendered row above the trailing
-    // reaction would give the frontier something to advance onto — the ordinary
-    // mark path would then clear the activity and mask a dead heal.
     const other = await loginInNewContext(browser, `healreact-b-${testId}@example.com`, `HealReact B ${testId}`)
     await expectApiOk(
       await other.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
@@ -244,11 +205,6 @@ test.describe("Timeline auto-read", () => {
       "Second user joins the channel"
     )
 
-    // The reaction target, posted directly so its id is known. The owner's own
-    // send advances their watermark server-side, so the trailing
-    // `reaction_added` — which draws no row of its own — becomes the ONLY event
-    // past the watermark: an activity with zero unread messages and no frontier
-    // advance available. The heal is the only dismissal path.
     const targetRes = await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
       data: { streamId, content: `${prefix} target msg-005` },
     })
@@ -292,7 +248,6 @@ test.describe("Timeline auto-read", () => {
         message: "visiting the caught-up stream must heal the reaction activity despite the trailing chrome",
       })
       .toBe(0)
-    // The heal anchors at the watermark — read state must be undisturbed.
     expect(await serverUnreadCount(page, workspaceId, streamId)).toBe(0)
 
     await other.context.close()
@@ -302,12 +257,6 @@ test.describe("Timeline auto-read", () => {
     page,
     browser,
   }) => {
-    // The counterpart to the fling test: the sweep only links USER scrolling.
-    // A programmatic jump from the marker to the tail must not read the block
-    // it skipped — the whole point of progressive read.
-    // 40 unreads: at the marker landing the tail sits well past the
-    // jump-button threshold (600px from the bottom), so the button shows with
-    // no scrolling at all — nothing gets read before the jump.
     const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page, 40)
     await page.setViewportSize({ width: 1024, height: 500 })
 
@@ -325,8 +274,6 @@ test.describe("Timeline auto-read", () => {
       .poll(() => distanceFromBottom(page), { timeout: 10000, message: "jump should land at the tail" })
       .toBeLessThan(60)
 
-    // Idle well past the auto-mark debounce; the skipped block must remain
-    // unread on the server.
     await page.waitForTimeout(3000)
     expect(
       await serverUnreadCount(page, workspaceId, streamId),
@@ -348,8 +295,6 @@ test.describe("Timeline auto-read", () => {
         .filter({ hasText: `${prefix}-unread msg-003` })
     ).toBeVisible({ timeout: 20000 })
 
-    // No scroll, no click — viewing alone must auto-read (the initial frontier
-    // scan on settle-complete + ResizeObserver re-scans own this).
     await expect
       .poll(() => serverUnreadCount(page, workspaceId, streamId), {
         timeout: 15000,
@@ -361,11 +306,6 @@ test.describe("Timeline auto-read", () => {
   })
 
   test("being added to a channel: visiting it dismisses the 'you were added' activity", async ({ page, browser }) => {
-    // The add born-reads the member_added event for the added user — their
-    // watermark IS the stream's tail, so no frontier advance is ever available
-    // — while also creating a MEMBER_ADDED activity that lights their sidebar.
-    // The activity's only dismissal is a markAsRead, so without the
-    // watermark-anchored heal the row stays lit through every visit.
     const owner = await loginAndCreateWorkspace(page, "auto-read")
     const testId = owner.testId
     const prefix = `[${testId}]`
@@ -389,8 +329,6 @@ test.describe("Timeline auto-read", () => {
       "Owner adds second user to the channel"
     )
 
-    // The wedge state is real server-side: an unread MEMBER_ADDED activity for
-    // THIS stream, with zero unread messages — nothing for a scroll to ever mark.
     const unreadMemberAdded = async () => {
       const res = await other.page.request.get(`/api/workspaces/${workspaceId}/activity?unreadOnly=true`)
       await expectApiOk(res, "Activity feed")
@@ -423,7 +361,6 @@ test.describe("Timeline auto-read", () => {
       })
       .toBe(0)
     expect(await serverActivityCount(other.page, workspaceId, streamId)).toBe(0)
-    // The heal anchors at the watermark — read state must be undisturbed.
     expect(await serverUnreadCount(other.page, workspaceId, streamId)).toBe(0)
 
     await other.context.close()

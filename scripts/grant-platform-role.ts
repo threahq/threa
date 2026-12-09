@@ -1,20 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Grant a platform role to a WorkOS user in the control-plane database.
- *
- * Usage:
- *   bun scripts/grant-platform-role.ts <workos_user_id> [role]
- *   DATABASE_URL=... bun scripts/grant-platform-role.ts user_01ABCDEF admin
- *
- * Defaults:
- *   - role = "admin"
- *   - DATABASE_URL is read from apps/control-plane/.env if not set in the environment
- *
- * This is the recommended way to bootstrap a new platform admin in any
- * environment (local dev with stub auth, staging, production). For a one-shot
- * bootstrap via environment variable, see PLATFORM_ADMIN_WORKOS_USER_IDS in
- * the control-plane config.
- */
 
 import { readFileSync, existsSync } from "fs"
 import { createDatabasePool, withTransaction, OutboxRepository } from "../packages/backend-common/src"
@@ -46,7 +30,6 @@ function resolveDatabaseUrl(): string {
   const cpEnv = loadEnvFile("apps/control-plane/.env")
   if (cpEnv.DATABASE_URL) return cpEnv.DATABASE_URL
 
-  // Fall back to the dev convention used by scripts/dev.ts: <backend db>_cp
   const backendEnv = loadEnvFile("apps/backend/.env")
   const backendDb = backendEnv.DATABASE_URL ?? "postgresql://threa:threa@localhost:5454/threa"
   return backendDb.replace(/\/([^/?]+)(\?.*)?$/, "/$1_cp$2")
@@ -68,8 +51,6 @@ async function main() {
   const databaseUrl = resolveDatabaseUrl()
   const pool = createDatabasePool(databaseUrl, { max: 1 })
   try {
-    // Grant and regional fan-out commit atomically (INV-7) so a running
-    // control-plane pushes the new admin's mirror rows without a restart.
     const row = await withTransaction(pool, async (client) => {
       const granted = await PlatformRoleRepository.upsert(client, userIdArg, role)
       await OutboxRepository.insert(client, OUTBOX_PLATFORM_ADMIN_SYNC, { workosUserId: userIdArg })

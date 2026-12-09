@@ -13,10 +13,6 @@ export interface AwaitAttachmentProcessingResult {
   failedOrTimedOutIds: string[]
 }
 
-/**
- * Polls the database until all attachments reach a terminal state (completed, failed, skipped)
- * or the timeout is reached.
- */
 export async function awaitAttachmentProcessing(
   pool: Pool,
   workspaceId: string,
@@ -34,9 +30,6 @@ export async function awaitAttachmentProcessing(
 
   logger.debug({ attachmentIds, timeoutMs }, "Starting to await attachment processing")
 
-  // Each iteration auto-acquires and releases a connection via pool (not withClient).
-  // This is intentional per INV-41: we release between polling intervals to avoid
-  // holding connections during sleep. Do NOT wrap in withClient.
   while (pendingIds.size > 0 && Date.now() - startTime < timeoutMs) {
     const attachments = await AttachmentRepository.findByIds(pool, workspaceId, Array.from(pendingIds))
 
@@ -90,10 +83,6 @@ export async function awaitAttachmentProcessing(
   return result
 }
 
-/**
- * Check if any attachments in a list are still pending or processing.
- * Quick check without polling.
- */
 export async function hasPendingAttachmentProcessing(
   pool: Pool,
   workspaceId: string,

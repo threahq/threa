@@ -1,12 +1,3 @@
-/**
- * Socket capture integration (step 3): subscribe/unsubscribe rows on room
- * join/leave/disconnect, denial capture, and delivered-set reconstruction.
- * Boots the real server (setup.ts preload) and reads rows back from threa_test.
- * Socket audit rows are fire-and-forget, so assertions poll for the row to land.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/access-log-socket.test.ts
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { io, Socket } from "socket.io-client"
 import { Pool } from "pg"
@@ -97,8 +88,6 @@ describe("access-log socket capture", () => {
     params: unknown[],
     predicate: (rows: AccessLogDbRow[]) => boolean = (rows) => rows.length > 0
   ): Promise<AccessLogDbRow[]> {
-    // Generous window: successful joins coalesce for ACCESS_LOG_SUBSCRIBE_COALESCE_MS
-    // (test-server.ts) before their batch row lands, on top of fire-and-forget insert lag.
     for (let attempt = 0; attempt < 120; attempt++) {
       const { rows } = await pool.query<AccessLogDbRow>(
         `SELECT workspace_id, actor_type, actor_id, auth_ref, operation, access_kind, outcome, subjects
@@ -192,9 +181,6 @@ describe("access-log socket capture", () => {
 
     const socket = createSocket(clientB)
     await connectSocket(socket)
-    // B tries to join A's private stream under B's own workspace id → the
-    // handler resolves B in wsB, then validateStreamAccess 404s (stream not in
-    // wsB) → a denied subscribe row with the attempted stream subject.
     await joinRoom(socket, `ws:${wsB.id}:stream:${privateStream.id}`).catch(() => {})
 
     const rows = await pollRows(
@@ -224,7 +210,6 @@ describe("access-log socket capture", () => {
     const wsB = await createWorkspace(client, "Abort Other WS")
     const scratchpad = await createScratchpad(client, wsA.id)
     const sessionId = `agsess_abort_${testRunId}`
-    // A callback token hash routes the abort to the session row instead of this server's in-process registry.
     await pool.query(
       `INSERT INTO agent_sessions (id, workspace_id, stream_id, persona_id, trigger_message_id, status, callback_token_hash)
        VALUES ($1, $2, $3, 'persona_abort', 'msg_abort', 'running', 'hash_abort')`,
@@ -259,8 +244,6 @@ describe("access-log socket capture", () => {
     await connectSocket(socket)
     await joinRoom(socket, room)
 
-    // Wait for the subscribe row so its occurred_at precedes the in-window
-    // messages (record() is fire-and-forget after the join ack).
     await pollRows("operation = 'socket.subscribe' AND actor_id = $1", [userId], (rs) =>
       rs.some((r) => hasStreamSubject(r, stream.id))
     )
@@ -271,8 +254,6 @@ describe("access-log socket capture", () => {
     }
 
     socket.emit("leave", room)
-    // Wait for the unsubscribe row to close the interval before sending the
-    // out-of-window messages, so their created_at is strictly after it.
     await pollRows("operation = 'socket.unsubscribe' AND actor_id = $1", [userId], (rs) =>
       rs.some((r) => hasStreamSubject(r, stream.id))
     )
@@ -283,8 +264,6 @@ describe("access-log socket capture", () => {
     socket.disconnect()
 
     const delivered = await AccessLogRepository.reconstructDeliveredEvents(pool, {
-      // Pad disabled: these tests assert exact interval semantics; the skew pad
-      // has its own dedicated test below.
       clockSkewToleranceMs: 0,
       workspaceId: ws.id,
       streamId: stream.id,

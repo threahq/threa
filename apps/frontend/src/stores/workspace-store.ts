@@ -7,9 +7,6 @@ import {
   type WorkspaceTableKey,
   type WorkspaceTableRowTypes,
 } from "./workspace-table-registry"
-// Namespace import so the shared overlay memo below is spy-able against the
-// module (INV-48) — the "once per workspace, not once per consumer" property is
-// only assertable through the real call.
 import { useStreamFromStore } from "./stream-store"
 import * as streamNameCache from "@/lib/crypto/stream-name-cache"
 import {
@@ -31,19 +28,7 @@ import {
   type CachedWorkspaceMetadata,
 } from "@/db"
 
-// Re-exported so components/pages can type the values these store hooks return
-// (e.g. `useWorkspaceStreams(): CachedStream[]`) without importing `@/db`
-// directly, which the component layer is barred from (INV-15).
 export type { CachedBot, CachedPersona, CachedStream, CachedUnreadState } from "@/db"
-
-// In-memory cache — populated by applyWorkspaceBootstrap, used as the default
-// value for useLiveQuery so the first synchronous render returns real data
-// instead of empty arrays. This eliminates the one-frame flash that useLiveQuery
-// causes (it's always async on first mount).
-//
-// The cache is NOT the source of truth — IDB is. The cache only serves as the
-// initial value. Once useLiveQuery resolves (next render), IDB data takes over
-// and subsequent updates flow reactively through useLiveQuery.
 
 const cache = {
   workspaces: new Map<string, CachedWorkspace>(),
@@ -63,14 +48,8 @@ const cache = {
   metadata: new Map<string, CachedWorkspaceMetadata>(),
 }
 
-// Monotonic version per workspace so seedCacheFromIdb (async IDB read) never
-// overwrites a fresher seedWorkspaceCache call (synchronous bootstrap write).
-// ALWAYS bumped, including for a seed that publishes nothing: it orders writes,
-// it does not describe change.
 const cacheVersion = new Map<string, number>()
 
-// What `useSyncExternalStore` reads. Bumped only when a seed actually changed
-// something, so an unchanged bootstrap apply wakes no subscriber.
 const cacheSignal = new Map<string, number>()
 const cacheListeners = new Map<string, Set<() => void>>()
 
@@ -109,12 +88,6 @@ function publishWorkspaceCache(workspaceId: string): void {
   emitWorkspaceCacheChange(workspaceId)
 }
 
-/**
- * Wake the caller on in-memory cache publications, but only while it still reads
- * the cache — once the table's live query has resolved, the cache no longer
- * contributes to the returned value, and waking for it re-renders every reader a
- * second time for one change (the emission already woke them).
- */
 function useWorkspaceCacheSignal(workspaceId: string | undefined, active: boolean): number {
   const subscribe = useCallback(
     (listener: () => void) => (active ? subscribeWorkspaceCache(workspaceId, listener) : () => {}),
@@ -157,30 +130,13 @@ export function resetWorkspaceStoreCache(): void {
   cache.metadata.clear()
   cacheVersion.clear()
   nameOverlayMemo.clear()
-  // cacheSignal is bumped, never cleared: resetting it to 0 and publishing 1
-  // reproduces a value a mounted subscriber may already hold, and
-  // useSyncExternalStore compares values — the reset would then not re-render.
   for (const workspaceId of workspaceIds) {
     publishWorkspaceCache(workspaceId)
   }
 }
 
-/**
- * Prime the in-memory cache from IndexedDB. Called on workspace layout mount
- * so that returning users with cached data bypass the coordinated loading gate
- * immediately — no network round-trip needed.
- *
- * Returns true if the cache was populated (IDB had workspace data), false otherwise.
- */
 export async function seedCacheFromIdb(workspaceId: string): Promise<boolean> {
-  // Capture the account database before the reads, and read from IT rather than
-  // through the shared `db` proxy — the proxy is repointed the moment the
-  // account changes, so a read started under one account would finish against
-  // the other's tables.
   const database = getActiveDb()
-  // Capture version before async work. If applyWorkspaceBootstrap runs
-  // concurrently and calls seedWorkspaceCache (which bumps the version),
-  // we skip the write to avoid overwriting fresh data with stale IDB reads.
   const versionBefore = cacheVersion.get(workspaceId) ?? 0
 
   const [
@@ -217,19 +173,10 @@ export async function seedCacheFromIdb(workspaceId: string): Promise<boolean> {
     database.workspaceMetadata.get(workspaceId),
   ])
 
-  // The account moved while the reads were in flight. `cacheVersion` is reset
-  // per account, so the version guard below cannot see this: it reads 0 both
-  // before the switch and after (ABA), and would publish the outgoing account's
-  // rows into the incoming account's cache — same workspace, wrong viewer's
-  // names, streams and unread state. Ownership is the check that holds.
   if (getActiveDb() !== database) return false
 
   if (!workspace) return false
 
-  // If the version bumped during our async reads, a bootstrap completed
-  // and seeded fresher data — skip writing stale cache. Still publish: that
-  // seed may have been publish:false (unchanged apply), and a subscriber that
-  // mounted cold before it would otherwise never learn the cache is populated.
   if ((cacheVersion.get(workspaceId) ?? 0) !== versionBefore) {
     publishWorkspaceCache(workspaceId)
     return true
@@ -256,10 +203,6 @@ export async function seedCacheFromIdb(workspaceId: string): Promise<boolean> {
   return true
 }
 
-/**
- * Populate the in-memory cache from a workspace bootstrap response.
- * Called by applyWorkspaceBootstrap after writing to IDB.
- */
 export function seedWorkspaceCache(
   workspaceId: string,
   data: {
@@ -281,8 +224,6 @@ export function seedWorkspaceCache(
   },
   options?: { publish?: boolean }
 ): void {
-  // Bump version so concurrent seedCacheFromIdb calls know to skip. Always —
-  // the version orders writes; `publish` says whether anything changed.
   cacheVersion.set(workspaceId, (cacheVersion.get(workspaceId) ?? 0) + 1)
   cache.workspaces.set(workspaceId, data.workspace)
   cache.users.set(workspaceId, data.users)
@@ -302,10 +243,6 @@ export function seedWorkspaceCache(
   if (options?.publish !== false) publishWorkspaceCache(workspaceId)
 }
 
-/**
- * The arrays/singletons currently cached for a workspace, so an apply can hand
- * back the very same reference for a table its diff found unchanged.
- */
 export function getCachedWorkspaceTables(workspaceId: string): {
   users?: CachedWorkspaceUser[]
   streams?: CachedStream[]
@@ -332,19 +269,6 @@ export function getCachedWorkspaceTables(workspaceId: string): {
   }
 }
 
-/**
- * Patch a single user into the in-memory cache after an out-of-band write to
- * IDB (a local status/profile mutation or a socket-pushed update).
- *
- * The in-memory cache otherwise only refreshes on a full bootstrap, while
- * useLiveQuery is undefined on a component's first synchronous render — so a
- * freshly-mounted reader (e.g. the status picker, which remounts each time it
- * opens and seeds its editor once from `currentUser`) would read a stale row
- * until the next page load. Keeping the cache in step with IDB closes that gap.
- *
- * No-op when the workspace's users aren't cached yet: the pending bootstrap/seed
- * will carry the fresh row, and we must not partially populate the cache.
- */
 export function upsertWorkspaceUserInCache(workspaceId: string, user: CachedWorkspaceUser): void {
   const current = cache.users.get(workspaceId)
   if (!current) return
@@ -354,7 +278,6 @@ export function upsertWorkspaceUserInCache(workspaceId: string, user: CachedWork
   publishWorkspaceCache(workspaceId)
 }
 
-/** Replace the cached users wholesale after an out-of-band roster write to IDB; same no-op rule as the upsert. */
 export function replaceWorkspaceUsersInCache(workspaceId: string, users: CachedWorkspaceUser[]): void {
   if (!cache.users.has(workspaceId)) return
   cache.users.set(workspaceId, users)
@@ -362,20 +285,6 @@ export function replaceWorkspaceUsersInCache(workspaceId: string, users: CachedW
   publishWorkspaceCache(workspaceId)
 }
 
-// Array-valued hooks read live from IDB but fall back to the in-memory
-// cache while the first query is in flight, so the first visible render after
-// the coordinated-loading gate opens shows real data instead of a flash of
-// empty content (the cache is seeded from the same bootstrap that wrote IDB).
-//
-// useLiveQuery is undefined only until its first resolution; once it resolves
-// it is the source of truth even when empty. We must NOT keep returning the
-// cache after an empty resolution — an incremental delete (e.g. the last
-// assignment removed via a socket event, which updates IDB but not the cache)
-// would otherwise be masked until the next bootstrap.
-
-// One shared empty array: a fresh `[]` per render would defeat every identity
-// check downstream (the shared name overlay's memo, and any consumer memoising
-// on the returned reference) for the whole pre-resolution window.
 const EMPTY_ROWS: never[] = []
 
 function useWorkspaceTable<K extends WorkspaceTableKey>(
@@ -406,11 +315,6 @@ function useArrayStoreHook<K extends WorkspaceTableKey>(
 
 type ArrayTableKey = "streams" | "memberships" | "readStates"
 
-/**
- * A value derived from a whole table, compared deeply: the reader re-renders
- * when the value changes, not on every rewrite of the table. The streams table
- * is rewritten on every message in the workspace. `select` must be stable.
- */
 function useTableSelect<K extends ArrayTableKey, T>(
   workspaceId: string | undefined,
   tableKey: K,
@@ -445,11 +349,6 @@ function useTableSelect<K extends ArrayTableKey, T>(
 const UNRESOLVED = Symbol("unresolved")
 const NO_ROW = Symbol("no-row")
 
-/**
- * With `pick`, the reader holds only its slice of the row, deep-compared, so a
- * write that leaves the slice alone (a touch stamp, another reader's field)
- * does not re-render it.
- */
 function useSingletonStoreHook<K extends WorkspaceTableKey, T = WorkspaceTableRowTypes[K]>(
   workspaceId: string | undefined,
   tableKey: K,
@@ -487,15 +386,6 @@ export function useWorkspaceFromStore(workspaceId: string | undefined): CachedWo
   return useSingletonStoreHook(workspaceId, "workspace", cached)
 }
 
-/**
- * Whether this workspace's stream rows have RESOLVED, as opposed to the
- * pre-resolution cache fallback — which is indistinguishable from "no streams".
- * A consumer that HIDES something on `archivedAt` needs that difference, and it
- * needs to be woken when it flips: this rides the same per-table subscription
- * the row hooks use. `hasSeededWorkspaceCache` cannot serve that purpose — it
- * reads nine cache maps that no subscription here wakes on, so a gate built on
- * it can latch on whichever render happens to observe it false.
- */
 export function useWorkspaceStreamsLoaded(workspaceId: string | undefined): boolean {
   return useWorkspaceTable(workspaceId, "streams") !== undefined
 }
@@ -505,27 +395,15 @@ export function useWorkspaceUsers(workspaceId: string | undefined): CachedWorksp
   return useArrayStoreHook(workspaceId, "users", cached)
 }
 
-/** A copy of a host user stays in the users list so authors, reactors and read filters can show it, but it is never a pick target or counted among the workspace's people. */
 export function isPickableUser(user: Pick<CachedWorkspaceUser, "originWorkspaceId">): boolean {
   return !user.originWorkspaceId
 }
 
-/**
- * The raw cached streams — no decrypted-name overlay. The decryptor
- * (`useDecryptStreamNames`) reads this so it isn't woken by its own output: it
- * only needs the sealed ciphertext (unchanged by the overlay), and subscribing
- * to the post-overlay hook would re-run it on every name that lands.
- */
 export function useWorkspaceStreamsRaw(workspaceId: string | undefined): CachedStream[] {
   const cached = workspaceId ? (cache.streams.get(workspaceId) ?? EMPTY_ROWS) : EMPTY_ROWS
   return useArrayStoreHook(workspaceId, "streams", cached)
 }
 
-/**
- * One overlay per workspace per change, not one per consumer per render: the
- * inputs are shared (the registry's rows reference and the name cache's version),
- * so 40 readers of `useWorkspaceStreams` would otherwise each walk every stream.
- */
 const nameOverlayMemo = new Map<string, { rows: CachedStream[]; version: number; result: CachedStream[] }>()
 
 function sharedNameOverlay(workspaceId: string, streams: CachedStream[], version: number): CachedStream[] {
@@ -538,10 +416,6 @@ function sharedNameOverlay(workspaceId: string, streams: CachedStream[], version
 
 export function useWorkspaceStreams(workspaceId: string | undefined): CachedStream[] {
   const streams = useWorkspaceStreamsRaw(workspaceId)
-  // Decrypt-at-the-read-boundary: overlay the tamper-evident decrypted name onto
-  // `displayName` so every label resolver reflects it without per-surface changes.
-  // The plaintext lives only in the memory-only `stream-name-cache`; IDB keeps
-  // ciphertext. `version` re-overlays when a decrypt lands (see `stream-name-cache`).
   const version = useSyncExternalStore(
     streamNameCache.subscribeStreamNameCache,
     streamNameCache.getStreamNameCacheVersion,
@@ -553,11 +427,6 @@ export function useWorkspaceStreams(workspaceId: string | undefined): CachedStre
   )
 }
 
-/**
- * One stream, narrowed to `pick`, with the decrypted name overlaid the way
- * `useWorkspaceStreams` does. For a surface that needs its own stream only: the
- * whole list is rewritten on every message in the workspace.
- */
 export function useWorkspaceStream<
   T extends { id: string; displayName: string | null; e2eEnabled?: boolean; sealedNameCiphertext?: string | null },
 >(workspaceId: string | undefined, streamId: string | undefined, pick: (row: CachedStream) => T): T | undefined {
@@ -573,10 +442,6 @@ export function useWorkspaceStream<
   )
 }
 
-/**
- * A value derived from the stream list (names overlaid as in `useWorkspaceStreams`),
- * for a surface that needs one row or one verdict out of it. `select` must be stable.
- */
 export function useWorkspaceStreamsSelect<T>(
   workspaceId: string | undefined,
   select: (streams: CachedStream[]) => T
@@ -593,11 +458,6 @@ export function useWorkspaceStreamsSelect<T>(
   return useTableSelect(workspaceId, "streams", selectOverlaid)
 }
 
-/**
- * One id index per rows reference: the archival chain walk (`findArchivedAncestor`)
- * runs per rendered surface, and every timeline, card and settings panel would
- * otherwise rebuild the same map from the same rows.
- */
 const streamIndexMemo = new WeakMap<CachedStream[], ReadonlyMap<string, CachedStream>>()
 
 export function indexStreams(streams: CachedStream[]): ReadonlyMap<string, CachedStream> {
@@ -618,7 +478,6 @@ export function useWorkspaceStreamMemberships(workspaceId: string | undefined): 
   return useArrayStoreHook(workspaceId, "memberships", cached)
 }
 
-/** `_cachedAt` moves on every rewrite of a row, including rewrites that change nothing a reader renders. */
 function withoutCachedAt<T extends { _cachedAt: number }>(row: T | undefined): Omit<T, "_cachedAt"> | undefined {
   if (!row) return undefined
   const { _cachedAt, ...rest } = row
@@ -645,7 +504,6 @@ export function useWorkspaceStreamReadStates(workspaceId: string | undefined): C
   return useArrayStoreHook(workspaceId, "readStates", cached)
 }
 
-/** The stream's read frontier. `lastReadAt` is left out: the read echo rewrites it after the frontier has already moved. */
 export function useWorkspaceStreamReadState(
   workspaceId: string | undefined,
   streamId: string
@@ -665,14 +523,6 @@ export function useWorkspaceDmPeers(workspaceId: string | undefined): CachedDmPe
   return useArrayStoreHook(workspaceId, "dmPeers", cached)
 }
 
-/**
- * Incrementally upsert one persona into the in-memory cache (and IDB) so a store
- * reader sees it on the next synchronous render — ahead of the owner-room
- * `agent_config:updated` broadcast. Used by the fork mutation so a just-created
- * personal persona is already owned-by-the-viewer when the editor's ownership gate
- * runs on navigate. Idempotent by id; bumps the cache version so subscribers
- * re-render.
- */
 export function upsertWorkspacePersonaCache(workspaceId: string, persona: CachedPersona): void {
   const rows = cache.personas.get(workspaceId) ?? []
   const idx = rows.findIndex((p) => p.id === persona.id)
@@ -708,7 +558,6 @@ export function useWorkspaceLabelAssignments(workspaceId: string | undefined): C
 }
 
 export function useWorkspaceUnreadState(workspaceId: string | undefined): CachedUnreadState | undefined
-/** The row is written several times per message; a hot reader passes a stable `pick` for the fields it renders from. */
 export function useWorkspaceUnreadState<T>(
   workspaceId: string | undefined,
   pick: (state: CachedUnreadState) => T
@@ -721,7 +570,6 @@ export function useWorkspaceUnreadState<T>(
   return useSingletonStoreHook<"unreadState", CachedUnreadState | T>(workspaceId, "unreadState", cached, pick)
 }
 
-/** The unread row as its readers see it, for a handler that needs it once rather than a subscription. */
 export function getWorkspaceUnreadState(workspaceId: string): CachedUnreadState | undefined {
   return getWorkspaceTableSnapshot(workspaceId, "unreadState")?.[0] ?? cache.unreadState.get(workspaceId)
 }

@@ -8,13 +8,6 @@ const MIGRATION_PATH = resolve(
   "../../src/db/migrations/20260904230000_backfill_message_embeddings_context.sql"
 )
 
-/**
- * A registered backfill definition is inert until a migration enqueues its
- * `backfill.plan` jobs (INV-67) — without this migration, messages embedded
- * before the context-aware embedding text landed would never be re-embedded.
- * Runs the real SQL against Postgres: the enqueue's per-workspace fan-out and
- * delay semantics can't be proven from a mock.
- */
 describe("enqueue message-embeddings-context backfill migration", () => {
   let pool: Pool
   let migrationSql: string

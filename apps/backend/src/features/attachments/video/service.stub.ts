@@ -6,10 +6,6 @@ import { ProcessingStatuses } from "@threahq/types"
 import { logger } from "../../../lib/logger"
 import type { VideoTranscodingServiceLike } from "./service"
 
-/**
- * Stub video transcoding service for dev/test environments.
- * Immediately marks attachments as SKIPPED since MediaConvert is not available.
- */
 export class StubVideoTranscodingService implements VideoTranscodingServiceLike {
   constructor(private readonly pool: Pool) {}
 

@@ -183,8 +183,6 @@ describe("mobile rollup and drawer", () => {
     expect(summary).toHaveTextContent(/1 uploading/)
     expect(summary).toHaveTextContent(/2 failed/)
 
-    // The button carries the retryable count, not "all" — the failed tally
-    // includes terminal failures a retry can never fix.
     fireEvent.click(screen.getByRole("button", { name: "Retry 1" }))
     expect(retrySpy.mock.calls.map((call) => call[0])).toEqual(["attach_net"])
   })
@@ -200,7 +198,6 @@ describe("mobile rollup and drawer", () => {
     expect(within(dialog).getByText("Network error during upload")).toBeInTheDocument()
     expect(within(dialog).getByText("size mismatch")).toBeInTheDocument()
 
-    // A terminal failure gets remove-only recovery; the network-class one retries.
     expect(within(dialog).queryByRole("button", { name: "Retry upload of dead.txt" })).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole("button", { name: "Retry upload of net.txt" }))
     expect(retrySpy).toHaveBeenCalledWith("attach_net")

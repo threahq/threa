@@ -14,10 +14,6 @@ interface Dependencies {
 
 export function createWorkspaceTierSyncHandlers({ pool }: Dependencies) {
   return {
-    /**
-     * Control-plane fan-out: full snapshot of the tier, so replays are idempotent. A missing row
-     * answers 404 so the control plane's outbox retries until the workspace exists here.
-     */
     async sync(req: Request, res: Response) {
       const { workspaceId, tier } = validateRequest(syncTierSchema, req.body)
       if (!(await WorkspaceRepository.updateTier(pool, workspaceId, tier))) {

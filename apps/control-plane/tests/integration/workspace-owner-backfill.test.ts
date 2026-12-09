@@ -36,9 +36,6 @@ describe("WorkspaceOwnerBackfill", () => {
   })
 
   beforeEach(async () => {
-    // Backfill scans every workspace_registry row with a non-null
-    // workos_organization_id; truncate both tables so leaked rows from sibling
-    // integration tests can't inflate workspacesScanned.
     await pool.query("TRUNCATE workspace_registry, workos_organization_memberships CASCADE")
     workos = new StubWorkosOrgService()
     adminService = new WorkosAuthzAdminService({ pool, workosOrgService: workos })
@@ -94,8 +91,6 @@ describe("WorkspaceOwnerBackfill", () => {
     const first = await backfill.run()
     expect(first.upgraded).toBe(1)
 
-    // Reflect the WorkOS mutation into the mirror, since the poller would
-    // normally do this asynchronously and we're not running it here.
     await pool.query(
       `UPDATE workos_organization_memberships
        SET role_slugs = $1, last_event_at = NOW()

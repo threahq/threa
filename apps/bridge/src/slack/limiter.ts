@@ -5,11 +5,6 @@ const TIER_2_MS = 3_000
 const TIER_3_MS = 1_200
 const TIER_4_MS = 600
 
-/**
- * The gap between two calls of one method. Slack's tiers allow about 20, 50 and 100 calls a minute per method, per
- * workspace, per app (/apis/web-api/rate-limits); these spacings stay under them. `auth.test` and `oauth.v2.access`
- * run once per install and take the tightest spacing.
- */
 export const SLACK_METHOD_SPACING_MS: Record<SlackMethod, number> = {
   "users.list": TIER_2_MS,
   "conversations.history": TIER_3_MS,
@@ -20,11 +15,9 @@ export const SLACK_METHOD_SPACING_MS: Record<SlackMethod, number> = {
   "users.info": TIER_4_MS,
   "auth.test": TIER_4_MS,
   "oauth.v2.access": TIER_4_MS,
-  // Once per Socket Mode connection, hours apart while it holds; the socket's own backoff paces a failing reconnect.
   "apps.connections.open": TIER_2_MS,
 }
 
-/** Slack answered 429; the method may be called again after `retryAfterMs`. */
 export class SlackRateLimitedError extends Error {
   constructor(
     readonly method: SlackMethod,
@@ -35,11 +28,6 @@ export class SlackRateLimitedError extends Error {
   }
 }
 
-/**
- * Runs one call per method at a time, spaced by the method's tier. A 429 pauses that method for its `Retry-After` and
- * retries the same call, so a caller only ever sees the eventual answer. Other methods keep their own pace.
- * In-process, so the bridge runs one replica.
- */
 export class MethodLimiter {
   private readonly spacingMs: Record<SlackMethod, number>
   private readonly tails = new Map<SlackMethod, Promise<unknown>>()

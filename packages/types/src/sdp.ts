@@ -1,11 +1,3 @@
-/**
- * `mid:kind:direction` per m-section, in SDP order — the compact shape calls
- * diagnostics log for every publish/pull negotiation. Cross-device SDP bugs (a
- * dropped or reordered m-line, a wrong direction on a pulled track in the SFU's
- * answer) are otherwise invisible: the browser's rejection of a bad answer
- * happens client-side, after the proxy leg already returned 200. Shared by the
- * backend CF proxy logs and the frontend transport's negotiation errors.
- */
 export function summarizeSdpMSections(sdp: string | undefined): string {
   if (!sdp) return "none"
   const sections: Array<{ kind: string; mid: string; direction: string }> = []

@@ -5,18 +5,11 @@ import { formatFutureTime } from "@/lib/dates"
 import { usePreferences } from "@/contexts"
 
 interface ReminderBadgeProps {
-  /** ISO date string; null when no reminder is set. */
   remindAt: string | null
-  /** ISO date string set when the reminder has already fired. */
   reminderSentAt: string | null
   className?: string
 }
 
-/**
- * Small inline badge showing when a reminder is scheduled or when the last
- * fire happened. Re-renders every 30s while pending so relative labels stay
- * fresh without polling the server.
- */
 export function ReminderBadge({ remindAt, reminderSentAt, className }: ReminderBadgeProps) {
   const [, forceTick] = useState(0)
   const { preferences } = usePreferences()

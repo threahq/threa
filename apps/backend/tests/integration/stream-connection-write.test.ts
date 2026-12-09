@@ -81,7 +81,6 @@ describe("A partner's writes to a shared channel", () => {
     return { id: userId(), name, slug: name.toLowerCase() }
   }
 
-  /** A host with a shared channel and one active partner. */
   async function seedWorld(visibility: "public" | "private" = "public") {
     const host = await seedWorkspace("Writes host")
     const partner = await seedWorkspace("Writes partner")
@@ -111,7 +110,6 @@ describe("A partner's writes to a shared channel", () => {
 
   type World = Awaited<ReturnType<typeof seedWorld>>
 
-  /** A user of a third workspace, whose copy the host holds. */
   async function seedThirdWorkspaceUser(world: World) {
     const third = await seedWorkspace("Writes third")
     const user = partnerUser("Tess")
@@ -155,7 +153,6 @@ describe("A partner's writes to a shared channel", () => {
     return MessageRepository.findById(pool, world.host.id, id)
   }
 
-  /** What a refused write reports, so a test compares the whole outcome. */
   async function outcome(write: Promise<unknown>) {
     try {
       await write

@@ -1,7 +1,3 @@
-/**
- * Each runtime's own on-disk model catalog. Read here, not from a live session,
- * so a Claude desk can offer Pi's models when it spawns Pi and back again.
- */
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,15 +8,6 @@ export interface ModelSuggestion {
   description?: string
 }
 
-/**
- * Claude Code's built-in `/model` aliases. Only the stable aliases live here —
- * models beyond them (e.g. Fable) arrive via `discoverAdditionalClaudeModels`,
- * so a new release shows up without a code change.
- *
- * The copy names the role, never the version: the alias is stable but the model
- * behind it moves every release. Version-bearing copy comes only from the
- * client's own cache, which updates with the client.
- */
 const CLAUDE_BASELINE_MODELS: ModelSuggestion[] = [
   {
     value: "default",

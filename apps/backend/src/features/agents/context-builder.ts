@@ -48,10 +48,6 @@ export interface ThreadPathEntry {
   anchorMessage: AnchorMessage | null
 }
 
-/**
- * Attachment context for a message.
- * Detail level varies based on message recency.
- */
 export interface AttachmentContext {
   id: string
   filename: string
@@ -59,18 +55,14 @@ export interface AttachmentContext {
   extraction: {
     contentType: ExtractionContentType
     summary: string
-    /** Full text is included for recent messages (invoking + last 3 user messages) */
     fullText: string | null
-    /** Structured data for charts, tables, diagrams (included for recent messages) */
     structuredData: ChartData | TableData | DiagramData | null
     sourceType: ExtractionSourceType
-    /** PDF-specific metadata (only for PDFs) */
     pdfMetadata?: {
       totalPages: number
       sizeTier: PdfSizeTier
       sections?: PdfSection[]
     }
-    /** Excel-specific metadata (only for Excel workbooks) */
     excelMetadata?: {
       totalSheets: number
       totalRows: number
@@ -91,10 +83,6 @@ export interface MessageWithAttachments extends Message {
   attachments?: AttachmentContext[]
 }
 
-/**
- * Context about the stream for the companion agent.
- * Different stream types populate different fields.
- */
 export interface StreamContext {
   streamType: StreamType
   streamInfo: {
@@ -103,86 +91,31 @@ export interface StreamContext {
     description: string | null
     slug: string | null
   }
-  /** Participants in the stream (for channels, DMs). Scratchpads don't need this. */
   participants?: Participant[]
-  /** Conversation history - messages in chronological order, may include attachment context */
   conversationHistory: MessageWithAttachments[]
-  /**
-   * Number of leading `conversationHistory` entries that are pinned context and
-   * must survive windowing (the C-2b char-budget trim). The thread builder
-   * prepends the root/parent message as the thread anchor and sets this to 1;
-   * other surfaces leave it unset (treated as 0). Declared by the builder so
-   * the shared trim in `buildStreamContext` preserves the anchor without
-   * re-deriving it from message shape.
-   */
   pinnedHistoryPrefix?: number
-  /** For threads: path from current thread up to root channel */
   threadContext?: {
     depth: number
     path: ThreadPathEntry[]
   }
-  /** Temporal context for the invoking user */
   temporal?: TemporalContext
-  /** Participant timezone info (for multi-timezone awareness) */
   participantTimezones?: ParticipantTemporal[]
-  /** The docs of the scoped host; absent when the turn has no doc host. */
   docs?: HostedDoc[]
 }
 
-/**
- * Options for building stream context with temporal information.
- */
 export interface BuildStreamContextOptions {
-  /** User preferences (used for temporal context) */
   preferences?: UserPreferences
-  /**
-   * The invoking user's device timezone (`users.timezone`, kept fresh by socket
-   * heartbeats). Takes precedence over `preferences.timezone` for temporal
-   * grounding so the agent reasons in the user's actual local time — the stored
-   * preference is a manually-set "home timezone" that can drift from where the
-   * user really is.
-   */
   deviceTimezone?: string
-  /**
-   * Newest-first message budget for the conversation window. Resolved once at
-   * the dispatch (`Hydrate`) seam by `resolveContextWindowPolicy` and handed in;
-   * defaults to `DEFAULT_CONTEXT_WINDOW_MESSAGES` for callers that build context
-   * outside a turn (evals, the enclave prompt assembly).
-   */
   maxMessages?: number
-  /**
-   * Char budget for the verbatim conversation window (C-2b). When set, the
-   * fetched history (capped at `maxMessages`) is trimmed newest-first to this
-   * many chars of raw message markdown, replacing the message-count cliff with
-   * a budgeted window. Omitted by out-of-turn callers (evals, enclave-prompt
-   * assembly), which keep the pure message-count behavior. Applied before
-   * attachment/quote/shared-message enrichment, so enrichment only runs on kept
-   * messages; the 400k `MAX_MESSAGE_CHARS` clamp in `AgentRuntime` is the
-   * backstop for enrichment growth.
-   */
   maxChars?: number
-  /** Current time at invocation (for deterministic testing) */
   currentTime?: Date
-  /** Trigger message ID (for determining attachment detail levels) */
   triggerMessageId?: string
-  /** Whether to include attachment context */
   includeAttachments?: boolean
-  /** Whether to append completed link-preview card metadata to each message. */
   includeLinkPreviews?: boolean
-  /** The stream whose docs this user can read and edit (`docHostFor`); its docs join the context. */
   docScope?: { hostStreamId: string; userId: string } | null
-  /** Doc ids open on the invoking user's device; marks the matching host docs as open. */
   openDocIds?: string[]
 }
 
-/**
- * Trim a chronological (oldest-first) message list to the newest suffix that
- * fits within `maxChars` of raw `contentMarkdown`, always keeping at least the
- * newest message (the trigger). This is the C-2b budgeted-window fill: a deeper,
- * size-bounded window in place of a fixed message count. Generic over any row
- * carrying `contentMarkdown` so it can run before the history is enriched into
- * `MessageWithAttachments`.
- */
 export function trimToCharBudget<T extends { contentMarkdown: string }>(messages: T[], maxChars: number): T[] {
   if (messages.length <= 1) return messages
 
@@ -190,7 +123,6 @@ export function trimToCharBudget<T extends { contentMarkdown: string }>(messages
   let kept = 0
   for (let i = messages.length - 1; i >= 0; i--) {
     const len = messages[i].contentMarkdown.length
-    // Always keep the newest message; stop once another would overflow.
     if (kept > 0 && total + len > maxChars) break
     total += len
     kept++
@@ -199,17 +131,6 @@ export function trimToCharBudget<T extends { contentMarkdown: string }>(messages
   return kept >= messages.length ? messages : messages.slice(messages.length - kept)
 }
 
-/**
- * Build stream context for the companion agent.
- * Returns stream-type-specific context for enriching the system prompt.
- *
- * When preferences are provided, includes temporal context with the invoking user's
- * timezone and time preferences. When only `currentTime` is provided (e.g. deterministic
- * evals without a user prefs row), temporal context uses UTC and default date/time formats.
- *
- * When includeAttachments is true, messages are enriched with attachment context.
- * Detail level varies based on message recency relative to triggerMessageId.
- */
 export async function buildStreamContext(
   db: Querier,
   stream: Stream,
@@ -254,14 +175,6 @@ export async function buildStreamContext(
       context = await buildScratchpadContext(db, stream, temporal, maxMessages)
   }
 
-  // C-2b budgeted window: trim the fetched history newest-first to the char
-  // budget BEFORE enrichment, so quote/shared-message/attachment expansion only
-  // runs on kept messages. Older messages that fall out fold into the rolling
-  // conversation summary downstream (it keys off the oldest kept message).
-  //
-  // `pinnedHistoryPrefix` leading entries are anchors the builder declared must
-  // survive (the thread root); trim only the rest so a long thread can never
-  // trim away its own anchor.
   if (options?.maxChars !== undefined) {
     const pinned = context.pinnedHistoryPrefix ?? 0
     const head = context.conversationHistory.slice(0, pinned)
@@ -412,13 +325,6 @@ async function buildDmContext(
   }
 }
 
-/**
- * Thread context: nested discussions. Traverses hierarchy to root.
- *
- * Includes the parent message that spawned the thread as the first message
- * in conversation history. This ensures the agent sees the full context
- * (including attachments like images) that led to the thread being created.
- */
 async function buildThreadContext(
   db: Querier,
   stream: Stream,
@@ -429,13 +335,6 @@ async function buildThreadContext(
 
   const threadPath = await buildThreadPath(db, stream)
 
-  // Include the anchor that spawned this thread — the reply chain is
-  // unintelligible without it, and a message anchor often carries attachments /
-  // context the thread is about. `findThreadAnchorContext` is the canonical
-  // helper: a `msg_` anchor is the soft-delete-filtered spawning message; an
-  // `event_` anchor (delegation/call card) is rendered as terse context so the
-  // agent knows the card's subject. Every new thread-context code path MUST use
-  // this helper rather than hand-rolling a `findById` + prepend (recurring bug class).
   const parentMessage = await findThreadAnchorContext(db, stream)
   const conversationHistory = parentMessage ? [parentMessage, ...messages] : messages
 
@@ -448,7 +347,6 @@ async function buildThreadContext(
       slug: stream.slug,
     },
     conversationHistory,
-    // The prepended parent is a pinned anchor: keep it through the C-2b trim.
     pinnedHistoryPrefix: parentMessage ? 1 : 0,
     threadContext: {
       depth: threadPath.length,
@@ -458,10 +356,6 @@ async function buildThreadContext(
   }
 }
 
-/**
- * Build the path from a thread up to its root (channel/scratchpad).
- * Returns entries in order from root to current thread.
- */
 async function buildThreadPath(db: Querier, stream: Stream): Promise<ThreadPathEntry[]> {
   const path: ThreadPathEntry[] = []
   let current: Stream | null = stream
@@ -469,12 +363,6 @@ async function buildThreadPath(db: Querier, stream: Stream): Promise<ThreadPathE
   while (current) {
     let anchorMessage: AnchorMessage | null = null
 
-    // If this is a thread spawned from a message or card, get that anchor. Use
-    // the canonical `findThreadAnchorContext` helper so the same soft-delete
-    // filter that protects `conversationHistory` also scrubs
-    // `threadPath[*].anchorMessage` — otherwise a user-deleted root would be
-    // absent from the AI's conversation but still reach the prompt via the
-    // breadcrumb path — and so card anchors render in the breadcrumb too.
     const message = await findThreadAnchorContext(db, current)
     if (message) {
       const authorName = await resolveAuthorName(db, current.workspaceId, message.authorId, message.authorType)
@@ -501,10 +389,6 @@ async function buildThreadPath(db: Querier, stream: Stream): Promise<ThreadPathE
   return path
 }
 
-/**
- * Resolve participants and their timezone info in a single batch query.
- * Avoids N+1 queries by fetching all members at once.
- */
 async function resolveParticipantsWithTimezones(
   db: Querier,
   workspaceId: string,
@@ -555,28 +439,15 @@ async function resolveAuthorName(
     return member?.name ?? "Unknown"
   }
 
-  // Persona author names are not resolved here; placeholder for now.
   return "Assistant"
 }
 
 const FULL_EXTRACTION_USER_MESSAGES = 3
 
 export interface EnrichAttachmentsOptions {
-  /** The trigger message ID (for determining detail levels) */
   triggerMessageId?: string
 }
 
-/**
- * Enrich messages with attachment context.
- *
- * Detail levels based on message position:
- * - Trigger message + messages after it: full extraction (summary + fullText)
- * - Last N user messages before trigger: full extraction
- * - Older messages: summary only
- *
- * Pixels are never loaded here: the extraction text is what the agent reads,
- * and `read_attachment` is the one path to the image itself.
- */
 export async function enrichMessagesWithAttachments(
   db: Querier,
   workspaceId: string,
@@ -640,11 +511,9 @@ export async function enrichMessagesWithAttachments(
     const attachmentContexts: AttachmentContext[] = attachments.map((attachment) => {
       const extraction = extractionsByAttachment.get(attachment.id)
 
-      // For large PDFs, don't include full text (use read_attachment tool instead)
       const isLargePdf =
         extraction?.sourceType === ExtractionSourceTypes.PDF && extraction?.pdfMetadata?.sizeTier === PdfSizeTiers.LARGE
 
-      // For large Excel workbooks, don't include full text (use read_attachment tool instead)
       const isLargeExcel =
         extraction?.sourceType === ExtractionSourceTypes.EXCEL &&
         extraction?.excelMetadata?.injectionStrategy === InjectionStrategies.SUMMARY

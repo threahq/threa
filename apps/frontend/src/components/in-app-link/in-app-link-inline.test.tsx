@@ -53,9 +53,6 @@ function renderMessageLink(streamId: string) {
 describe("InAppLinkInline (message chip)", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    // The chip resolves the viewer via auth; stub it so the component tree
-    // doesn't require an AuthProvider. The backend-resolve tests below seed no
-    // local event, so the message falls through to the mocked backend resolve.
     vi.spyOn(currentUserModule, "useCurrentWorkspaceUserId").mockReturnValue("user_viewer")
   })
 
@@ -70,7 +67,6 @@ describe("InAppLinkInline (message chip)", () => {
 
     renderMessageLink("stream_dm")
 
-    // One end-truncated label so pending and resolved truncate identically.
     const chip = await screen.findByText("Pierre Boberg to Kristoffer Remback")
     expect(chip.closest("a")).toHaveAttribute("href", `${origin}/w/ws_1/s/stream_dm?m=msg_1`)
   })

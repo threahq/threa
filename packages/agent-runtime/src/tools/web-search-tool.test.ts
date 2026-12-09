@@ -39,10 +39,6 @@ describe("web-search-tool", () => {
     ])
   })
 
-  // Tool definitions render ahead of the system prompt in the prompt-cache
-  // prefix: any per-request value in a description or promptBlock invalidates
-  // the cached prefix on every call, silently dropping the hit rate to zero
-  // for the entire toolset. Guards against reintroducing the invocation time.
   it("should produce a byte-identical definition across differing invocation times", () => {
     const define = (currentTime: string) => {
       const t = createWebSearchTool({
@@ -74,9 +70,6 @@ describe("web-search-tool", () => {
   })
 
   it("reports a graceful stop (not a timeout) when the session signal aborts", async () => {
-    // Reject with the aborted signal's reason, as a real fetch does — the reason
-    // is the plain "user_abort" string, NOT an AbortError-named error, so a catch
-    // that keyed on `error.name` would miss it and fall through to a generic error.
     globalThis.fetch = mock((_url: string, options: RequestInit) =>
       Promise.reject(options.signal?.reason ?? new Error("aborted"))
     ) as unknown as typeof fetch

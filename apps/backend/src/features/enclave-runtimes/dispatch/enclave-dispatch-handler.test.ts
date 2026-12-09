@@ -8,10 +8,6 @@ import { StreamRepository } from "../../streams"
 import { EnclaveInvocationsRepository } from "../invocations-repository"
 import { EnclaveDispatchHandler } from "./enclave-dispatch-handler"
 
-// The enclave only auto-replies when companion mode is ON. "Quiet" (off) keeps
-// the encrypted scratchpad a silent dump — the enclave actor stays invited but
-// no turn is dispatched. Threads inherit the root scratchpad's mode live.
-
 const EVENT = { id: 1n, eventType: "message:created", payload: {} }
 
 function arrange(streamById: Record<string, unknown>) {

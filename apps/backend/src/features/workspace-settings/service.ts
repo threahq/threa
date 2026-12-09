@@ -7,7 +7,6 @@ import { type WorkspaceSettings, type UpdateWorkspaceSettingsInput, DEFAULT_WORK
 import type { ModelRegistry } from "@threahq/agent-runtime"
 import { HttpError } from "../../lib/errors"
 
-/** Merge sparse overrides onto code defaults to produce full settings. */
 function mergeOverrides(workspaceId: string, overrides: Array<{ key: string; value: unknown }>): WorkspaceSettings {
   const result: WorkspaceSettings = {
     workspaceId,
@@ -57,17 +56,11 @@ export class WorkspaceSettingsService {
     private modelRegistry: ModelRegistry
   ) {}
 
-  /** Get workspace settings, merging overrides with defaults. */
   async getSettings(workspaceId: string): Promise<WorkspaceSettings> {
-    // Single query, INV-30
     const overrides = await WorkspaceSettingsRepository.findOverrides(this.pool, workspaceId)
     return mergeOverrides(workspaceId, overrides)
   }
 
-  /**
-   * Update workspace settings. Only values differing from defaults are stored;
-   * setting a value back to the default clears the override.
-   */
   async updateSettings(workspaceId: string, updates: UpdateWorkspaceSettingsInput): Promise<WorkspaceSettings> {
     await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId)
     this.assertDelegableModels(updates.subagentModels)
@@ -83,21 +76,12 @@ export class WorkspaceSettingsService {
       const overrides = await WorkspaceSettingsRepository.findOverrides(client, workspaceId)
       const settings = mergeOverrides(workspaceId, overrides)
 
-      // Broadcast to the workspace room so every member's bootstrap cache (and
-      // thus schedule-aware presets) picks up the new default without waiting
-      // for a reconnect. Written in the same transaction as the override (INV-7).
       await OutboxRepository.insert(client, "workspace_settings:updated", { workspaceId, settings })
 
       return settings
     })
   }
 
-  /**
-   * The delegable set is checked against the model registry on write as well as
-   * on every tool call: an id that isn't a chat model in `models.yaml` can
-   * never be delegated to, so storing it would be a setting that silently does
-   * nothing.
-   */
   private assertDelegableModels(models: string[] | undefined): void {
     if (!models) return
     const unknown = models.filter((model) => !this.modelRegistry.isChatModel(model))

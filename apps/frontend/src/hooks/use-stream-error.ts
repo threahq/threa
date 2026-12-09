@@ -21,11 +21,6 @@ function getErrorType(status: number): StreamErrorType {
   }
 }
 
-/**
- * Consolidates stream error checking from multiple sources.
- * Checks coordinated loading errors first (already fetched), then falls back to direct query errors.
- * Returns appropriate error type for 404/403, or generic "error" for other failures.
- */
 export function useStreamError(streamId: string | undefined, queryError?: Error | null): StreamError | null {
   const coordinatedError = useCoordinatedLoading((loading) => (streamId ? loading.getStreamError(streamId) : undefined))
   const syncError = useSyncError(streamId ? `stream:${streamId}` : "__no_stream__")
@@ -38,7 +33,6 @@ export function useStreamError(streamId: string | undefined, queryError?: Error 
       }
     }
 
-    // Check coordinated loading errors first (faster path, already fetched)
     if (coordinatedError) {
       return {
         type: getErrorType(coordinatedError.status),
@@ -46,7 +40,6 @@ export function useStreamError(streamId: string | undefined, queryError?: Error 
       }
     }
 
-    // Fallback to direct query error
     if (queryError) {
       if (ApiError.isApiError(queryError)) {
         return {
@@ -54,7 +47,6 @@ export function useStreamError(streamId: string | undefined, queryError?: Error 
           status: queryError.status,
         }
       }
-      // Non-API errors (network failures, etc.) - treat as generic error
       return { type: "error", status: null }
     }
 

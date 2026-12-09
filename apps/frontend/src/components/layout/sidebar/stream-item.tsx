@@ -71,15 +71,6 @@ import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 
 export type BoardTileState = "included" | "excluded" | "neutral"
 
-/**
- * The board-mode tri-state affordance drawn over a stream row's tile corner
- * (INV-21 — absolutely positioned, zero layout shift). `included` shows a filled
- * check, `excluded` a ban badge (both always visible as state); `neutral` shows
- * a plus that reveals on hover/touch (the `reveal-actions` pattern). Clicking
- * always toggles include additively — exclude lives in the context menu. It is
- * a SIBLING of the row's `<Link>` (a button may not nest inside an anchor), so
- * the caller positions it over the tile via `className`.
- */
 export function BoardTileToggle({
   state,
   streamName,
@@ -114,13 +105,6 @@ export function BoardTileToggle({
   )
 }
 
-/**
- * Row-level Inbox clear control: revealed over the label column, whose stack
- * yields to it ({@link StreamRowTrailing}), so hover never shifts the row
- * (INV-21). `keyHint` is the effective binding's formatted display string
- * (see `getEffectiveKeyBinding`/`formatKeyBinding`); omitted when the viewer
- * disabled or unbound the shortcut.
- */
 export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void; keyHint?: string }) {
   return (
     <Tooltip>
@@ -149,12 +133,6 @@ export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void;
   )
 }
 
-/**
- * Right end of a sidebar row's title line. The label stack comes last in a
- * minimum-width, right-aligned slot, kept even when empty, so every row's
- * labels share one column whatever sits beside them. The stack yields to the
- * row's Settle button, which reveals over that column.
- */
 export function StreamRowTrailing({
   streamId,
   mentionCount,
@@ -171,7 +149,6 @@ export function StreamRowTrailing({
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
       {children}
-      {/* Not on the active stream — its composer already shows the draft. */}
       {hasDraft && !isActive && <DraftIndicator />}
       <MentionIndicator count={mentionCount} />
       <span className="reveal-yield flex min-w-3.5 justify-end">
@@ -181,10 +158,6 @@ export function StreamRowTrailing({
   )
 }
 
-/**
- * What a row swiped right uncovers: the Settle check, filling only the strip the
- * row has slid off so it never shows through the row itself.
- */
 export function InboxRowSwipeReveal({ active, locked }: { active: boolean; locked: boolean }) {
   if (!active) return null
   return (
@@ -199,13 +172,6 @@ export function InboxRowSwipeReveal({ active, locked }: { active: boolean; locke
   )
 }
 
-/**
- * The board-mode row preview line: the stream's topic tally in place of the last
- * message ("14 topics", "No topics yet" at zero). Same size/truncation as the
- * message preview it replaces so swapping in board mode shifts nothing (INV-21).
- * `null` stats = the single aggregation hasn't resolved yet; render nothing
- * rather than flash "No topics".
- */
 export function BoardStatsLine({ stats }: { stats: BoardStreamStats | null }) {
   if (!stats) return null
   if (stats.topics === 0) {
@@ -218,7 +184,6 @@ export function BoardStatsLine({ stats }: { stats: BoardStreamStats | null }) {
   )
 }
 
-/** Dense board rows have no second line, so the topic tally rides beside the badges. */
 export function BoardTopicCount({ stats }: { stats: BoardStreamStats | null }) {
   if (!stats || stats.topics === 0) return null
   const label = `${stats.topics} ${stats.topics === 1 ? "topic" : "topics"}`
@@ -235,36 +200,12 @@ interface StreamItemAvatarProps {
   avatarUrl?: string
   avatarAlt?: string
   badge?: { icon: typeof Hash; color: string } | null
-  /**
-   * Optional top-right overlay used to surface stream metadata that isn't tied
-   * to the thread-root signal — e.g. the AI companion indicator on scratchpads.
-   * Renders as a small bordered circle, independent of `badge` (top-left).
-   */
   decoration?: { icon: typeof Hash; color: string; ariaLabel?: string } | null
-  /**
-   * True while an agent session is running in this stream (or one of its
-   * threads). Renders a pulsing dot in the top-right slot, taking precedence over
-   * `decoration` — a transient "working now" signal outranks the static companion
-   * marker for the duration of the run.
-   */
   agentActive?: boolean
-  /**
-   * True while a call is live in this stream. Renders a phone dot in the top-right
-   * slot, taking precedence over BOTH `agentActive` and `decoration` (roadmap 1.4)
-   * — a live call is the more time-sensitive signal (you can still join it), so
-   * the call dot wins over the agent-working dot at this one contested slot.
-   */
   callActive?: boolean
-  /** 20px tile for the dense pointer-device rows; the default 32px tile keeps touch targets tall. */
   dense?: boolean
 }
 
-/**
- * The pulsing "agent working" dot for the avatar's top-right slot — same radar
- * pulse the timeline session card uses (`animate-activity-pulse`, agent accent).
- * Absolutely positioned like {@link AvatarDecoration}, so toggling it shifts
- * nothing (INV-21).
- */
 export function AgentActivityDot() {
   return (
     <span
@@ -278,11 +219,6 @@ export function AgentActivityDot() {
   )
 }
 
-/**
- * The live-call dot for the avatar's top-right slot (roadmap 1.4). A pulsing
- * green dot, positioned identically to {@link AgentActivityDot} so toggling it
- * shifts nothing (INV-21). It wins the slot over the agent dot — see `callActive`.
- */
 export function CallActivityDot() {
   return (
     <span
@@ -296,14 +232,6 @@ export function CallActivityDot() {
   )
 }
 
-/**
- * The preview-line takeover shown while an agent works: spinner + `{label}` in
- * the agent accent, replacing the last-message preview for the run's duration.
- * Same text size/height as {@link StreamItemPreview} so the swap shifts nothing
- * (INV-21). Title-only rows skip it: the avatar's working dot carries the
- * signal. The spinning Loader2 is the app's one "working" glyph — the session
- * card, header chip, and follow pill all use it.
- */
 export function AgentActivityPreviewLine({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-1.5 text-xs text-primary">
@@ -313,7 +241,6 @@ export function AgentActivityPreviewLine({ label }: { label: string }) {
   )
 }
 
-/** The preview-line label for a stream's running sessions ("Ada is working…"). */
 export function agentActivityLabel(personaName: string | undefined, count: number): string {
   if (count > 1) return `${count} agents working…`
   return `${personaName ?? "Agent"} is working…`
@@ -331,14 +258,10 @@ export function StreamItemAvatar({
   dense = false,
 }: StreamItemAvatarProps) {
   const tileSize = dense ? "w-5 h-5 rounded-md [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-lg"
-  // The one contested top-right slot: a live call wins over an agent-working
-  // signal, which in turn wins over the static companion decoration (INV-21:
-  // all three occupy the same absolute footprint, so swaps shift nothing).
   let slot = null
   if (callActive) slot = <CallActivityDot />
   else if (agentActive) slot = <AgentActivityDot />
   else if (decoration) slot = <AvatarDecoration {...decoration} />
-  // Thread-of-DM: thread icon as main content, avatar as small badge overlay
   if (badge && avatarUrl) {
     return (
       <div className={cn(tileSize, "flex items-center justify-center flex-shrink-0 relative bg-muted")}>
@@ -412,12 +335,6 @@ interface StreamItemPreviewProps {
   compact: boolean
   showPreviewOnHover: boolean
   isTouch: boolean
-  /**
-   * E2E streams: sidebar previews are public surfaces, so we never decrypt
-   * here. Phase 3.5 keeps ciphertext at rest and routes decryption through
-   * the per-message render hook — show a sentinel in the sidebar so the
-   * placeholder zero-width-space wire content never leaks.
-   */
   e2eEnabled?: boolean
 }
 
@@ -430,7 +347,6 @@ export function StreamItemPreview({
   isTouch,
   e2eEnabled,
 }: StreamItemPreviewProps) {
-  // A full row always keeps its second line so every row, and the agent-working takeover, is one height.
   if (!preview?.content) return compact ? null : <div aria-hidden className="h-4" />
 
   const hoverPreview = compact && showPreviewOnHover && !isTouch
@@ -462,29 +378,14 @@ interface StreamItemProps {
   isActive: boolean
   unreadCount: number
   mentionCount: number
-  /** A thread's root stream, when the sidebar holds it. */
   threadRoot?: StreamItemData | null
-  /** Show compact view (title only, no preview) */
   compact?: boolean
-  /** Show preview on hover when compact (only works with compact=true) */
   showPreviewOnHover?: boolean
-  /**
-   * A trailing "· home" hint naming where this stream lives (its custom section
-   * or pinned label). Set only in the Unread section, where a row is drawn out of
-   * its home — so the viewer still sees where it belongs without a duplicate row.
-   */
   homeHint?: string
-  /** Board-mode descriptor when on `/board` (flag on); `null`/absent in chats
-   *  mode, where every board branch below is skipped and the row is unchanged. */
   boardMode?: SidebarBoardMode | null
-  /** True in the Inbox section (chats mode only — board mode never sets this). */
   isInboxRow?: boolean
-  /** Clear this stream from the Inbox. Set only alongside `isInboxRow`. */
   onClearFromInbox?: () => void
-  /** Pointer hover/leave on an Inbox row, for the clear shortcut's hovered-row tracking. */
   onInboxHoverChange?: (hovering: boolean) => void
-  /** Formatted effective binding for the clear-inbox shortcut, shown as the row
-   *  Clear button's tooltip hint. Set only alongside `isInboxRow`. */
   clearInboxKeyHint?: string
 }
 
@@ -520,28 +421,19 @@ export function StreamItem({
     [stream.held, boardMode, workspaceId, stream.id]
   )
   const onClearRow = isInboxRow ? onClearFromInbox : onClearHeldThread
-  // Held: sitting in the Inbox, or a read thread kept in its section, with
-  // nothing new to read — dimmed until cleared.
   const isHeld = (!!isInboxRow && !hasUnread) || !!onClearHeldThread
   const preview = stream.lastMessagePreview
   const isVirtualDraft = isDraftId(stream.id)
   const agentSessions = useAgentActivityForStream(workspaceId, stream.id)
   const agentActive = agentSessions.length > 0
-  // A live call keys on the sidebar root (a call is anchored to a channel/DM
-  // root; threads carry no calls in v1). The call dot wins the slot over the
-  // agent dot (roadmap 1.4).
   const callStreamId = stream.type === StreamTypes.THREAD && stream.rootStreamId ? stream.rootStreamId : stream.id
   const callActive = useActiveCallsForStream(workspaceId, callStreamId).length > 0
 
-  // Per-type glyph + tile tint, shared with the board card (single source of
-  // truth so the two surfaces can't drift). A DM overlays the peer avatar below.
   const { Icon: TypeIcon, tileClassName } = streamTypeVisual(stream.type)
   const avatar = { icon: <TypeIcon className="h-3.5 w-3.5" />, className: tileClassName }
   const name = streamLabel(stream, "sidebar")
   const dmPeerAvatar = stream.dmPeerUserId ? getActorAvatar(stream.dmPeerUserId, "user") : null
 
-  // A nested thread sits right under its root's row, so neither the "· #root"
-  // hint nor the root-type badge adds anything there.
   const isTreeChild = !!stream.treeParentId
   const threadRootContext = threadRoot && !isTreeChild ? streamLabel(threadRoot, "sidebar") : null
 
@@ -551,10 +443,6 @@ export function StreamItem({
     return config ?? null
   })()
 
-  // Board scoping is root-oriented (`?in=` matches root ids), so a thread focuses
-  // its root, not itself. E2E streams are never on the board (extraction skips
-  // them) and threads aren't scopable rows, so the tri-state tile control is
-  // limited to non-thread, non-E2E rows; both still keep "Open timeline".
   const isE2e = !!stream.e2eEnabled
   const boardScopeId = boardScopeStreamId(stream)
   const boardScopable = !!boardMode && stream.type !== StreamTypes.THREAD && !isE2e
@@ -646,9 +534,6 @@ export function StreamItem({
             onSelect: () => setSectionPickerOpen(true),
           },
         ]
-    // Clear and board mode are mutually exclusive (isInboxRow is forced false and
-    // held threads skip Clear whenever boardMode is set), so this never collides
-    // with boardActions.
     const withClear = onClearRow
       ? [{ id: "clear-inbox", label: "Settle", icon: Check, onSelect: onClearRow } satisfies SidebarActionItem, ...base]
       : base
@@ -694,17 +579,11 @@ export function StreamItem({
       collapseOnMobile,
       onSwipeRight: onClearRow,
     })
-  // Presentation (select-none, right-click suppression, hover preview) follows
-  // the active input; the long-press gesture follows touch capability above.
   const isTouchInput = useInputMode() === "touch"
 
-  // Pointer devices get 32px single-line rows; the hover card carries the preview.
-  // Touch keeps tall rows. Board mode's topic tally moves inline (BoardTopicCount).
   const dense = compact && !isTouchInput
   const hover = useSidebarHoverIntent(dense && !isVirtualDraft)
   const showHoverPreview = compact && showPreviewOnHover && !dense && !isTouchInput && !!preview?.content
-  // Non-null only while the quick-jump modifier is held and this row is one of
-  // the first nine. It takes over the "…" menu's slot below.
   const quickJump = useQuickJumpSlot(stream.id)
   const pickRow = useStreamRowPick()
 
@@ -728,12 +607,6 @@ export function StreamItem({
     )
   }
 
-  // In board mode the row's verb changes: the `<Link>` focuses the board on this
-  // stream (INV-40 — a real navigation), while cmd/ctrl-click intercepts into an
-  // additive include. A muted/E2E row swaps its message preview for a board status
-  // line; both, plus excluded, dim the row. An E2E row has no board cards
-  // (extraction skips it), so its Link opens the timeline rather than focusing an
-  // empty scope — the same escape hatch the context menu carries.
   const timelineHref = `/w/${workspaceId}/s/${stream.id}`
   const rowTo = boardMode && !isE2e ? boardMode.focusHref(boardScopeId) : timelineHref
   const handleRowClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -746,18 +619,11 @@ export function StreamItem({
     handleClick(e)
     pickRow(e, stream.id)
   }
-  // An explicit `?in=` scope overrides a board mute (the server's mute-skip
-  // rule), so a muted-but-focused row must read as on the board — the muted
-  // dim + status line yield to the include state. E2E and excluded rows can't
-  // be included (not scopable / mutually exclusive), so only mute needs the guard.
   let boardStatusLine: string | null = null
   if (isE2e && boardMode) boardStatusLine = "Not on the board"
   else if (boardMuted && !boardIncluded) boardStatusLine = "Muted on the board"
   const boardDimmed = boardExcluded || (boardMuted && !boardIncluded) || (isE2e && !!boardMode)
 
-  // The row's second line: a board status line (muted/E2E — takes precedence),
-  // else the board topic stats (board mode), else the agent-working takeover
-  // (chats mode, while a session runs), else the chats-mode message preview.
   let previewNode: ReactNode
   if (dense && boardMode) {
     previewNode = null
@@ -817,9 +683,6 @@ export function StreamItem({
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
                 "flex items-stretch rounded-lg text-sm transition-colors",
-                // The tinted background means exactly one thing: "you are here" — or,
-                // in board mode, "included in the scope". Unread keeps its own
-                // title weight; mentions keep their badge.
                 isActive || boardIncluded ? "bg-primary/10" : "hover:bg-muted/50",
                 boardDimmed && "opacity-50",
                 isTouchInput && canOpenDrawer && "select-none",
@@ -850,17 +713,11 @@ export function StreamItem({
                     showHoverPreview && "group-hover:-translate-y-[0.3125rem]"
                   )}
                 >
-                  {/* Right reserve for the "…" menu; touch skips it — long-press opens the
-                    drawer instead, so a phone spends it on the name. */}
                   <div className={cn("flex items-center gap-2", !isTouchInput && "pr-8")}>
                     <span
                       className={cn(
                         "truncate text-sm",
                         hasUnread ? "font-semibold" : "font-medium",
-                        // The truncation ellipsis inherits the color of this element. When a grey trailing
-                        // context (parent stream, or the Unread "· home" hint) trails the title it's the usual
-                        // cut point, so tint the container grey (and keep the title itself at foreground) so the
-                        // ellipsis matches the text it's shortening.
                         (threadRootContext || homeHint) && "text-muted-foreground/60"
                       )}
                     >
@@ -903,7 +760,6 @@ export function StreamItem({
             </Link>
           </StreamHoverCard>
 
-          {/* Sibling of the Link because a button inside an anchor is invalid. */}
           {boardScopable && (
             <BoardTileToggle
               state={boardTileState}
@@ -913,8 +769,6 @@ export function StreamItem({
             />
           )}
 
-          {/* The number cap takes the "…" menu's slot rather than adding one, so
-              a held modifier never reflows a row (INV-21). */}
           {quickJump ? (
             <QuickJumpCap slot={quickJump.slot} />
           ) : (

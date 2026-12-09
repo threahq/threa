@@ -1,22 +1,9 @@
-/**
- * Shared fixtures for the memo-classifier and memorizer suites: production-
- * shaped message rendering and minimal Conversation/Memo rows built from eval
- * case data.
- */
-
 import { ulid } from "ulid"
 import type { Conversation } from "@threahq/memory"
 import { MemoStatuses, MemoTypes, ConversationStatuses } from "@threahq/types"
 import { renderMessagesXml, type Memo } from "@threahq/memory"
 import type { EvalClassifierMessage, EvalExistingMemo } from "../suites/memo-classifier/types"
 
-/**
- * Render eval-fixture messages through the SAME production renderer the memo
- * pipeline uses (`{ includeIds: true, relativeTo: now }`), so evals can't test a
- * prompt that has drifted from production (INV-45). The fixtures already carry
- * resolved author names, so no DB `Querier` is needed — only production's
- * DB-bound name resolution is skipped, never the wire-format rendering itself.
- */
 export function formatEvalMessages(messages: EvalClassifierMessage[], now: Date): string {
   return renderMessagesXml(
     messages.map((m, i) => ({

@@ -47,10 +47,6 @@ import { DocRepository } from "./repository"
 import { listHostedDocCandidates } from "./hosted-docs"
 import type { DocService } from "./service"
 
-/**
- * Who a doc op acts as: authorized as `principal`, attributed to `actor`, and
- * confined to `hostStreamId`'s docs when set (null reaches any doc the principal can read).
- */
 export interface DocAgentContext {
   workspaceId: string
   hostStreamId: string | null
@@ -58,7 +54,6 @@ export interface DocAgentContext {
   actor: { actorId: string; actorType: AuthorType }
 }
 
-/** A persona turn: authorized as `invokingUserId`, attributed to `personaId`, confined to `hostStreamId`'s docs. */
 export interface DocAgentTurn {
   workspaceId: string
   hostStreamId: string
@@ -66,7 +61,6 @@ export interface DocAgentTurn {
   personaId: string
 }
 
-/** Listing a stream's docs needs its host; reads, writes and creates do not. */
 export type HostedDocAgentContext = DocAgentContext & { hostStreamId: string }
 
 const READ_ONLY_REFUSALS: Partial<Record<StreamReadOnlyReason, DocAgentRefusalCode>> = {
@@ -95,7 +89,6 @@ function refusalFor(error: HttpError): DocAgentAccessRefusal {
   }
 }
 
-/** Access failures come back as results, not HttpErrors, so a tool can hand them to the model. */
 async function orRefusal<T>(run: () => Promise<T>): Promise<T | DocAgentAccessRefusal> {
   try {
     return await run()
@@ -106,7 +99,6 @@ async function orRefusal<T>(run: () => Promise<T>): Promise<T | DocAgentAccessRe
   }
 }
 
-/** For a step after a doc exists: a throw is logged and reported, so the caller can still return the doc's id. */
 async function orLoggedError<T>(
   log: { docId: string; step: string },
   run: () => Promise<T>
@@ -147,7 +139,6 @@ export class DocAgentService {
     this.botChannelService = deps.botChannelService
   }
 
-  /** The doc ops bound to one turn's context; the doc tools take this as their deps. */
   forTurn(turn: DocAgentTurn) {
     const ctx: HostedDocAgentContext = {
       workspaceId: turn.workspaceId,
@@ -169,7 +160,6 @@ export class DocAgentService {
     }
   }
 
-  /** The host's active docs, newest first; `not_found` when the principal cannot read the host. */
   async listDocs(ctx: HostedDocAgentContext): Promise<DocAgentListResult> {
     if (!(await this.canRead(ctx, ctx.hostStreamId))) return { status: "not_found" }
     const candidates = await listHostedDocCandidates(this.pool, ctx.workspaceId, ctx.hostStreamId)
@@ -257,10 +247,6 @@ export class DocAgentService {
     })
   }
 
-  /**
-   * Under `ctx.hostStreamId`, or top-level without one. The title commits with the doc row (blank leaves it
-   * untitled); the body lands as the actor's first write after it.
-   */
   async createDoc(
     ctx: DocAgentContext,
     input: { reason: string; title?: string; markdown?: string; visibility?: Visibility }
@@ -297,7 +283,6 @@ export class DocAgentService {
     }
   }
 
-  /** The block's comment thread, found or created as the principal; the same thread every caller opens on that block. */
   async openSectionThread(
     ctx: DocAgentContext,
     input: { docId: string; blockId: string }
@@ -367,10 +352,6 @@ export class DocAgentService {
     return null
   }
 
-  /**
-   * The doc when this context may read it: under the host when confined, and reachable by the principal.
-   * Unlocked, so a concurrent move can stale the host check; a write's own lock rechecks authority and archive state.
-   */
   private async accessibleDoc(ctx: DocAgentContext, docId: string): Promise<Stream | null> {
     const stream = await StreamRepository.findById(this.pool, ctx.workspaceId, docId)
     if (stream?.type !== StreamTypes.DOC) return null

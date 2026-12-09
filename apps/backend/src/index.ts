@@ -19,10 +19,6 @@ async function shutdown(code: number) {
     process.exit(code)
   }
 
-  // Hard ceiling on graceful shutdown. `stop()` drains the pools, and `pool.end()`
-  // blocks on an unreachable Postgres — that wedged the process half-dead for ~24
-  // min in the 2026-06-19 disk-full incident (no exit, no logs, no supervisor
-  // restart). Past this deadline we force-exit so the supervisor restarts us.
   await runWithShutdownWatchdog({
     timeoutMs: shutdownTimeoutMs,
     shutdown: async () => {

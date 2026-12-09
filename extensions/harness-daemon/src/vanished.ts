@@ -9,14 +9,11 @@ import type { ManagedAgent } from "./types"
 
 export interface VanishedPaneSweepDeps {
   inventory: () => ManagedAgent[]
-  /** Pane per agent id, resolved in one pass so tmux and the link ledger are read once. */
   panes: (agents: ManagedAgent[]) => Map<string, ManagedAgentPane>
 }
 
 export interface VanishedPaneSweepPass {
-  /** Rows whose pane was present at the previous call and is missing now, with the pane last verified as theirs. */
   vanished: Array<{ agent: ManagedAgent; lastPane?: LocalTmuxPane }>
-  /** Rows whose pane is present and verified as theirs. */
   live: Array<{ agent: ManagedAgent; pane: LocalTmuxPane }>
 }
 
@@ -50,17 +47,6 @@ export function defaultVanishedPaneSweepDeps(): VanishedPaneSweepDeps {
   }
 }
 
-/**
- * Notices a managed runtime dying between watch passes. The watcher's other
- * triggers are all external — a supervisor socket reconnect, an unarchive —
- * so a session the kernel or an operator killed at 04:10 stayed dead until
- * one of those happened to fire (06:40 on 2026-09-02). Only present→missing
- * transitions count: the first call records the state the startup
- * reconciliation just produced, and a row the revive path then refuses
- * (archived, occupied, inaccessible) stays missing without being re-reported
- * every minute. Ambiguous and unverified panes count as present, the same
- * reading the revive path takes, because the alternative is a duplicate.
- */
 export function createVanishedPaneSweep(
   deps: VanishedPaneSweepDeps = defaultVanishedPaneSweepDeps()
 ): VanishedPaneSweep {

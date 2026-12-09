@@ -12,36 +12,11 @@ interface SuggestionState<T> {
 }
 
 export interface UseSuggestionConfig<T> {
-  /** TipTap extension name — used to sync popupVisible in editor.storage */
   extensionName: string
-  /**
-   * Get all available items for synchronous, client-side filtering (called via
-   * ref to avoid stale closures). Required unless `searchItems` is provided.
-   */
   getItems?: () => T[]
-  /**
-   * Filter items by query string. Required unless `searchItems` is provided.
-   * Receives the editor so filters can gate on cursor context (e.g. the slash
-   * palette hides whole-message commands unless the `/` opens the message).
-   */
   filterItems?: (items: T[], query: string, editor?: Editor) => T[]
-  /**
-   * Async item source (e.g. server-backed search). When provided, it replaces
-   * the `getItems` + `filterItems` path entirely; the returned promise is handed
-   * straight to TipTap's suggestion plugin, which awaits it before rendering.
-   */
   searchItems?: (query: string) => Promise<T[]>
-  /**
-   * Whether `renderList` shows an empty state, so the popup stays on-screen even
-   * with zero items. When true, `popupVisible` tracks whether the suggestion is
-   * active rather than whether it has items — so `isSuggestionActive` reports the
-   * popup, and Escape dismisses it (instead of blurring the editor) while Enter
-   * is trapped by the picker. Triggers that render nothing on empty results
-   * (mention/channel/slash/emoji) leave this false so zero-result queries don't
-   * block Enter from sending.
-   */
   rendersEmptyState?: boolean
-  /** Render the suggestion list component */
   renderList: (props: {
     ref: RefObject<SuggestionListRef | null>
     items: T[]
@@ -52,7 +27,6 @@ export interface UseSuggestionConfig<T> {
 }
 
 export interface UseSuggestionResult<T> {
-  /** Configuration to pass to the TipTap extension */
   suggestionConfig: {
     items: (props: { query: string }) => T[] | Promise<T[]>
     render: () => {
@@ -62,33 +36,18 @@ export interface UseSuggestionResult<T> {
       onKeyDown: (props: SuggestionKeyDownProps) => boolean
     }
   }
-  /** Call this in your component to render the suggestion popup */
   renderSuggestionList: () => ReactNode
-  /** Whether the suggestion popup is currently active */
   isActive: boolean
-  /** Imperatively close the suggestion popup */
   close: () => void
 }
 
-/**
- * Generic hook for managing TipTap suggestion state.
- * Handles the lifecycle callbacks and portal rendering.
- */
 export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionResult<T> {
   const { extensionName, getItems, filterItems, searchItems, rendersEmptyState, renderList } = config
   const [state, setState] = useState<SuggestionState<T> | null>(null)
   const listRef = useRef<SuggestionListRef>(null)
   const editorRef = useRef<Editor | null>(null)
-  // Tracks the most recently requested async query. TipTap's suggestion plugin
-  // awaits `items()` but does NOT serialize those awaits, so a slower earlier
-  // fetch can resolve after a newer one and overwrite fresh results with stale
-  // (often empty) ones — the empty-state flicker. We drop any `onUpdate` whose
-  // query isn't the latest. Only armed for async sources; sync filtering can't
-  // race so its behavior is unchanged.
   const latestQueryRef = useRef<string | null>(null)
 
-  // Use refs to avoid stale closures in the TipTap callback (captured once at
-  // extension creation time).
   const getItemsRef = useRef(getItems)
   getItemsRef.current = getItems
   const filterItemsRef = useRef(filterItems)
@@ -104,10 +63,6 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
     [extensionName]
   )
 
-  // Stable callback that reads from refs - TipTap captures this at extension
-  // creation time. Async search (when configured) takes precedence over the
-  // sync getItems + filterItems path; the promise is returned as-is so the
-  // suggestion plugin can await it.
   const getSuggestionItems = useCallback(
     ({ query, editor }: { query: string; editor?: Editor }): T[] | Promise<T[]> => {
       const search = searchItemsRef.current
@@ -138,8 +93,6 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
 
   const onUpdate = useCallback(
     (props: SuggestionProps<T>) => {
-      // Drop out-of-order async resolutions: only the latest requested query's
-      // results may update the popup (see latestQueryRef).
       if (searchItemsRef.current && props.query !== latestQueryRef.current) return
       setPopupVisible(props.editor, rendersEmptyState || props.items.length > 0)
       setState({
@@ -160,20 +113,11 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
     [setPopupVisible]
   )
 
-  // Imperative close for when Radix intercepts Escape before TipTap
   const close = useCallback(() => {
     if (editorRef.current) setPopupVisible(editorRef.current, false)
     setState(null)
   }, [setPopupVisible])
 
-  // A pointer down outside both the popup and the editor dismisses the popup
-  // (same contract as use-command-arg-picker). Blur alone never fires TipTap's
-  // onExit — the selection doesn't move — so without this a popup opened by a
-  // typed trigger survives a tap-outside and lingers over whatever replaced
-  // the editor (e.g. the collapsed mobile composer bar, where it swallows the
-  // reopen tap). Capture phase so the popup is gone before the tap's click
-  // lands; taps inside the editor stay with TipTap's own lifecycle, and taps
-  // on a list option pass through to the option's click handler.
   const isActive = state !== null
   useEffect(() => {
     if (!isActive) return

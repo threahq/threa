@@ -4,7 +4,6 @@ import type { MemoryMode } from "@threahq/types"
 import type { UserPrincipal } from "../auth/key-service"
 import { ChannelRepository, type Channel } from "./repository"
 
-/** Anyone with access to a container switches its memory for the whole workspace. */
 export class ChannelService {
   private readonly pool: Pool
   private readonly host: MemoryHost

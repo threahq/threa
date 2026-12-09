@@ -15,12 +15,6 @@ import {
   getCachedWorkspaceTables,
 } from "@/stores/workspace-store"
 
-/**
- * Two accounts, one workspace, one stream. Everything below is the same key
- * under both accounts — which is the point: the shared Dexie registries are
- * keyed by stream/workspace id, so only the account database they read from
- * tells them apart.
- */
 const WS = "ws_shared"
 const STREAM = "stream_shared"
 
@@ -108,7 +102,6 @@ function userRow() {
   } as never
 }
 
-/** What an account switch does to this layer: repoint the shared `db` handle. */
 function switchTo(database: ThreaDatabase): void {
   setActiveDb(database)
 }
@@ -142,16 +135,12 @@ describe("shared Dexie registries across an account switch", () => {
   it("does not hand the next account the previous account's card messages, thread rails included", async () => {
     await dbA.events.bulkPut([event("m1", "A's opening"), event("r1", "A's thread reply", "stream_thread_a")])
     await dbA.streams.put(thread("stream_thread_a", "m1"))
-    // Same message id, same stream, different account — the sharpest form of
-    // the shared key: only the database distinguishes the two rows.
     await dbB.events.put(event("m1", "B's opening"))
 
     const post = makePost(["m1", "r1"], "m1")
     const a = renderHook(() => useBoardCardMessages(post))
     await waitFor(() => expect(a.result.current.openingMessage?.contentMarkdown).toBe("A's opening"))
     await waitFor(() => expect(a.result.current.replies.map((m) => m.id)).toEqual(["r1"]))
-    // The rail's 5s teardown grace outlives the switch, so A's entries are still
-    // in memory when B mounts — the exact window the id-only key leaked through.
     a.unmount()
 
     switchTo(dbB)
@@ -195,9 +184,6 @@ describe("seedCacheFromIdb ownership", () => {
     await dbA.workspaces.put(workspaceRow())
     await dbA.workspaceUsers.put(userRow())
 
-    // The switch lands while the IDB reads are in flight. `cacheVersion` is
-    // cleared per account, so it reads 0 before and after (ABA) — only the
-    // captured database tells the seed its account moved on.
     const pending = seedCacheFromIdb(WS)
     switchTo(dbB)
     resetWorkspaceStoreCache()

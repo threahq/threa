@@ -8,7 +8,6 @@ const CARD_MESSAGE_LIMIT = 8
 export interface HoverCardMessage {
   messageId: string
   sequence: bigint
-  /** The `message_created` row; edits and reactions are patched onto its payload as they sync. */
   event: StreamEvent
 }
 
@@ -18,11 +17,6 @@ function isCardMessage(row: CachedEvent): boolean {
   return !!payload?.messageId && !payload.deletedAt
 }
 
-/**
- * A stream's latest messages, read through the timeline's own `useStreamEvents`:
- * the socket keeps the rows current and the sync engine warms the history before a
- * card opens, so reading never fetches. `undefined` until the first read resolves.
- */
 export function useHoverCardMessages(workspaceId: string, streamId: string): HoverCardMessage[] | undefined {
   const events = useStreamEvents(workspaceId, streamId)
   return useMemo(() => {

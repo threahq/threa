@@ -2,25 +2,11 @@ import type { JSONContent } from "@threahq/types"
 import { collectUnresolvedChannelLinkSlugs, collectUnresolvedMentionSlugs } from "@threahq/prosemirror"
 import { sql } from "../../db"
 import { chunkIds, registerBackfill, type BackfillContext } from "@threahq/backend-common"
-// Barrel import (INV-52). The messaging barrel exports `deriveContentMarkdown`
-// before `EventService`, so this resolves cleanly despite the messaging↔mentions
-// cycle (event-service imports this feature's resolver) — the binding is only
-// used at runtime inside `processChunk`, never at module init.
 import { deriveContentMarkdown } from "../messaging"
 import { applyMentionResolution, buildMentionResolutionMaps, type MentionResolutionMaps } from "./resolution"
 
 export const MENTION_BACKFILL_NAME = "mention-actor-refs"
 
-/**
- * Tables holding ProseMirror `contentJson` that may carry unresolved mention /
- * channelLink ids (INV-64). Each entry knows how to list its candidate ids and
- * how to read/write a row's `content_json`.
- *
- * E2E rows are excluded by `e2e_version IS NULL` (messages, and
- * `message_versions` through its parent message) or by `content_json IS NULL`
- * (drafts null it when sealed). `scheduled_messages` has no E2E variant, so
- * `content_json` is always plaintext there.
- */
 type BackfillTable = "messages" | "message_versions" | "scheduled_messages" | "drafts"
 
 interface MentionBackfillChunk {
@@ -84,11 +70,6 @@ function selectRowsQuery(table: BackfillTable, workspaceId: string, ids: string[
   `
 }
 
-/**
- * Pure per-batch rewrite: gather the resolution result for every row using the
- * prebuilt maps and return only the rows that actually changed. Factored out so
- * the rewrite logic is testable without a database.
- */
 export function resolveContentRows(
   rows: ContentRow[],
   maps: MentionResolutionMaps
@@ -96,8 +77,6 @@ export function resolveContentRows(
   const updates: Array<{ id: string; contentJson: JSONContent; contentMarkdown: string }> = []
   for (const row of rows) {
     const { contentJson, changed } = applyMentionResolution(row.content_json, maps)
-    // Re-derive markdown so the stored wire form (`[@slug](user:usr_x)`) stays
-    // consistent with the rewritten JSON — the id now rides on the markdown too.
     if (changed) updates.push({ id: row.id, contentJson, contentMarkdown: deriveContentMarkdown(contentJson) })
   }
   return updates
@@ -144,8 +123,6 @@ async function processChunk(
 
   const updates = resolveContentRows(rows, maps)
   if (updates.length > 0) {
-    // One set-based UPDATE per chunk (INV-56) instead of a round-trip per row:
-    // unnest the parallel id / content arrays and join them back onto the table.
     const updateIds = updates.map((u) => u.id)
     const updateJson = updates.map((u) => JSON.stringify(u.contentJson))
     const updateMarkdown = updates.map((u) => u.contentMarkdown)

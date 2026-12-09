@@ -13,7 +13,6 @@ interface DocMovedEventProps {
   streamId: string
 }
 
-/** A host timeline's row for `doc:moved`, read from this host's side: moved to the other host, or here from it. */
 export function DocMovedEvent({ event, workspaceId, streamId }: DocMovedEventProps) {
   const payload = event.payload as Partial<DocMovedEventPayload> | undefined
   const docId = payload?.docId ?? ""

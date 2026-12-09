@@ -21,19 +21,13 @@ export interface StreamContextFeedFilters {
   workspaceId: string
   rootStreamId: string
   streamId: string
-  /** Memo landmarks show only the memos this user reads. */
   viewerUserId: string
   scope: StreamContextScope
   category?: ContextCategory
-  /** Multi-category narrowing (the Agent chip's two categories). Applied on top
-   *  of `category`, which stays the single-category form the occurrences read
-   *  requires. */
   categories?: ContextCategory[]
   queryText?: string
   authorId?: string
-  /** Exclusive upper bound on `occurred_at`. */
   before?: Date
-  /** Inclusive lower bound on `occurred_at`. */
   after?: Date
 }
 
@@ -50,7 +44,6 @@ export interface ListOccurrencesParams extends StreamContextFeedFilters {
 }
 
 export interface StreamContextFeedRow extends StreamContextItem {
-  /** Keyset position — full-precision `occurred_at` text, never `occurredAt`'s ms-truncated form. */
   cursorOccurredAtKey: string
   id: string
 }
@@ -179,12 +172,6 @@ function detailFor(row: DbRow): StreamContextItemDetail {
   }
 }
 
-/**
- * The event a row deep-links to when it has no source message: the delegation's
- * created card, the follow-up's scheduled card, the anchor a card-anchored
- * thread hangs under, or a hosted doc's `doc:created` row. Null for every
- * artifact that lives in a message — those jump by `sourceMessageId`.
- */
 function anchorEventIdFor(row: DbRow): string | null {
   if (row.category === "delegation") return row.delegation_event_id
   if (row.category === "follow_up") return row.follow_up_event_id
@@ -220,13 +207,6 @@ function mapRow(row: DbRow): StreamContextFeedRow {
 
 const EPOCH = new Date(0)
 
-/**
- * Scope + filters + the live display joins, as one fragment. Every read path
- * (feed, counts, occurrences) starts from this so a filter can never apply on
- * one and silently not on another — the free-text predicate reaches into the
- * joined columns, so the joins have to precede the filters, and the collapse
- * has to follow both.
- */
 function scopedSql(filters: StreamContextFeedFilters, extra?: { groupKey?: string }) {
   const isTree = filters.scope === "tree"
   const queryText = filters.queryText?.trim()
@@ -364,12 +344,6 @@ function scopedSql(filters: StreamContextFeedFilters, extra?: { groupKey?: strin
 }
 
 export const StreamContextReadRepository = {
-  /**
-   * Collapsed feed: one row per (category, group_key), the newest occurrence,
-   * carrying how many occurrences it stands for. Filters run inside `scoped`,
-   * before the collapse and before the keyset, so a cursor is only ever valid
-   * for the filter set that produced it.
-   */
   async listFeed(db: Querier, params: ListFeedParams): Promise<StreamContextFeedRow[]> {
     const scoped = scopedSql(params)
     const cursor = params.cursor
@@ -394,7 +368,6 @@ export const StreamContextReadRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Whole-scope counts over the collapsed set — distinct artifacts, not occurrences. */
   async countsByCategory(db: Querier, filters: StreamContextFeedFilters): Promise<Record<ContextCategory, number>> {
     const scoped = scopedSql(filters)
     const result = await db.query<{ category: string; count: number }>(composeSql`
@@ -413,11 +386,7 @@ export const StreamContextReadRepository = {
     return counts
   },
 
-  /** The uncollapsed occurrences of one artifact, same ordering and same live joins. */
   async listOccurrences(db: Querier, params: ListOccurrencesParams): Promise<StreamContextFeedRow[]> {
-    // Same filters as the feed: `occurrenceCount` is counted over the filtered
-    // set, so an expansion that ignored them would return more rows than the
-    // number the user clicked.
     const scoped = scopedSql({ ...params, category: params.category }, { groupKey: params.groupKey })
     const cursor = params.cursor
     const result = await db.query<DbRow>(composeSql`

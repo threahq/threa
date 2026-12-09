@@ -1,6 +1,5 @@
 name: Production Images
 
-# CI calls this for PR release verification; main source selection remains here.
 on:
   workflow_call:
     inputs:

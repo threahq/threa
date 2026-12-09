@@ -77,8 +77,6 @@ function makeClient(initial: PersonaConfigResponse) {
   return queryClient
 }
 
-/** Drives `testStreamId` off the config cache exactly like the page does, so the
- *  hook's cache write is what mounts/unmounts the chat surface. */
 function PaneHarness() {
   const { data } = usePersonaConfig(WS, PERSONA)
   return (
@@ -89,7 +87,6 @@ function PaneHarness() {
 }
 
 function renderPane(queryClient: QueryClient) {
-  // The pane header's focus toggle reads key bindings from preferences, not mounted here.
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: null,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
@@ -151,7 +148,6 @@ describe("PersonaTestChatPane", () => {
     await user.click(screen.getByRole("button", { name: "End test chat" }))
 
     await waitFor(() => expect(toastError).toHaveBeenCalled())
-    // Archive failed → pointer kept → chat still mounted, End re-enabled to retry.
     expect(screen.getByTestId("test-chat-surface")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Start test chat" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "End test chat" })).toBeEnabled()

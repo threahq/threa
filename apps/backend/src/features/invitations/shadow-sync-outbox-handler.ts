@@ -7,7 +7,6 @@ import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository } from "../workspaces"
 import { InvitationRepository } from "./repository"
 
-/** Syncs invitation lifecycle events to the control-plane as shadows. */
 export class InvitationShadowSyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly controlPlaneClient: ControlPlaneClient
   private readonly region: string

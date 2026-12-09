@@ -1,9 +1,5 @@
 import type { UserPreferences } from "@threahq/types"
 
-/**
- * Applies user preferences to the DOM.
- * Called on initial load and whenever preferences change.
- */
 export function applyPreferencesToDOM(prefs: UserPreferences) {
   const root = document.documentElement
 
@@ -19,9 +15,6 @@ export function applyPreferencesToDOM(prefs: UserPreferences) {
   root.dataset.fontFamily = prefs.accessibility.fontFamily
 }
 
-/**
- * Gets the resolved theme (light or dark) based on preferences and system settings.
- */
 export function getResolvedTheme(theme: UserPreferences["theme"]): "light" | "dark" {
   if (theme === "system") {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"

@@ -9,29 +9,18 @@ import { diffRange } from "./diff-range"
 const LANGUAGE_LOADED = "languageLoaded"
 const FLUSH = "flush"
 
-// Shiki tokenizes a 2k-char TypeScript block in ~25ms, so edits only map the
-// decorations and the edited blocks are re-tokenized once typing pauses.
 const HIGHLIGHT_DELAY_MS = 150
 
-// Re-tokenizing scales with the block (~80ms at this size); past it a pause in
-// typing would stall the next keystroke, so the block stays plain.
 const MAX_HIGHLIGHT_CHARS = 10_000
 
 interface HighlightState {
   decorations: DecorationSet
-  /** The changed range still carrying mapped, not re-tokenized, decorations. */
   dirty: { from: number; to: number } | null
 }
 
 export const codeBlockHighlightKey = new PluginKey<HighlightState>("codeBlockHighlight")
 
-/**
- * Colours code blocks with the Shiki themes posted messages use. Decorations
- * only carry `--shiki-light` / `--shiki-dark`; the `.shiki` rules in index.css
- * pick between them, so a draft and its sent message look the same.
- */
 export function codeBlockHighlightPlugin(nodeName: string): Plugin<HighlightState> {
-  // Each language is loaded at most once per editor: a failed or unknown one stays plain.
   const requested = new Set<string>()
   let view: EditorView | null = null
   let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +49,6 @@ export function codeBlockHighlightPlugin(nodeName: string): Plugin<HighlightStat
     })
   }
 
-  // Re-decorates every textblock overlapping [from, to]; the rest keep their decoration objects.
   function redecorate(set: DecorationSet, doc: ProseMirrorNode, from: number, to: number): DecorationSet {
     const stale: Decoration[] = []
     const fresh: Decoration[] = []

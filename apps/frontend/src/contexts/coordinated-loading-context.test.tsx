@@ -111,8 +111,6 @@ function installSpies() {
   )
   vi.spyOn(draftStoreModule, "seedDraftCacheFromIdb").mockImplementation(async () => undefined)
   vi.spyOn(draftStoreModule, "hasSeededDraftCache").mockImplementation(() => mockHasSeededDraftCache)
-  // The sealed-name reveal gate reads the current user's session; default to a
-  // no-key (non-E2E) workspace so existing cases are unaffected.
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("user_1")
   vi.spyOn(e2eSessionModule, "useE2eSession").mockImplementation(
     () =>
@@ -149,7 +147,6 @@ async function flushEffects() {
   await act(async () => {
     await Promise.resolve()
   })
-  // The reveal latches a frame after the last participant change.
   if (vi.isFakeTimers()) {
     act(() => {
       vi.advanceTimersToNextFrame()
@@ -217,10 +214,6 @@ describe("CoordinatedLoadingProvider", () => {
   })
 
   it("holds the skeleton until ready instead of blanking when loading finishes first", async () => {
-    // Flicker regression: online, the network query can flip `isLoading` false a
-    // beat before the cached reveal settles `isReady`. The old gate reset the
-    // skeleton on that transition, producing skeleton → blank → content. The
-    // skeleton must stay up until the content is actually ready.
     mockHasSeededWorkspaceCache = true
     mockWorkspace = { id: "workspace_1" }
     mockUsers = [{ id: "user_1", avatarUrl: "https://cdn.example/avatar.png" }]
@@ -229,11 +222,8 @@ describe("CoordinatedLoadingProvider", () => {
     mockMetadata = { id: "workspace_1" }
     mockSidebarConfig = { id: "workspace_1" }
     mockStreamsLoadState = QUERY_LOAD_STATE.READY
-    // Not primed from a prior session and avatars still preloading, so the
-    // reveal can't settle yet (revealReady stays false).
     mockSeedCacheFromIdbResult = false
     const preloadSpy = vi.spyOn(usePreloadImagesModule, "usePreloadImages").mockReturnValue(false)
-    // Drafts still loading keeps the initial load going so the skeleton arms.
     mockHasSeededDraftCache = false
 
     const { rerender } = render(
@@ -248,9 +238,6 @@ describe("CoordinatedLoadingProvider", () => {
     })
     expect(screen.getByTestId("phase").textContent).toBe("skeleton")
 
-    // Loading finishes (drafts seeded) but the reveal still can't settle
-    // (avatars not preloaded, cache not primed) — phase must hold on skeleton,
-    // never regress to the blank "loading" phase.
     mockHasSeededDraftCache = true
     rerender(
       <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
@@ -260,7 +247,6 @@ describe("CoordinatedLoadingProvider", () => {
     await flushEffects()
     expect(screen.getByTestId("phase").textContent).toBe("skeleton")
 
-    // Once the reveal can settle, it goes straight to content.
     preloadSpy.mockReturnValue(true)
     rerender(
       <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
@@ -290,7 +276,6 @@ describe("CoordinatedLoadingProvider", () => {
 
     await flushEffects()
 
-    // IDB primed + stream record exists = ready (useLiveQuery serves events from IDB)
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
@@ -322,9 +307,6 @@ describe("CoordinatedLoadingProvider", () => {
   })
 
   it("waits for the sidebar config before becoming ready (no default-layout flash)", async () => {
-    // Regression: the sidebar renders its DEFAULT layout when no config is
-    // resolved, so revealing before the persisted config loaded flashed the
-    // default sections for a frame before popping to the user's real layout.
     makeReadyWorkspaceState()
     mockSidebarConfig = undefined
     mockSeedCacheFromIdbResult = true
@@ -369,8 +351,6 @@ describe("CoordinatedLoadingProvider", () => {
 
     await flushEffects()
 
-    // IDB is the source of truth — useLiveQuery serves events directly.
-    // No need to wait for bootstrap to confirm preview alignment.
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
@@ -404,7 +384,6 @@ describe("CoordinatedLoadingProvider", () => {
     expect(screen.getByTestId("phase").textContent).toBe("ready")
   })
 
-  /** The reveal phase before any icon decodes, once only the workspace's own icon has, and once the partner's has too. */
   async function revealPhasesAsIconsDecode(primed: boolean) {
     makeReadyWorkspaceState()
     mockSeedCacheFromIdbResult = primed
@@ -530,9 +509,6 @@ describe("CoordinatedLoadingProvider", () => {
   })
 
   it("holds the reveal until an OPEN sealed stream's own name decrypts, then reveals", async () => {
-    // The scoped wait is kept where it's legitimate: when the stream being opened
-    // is itself sealed, hold briefly so its header paints the real name rather than
-    // flashing the placeholder. Only its ONE name is awaited, never the workspace's.
     makeReadyWorkspaceState()
     mockSeedCacheFromIdbResult = true
     mockE2eSessionStatus = "unlocked"
@@ -546,10 +522,8 @@ describe("CoordinatedLoadingProvider", () => {
 
     await flushEffects()
 
-    // The open stream is sealed and its name hasn't decrypted → hold.
     expect(screen.getByTestId("phase").textContent).not.toBe("ready")
 
-    // Its name lands (seeded into the shared cache) → reveal.
     act(() => {
       primeStreamName(streamNameCacheKey("workspace_1", "stream_1", "ct_1"), "Quarterly Plan")
     })
@@ -567,7 +541,6 @@ describe("CoordinatedLoadingProvider", () => {
     makeReadyWorkspaceState()
     mockSeedCacheFromIdbResult = true
     mockE2eSessionStatus = "locked"
-    // A sealed name that can never decrypt while locked must not deadlock the reveal.
     mockStreams = [{ id: "stream_1", e2eEnabled: true, sealedNameCiphertext: "ct_1", sealedNameEnvelope: { v: 1 } }]
 
     render(

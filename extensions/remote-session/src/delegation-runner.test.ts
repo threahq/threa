@@ -109,7 +109,6 @@ function makeRunner(
     client,
     executor,
     claimedByLabel: "Test rig",
-    // Long intervals: tests drive the runner via notifyAvailable(), never timers.
     pollMs: 60 * 60 * 1000,
     heartbeatMs: 60 * 60 * 1000,
     ...opts,
@@ -228,7 +227,6 @@ describe("DelegationRunner", () => {
     await flush()
     runner.stop()
 
-    // Strict serialization: dlg_1 finishes before dlg_2 starts.
     expect(order).toEqual(["start:dlg_1", "end:dlg_1", "start:dlg_2", "end:dlg_2"])
   })
 
@@ -261,7 +259,6 @@ describe("DelegationRunner", () => {
     await flush()
     runner.notifyAvailable({ delegationId: "dlg_nudged" })
     await flush()
-    // Re-nudge for the same id: claim 404s again, but the request is not re-filed.
     runner.notifyAvailable({ delegationId: "dlg_nudged" })
     await flush()
     runner.stop()

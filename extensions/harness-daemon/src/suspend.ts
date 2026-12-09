@@ -7,16 +7,10 @@ import { output, shellQuote } from "./shell"
 import { respawnPane } from "./tmux"
 import type { ManagedAgent } from "./types"
 
-/**
- * What sits in the pane while the session is wound down. A killed pane would
- * take the window with it and lose the operator's place in the session list,
- * and an empty one says nothing about why the agent is gone.
- */
 export function suspendPlaceholderCommand(agent: Pick<ManagedAgent, "name">): string {
   return `printf '%s\\n' ${shellQuote(suspendPlaceholderNotice(agent))}; exec sleep 2147483647`
 }
 
-/** Also how a supervisor recognises the placeholder among the panes, so the two can never drift apart. */
 export function suspendPlaceholderNotice(agent: Pick<ManagedAgent, "name">): string {
   return `harnessd: ${agent.name} is suspended (idle). The next message on its scratchpad resumes it.`
 }
@@ -30,11 +24,9 @@ export interface SuspendOutcome {
 
 export interface SuspendDeps {
   pane: (agent: ManagedAgent) => ManagedAgentPane
-  /** Live Claude processes in a worktree, from the runtime's own registry. */
   sessions: (worktree: string) => ClaudeNativeSession[]
   probe: IdleProbeDeps
   respawn: (paneId: string, cwd: string, command: string) => void
-  /** The session's last published presence, read while it is still running. */
   readPresence: (runtimeSessionId: string) => SessionPresenceSnapshot | undefined
   killWindow: (windowId: string) => void
   persist: (agent: ManagedAgent) => void
@@ -59,18 +51,6 @@ export function defaultSuspendDeps(): SuspendDeps {
   }
 }
 
-/**
- * Wind one idle Claude session down, keeping its row and its window.
- *
- * The order is what makes this safe against the revive sweep and against a
- * turn arriving mid-suspend: the row is marked `suspended` BEFORE anything is
- * killed, so a concurrent revive skips it instead of racing the respawn, and
- * the idle check is repeated after the mark so a session that picked work up
- * in between is rolled back online untouched. A turn that lands in the
- * sub-second between the second check and the kill still loses its wake — it
- * is claimed on the next message, which is why the mark, not the kill, is the
- * commit point.
- */
 export function suspendAgent(
   agent: ManagedAgent,
   deps: SuspendDeps,
@@ -91,10 +71,6 @@ export function suspendAgent(
   if (options.dryRun) return { status: "would suspend", detail: `idle ${Math.round(verdict.idleForMs / 60_000)}m` }
 
   const suspendedAt = new Date(deps.now()).toISOString()
-  // Copied while the session is still alive: the kill below makes it publish
-  // itself offline, and that write deletes the snapshot file it had been
-  // keeping. Absent is a real answer — the hold reports it rather than
-  // inventing capabilities (INV-11).
   const heldPresence = agent.runtimeSessionId ? deps.readPresence(agent.runtimeSessionId) : undefined
   deps.persist({ ...agent, status: "suspended", suspendedAt, heldPresence, updatedAt: suspendedAt })
   const recheck = readIdle(agent.worktree, deps, options.thresholdMs)
@@ -113,11 +89,6 @@ export function suspendAgent(
   return { status: "suspended", detail: `idle ${Math.round(verdict.idleForMs / 60_000)}m` }
 }
 
-/**
- * One live Claude per worktree is the only case a wind-down can reason about:
- * with two, the registry cannot say which one the pane runs, and suspending
- * on the wrong one's idleness kills a working session.
- */
 function readIdle(
   worktree: string,
   deps: SuspendDeps,
@@ -129,14 +100,6 @@ function readIdle(
   return claudeIdleVerdict(sessions[0]!, deps.probe, thresholdMs)
 }
 
-/**
- * Undo the suspension so the row is an ordinary revival candidate again, and
- * leave the note the resumed session briefs itself from.
- *
- * Nothing here starts a runtime: the caller hands the cleared row to the same
- * revive path a vanished pane takes, so a wake and a crash recovery converge
- * on one implementation.
- */
 export function wakeAgent(agent: ManagedAgent, deps: SuspendDeps): ManagedAgent {
   const wokeAt = new Date(deps.now()).toISOString()
   if (agent.runtimeSessionId && agent.suspendedAt) {

@@ -10,19 +10,6 @@ import {
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer"
 import { cn } from "@/lib/utils"
 
-/**
- * Account menu surfaces the signed-in user and the sign-out action behind a
- * deliberate two-step interaction. A bare LogOut icon was too easy to hit by
- * accident — the menu adds the friction without adding ceremony.
- *
- * Two flavours, both rendered conditionally by `BackofficeShell`:
- *
- * - `SidebarUserMenu` lives at the bottom of the desktop sidebar. Click the
- *   avatar+name pill → DropdownMenu opens above it.
- * - `MobileUserMenu` lives at the right of the mobile slim header. Tap the
- *   avatar circle → bottom-sheet Drawer slides up.
- */
-
 interface UserMenuProps {
   email: string | undefined
   name: string | undefined
@@ -35,8 +22,6 @@ function deriveDisplay({ email, name }: { email: string | undefined; name: strin
   const showEmailLine = !!email && email !== display
   return { display, initial, showEmailLine }
 }
-
-// ── Desktop sidebar variant ────────────────────────────────────────────
 
 export function SidebarUserMenu({ email, name, onSignOut }: UserMenuProps) {
   const { display, initial, showEmailLine } = deriveDisplay({ email, name })
@@ -74,8 +59,6 @@ export function SidebarUserMenu({ email, name, onSignOut }: UserMenuProps) {
     </DropdownMenu>
   )
 }
-
-// ── Mobile header variant ──────────────────────────────────────────────
 
 export function MobileUserMenu({ email, name, onSignOut }: UserMenuProps) {
   const [open, setOpen] = useState(false)
@@ -122,8 +105,6 @@ export function MobileUserMenu({ email, name, onSignOut }: UserMenuProps) {
   )
 }
 
-// ── Shared bits ────────────────────────────────────────────────────────
-
 function UserAvatar({ initial, size }: { initial: string; size: "sm" | "md" }) {
   const sizeClass = size === "sm" ? "size-8 text-sm" : "size-9 text-sm"
   return (
@@ -149,8 +130,6 @@ function UserMenuHeader({
   initial: string
   variant?: "menu" | "drawer"
 }) {
-  // The drawer header gets a softer card background since it stands alone in
-  // a sheet rather than at the top of a tight popover.
   const wrapperClass =
     variant === "drawer"
       ? "flex items-center gap-3 rounded-xl bg-muted/60 px-3.5 py-3"

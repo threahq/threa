@@ -34,10 +34,6 @@ describe("channel memory switch", () => {
     return body.results
   }
 
-  /**
-   * Three people; a public channel, a private one of Ada and Bea, a channel shared with another organization, a dm of
-   * Ada and Bea, and a group dm of all three.
-   */
   async function setUpWorkspace() {
     const { workspaceId, integrationKey } = await app.createWorkspace()
     const results = await ingest(integrationKey, [

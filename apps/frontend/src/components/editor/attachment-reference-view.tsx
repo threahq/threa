@@ -42,10 +42,8 @@ function getDisplayText(attrs: AttachmentReferenceAttrs): string {
   return attachmentReferenceLabel(attrs)
 }
 
-// A peer's image can 403 while its bytes are still uploading or being scanned, and no event says when that ends.
 const LOAD_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 15_000, 30_000, 30_000, 30_000, 30_000, 30_000]
 
-/** Retries a failed thumbnail load on a backoff; true once the retries are spent, or at the first failure without them. */
 function useLoadRetries(
   { error, retryLoad }: ReturnType<typeof useThumbnailLoadState>,
   { retry }: { retry: boolean }
@@ -63,8 +61,6 @@ function useLoadRetries(
   return error && retryDelayMs === undefined
 }
 
-// The id is reserved before the bytes land, so the server thumbnail can 404
-// mid-upload; the job's local preview lives until the composer releases it.
 function imageThumbnailSrc(workspaceId: string, attachmentId: string): string {
   return (
     getUploadJobByAttachmentId(attachmentId)?.previewUrl ??
@@ -104,10 +100,6 @@ function InlineImage({
   )
 }
 
-/**
- * An image or video drawn as a doc's media: a lone one keeps its own shape across the full width, one sharing a row
- * is cropped to a tile. A video shows its thumbnail under a play badge, and the badge alone once no thumbnail loads.
- */
 function RowMedia({
   workspaceId,
   attrs,
@@ -119,7 +111,6 @@ function RowMedia({
 }) {
   const video = isVideoAttachment(attrs)
   const load = useThumbnailLoadState()
-  // Until its transcode completes, a video's thumbnail URL serves the video itself, so a retry refetches the video.
   const gaveUp = useLoadRetries(load, { retry: !video })
   const tile = columns > 1
   const src = video
@@ -182,7 +173,6 @@ function AttachmentTooltip({ attrs, children }: { attrs: AttachmentReferenceAttr
   )
 }
 
-/** An editable surface's actions for a reference: open it in the gallery, and switch it between chip and media. */
 function AttachmentActions({
   attrs,
   display,
@@ -202,8 +192,6 @@ function AttachmentActions({
 }) {
   const [open, setOpen] = useState(false)
   const dismissedOutside = useRef(false)
-  // The tooltip wraps only the trigger: focus moving into the portaled content
-  // bubbles through the React tree, and an ancestor tooltip would open on it.
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <AttachmentTooltip attrs={attrs}>
@@ -216,8 +204,6 @@ function AttachmentActions({
       <PopoverContent
         side="top"
         className="flex w-auto gap-1 p-1"
-        // The composer takes typing, a focused trigger does not; an outside
-        // press already put focus where the user meant it.
         onInteractOutside={() => {
           dismissedOutside.current = true
         }}
@@ -232,7 +218,6 @@ function AttachmentActions({
             variant="ghost"
             size="sm"
             onClick={() => {
-              // The gallery takes focus; handing it back to the editor would race it.
               dismissedOutside.current = true
               setOpen(false)
               onOpen()

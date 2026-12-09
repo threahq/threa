@@ -42,12 +42,10 @@ beforeEach(() => {
   resetActiveCallsStore()
   resetWorkspaceStoreCache()
   resetWorkspaceTableRegistry()
-  // The menu reads viewer identity to tell "join" from "take over".
   vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_self" } as ReturnType<typeof authModule.useUser>)
 })
 afterEach(() => vi.restoreAllMocks())
 
-/** Seed the viewer as a workspace user so identity resolves, then put them in the stream's live call. */
 function seedSelfInLiveCall() {
   seedWorkspaceCache("ws_1", {
     workspace: {
@@ -99,9 +97,7 @@ describe("CallStartMenu", () => {
 
   it("disables the trigger while a call is already active (no second start)", () => {
     renderMenu(makeManager())
-    // Idle → enabled.
     expect(screen.getByRole("button", { name: "Start call" })).not.toBeDisabled()
-    // A live call → the trigger disables, so a second concurrent start can't launch.
     act(() => {
       setCallSession({ callId: "call_1", workspaceId: "ws_1", streamId: "stream_1", mode: "video" })
       setCallPhase("connected")
@@ -116,12 +112,7 @@ describe("CallStartMenu — the call is on another device", () => {
     seedSelfInLiveCall()
     renderMenu(manager)
 
-    // No voice/video menu: the running call already decided that, and the only
-    // open question is which device carries it.
     expect(screen.queryByRole("button", { name: "Start call" })).toBeNull()
-    // fireEvent, not userEvent: userEvent's pointer sequence doesn't reach this
-    // button's onClick under jsdom (the Radix triggers above are unaffected — they
-    // act on pointerdown). A real browser click is covered by the calls e2e.
     fireEvent.click(screen.getByRole("button", { name: "Take over call on this device" }))
     await waitFor(() => expect(manager.startCall).toHaveBeenCalled())
 

@@ -97,8 +97,6 @@ describe("AuthLogPoller", () => {
     )
     expect(impersonated.rows[0].impersonator_email).toBe("op@workos.com")
 
-    // Second run: cursor already at the tail, but even a full replay is a no-op
-    // because the repository dedupes on workos_event_id.
     await poller.tick()
     expect(await countRows()).toBe(3)
   })
@@ -107,7 +105,6 @@ describe("AuthLogPoller", () => {
     const { stub, lock, poller } = makeStack()
     await lock.ensureRow()
 
-    // Malformed ipAddress → INET insert throws for this event only.
     stub.pushEvent(
       rawEvent(eventIds[0], "authentication.password_failed", { email: "bad@x.com", ipAddress: "not-an-ip" })
     )
@@ -115,8 +112,6 @@ describe("AuthLogPoller", () => {
 
     await poller.tick()
 
-    // The bad event produced no row, the good one landed, and the cursor moved
-    // past both — the auth trail keeps flowing.
     expect(await countRows()).toBe(1)
     const cursor = await pool.query<{ last_event_id: string | null }>(
       "SELECT last_event_id FROM workos_event_poller_state WHERE name = $1",

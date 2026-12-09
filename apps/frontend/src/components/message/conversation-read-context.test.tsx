@@ -62,7 +62,6 @@ async function seedReadState(
     mutedStreamIds: [],
     _cachedAt: Date.now(),
   })
-  // Root membership (participation only).
   await db.streamMemberships.put({
     id: `${WS}:${ROOT}`,
     workspaceId: WS,
@@ -72,7 +71,6 @@ async function seedReadState(
     joinedAt: "2026-06-01T00:00:00.000Z",
     _cachedAt: Date.now(),
   })
-  // Root read frontier: watermark at sequence 3, read-through timestamp T0.
   await db.streamReadState.put({
     id: `${WS}:${ROOT}`,
     workspaceId: WS,
@@ -97,18 +95,14 @@ describe("useConversationReadController", () => {
     await seedReadState()
     const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
 
-    // Strictly past the watermark sequence (3) → unread.
     await waitFor(() =>
       expect(result.current.value.state(ROOT, "m_reply", "5", "2026-06-22T12:00:00.000Z")).toBe("unread")
     )
-    // At/before the watermark sequence → read.
     expect(result.current.value.state(ROOT, "m_open", "1", "2026-06-22T12:00:00.000Z")).toBe("read")
   })
 
   it("a non-member thread leg resolves through its OWN standalone frontier (lazy-persisted read-state row)", async () => {
     await seedReadState()
-    // The leg's standalone frontier (persisted by the per-stream bootstrap on
-    // open) — watermark at sequence 2. No membership row exists for the leg.
     await db.streamReadState.put({
       id: `${WS}:${THREAD}`,
       workspaceId: WS,
@@ -139,7 +133,6 @@ describe("useConversationReadController", () => {
     })
     const { result } = renderHook(() => useConversationReadController(WS, CONV, ROOT, ME), { wrapper: wrapper() })
 
-    // Frontier before the first message: any sequenced row sits above it.
     await waitFor(() =>
       expect(result.current.value.state(THREAD, "t_first", "1", "2026-06-22T11:00:00.000Z")).toBe("unread")
     )
@@ -153,7 +146,6 @@ describe("useConversationReadController", () => {
     const own = msg({ id: "m_own", authorId: ME, sequence: "5" })
     const other = msg({ id: "m_reply", authorId: OTHER, sequence: "5" })
     await waitFor(() => expect(result.current.hasUnread([other])).toBe(true))
-    // The viewer's own unread-sequence row must not light the dot.
     expect(result.current.hasUnread([own])).toBe(false)
   })
 
@@ -178,8 +170,6 @@ describe("useConversationReadController", () => {
     result.current.value.markReadUpToHere("m_reply")
     expect(markRead).toHaveBeenCalledWith(WS, CONV, "m_reply")
 
-    // The absolute snapshot lands in the overlay (IDB), so the row is now
-    // effectively read and the card unread clears live.
     await waitFor(() => expect(result.current.hasUnread([reply])).toBe(false))
     expect(result.current.value.state(ROOT, "m_reply", "5", reply.createdAt)).toBe("read")
   })
@@ -196,9 +186,6 @@ describe("useConversationReadController", () => {
     result.current.value.markReadUpToHere("m_reply")
     await waitFor(() => expect(markRead).toHaveBeenCalledWith(WS, CONV, "m_reply"))
 
-    // An explicit conversation unread lands while the read is in flight: its
-    // echo regresses the frontier to the never-read position and stamps the
-    // touched time on the standalone row.
     await db.streamReadState.put({
       id: `${WS}:${ROOT}`,
       workspaceId: WS,
@@ -209,7 +196,6 @@ describe("useConversationReadController", () => {
       _cachedAt: Date.now(),
     })
 
-    // The stale read response finally resolves with its absolute snapshot.
     await act(async () => {
       resolveMarkRead({
         streams: [
@@ -225,7 +211,6 @@ describe("useConversationReadController", () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
 
-    // The explicit unread survives: no overlay SET, no frontier restore.
     const row = await db.streamReadState.get(`${WS}:${ROOT}`)
     expect(row?.lastReadEventId).toBeNull()
     const unreadState = await db.unreadState.get(WS)

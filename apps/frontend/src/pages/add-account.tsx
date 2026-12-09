@@ -25,10 +25,6 @@ export function AddAccountPage() {
 
   const goSocial = useCallback(
     (provider: SocialProvider) => {
-      // Same shape as the existing login flow: a full-page navigation to the
-      // backend so the OAuth callback's cookie writes land before the SPA
-      // boots. `intent=add` + a social provider together bypass AuthKit and
-      // the IdP shows its native account picker.
       const qs = new URLSearchParams({ intent: "add", provider })
       if (redirectTo) qs.set("redirect_to", redirectTo)
       window.location.href = `${API_BASE}/api/auth/login?${qs.toString()}`
@@ -44,9 +40,6 @@ export function AddAccountPage() {
       await api.post("/api/auth/magic/send", { email })
       setStep("verify")
     } catch {
-      // The endpoint deliberately replies 200 even when the email is unknown
-      // (no account-existence oracle), so the only way we land here is a
-      // network/server failure.
       setError("Couldn't send the code right now. Please try again.")
     } finally {
       setBusy(false)
@@ -81,22 +74,11 @@ export function AddAccountPage() {
       setBusy(false)
     }
 
-    // Server-side success — the cookie now names the added account and the
-    // magic code has been consumed. From here on we must not surface an error:
-    // retrying would 401, because the code is single-use.
-    //
-    // Leave through a document navigation, exactly like the OAuth callback: the
-    // added account is a different viewer, and a fresh context is what
-    // guarantees none of the previous account's in-memory state (module store
-    // caches, sockets, sync engines) is still standing when it renders.
     window.location.assign(result.redirectPath)
   }, [code, email])
 
   return (
     <StandalonePage>
-      {/* `key={step}` re-mounts the step block on each transition so each one
-          fades in instead of swapping silently. The shell itself only animates
-          once on initial mount. */}
       <div key={step} className="w-full animate-in fade-in duration-300">
         {step === "picker" && (
           <PickerStep onSocial={goSocial} onEmail={() => setStep("email")} onCancel={() => navigate(-1)} />
@@ -342,7 +324,6 @@ function VerifyStep({
   )
 }
 
-/** Provider button: tracked-uppercase typography would compete with brand names like "Google", so we keep these in sentence case to match the IdPs' own affordances. */
 function ProviderButton({ icon, children, onClick }: { icon: ReactNode; children: ReactNode; onClick: () => void }) {
   return (
     <Button onClick={onClick} variant="outline" className="h-11 w-full justify-start gap-3 text-sm font-medium">

@@ -87,7 +87,6 @@ export const BotApiKeyRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Atomic scope update gated on ownership — avoids select-then-update (INV-20). */
   async updateScopesOwned(
     db: Querier,
     workspaceId: string,

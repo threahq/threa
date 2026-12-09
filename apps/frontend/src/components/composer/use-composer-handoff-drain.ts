@@ -16,7 +16,6 @@ import type { ComposerControlHandle } from "./message-composer"
 
 interface ComposerHandoffDrainParams {
   workspaceId: string
-  /** What this composer's hand-offs are queued under: its stream's id, or its draft scope. */
   target: string
   draftKey: string
   composer: DraftComposerState
@@ -24,7 +23,6 @@ interface ComposerHandoffDrainParams {
   controlRef: RefObject<ComposerControlHandle | null>
 }
 
-/** Takes the hand-offs queued for `target` into this composer, on mount and as they arrive. */
 export function useComposerHandoffDrain({
   workspaceId,
   target,
@@ -40,8 +38,6 @@ export function useComposerHandoffDrain({
   stashRef.current = stash
   draftKeyRef.current = draftKey
 
-  // A hand-off gets a fresh composer. It stays queued until the destination
-  // draft is stashed, then replaces the editor's content, with a typing line after it.
   useEffect(() => {
     let pendingFrame: { id: number; resolve: (active: boolean) => void } | null = null
     let processing = false
@@ -62,7 +58,6 @@ export function useComposerHandoffDrain({
         if (handoff.kind === "pointer") {
           return { type: "sharedMessage", attrs: handoff.attrs as unknown as Record<string, unknown> }
         }
-        // Already `contentJson` (an aside hand-off) — inserted as-is (INV-58).
         if (handoff.kind === "content") return handoff.content
         const parsed = parseMarkdown(handoff.markdown)
         return {
@@ -96,8 +91,6 @@ export function useComposerHandoffDrain({
             if (!(await retry("destination composer did not become ready"))) return
             continue
           }
-          // Route changes reuse this component; wait for the destination draft's
-          // state update instead of reading the previous stream's editor document.
           if (readyScope !== scope) {
             readyScope = scope
             if (!(await retry("destination draft did not hydrate"))) return
@@ -124,8 +117,6 @@ export function useComposerHandoffDrain({
           if (hadLivePayload && !stashed) throw new Error("destination draft could not be persisted")
 
           if (stashed) {
-            // A second clear frame lets the pointer-null transition finish before
-            // insertion; its late reset would otherwise erase the new share.
             let clearFrames = 0
             while (!cancelled && draftKeyRef.current === scope) {
               const reset = composerRef.current
@@ -162,8 +153,6 @@ export function useComposerHandoffDrain({
           }
           const inserted = destinationEditor.chain().setContent(shareContent).focus("end").run()
           if (!inserted) throw new Error("destination editor rejected the share")
-          // An aside draft's files arrive with its blocks and become this
-          // draft's own (the source let go of them on delivery).
           composerRef.current.adoptAttachments(
             batch.handoffs.flatMap((handoff) => (handoff.kind === "content" ? handoff.attachments : []))
           )

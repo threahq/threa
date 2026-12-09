@@ -13,9 +13,7 @@ export function previewSize(aspect: number): { width: number; height: number } {
 
 export interface FramePreview {
   canvasRef: React.RefObject<HTMLCanvasElement | null>
-  /** Ask for the frame at `time`; the newest request wins. Creates the decoder on first call. */
   request(time: number): void
-  /** Time of the frame currently on the canvas, or null before the first draw. */
   drawnTime: number | null
 }
 
@@ -24,10 +22,6 @@ interface Decoder {
   coalescer: SeekCoalescer
 }
 
-/**
- * Frames come from a second muted element on the same source, so hovering never
- * disturbs the playing one. It exists only after the first hover.
- */
 export function useFramePreview(src: string, aspect: number): FramePreview {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const decoderRef = useRef<Decoder | null>(null)
@@ -74,7 +68,6 @@ export function useFramePreview(src: string, aspect: number): FramePreview {
           }
           coalescer.seeked()
         })
-        // Requests made before metadata arrived only set a start position; re-issue the latest.
         video.addEventListener("loadedmetadata", () => {
           if (wantedRef.current !== null) coalescer.request(wantedRef.current, false)
         })

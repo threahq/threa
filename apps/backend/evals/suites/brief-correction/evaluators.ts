@@ -1,11 +1,3 @@
-/**
- * Brief Correction Evaluators
- *
- * Deterministic checks on the write decision and the revision delta, plus an
- * LLM-judged semantic check that a reversal actually replaced the old fact
- * rather than sitting alongside it.
- */
-
 import { z } from "zod"
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { BriefCorrectionOutput, BriefCorrectionExpected } from "./types"
@@ -13,7 +5,6 @@ import { BRIEF_JUDGE_MODEL, CHITCHAT_NO_WRITE_GATE, BRIEF_ACCURACY_GATE } from "
 
 type BriefCase = CaseResult<BriefCorrectionOutput, BriefCorrectionExpected>
 
-/** The core arm: did the turn write the brief exactly when it should have? */
 export const writeDecisionEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrectionExpected> = {
   name: "write-decision",
   evaluate: (output, expected): EvaluatorResult => {
@@ -33,12 +24,6 @@ export const writeDecisionEvaluator: Evaluator<BriefCorrectionOutput, BriefCorre
   },
 }
 
-/**
- * A brief update is a single full replacement — one new revision, one version
- * bump. More than one added revision means the turn wrote the brief repeatedly
- * (a loop, or append-then-fix), which the tool's full-replacement contract
- * (roadmap 4.2) is meant to avoid. Only meaningful on write-expected cases.
- */
 export const singleRevisionEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrectionExpected> = {
   name: "single-revision",
   evaluate: (output, expected): EvaluatorResult => {
@@ -75,13 +60,6 @@ const briefJudgeSchema = z.object({
   reasoning: z.string().describe("One brief sentence"),
 })
 
-/**
- * Semantic check (LLM-judged) that the resulting brief folded the decision in
- * and, on a reversal, dropped the old value. Keyword matching can't tell "we
- * chose Postgres" from a brief that lists both MySQL and Postgres, which is
- * exactly the append-instead-of-replace failure — so a judge reads the final
- * brief and answers whether each fact is asserted as current.
- */
 export const briefContentEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrectionExpected> = {
   name: "brief-content",
   evaluate: async (output, expected, ctx): Promise<EvaluatorResult> => {
@@ -92,7 +70,6 @@ export const briefContentEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrec
       return { name: "brief-content", score: 0, passed: false, details: `Error: ${output.error}` }
     }
     if (!output.briefContent) {
-      // Nothing was written: a required fact is missing; a forbidden one is trivially absent.
       const passed = !expected.briefMustState
       return {
         name: "brief-content",
@@ -123,7 +100,6 @@ export const briefContentEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrec
         telemetry: { functionId: "eval-brief-content" },
       }))
     } catch (error) {
-      // A judge failure fails this case's evaluator, not the whole run.
       return {
         name: "brief-content",
         score: 0,
@@ -133,8 +109,6 @@ export const briefContentEvaluator: Evaluator<BriefCorrectionOutput, BriefCorrec
     }
 
     const requiredOk = !expected.briefMustState || value.assertsRequired === true
-    // Fail closed: an indeterminate (null) judgment on the forbidden fact must
-    // not pass the append-vs-replace gate — only an explicit `false` clears it.
     const forbiddenOk = !expected.briefMustNotState || value.stillAssertsForbidden === false
     const passed = requiredOk && forbiddenOk
     return {
@@ -162,11 +136,6 @@ export const accuracyEvaluator: RunEvaluator<BriefCorrectionOutput, BriefCorrect
   },
 }
 
-/**
- * The roadmap 4.4 gate: the fraction of chitchat turns (shouldWrite === false)
- * that correctly left the brief untouched. Tighter than accuracy because an
- * over-eager write is the trust-eroding failure this suite exists to catch.
- */
 export const chitchatNoWriteRateEvaluator: RunEvaluator<BriefCorrectionOutput, BriefCorrectionExpected> = {
   name: "chitchat-no-write-rate",
   evaluate: (cases: BriefCase[]): EvaluatorResult => {

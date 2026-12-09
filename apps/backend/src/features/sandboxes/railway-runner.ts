@@ -12,9 +12,7 @@ import {
 import type { SandboxExecOptions, SandboxExecResult, SandboxFile, SandboxRunner } from "./runner"
 import { SANDBOX_APT_PACKAGES, SANDBOX_PYTHON_PACKAGES } from "./config"
 
-/** Railway destroys a box nobody has run a command in for this long. */
 const IDLE_TIMEOUT_MINUTES = 10
-/** How long past the in-box deadline the client waits: covers the lock wait and the broker start. */
 const CLIENT_GRACE_SEC = 10
 const EXEC_LOCK = "/run/threa-exec.lock"
 const LOCK_WAIT_SEC = 5
@@ -26,25 +24,16 @@ const STOP_DIR = "/run/threa-stop"
 const EXEC_ID_ENV = "THREA_EXEC_ID"
 const KILL_USER = "pkill -KILL -u sandbox"
 const VERSION_FILE = `${BOX_DIR}/version`
-// Root's `node` is a mise shim that reads version files from its cwd: an absolute path, started from /, keeps /work out of it.
 const BROKER = `/usr/local/bin/node ${BOX_DIR}/broker.js`
 const USER_ENV = "PATH=/work/.local/bin:/usr/local/bin:/usr/bin:/bin HOME=/work LANG=C.UTF-8"
 const API_ENV = `THREA_API_KEY=${BOX_API_KEY_PLACEHOLDER} THREA_WORKSPACE_ID="$THREA_WORKSPACE_ID" THREA_BASE_URL=${BOX_API_BASE_URL}`
 
-// Railway builds the template once per environment and caches it by these
-// steps; creating a box from a template it has not built waits for the build.
 const TEMPLATE_STEPS = [
   `apt-get update && apt-get install -y --no-install-recommends ${SANDBOX_APT_PACKAGES.join(" ")} && rm -rf /var/lib/apt/lists/*`,
   `pip install --no-cache-dir ${SANDBOX_PYTHON_PACKAGES.join(" ")}`,
 ]
 const TEMPLATE = TEMPLATE_STEPS.reduce((template, step) => template.run(step), Sandbox.template())
 
-// Runs as root once per box. The image keeps python and node under root's
-// home, so their installs are bind-mounted out rather than opening /root.
-// Commands run as `sandbox` under no_new_privs, so they cannot change nftables
-// or regain root through a setuid binary, and the egress rule holds.
-// Only the user's traffic is dropped: Railway's exec agent runs as root and
-// needs the network, and dropping all egress breaks exec.
 function setupScript(internet: boolean): string {
   const lines = [
     "set -e",
@@ -70,21 +59,6 @@ function setupScript(internet: boolean): string {
   return lines.join("\n")
 }
 
-// One command at a time, under the lock. The command runs in its own PID
-// namespace, so when it returns the kernel kills everything it started:
-// nothing outlives the exec to run alongside a later one or reach the broker
-// with a later exec's token. `pkill -u sandbox` alone cannot promise that:
-// it misses a process that forks and exits faster than the scan, and `kill -1`
-// kills nothing on Railway. The pkill passes stay as a backstop. The broker
-// runs as root with the token in its environment only, which the sandbox user
-// cannot read.
-//
-// Root-side watchdog: past the deadline, or once the stop file for this exec
-// exists, it kills everything the user runs, every 200ms until the command
-// returns. Killing the command's `timeout` ends the namespace; polling closes
-// the race where a stop lands before the command has started. Each stream is
-// cut in the box and the rest drained, because the SDK buffers all output in
-// backend memory before returning.
 function execScript(timeoutSec: number, maxOutputBytes: number, api: boolean): string {
   const lines = [
     `exec 9>${EXEC_LOCK}`,
@@ -124,18 +98,11 @@ function capOutput(stdout: string, stderr: string, maxBytes: number): { stdout: 
 }
 
 export interface RailwaySandboxRunnerOptions {
-  /** A project token scoped to the environment the boxes live in. */
   token: string
   environmentId: string
-  /** Threa's public origin, which the broker in each box calls. */
   apiUrl: string
 }
 
-/**
- * Sandboxes as Railway sandboxes: `ISOLATED`, so a box has public egress but
- * never joins the environment's private network. Railway reaps idle boxes on
- * its own timer.
- */
 export class RailwaySandboxRunner implements SandboxRunner {
   readonly kind = "railway"
   private readonly auth: { token: string; authType: "project-token"; environmentId: string }
@@ -155,7 +122,6 @@ export class RailwaySandboxRunner implements SandboxRunner {
     return this.boxFiles
   }
 
-  /** Changes with the CLI, the broker or the template, so a box missing any of them is replaced. */
   private async version(): Promise<string> {
     const { version } = await this.files()
     return createHash("sha256").update(version).update(TEMPLATE_STEPS.join("\n")).digest("hex").slice(0, 16)
@@ -189,10 +155,6 @@ export class RailwaySandboxRunner implements SandboxRunner {
     return sandbox.id
   }
 
-  /**
-   * Runs a command, because Railway counts only commands as use. A box another
-   * backend version made is not reused.
-   */
   async alive(sandboxId: string): Promise<boolean> {
     const version = await this.version()
     try {
@@ -209,12 +171,6 @@ export class RailwaySandboxRunner implements SandboxRunner {
     }
   }
 
-  // The upload lands as root in a staging dir only root can list, then
-  // `sandbox` copies it into place, so a symlink the command left under /work
-  // cannot redirect a root write. The copy takes the exec lock, so it neither
-  // lands under a running command nor dies to that command's cleanup. A FIFO
-  // left at the target would block cp with the lock held, so the target is
-  // removed first and the copy has its own deadline.
   async writeFiles(sandboxId: string, files: SandboxFile[]): Promise<void> {
     const sandbox = await this.connect(sandboxId)
     for (const file of files) {
@@ -252,8 +208,6 @@ export class RailwaySandboxRunner implements SandboxRunner {
       timeoutSec: options.timeoutSec + CLIENT_GRACE_SEC,
       env: { [COMMAND_ENV]: command, [EXEC_ID_ENV]: execId, ...apiEnv },
     })
-    // Neither closing the exec session nor `handle.kill` reaches the command:
-    // `timeout` puts it in its own process group. The watchdog kills by user.
     const onAbort = () =>
       void sandbox
         .exec(`touch "${STOP_DIR}/$${EXEC_ID_ENV}"`, { timeoutSec: 30, env: { [EXEC_ID_ENV]: execId } })
@@ -272,7 +226,6 @@ export class RailwaySandboxRunner implements SandboxRunner {
       const ranFullTime = Date.now() - startedAt >= options.timeoutSec * 1000
       const capped = capOutput(result.stdout, result.stderr, options.maxOutputBytes)
       return {
-        // uutils `timeout` exits 124 and GNU's 137; a command can exit with either itself.
         timedOut: result.timedOut || ((exitCode === 124 || exitCode === 137) && ranFullTime),
         exitCode,
         stdout: capped.stdout,

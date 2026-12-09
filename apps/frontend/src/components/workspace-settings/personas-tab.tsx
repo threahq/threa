@@ -28,23 +28,17 @@ interface PersonasTabProps {
   workspaceId: string
 }
 
-/** Admin-only page: `useSettingsVisibility` hides it from everyone else. */
 export function PersonasTab({ workspaceId }: PersonasTabProps) {
   const { data: personas, isLoading, isError, refetch } = usePersonas(workspaceId)
   const { data: archivedAll } = useArchivedPersonas(workspaceId)
   const unarchive = useUnarchivePersona(workspaceId)
 
-  // `GET /personas/archived` returns an admin's OWN personal archived personas
-  // alongside the workspace customs; the workspace roster only manages shared
-  // agents, so a personal persona never belongs here (it lives in personal
-  // Settings → AI → My personas).
   const archived = archivedAll?.filter((persona) => persona.kind !== "personal")
 
   let personaList: ReactNode
   if (isLoading) {
     personaList = <SettingEmptyNote>Loading agents…</SettingEmptyNote>
   } else if (isError) {
-    // A failed fetch must not read as "no agents".
     personaList = (
       <SettingStateAction live action={{ children: "Retry", onClick: () => void refetch() }}>
         Couldn&apos;t load agents.

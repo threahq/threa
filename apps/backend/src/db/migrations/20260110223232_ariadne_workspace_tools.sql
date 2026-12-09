@@ -1,5 +1,3 @@
--- Enable workspace search tools for Ariadne
--- These tools allow the agent to search and browse the user's workspace
 UPDATE personas
 SET enabled_tools = ARRAY[
   'send_message',

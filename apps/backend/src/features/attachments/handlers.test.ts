@@ -41,8 +41,6 @@ function buildAttachment(safetyStatus: (typeof AttachmentSafetyStatuses)[keyof t
 }
 
 describe("attachment handlers safety gating", () => {
-  // Suite-level cleanup so spies don't leak into later tests if an
-  // assertion fails before an inline `mockRestore()` runs.
   afterEach(() => {
     mock.restore()
   })
@@ -283,11 +281,6 @@ describe("attachment handlers safety gating", () => {
     expect(res.body).toEqual({ url: "https://download", expiresIn: 900 })
   })
 
-  // persona-context-attachments: a persona file keeps stream_id NULL forever, so
-  // the generic serving path must not hand it to anyone but its uploader — else
-  // any workspace member holding the id could read another user's private
-  // knowledge (or its extracted text). buildAttachment is uploadedBy usr_1.
-
   it("getDownloadUrl 403s a non-uploader on an unbound (null-stream) attachment", async () => {
     const attachmentService = {
       getById: mock(() => Promise.resolve(buildAttachment(AttachmentSafetyStatuses.CLEAN))),
@@ -398,16 +391,11 @@ describe("attachment search handler", () => {
   })
 })
 
-/**
- * Response double for the streaming content handler: a real Writable so
- * `stream.pipe(res)` works, with the Express helpers the handler touches.
- */
 function createStreamingResponse() {
   const chunks: Buffer[] = []
   const res: any = new Writable({
     write(chunk, _encoding, callback) {
       chunks.push(Buffer.from(chunk))
-      // Mirror http.ServerResponse: the first body write flushes the headers.
       res.headersSent = true
       callback()
     },

@@ -42,10 +42,8 @@ import {
   type TileImage,
 } from "./pending-emoji"
 
-/** The `?emoji-import=` value of the link step; any other value is an import id. */
 export const NEW_EMOJI_IMPORT = "new"
 
-/** The current URL's search with the import dialog showing `value`. */
 export function emojiImportSearch(params: URLSearchParams, value: string): string {
   const next = new URLSearchParams(params)
   next.set(EMOJI_IMPORT_COVER[0], value)
@@ -68,9 +66,7 @@ export function EmojiImportDialog({
   nameContext,
 }: {
   workspaceId: string
-  /** The workspace's custom emoji. */
   emojis: EmojiEntry[]
-  /** Whether the viewer may replace or remove the emoji. */
   canChange: (emoji: EmojiEntry) => boolean
   nameContext: NameContext
 }) {
@@ -87,7 +83,6 @@ export function EmojiImportDialog({
       historyEntry={false}
     >
       <ResponsiveDialogContent
-        // A filtered list changes length with every keystroke; the dialog holds its full height so it never moves.
         className="has-[[data-slot=emoji-import-filter]]:h-[100dvh]"
         desktopClassName="max-w-md sm:flex sm:flex-col"
         drawerClassName="max-h-[92dvh]"
@@ -142,7 +137,6 @@ function ImportLinkForm({
     onBusyChange(true)
     try {
       const created = await create.mutateAsync(url.trim())
-      // The link step is spent: the review takes its entry, so Back and close both leave the dialog.
       navigate(emojiImportSearch(searchParams, created.id), { replace: true, state: location.state })
     } catch (failure) {
       setError(emojiImportErrorText(failure, "Couldn't start the import. Try again."))
@@ -209,7 +203,6 @@ function ImportReview({
   const query = useEmojiImport(workspaceId, importId)
   const confirm = useConfirmEmojiImport(workspaceId, importId)
   const [names, setNames] = useState<Readonly<Record<string, string>>>({})
-  // What the viewer switched from its default, by item id, or by emoji id for one gone from the pack.
   const [chosen, setChosen] = useState<Readonly<Record<string, boolean>>>({})
   const [confirmError, setConfirmError] = useState<string | null>(null)
   const [filter, setFilter] = useState("")
@@ -223,12 +216,10 @@ function ImportReview({
 
   const review = query.data?.import.status === "review" ? query.data : null
   const listed = review?.items ?? null
-  // Confirmed with nothing left to add: reached by confirming here, in another tab, or by returning to a used link.
   const spent =
     listed !== null &&
     listed.some((item) => item.status === "imported") &&
     listed.every((item) => item.status !== "pending" && item.status !== "staged")
-  // A second close before the first commits would rewrite the entry underneath instead of this one.
   const left = useRef(false)
   const leave = useCallback(() => {
     if (left.current) return
@@ -264,10 +255,8 @@ function ImportReview({
   const isOn = (key: string, byDefault: boolean) => chosen[key] ?? byDefault
   const open = (listed ?? []).filter((item) => item.status !== "imported" && item.status !== "unchanged")
   const fresh = open.filter((item) => !item.replacesEmojiId)
-  // A file passed over before stays out until it is taken in; any other new file is in until it is left out.
   const rows = fresh.filter((item) => isOn(item.emojiId, !item.skippedBefore))
   const skipped = fresh.filter((item) => item.status !== "failed" && !isOn(item.emojiId, !item.skippedBefore))
-  // Listed once its image is in: a source without content ids only then knows whether the file changed at all.
   const changed = open.flatMap((item) => {
     const emoji = item.replacesEmojiId && item.status !== "pending" ? held.get(item.replacesEmojiId) : undefined
     return emoji ? [{ item, emoji }] : []
@@ -285,7 +274,6 @@ function ImportReview({
   const replacingIds = new Set(replacing.map(({ item }) => item.emojiId))
   const removingIds = new Set(removing.map(({ id }) => id))
   const named = selected.map((item) => ({ key: item.emojiId, name: nameOf(item) }))
-  // The server removes before it adds, so what this confirm removes leaves its name, and its room, to what it adds.
   const kept = emojis.filter((emoji) => !removingIds.has(emoji.id!))
   const context = { ...nameContext, takenNames: new Set(kept.map((emoji) => emoji.shortcode)) }
   const invalid = new Map(named.map((row) => [row.key, validationError(row, named, context)]))
@@ -295,7 +283,6 @@ function ImportReview({
     selected.some((item) => item.status === "pending") ||
     open.some((item) => item.replacesEmojiId && item.status === "pending")
   const changing = replacing.length + removing.length
-  // New files left out here for the first time: confirming remembers them, even with nothing else to confirm.
   const skipping = skipped.filter((item) => !item.skippedBefore).length
   const blocked =
     selected.length + changing + skipping === 0 ||
@@ -313,7 +300,6 @@ function ImportReview({
 
   const needle = filter.trim().toLowerCase().replace(/:/g, "")
   const matches = (...texts: string[]) => needle === "" || texts.some((text) => text.toLowerCase().includes(needle))
-  // A row whose name is refused stays listed: hidden, it would be the unseen reason a confirm cannot go through.
   const shownRows = rows.filter(
     (item) => (item.status !== "failed" && errorOf(item) !== null) || matches(nameOf(item), item.sourceRef)
   )
@@ -501,10 +487,6 @@ function ImportReview({
   )
 }
 
-/**
- * A confirm that only adds says how many; one that also replaces or removes counts every change. One with nothing
- * but new files left out says it skips them.
- */
 function submitLabel({
   busy,
   adding,
@@ -530,13 +512,8 @@ function tileImage(item: EmojiImportItem): TileImage {
   return item.status === "pending" ? "loading" : item.imageUrl
 }
 
-/** The height a section's heading row holds, with or without its action. */
 const SECTION_ACTION_HEIGHT = "min-h-9 [@media(pointer:coarse)]:min-h-11"
 
-/**
- * One kind of decision in a review. Untitled only when it is the single kind there and has no bulk action to hold,
- * where a heading would say nothing.
- */
 function ReviewSection({
   title,
   count,
@@ -567,7 +544,6 @@ function ReviewSection({
   )
 }
 
-/** What a section's heading does to every row it lists. */
 function SectionAction({
   disabled,
   onClick,
@@ -593,7 +569,6 @@ function SectionAction({
 
 const HELD_ROW = "flex min-h-11 items-center gap-3 py-2"
 
-/** A new file that stays out of this confirm unless it is taken in. */
 const SkippedEmojiItem = memo(function SkippedEmojiItem({
   rowKey,
   source,
@@ -631,10 +606,6 @@ const SkippedEmojiItem = memo(function SkippedEmojiItem({
   )
 })
 
-/**
- * An emoji the workspace already has, and what the pack now asks of it: `replacement` is the image its file holds
- * now, absent for an emoji whose file is gone. Nothing happens to it unless its box is ticked.
- */
 const HeldEmojiItem = memo(function HeldEmojiItem({
   rowKey,
   emoji,
@@ -689,10 +660,6 @@ const HeldEmojiItem = memo(function HeldEmojiItem({
   )
 })
 
-/**
- * How far the read has got: nothing until the source is listed, then how many images are in. It holds its height
- * from first paint to done, so the list under it never moves.
- */
 function ImportProgress({ items, foundCount }: { items: EmojiImportItem[] | null; foundCount: number | null }) {
   const total = items?.length ?? 0
   const read = items?.filter((item) => item.status !== "pending").length ?? 0

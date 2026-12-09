@@ -1,13 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { PaneFocus } from "./pane-focus"
 
-/**
- * Where a `compose:<draftKey>` pane takes its draft's composer. The composer
- * that owns the draft (a stream's, a board card's) keeps the draft, uploads,
- * quote replies and send, and renders into the pane's node; the pane's floating
- * state rides along, because the composer renders from its own place in the
- * tree, not the pane's.
- */
 export interface ComposeSlot {
   node: HTMLElement
   paneFocus: PaneFocus | null
@@ -16,7 +9,6 @@ export interface ComposeSlot {
 interface ComposeSlots {
   slot: (draftKey: string) => ComposeSlot | null
   setSlot: (draftKey: string, slot: ComposeSlot | null) => void
-  /** The composer writing into `draftKey`'s slot. A draft on show twice writes from one of them. */
   owner: (draftKey: string) => symbol | null
   claim: (draftKey: string, token: symbol) => () => void
   subscribe: (listener: () => void) => () => void
@@ -67,7 +59,6 @@ function useComposeSlots(): ComposeSlots {
   return slots
 }
 
-/** The slot this composer renders into while `draftKey`'s compose pane is open, or null. */
 export function useComposeSlot(draftKey: string, active: boolean): ComposeSlot | null {
   const slots = useComposeSlots()
   const [token] = useState(() => Symbol(draftKey))
@@ -77,7 +68,6 @@ export function useComposeSlot(draftKey: string, active: boolean): ComposeSlot |
   return active && owner === token ? slot : null
 }
 
-/** Offers `node` to `draftKey`'s composer, and whether a composer for it is mounted. */
 export function useProvideComposeSlot(draftKey: string, slot: ComposeSlot | null): boolean {
   const slots = useComposeSlots()
   useLayoutEffect(() => {

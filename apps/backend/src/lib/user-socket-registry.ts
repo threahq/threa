@@ -1,13 +1,5 @@
 import type { Socket } from "socket.io"
 
-/**
- * In-memory registry mapping user IDs to their connected sockets.
- *
- * Sockets are tied to the running server instance, so this map is always
- * consistent - connect/disconnect events update it, and lookups are O(1).
- *
- * A user may have multiple sockets (multiple tabs, devices, etc).
- */
 export class UserSocketRegistry {
   private userSockets = new Map<string, Set<Socket>>()
 

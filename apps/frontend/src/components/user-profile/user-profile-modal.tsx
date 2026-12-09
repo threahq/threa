@@ -25,14 +25,6 @@ import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
 import { useOtherWorkspace } from "@/lib/use-other-workspace"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 
-/**
- * The profile Call button. A call needs a real DM stream (v1 has no message-less
- * DM materialization — `createDm` posts on first send), and can't start while the
- * viewer is already in a call. When disabled, the reason is exposed through a
- * focusable Tooltip wrapper rather than a native `title` on the disabled button —
- * a disabled button isn't focusable and screen readers don't announce an
- * ancestor's `title`, so `title` alone reaches neither keyboard, SR, nor touch.
- */
 function ProfileCallButton({
   workspaceId,
   dmStreamId,

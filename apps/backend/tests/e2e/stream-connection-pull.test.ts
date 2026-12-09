@@ -48,7 +48,6 @@ describe("Stream connection pull", () => {
     await pool.end()
   })
 
-  /** A host and a partner workspace in this region with Connect on, and the host's channel, not shared yet. */
   async function setup() {
     n++
     const hostClient = new TestClient()
@@ -113,7 +112,6 @@ describe("Stream connection pull", () => {
     return value
   }
 
-  /** Each message as a reader sees it, null where the workspace has no row. */
   async function messages(wsId: string, ids: string[]) {
     const found = await MessageRepository.findByIds(pool, wsId, ids)
     return ids.map((id) => {
@@ -145,7 +143,6 @@ describe("Stream connection pull", () => {
     })
   }
 
-  /** Waits until the partner's copies read as the host's messages do, with `absent` never copied. */
   async function copiesMatch(hostId: string, partnerId: string, ids: string[], absent: string[] = []) {
     const expected = (await messages(hostId, ids)).map((message, index) => {
       if (absent.includes(ids[index])) return null
@@ -159,7 +156,6 @@ describe("Stream connection pull", () => {
     return { copies, expected }
   }
 
-  /** The dense per-stream broadcast numbers a timeline checks for holes (INV-61). */
   async function broadcastSequences(wsId: string, streamId: string) {
     const { rows } = await pool.query<{ seq: string }>(
       `SELECT broadcast_sequence::text AS seq FROM stream_events
@@ -172,7 +168,6 @@ describe("Stream connection pull", () => {
 
   const dense = (sequences: number[]) => sequences.map((_, index) => index + 1)
 
-  /** The message ordinals a stream's sidebar activity carried, in outbox order. */
   async function activityOrdinals(wsId: string, streamId: string) {
     const { rows } = await pool.query<{ ordinal: number }>(
       `SELECT (payload->>'messageOrdinal')::int AS ordinal FROM outbox
@@ -199,7 +194,6 @@ describe("Stream connection pull", () => {
     }
   }
 
-  /** What a partner's copy of the host's stream should read as. */
   async function expectedCopy(hostId: string, streamId: string) {
     const stream = (await copyStream(hostId, streamId))!
     return { ...stream, visibility: Visibilities.PRIVATE, originWorkspaceId: hostId }

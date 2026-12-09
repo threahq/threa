@@ -2,16 +2,6 @@ import { test, expect, type Locator, type Page, type Response } from "@playwrigh
 import { fileURLToPath } from "url"
 import { loginAndCreateWorkspaceViaApi, createChannelViaApi } from "./helpers"
 
-/**
- * The timeline's audio card in a real browser: the session's detached <audio>
- * element, Range requests, pointer and touch scrubbing, and playback that
- * outlives its virtualized row. CI has no ffmpeg, so the upload is marked
- * skipped and the raw WAV plays without a waveform; with ffmpeg it is
- * normalized and the duration is known before the first play. Everything is
- * observed through the card and `navigator.mediaSession`, since the element
- * is never in the DOM. Fixture: a synthetic 12 s 440 Hz sine, 8 kHz mono 8-bit.
- */
-
 test.describe.configure({ timeout: 150_000 })
 
 const TONE = "tone-12s.wav"
@@ -33,7 +23,6 @@ const sessionState = (page: Page) =>
     title: navigator.mediaSession.metadata?.title ?? null,
   }))
 
-/** Responses for the attachment's content, followed through any storage redirect. */
 function recordContentResponses(page: Page): Response[] {
   const seen: Response[] = []
   page.on("response", (response) => {
@@ -67,7 +56,6 @@ async function sendTone(page: Page): Promise<void> {
 }
 
 async function ready(card: Locator): Promise<void> {
-  // The optimistic row's content remounts when the server copy replaces it, which drops a gesture in flight.
   await expect(card.page().locator('[data-message-id^="temp_"]')).toHaveCount(0, { timeout: 30_000 })
   await expect(playButton(card), "processing holds the play button disabled").toBeEnabled({ timeout: 60_000 })
 }
@@ -86,12 +74,10 @@ async function clickBar(page: Page, card: Locator, fraction: number): Promise<vo
 async function pickSpeed(page: Page, card: Locator, from: string, to: string): Promise<void> {
   await card.getByRole("button", { name: `Playback speed ${from}` }).click()
   await page.getByRole("menuitemradio", { name: to }).click()
-  // A menu still animating out owns pointer events and Escape.
   await expect(page.getByRole("menu")).toBeHidden()
   await expect(card.getByRole("button", { name: `Playback speed ${to}` })).toBeVisible()
 }
 
-/** Seconds of track advanced per wall-clock second over `ms`. */
 async function advanceRate(page: Page, card: Locator, ms: number): Promise<number> {
   const t0 = await position(card)
   const started = Date.now()
@@ -135,7 +121,6 @@ test.describe("Audio player — desktop", () => {
     await expect(playButton(card)).toHaveAccessibleName("Play")
     await expect.poll(async () => (await sessionState(page)).playbackState).toBe("paused")
 
-    // Only a re-encoded upload has two files to offer; without ffmpeg the button saves the original itself.
     const downloadButton = card.getByRole("button", { name: `Download ${TONE}` })
     const offersBoth = (await downloadButton.getAttribute("aria-haspopup")) === "menu"
     const save = async (item?: string) => {
@@ -153,7 +138,6 @@ test.describe("Audio player — desktop", () => {
       )
     }
 
-    // A reload leaves the card idle; only a known duration lets the idle slider pick a start.
     await page.reload()
     const idle = cards(page).first()
     await ready(idle)

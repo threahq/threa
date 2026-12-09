@@ -88,7 +88,6 @@ const DOWNLOAD_IDLE_MS = 30_000
 
 /** Writes the body to target, failing and removing the partial file once no bytes arrive for idleMs. */
 export async function saveDownload(body: ReadableStream<Uint8Array>, target: string, idleMs = DOWNLOAD_IDLE_MS) {
-  // A read loop, not stream.pipeline: Bun's pipeline never settles when a web-stream source stalls, even once destroyed.
   const reader = body.getReader()
   const out = createWriteStream(target)
   try {
@@ -111,16 +110,11 @@ export async function saveDownload(body: ReadableStream<Uint8Array>, target: str
   }
 }
 
-/**
- * A file past the single-request size comes straight from storage through a signed link: the
- * platform closes a request through the API after 15 minutes, whatever is still left to send.
- */
 async function openAttachmentBody(client: ThreaApiClient, id: string, sizeBytes: number) {
   if (sizeBytes <= SINGLE_REQUEST_UPLOAD_MAX_BYTES) return (await getAttachmentContent(client, id)).body
   const signed = (await getAttachmentDownloadUrl(client, id)) as { data: { url: string } }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_IDLE_MS)
-  // The signed link is a credential: neither failure may carry it.
   const response = await fetch(signed.data.url, { signal: controller.signal })
     .catch((error: Error) => {
       throw new Error(`download failed: could not reach storage for ${id} (${error.name})`)

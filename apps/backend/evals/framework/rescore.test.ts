@@ -142,9 +142,6 @@ describe("rescore", () => {
       { caseId: "c1", caseName: "Case one", expectedOutput: { must: "yes" }, outputs: [{ text: "yes" }] },
     ])
 
-    // A judge call that dies on credit is caught by the evaluator's own
-    // try/catch and becomes a plausible-looking quality failure. The whole
-    // report would then be wrong in a way nothing on its face reveals.
     const rejectingAi = {
       generateObject: async () => {
         throw new Error(rejection)

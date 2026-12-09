@@ -39,22 +39,11 @@ interface EditorToolbarProps {
   isVisible: boolean
   linkPopoverOpen?: boolean
   onLinkPopoverOpenChange?: (open: boolean) => void
-  /** Called when an internal dropdown (e.g. StylePicker) opens or closes */
   onDropdownOpenChange?: (open: boolean) => void
-  /** Render as an inline block (no floating positioning). Used when the toolbar
-   *  is pinned inside the input box via the format button. */
   inline?: boolean
-  /** Where the inline toolbar sits relative to the editor content.
-   *  "above" = border-bottom divider (default), "below" = border-top divider,
-   *  "foot" = the composer's own foot row, no divider or margin of its own. */
   inlinePosition?: "above" | "below" | "foot"
-  /** Extra content rendered after the formatting buttons (e.g. action buttons, close X).
-   *  Only applies when `inline` is true. */
   trailingContent?: React.ReactNode
-  /** Show mobile-only editing controls like indent/dedent in a separate section. */
   showSpecialInputControls?: boolean
-  /** Touch layout: roomy buttons that act on tap, so scrolling the bar never formats, and no
-   *  tooltips or edge fade. Defaults to on for every inline position except "above". */
   touch?: boolean
 }
 
@@ -99,7 +88,6 @@ export function EditorToolbar({
     [effectiveEditorBindings]
   )
 
-  // Virtual reference: position the toolbar above the current text selection
   useLayoutEffect(() => {
     refs.setReference({
       getBoundingClientRect() {
@@ -117,10 +105,6 @@ export function EditorToolbar({
     })
   }, [refs, linkPopoverOpen])
 
-  // Re-position whenever the selection moves.
-  // EditorToolbar is always mounted in the tree — `return null` below is a
-  // rendering guard only, not an unmount. Gating on isVisible and !inline avoids
-  // unnecessary update() calls while the toolbar is hidden or in inline mode.
   useEffect(() => {
     if (!editor || !isVisible || inline) return
     editor.on("selectionUpdate", update)
@@ -129,9 +113,6 @@ export function EditorToolbar({
     }
   }, [editor, update, isVisible, inline])
 
-  // Re-render when the editor state changes so isActive() reflects current marks/nodes.
-  // Without this, the toolbar only updates when the parent re-renders (e.g. on typing),
-  // causing toggle buttons to appear stale until the next keystroke.
   const [, forceRender] = useReducer((c: number) => c + 1, 0)
   useEffect(() => {
     if (!editor || !isVisible) return
@@ -371,8 +352,6 @@ export function EditorToolbar({
                 "flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none",
                 "overscroll-x-contain touch-pan-x",
                 isMobileInlineToolbar ? "grow pb-1 -mb-1 pr-3" : "shrink",
-                // The foot row's controls are Send-sized (30px); the roomy 36px
-                // buttons would grow the row on open and shift the timeline.
                 inlinePosition === "foot" &&
                   "[&_button]:h-[30px] [&_button[aria-pressed]]:w-[30px] [&_button[aria-pressed]]:min-w-[30px]"
               )}
@@ -563,13 +542,7 @@ function StylePicker({
           <ChevronDown className="h-3 w-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="min-w-[120px]"
-        // Prevent Radix from moving focus back to the trigger on close —
-        // the onSelect handlers already refocus the editor.
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
+      <DropdownMenuContent align="start" className="min-w-[120px]" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuItem
           onSelect={() => editor.chain().focus().setParagraph().run()}
           className={cn("text-sm", !editor.isActive("heading") && "font-medium")}
@@ -611,9 +584,6 @@ function TableControls({
   const [open, setOpen] = useState(false)
   const inTable = editor.isActive("table")
 
-  // When the cursor leaves the table, close the popover so the trigger reverts
-  // to the plain "Insert table" button. Without this the popover would stay
-  // open with disabled-looking controls.
   useEffect(() => {
     if (!inTable && open) setOpen(false)
   }, [inTable, open])
@@ -645,8 +615,6 @@ function TableControls({
           size="sm"
           aria-label="Edit table"
           onPointerDown={(e) => {
-            // Match ToolbarButton's pointerdown-on-desktop pattern so focus
-            // doesn't leave the editor while the popover opens.
             if (!roomy) e.preventDefault()
           }}
           onMouseDown={(e) => {
@@ -664,10 +632,6 @@ function TableControls({
           <ChevronDown className="h-3 w-3 opacity-60" />
         </Button>
       </PopoverTrigger>
-      {/* Table commands operate on the editor's live selection, so focus must
-         stay on the editor on every platform (not just mobile) — pass `true`.
-         This also adds the mousedown guard that keeps tapping a menu item from
-         blurring the editor (and flickering the mobile keyboard). */}
       <PopoverContent align="start" side="top" className="w-48 p-1" {...keepEditorFocusProps(true)}>
         <TableMenuItem
           icon={Rows3}
@@ -745,11 +709,6 @@ function TableMenuItem({
       type="button"
       variant="ghost"
       size="sm"
-      // Desktop: act on pointerdown so the editor selection survives the menu
-      // click (Tiptap commands rely on the current selection).
-      // Mobile (roomy): defer to click. Acting on pointerdown closes the
-      // popover before touchend lands, which lets the trailing click pass
-      // through to whichever toolbar button now sits under the finger.
       onPointerDown={
         roomy
           ? undefined
@@ -796,11 +755,6 @@ function ToolbarButton({
   keyboardAccessible = false,
   deferActionUntilClick = false,
 }: ToolbarButtonProps) {
-  // Desktop (non-roomy): fire on pointerdown for snappy interaction unless the
-  // action changes layout immediately (for example opening the link editor),
-  // in which case defer to click so the full click sequence still targets the button.
-  // Mobile (roomy): use mousedown to prevent focus theft without blocking
-  // touch-initiated scroll, then fire the action on click.
   const handlePointerDown = roomy
     ? undefined
     : (e: React.PointerEvent) => {

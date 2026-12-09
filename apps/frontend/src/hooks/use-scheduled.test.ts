@@ -56,21 +56,11 @@ describe("useScheduledList refetchOnReconnect (sync mode gate)", () => {
     )
   }
 
-  /**
-   * Mounts the list, lets the initial fetch land, then marks the query
-   * invalidated while the browser is offline. `staleTime: Infinity` means the
-   * reconnect refetch only ever fires for an invalidated query, so this is
-   * the state that distinguishes `refetchOnReconnect` true from false on the
-   * online flip.
-   */
   async function mountInvalidatedOffline() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: queryClient }, children)
     renderHook(() => useScheduledList(WORKSPACE_ID, "pending"), { wrapper })
-    // Wait for the fetch to SETTLE (not just for listFn to be called) — a
-    // success landing after the invalidation would reset isInvalidated and
-    // neutralise the reconnect refetch in every mode.
     await waitFor(() =>
       expect(queryClient.getQueryData(scheduledKeys.list(WORKSPACE_ID, "pending"))).toEqual({
         scheduled: [],

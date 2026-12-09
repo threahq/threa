@@ -85,7 +85,6 @@ describe("runEnclaveSession", () => {
 
     await runEnclaveSession({ keyPair, rawChat, callbacks }, assignment)
 
-    // The reply was streamed via message(), and complete() acked with its id.
     expect(streamed).toContainEqual(expect.objectContaining({ sessionId: "session_test" }))
     const text = await openMessageAsString({
       key: ssk,
@@ -118,10 +117,7 @@ describe("runEnclaveSession", () => {
 
     await runEnclaveSession({ keyPair, rawChat, callbacks }, assignment)
 
-    expect(completed).toBe(false) // the failed turn never acked completion
-    // It acked the failure instead, with scrubbed metadata only (the error's class
-    // name, never the thrown message — which could carry decrypted payload bytes).
-    // Model + summed usage ride along so spend incurred before the throw is still recorded.
+    expect(completed).toBe(false)
     expect(failed).toEqual([
       {
         sessionId: "session_test",

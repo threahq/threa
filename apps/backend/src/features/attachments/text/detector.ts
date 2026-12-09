@@ -1,16 +1,6 @@
 import type { TextFormat } from "@threahq/types"
 import { BINARY_DETECTION, EXTENSION_FORMAT_MAP, getFileExtension } from "./config"
 
-/**
- * Check if a buffer contains binary content.
- *
- * Detects binary files by:
- * 1. Checking for null bytes (common in binary files)
- * 2. Looking for invalid UTF-8 sequences
- *
- * @param buffer First few KB of the file
- * @returns true if file appears to be binary
- */
 export function isBinaryFile(buffer: Buffer): boolean {
   const checkLength = Math.min(buffer.length, BINARY_DETECTION.checkSize)
 
@@ -33,7 +23,6 @@ export function isBinaryFile(buffer: Buffer): boolean {
 
   try {
     const text = buffer.slice(0, checkLength).toString("utf-8")
-    // Invalid UTF-8 sequences decode to U+FFFD; tolerate a few legitimate ones.
     const replacementCount = (text.match(/\uFFFD/g) || []).length
     if (replacementCount / text.length > 0.01) {
       return true
@@ -45,17 +34,6 @@ export function isBinaryFile(buffer: Buffer): boolean {
   return false
 }
 
-/**
- * Detect the encoding of a buffer and normalize to UTF-8.
- *
- * Handles:
- * - UTF-8 (with or without BOM)
- * - UTF-16 LE/BE (with BOM)
- * - ASCII (subset of UTF-8)
- *
- * @param buffer File content
- * @returns Object with normalized text and detected encoding
- */
 export function normalizeEncoding(buffer: Buffer): { text: string; encoding: string } {
   if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
     return { text: buffer.slice(3).toString("utf-8"), encoding: "utf-8-bom" }
@@ -66,7 +44,6 @@ export function normalizeEncoding(buffer: Buffer): { text: string; encoding: str
       return { text: buffer.slice(2).toString("utf16le"), encoding: "utf-16le" }
     }
     if (buffer[0] === 0xfe && buffer[1] === 0xff) {
-      // Node has no utf16be decoder, so swap bytes into utf16le.
       const swapped = Buffer.alloc(buffer.length - 2)
       for (let i = 2; i < buffer.length - 1; i += 2) {
         swapped[i - 2] = buffer[i + 1]
@@ -79,18 +56,6 @@ export function normalizeEncoding(buffer: Buffer): { text: string; encoding: str
   return { text: buffer.toString("utf-8"), encoding: "utf-8" }
 }
 
-/**
- * Infer the text format from filename and content.
- *
- * Priority:
- * 1. Extension-based detection (reliable)
- * 2. Content heuristics (fallback)
- * 3. Default to 'plain'
- *
- * @param filename File name
- * @param content File content (first few lines)
- * @returns Detected format
- */
 export function inferFormat(filename: string, content: string): TextFormat {
   const ext = getFileExtension(filename.toLowerCase())
 
@@ -107,9 +72,7 @@ export function inferFormat(filename: string, content: string): TextFormat {
     try {
       JSON.parse(trimmedContent.slice(0, 1000))
       return "json"
-    } catch {
-      // Not valid JSON, continue checking
-    }
+    } catch {}
   }
 
   if (trimmedContent.startsWith("---") || /^[a-zA-Z_][a-zA-Z0-9_]*:\s/m.test(trimmedContent)) {
@@ -119,7 +82,6 @@ export function inferFormat(filename: string, content: string): TextFormat {
     }
   }
 
-  // Comma-separated with consistent column count across the first lines.
   const lines = trimmedContent.split("\n").slice(0, 5)
   if (lines.length >= 2) {
     const columnCounts = lines.map((line) => line.split(",").length)
@@ -130,10 +92,10 @@ export function inferFormat(filename: string, content: string): TextFormat {
   }
 
   if (
-    /^#{1,6}\s/.test(trimmedContent) || // Headings
-    /^\*\*.*\*\*/.test(trimmedContent) || // Bold
-    /^\[.*\]\(.*\)/.test(trimmedContent) || // Links
-    /^```/.test(trimmedContent) // Code blocks
+    /^#{1,6}\s/.test(trimmedContent) ||
+    /^\*\*.*\*\*/.test(trimmedContent) ||
+    /^\[.*\]\(.*\)/.test(trimmedContent) ||
+    /^```/.test(trimmedContent)
   ) {
     return "markdown"
   }

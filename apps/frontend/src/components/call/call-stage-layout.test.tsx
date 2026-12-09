@@ -92,7 +92,6 @@ function seedUsers() {
   })
 }
 
-/** A controlled host holding the view-only pin, mirroring the mobile drawer's FullscreenView. */
 function Host({
   layout,
   filmstripSide = "bottom",
@@ -127,7 +126,6 @@ const THREE = [
   participant({ userId: "usr_b", endpointId: "callep_b" }),
 ]
 
-/** The large speaker tile is the direct-child CallTile of the stage-main region (the PiP's is nested). */
 function bigTileUserId(): string | null {
   const main = screen.getByTestId("call-stage-main")
   return main.querySelector(":scope > [data-testid='call-tile']")?.getAttribute("data-user-id") ?? null
@@ -148,7 +146,6 @@ describe("CallStageLayout — grid", () => {
     render(<Host layout="grid" participants={THREE} />)
     expect(screen.getByTestId("call-stage-grid")).toBeInTheDocument()
     expect(screen.getAllByTestId("call-tile")).toHaveLength(3)
-    // No self-PiP in grid; the self tile is just another tile.
     expect(screen.queryByTestId("call-self-pip")).toBeNull()
   })
 })
@@ -156,10 +153,8 @@ describe("CallStageLayout — grid", () => {
 describe("CallStageLayout — speaker", () => {
   it("renders one large tile, a filmstrip of the rest, and the self PiP", () => {
     render(<Host layout="speaker" participants={THREE} />)
-    // Default speaker = first joined non-self peer (usr_a).
     expect(bigTileUserId()).toBe("usr_a")
     expect(screen.getByTestId("call-self-pip")).toBeInTheDocument()
-    // Filmstrip holds the remaining peer (usr_b) — not the speaker, not self.
     const strip = screen.getByTestId("call-filmstrip")
     const stripUsers = within(strip)
       .getAllByTestId("call-tile")
@@ -171,11 +166,9 @@ describe("CallStageLayout — speaker", () => {
     render(<Host layout="speaker" participants={THREE} />)
     expect(bigTileUserId()).toBe("usr_a")
 
-    // usr_b is in the filmstrip; pin them.
     await userEvent.click(screen.getByRole("button", { name: "Pin Linus" }))
 
     expect(bigTileUserId()).toBe("usr_b")
-    // usr_a now takes the filmstrip slot.
     const stripUsers = within(screen.getByTestId("call-filmstrip"))
       .getAllByTestId("call-tile")
       .map((t) => t.getAttribute("data-user-id"))

@@ -38,16 +38,9 @@ const REDUCED_MOTION =
 
 const RAIL_WIDTH = 56
 const MIN_OPEN = 280
-// Always leave this much of the conversation beside a pushing dock, so a narrow
-// window / wide sidebar can't collapse the timeline to nothing.
 const MIN_CONTENT = 320
 const FULLSCREEN_FRACTION = 0.75
 
-/**
- * The resting open clamp: ≤75% of the content region, leaving MIN_CONTENT of timeline
- * where the window allows. On a sub-~600px content region the outer floor wins (MIN_OPEN),
- * so a very narrow window trades some timeline rather than shrinking the dock below usable.
- */
 function maxOpenWidth(ceil: number): number {
   return Math.max(MIN_OPEN, Math.min(FULLSCREEN_FRACTION * ceil, ceil - MIN_CONTENT))
 }
@@ -56,7 +49,6 @@ function clampOpen(width: number, ceil: number): number {
   return Math.min(Math.max(width, MIN_OPEN), maxOpenWidth(ceil))
 }
 
-/** First-open width before the user has ever resized: video opens fuller than audio (#1486). */
 function defaultOpen(mode: CallSurfaceMode): number {
   return mode === "compact" ? 360 : 520
 }
@@ -69,8 +61,6 @@ interface DockViewProps {
   users: ReturnType<typeof useWorkspaceUsers>
   captureError: CallCaptureErrorInfo | null
   title: string
-  // Rendered from the minimized hover-overlay (a transient peek) rather than a
-  // pinned-open dock — shows the pin affordance to commit the peek.
   peeking?: boolean
   onSelectSurface?: (surface: DesktopSurface) => void
   surfacePickerTriggerRef?: RefObject<HTMLButtonElement | null>
@@ -89,7 +79,6 @@ function MinimizeButton() {
   )
 }
 
-/** Keeps a hover-peek open (mouse pre-empts the rail's expand chevron, so the peek needs its own pin). */
 function PinButton() {
   return (
     <button
@@ -104,11 +93,6 @@ function PinButton() {
   )
 }
 
-/**
- * Title + trailing action. A hover-peek shows Pin (commit to open); an already-open
- * dock shows Minimize (collapse) — a peek is dismissed by moving the mouse away, so
- * Minimize there would be a redundant no-op.
- */
 function DockHeaderBar({
   title,
   peeking,
@@ -159,7 +143,6 @@ function RailAvatars({ roster, users, workspaceId }: Pick<DockViewProps, "roster
   )
 }
 
-/** Side `min`: a 56px icon strip — restore chevron, live/error dot, avatars, timer. */
 function SideRailView({ roster, users, workspaceId, connectedAt, captureError }: DockViewProps) {
   return (
     <div className="flex h-full w-full flex-col items-center gap-2 border-l bg-background py-3">
@@ -197,7 +180,6 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
   )
 }
 
-/** Side `compact`/`standard`: header + tile grid + controls (the panel width does the sizing). */
 function SideTilesView({
   workspaceId,
   currentUserId,
@@ -292,18 +274,6 @@ interface DragState {
   full: number
 }
 
-/**
- * The desktop in-call surface: a resizable dock, docked to the side, with a
- * freeform open width (persisted as {@link CallPrefs.sideDockWidth}) capped at
- * {@link FULLSCREEN_FRACTION} of the content region; dragging past that cap goes
- * Fullscreen. It pushes the conversation aside via `--call-dock-inset-right` (the
- * main content region reserves the inset) rather than overlaying it, until
- * Fullscreen. Rendered by {@link import("./call-dock").CallDock} on desktop and
- * reads the call store, not the route, so it survives stream navigation. During
- * launch/joining it keeps the same full-height dock mounted and renders the
- * pre-join gate in the content region, then swaps that body for tiles and
- * controls when connected.
- */
 export function DesktopCallDock({
   workspaceId,
   streamId,
@@ -343,15 +313,9 @@ export function DesktopCallDock({
   const [dragging, setDragging] = useState(false)
   const [dragSize, setDragSize] = useState<number | null>(null)
   const [hovering, setHovering] = useState(false)
-  // Peek hover only means anything at `min`. Pinning (or dragging) out of the rail
-  // with the cursor still inside fires no mouseleave, so clear the flag on the mode
-  // change — else a stale `hovering` keeps re-arming the peek and Minimize looks dead.
   useEffect(() => {
     if (sidebarSurfaceMode !== "min") setHovering(false)
   }, [sidebarSurfaceMode])
-  // The dock root spans the content region (left = sidebar width → right:0); its
-  // measured width is the ceiling for the panel + inset so a narrow window / wide
-  // sidebar can never push the panel over the sidebar or squash the timeline to 0.
   const [contentW, setContentW] = useState<number>(Infinity)
   useEffect(() => {
     const el = rootRef.current
@@ -363,17 +327,10 @@ export function DesktopCallDock({
     return () => ro.disconnect()
   }, [])
 
-  // Ceiling from the measured content region; 0 means "not laid out yet" (initial
-  // render / jsdom) → treat as unbounded so we never clamp to nothing.
   const ceilW = contentW || Infinity
 
-  // The resting open width: the saved freeform width (or the mode's first-open
-  // default), clamped to ≤75% and always leaving MIN_CONTENT.
   const openWidth = clampOpen(sideDockWidth ?? defaultOpen(displaySurfaceMode), ceilW)
 
-  // Content push: rail → RAIL_WIDTH, open → openWidth (already ≤ ceil−MIN_CONTENT),
-  // fullscreen → 0. Hovering the rail is an overlay, so the inset tracks surfaceMode
-  // (still `min`) and never reflows the timeline.
   const insetRight = displaySurfaceMode === "min" ? RAIL_WIDTH : openWidth
   useLayoutEffect(() => {
     document.documentElement.style.setProperty("--call-dock-inset-right", `${insetRight}px`)
@@ -399,7 +356,6 @@ export function DesktopCallDock({
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d) return
-    // Side grows as the pointer moves left; allow dragging up into the fullscreen zone.
     const grow = d.start - e.clientX
     const next = Math.min(Math.max(d.startSize + grow, MIN_OPEN), d.full)
     d.size = next
@@ -412,22 +368,15 @@ export function DesktopCallDock({
     setDragging(false)
     setDragSize(null)
     if (!d) return
-    // Only offer fullscreen when there's a real freeform band below it (else a
-    // very narrow content region would send every release to fullscreen).
     if (FULLSCREEN_FRACTION * d.full > MIN_OPEN && d.size > FULLSCREEN_FRACTION * d.full) {
       if (onDragToFullscreen) onDragToFullscreen()
       else onSelectSurface?.("fullscreen")
       return
     }
     setCallSideDockWidth(clampOpen(d.size, d.full))
-    // Dragging out of the rail (or out of fullscreen) opens it; an already-open mode keeps its mode.
     if (sidebarSurfaceMode === "min") setCallSurfaceMode("standard")
   }
 
-  // While dragging, don't MOUNT the fullscreen stage (its heavy per-frame re-render
-  // thrashes the drag) — the preview stays on the open tiles; fullscreen mounts on release.
-  // Minimized + mouse hover = a transient peek (overlay, no push); it renders the open
-  // tiles and shows a pin affordance to commit to a pushing, persisted open dock.
   const peeking = !joining && sidebarSurfaceMode === "min" && hovering
   let cappedDragMode: CallSurfaceMode | null = null
   if (dragging) cappedDragMode = displaySurfaceMode === "compact" ? "compact" : "standard"
@@ -437,7 +386,6 @@ export function DesktopCallDock({
   else contentMode = displaySurfaceMode
 
   const dragCeil = drag.current?.full ?? ceilW
-  // No cue when the region is too narrow to have a freeform band below the fullscreen line.
   const showFullscreenCue =
     !joining &&
     dragging &&
@@ -480,9 +428,6 @@ export function DesktopCallDock({
         data-phase={joining ? "joining" : "connected"}
         data-hovering={hovering ? "true" : "false"}
         onMouseEnter={() => {
-          // Preview only arms from the rail (mirrors the nav-sidebar collapsed→preview);
-          // entering an open panel — including while minimizing with the cursor over it —
-          // must not flip to the overlay.
           if (inputMode !== "touch" && sidebarSurfaceMode === "min") setHovering(true)
         }}
         onMouseLeave={() => setHovering(false)}
@@ -512,9 +457,6 @@ export function DesktopCallDock({
             </span>
           </div>
         )}
-        {/* Always mounted — including at rest-fullscreen — so it holds the pointer
-            capture/settle through a drag into full AND lets you drag back OUT of
-            fullscreen (a thin edge strip over the stage); collapse via chevron still works. */}
         {!joining && (
           <DockResizeHandle onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} />
         )}

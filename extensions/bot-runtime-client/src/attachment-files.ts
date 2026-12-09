@@ -1,7 +1,6 @@
 import { join } from "node:path"
 
 const UNSAFE_SEGMENT_CHARS = /[\\/:*?"<>|]/g
-/** ext4/APFS cap a path component at 255 BYTES, not characters — a 180-char CJK name is 540. */
 const MAX_SEGMENT_BYTES = 180
 const MAX_EXTENSION_BYTES = 16
 const encoder = new TextEncoder()

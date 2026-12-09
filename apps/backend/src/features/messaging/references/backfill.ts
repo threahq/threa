@@ -11,13 +11,6 @@ import { sliceReferenceContent } from "./slice"
 
 export const MESSAGE_REFERENCE_PINS_BACKFILL_NAME = "message-reference-pins"
 
-/**
- * Tables holding ProseMirror `contentJson` that may carry quote/share nodes
- * written before the server pinned references to a revision and range. Same
- * set as the mention backfill: `message_versions` skips E2E through its parent
- * `messages` row, the others exclude E2E by `e2e_version IS NULL` (messages) or
- * by `content_json IS NULL` (drafts null it when sealed).
- */
 type BackfillTable = "messages" | "message_versions" | "scheduled_messages" | "drafts"
 
 interface ReferencePinsChunk {
@@ -89,7 +82,6 @@ interface UnpinnedNode {
   isQuote: boolean
 }
 
-/** Quote and share nodes that predate pinning — `version` still absent or null. */
 function collectUnpinnedNodes(root: JSONContent): UnpinnedNode[] {
   const found: UnpinnedNode[] = []
   const walk = (node: JSONContent): void => {
@@ -107,13 +99,6 @@ function collectUnpinnedNodes(root: JSONContent): UnpinnedNode[] {
   return found
 }
 
-/**
- * Revisions to try a legacy quote's snippet against, best guess first: the one
- * that was live when the quoting row was written, then the rest newest to
- * oldest. `message_versions.created_at` is the moment that snapshot was
- * SUPERSEDED, so the live revision at time `t` is the oldest snapshot that
- * outlived `t` — and the current revision when none did.
- */
 function candidateVersions(revision: number, versions: readonly MessageVersion[], at: Date): number[] {
   let live = revision
   for (const version of versions) {
@@ -140,12 +125,6 @@ interface QuotePin {
   snippet: string
 }
 
-/**
- * The revision a legacy quote was taken from, found by locating its stored
- * snippet in each candidate revision. `null` when no revision contains the
- * snippet — the node then stays unpinned rather than being pinned to a body it
- * never quoted.
- */
 function findQuotePin(
   source: Message,
   versions: readonly MessageVersion[],
@@ -240,10 +219,6 @@ async function processChunk(
   const updateJson = updates.map((u) => JSON.stringify(u.contentJson))
   const updateMarkdown = updates.map((u) => u.contentMarkdown)
   const observedJson = updates.map((u) => observedById.get(u.id) ?? "")
-  // The body was read in a separate statement, so the write has to prove it is
-  // replacing what it read (INV-20) — an author editing in between would
-  // otherwise have their new text overwritten with the old. A row that moved
-  // stays unpinned and the next run pins it, since pinning is idempotent.
   const written = await ctx.pool.query(sql`
     -- threa:cross-workspace hidden -- table is a BackfillTable; pinned by workspace_id below
     UPDATE ${sql.raw(table)} AS t

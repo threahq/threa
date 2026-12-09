@@ -34,7 +34,6 @@ describe("UserRepository.listByCircle", () => {
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    // Joined oldest-first in LABELS order, so the stranger would lead a roster ordered by join date alone.
     for (const [index, label] of LABELS.entries()) {
       await pool.query(
         `INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name, joined_at)

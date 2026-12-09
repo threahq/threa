@@ -28,8 +28,6 @@ describe("Pane", () => {
   it("should hide a covered pane with visibility and make it inert when another pane covers it", () => {
     render(<Pane area="1 / 1" covered data-testid="pane" />)
     const pane = screen.getByTestId("pane")
-    // Tailwind's `hidden` is `display: none`, which destroys the scroller's box
-    // and its offset — a covered pane must keep both.
     expect({ classes: pane.className.split(" "), inert: pane.hasAttribute("inert") }).toEqual({
       classes: expect.arrayContaining(["invisible"]),
       inert: true,

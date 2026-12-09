@@ -43,7 +43,6 @@ describe("mapWorkosEventToAuthLogRow", () => {
       outcome: "denied",
       detail: { type: "password", status: "failed", errorCode: "invalid_credentials" },
     })
-    // The free-text error message is content and must never be persisted.
     expect(JSON.stringify(row.detail)).not.toContain("wrong password")
   })
 })

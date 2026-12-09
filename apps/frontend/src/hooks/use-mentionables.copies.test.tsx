@@ -41,7 +41,6 @@ describe("useMentionables host user copies", () => {
   })
 })
 
-// One transaction so a live query never observes the copy before its origin is set.
 async function seedLocalUserAndPartnerCopy() {
   await db.transaction("rw", db.workspaceUsers, async () => {
     await seedWorkspaceUser(WORKSPACE_ID, "usr_local", "Lena Local")
@@ -116,7 +115,6 @@ describe("useMentionStreamContext connected workspaces", () => {
     return createElement(
       QueryClientProvider,
       { client: queryClient },
-      // No socket is provided, so the bootstrap is read from the seeded cache and never fetched.
       createElement(ServicesProvider, {
         services: { streams: {} as StreamService },
         children: wrapper({ children }),

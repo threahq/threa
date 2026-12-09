@@ -68,7 +68,6 @@ describe("WorkosAuthzService.processEvent", () => {
       })
     )
 
-    // Older event should be a no-op via the timestamp guard.
     await service.processEvent(
       makeEvent("organization_membership.updated", {
         id: "event_stale",
@@ -114,7 +113,6 @@ describe("WorkosAuthzService.processEvent", () => {
       })
     )
 
-    // First event emitted; clear outbox so the assertion is precise.
     await cleanupAuthzOutbox(pool, orgId)
 
     await service.processEvent(

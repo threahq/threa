@@ -7,7 +7,6 @@ export interface PdfPrepareWorkerDeps {
   pdfProcessingService: PdfProcessingServiceLike
 }
 
-/** Phase 1: extract text/images, classify pages, fan out per-page jobs. */
 export function createPdfPrepareWorker(deps: PdfPrepareWorkerDeps): JobHandler<PdfPrepareJobData> {
   const { pdfProcessingService } = deps
 

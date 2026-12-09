@@ -1,13 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Lint: every package.json is either unpublishable (`"private": true`) or one of
- * the packages `publish-npm.yml` ships, under `@threahq` — the only npm scope
- * we own.
- *
- * The drift this catches already happened once: the extensions moved to
- * `@threahq` when they went out and the other 23 packages kept `@threa`, an
- * account we cannot write to, while staying publishable.
- */
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import ts from "typescript"

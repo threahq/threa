@@ -67,8 +67,6 @@ describe("SidebarQuickLinks", () => {
       ],
     })
 
-    // Hidden link is tucked under the collapsed fold, not in the main list; the
-    // shown links render in the order given.
     expect(screen.queryByText("Labels")).not.toBeInTheDocument()
     const rendered = screen.getAllByRole("link").map((l) => l.textContent)
     expect(rendered).toEqual(["Activity", "Drafts"])
@@ -77,8 +75,6 @@ describe("SidebarQuickLinks", () => {
 
   it("renders a 'show when active' link in the main list only when it carries a signal", () => {
     stubSidebar("open")
-    // Drafts is "active" — tucked under the collapsed fold with no count, then
-    // promoted into the main list once a draft exists.
     const { rerender } = renderQuickLinks({ quickLinks: [{ key: "drafts", visibility: "active" }], draftCount: 0 })
     expect(screen.queryByText("Drafts")).not.toBeInTheDocument()
 
@@ -118,8 +114,6 @@ describe("SidebarQuickLinks", () => {
       draftCount: 0,
     })
 
-    // Files (show) leads the main list; the hidden and quiet-active links fall
-    // under the fold in their configured order.
     const rendered = screen.getAllByRole("link").map((l) => l.textContent)
     expect(rendered).toEqual(["Files", "Labels", "Drafts"])
   })
@@ -136,7 +130,6 @@ describe("SidebarQuickLinks", () => {
       savedCount: 0,
     })
 
-    // The always-on link shows; the two quiet ones hide behind the fold.
     expect(screen.getByText("Files")).toBeInTheDocument()
     expect(screen.queryByText("Drafts")).not.toBeInTheDocument()
     expect(screen.queryByText("Saved")).not.toBeInTheDocument()
@@ -147,7 +140,6 @@ describe("SidebarQuickLinks", () => {
     stubSidebar("collapsed")
     renderQuickLinks({ unreadActivityCount: 3 })
 
-    // The "3" is rendered inside the aggregate badge on the collapsed header.
     expect(screen.getByText("3")).toBeInTheDocument()
   })
 })

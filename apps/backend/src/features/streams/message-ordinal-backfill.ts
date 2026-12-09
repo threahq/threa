@@ -13,12 +13,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<S
   return chunkIds(result.rows.map((row) => row.stream_id)).map((ids) => ({ ids }))
 }
 
-/**
- * Recounts every stream so a rerun also heals a count an old-code replica
- * left stale during rollout. One transaction per stream holds a single
- * sequence row and waits on nothing else while holding it, so it can't
- * deadlock with a move, which takes two in its own order.
- */
 export async function processChunk(
   ctx: BackfillContext,
   workspaceId: string,

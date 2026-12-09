@@ -16,11 +16,6 @@ interface WorkerDeps {
   delivery: PlanDelivery
 }
 
-/**
- * `slack.event`: normalizes one stored event and delivers its ops. The row ends `delivered`, `skipped` with the reason,
- * or `dead` with the refusal; a failure that can heal is thrown so the queue retries it, and `onDLQ` marks the row
- * `dead` once the retries are spent.
- */
 export function createSlackEventWorker(deps: WorkerDeps): {
   handle: JobHandler<SlackEventJobData>
   onDLQ: OnDLQHook<SlackEventJobData>

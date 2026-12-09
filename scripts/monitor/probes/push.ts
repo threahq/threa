@@ -3,39 +3,19 @@ import { THRESHOLDS } from "../config"
 import type { ReadProxyClient } from "../db"
 import type { Finding, Window } from "../types"
 
-/**
- * Durable push health from first-party rows only: aggregate counts, never an
- * identifier. Analytics consent does not gate the outcome and backlog parts;
- * the receipt cohort keeps a delivery only while the consent grant it was
- * armed under is still current, and applies the CURRENT root policy.
- */
-
-/**
- * Device deliveries that reached a terminal status in one window, one per
- * device delivery by its final status and terminal reason, never per provider
- * attempt (PostHog `push_send_outcomes` is the per-attempt series).
- */
 export interface PushOutcomeCounts {
   accepted: number
-  /** The provider's last answer was a definite rejection (4xx, invalid registration). */
   rejected: number
-  /** The provider stayed unreachable (network, 429, 5xx) until attempts or the send window ran out. */
   unreachable: number
-  /** 404/410: the registration no longer exists at the provider. Normal churn, reported apart. */
   registrationGone: number
-  /** The worker could not finish it (abandoned claims, dead-lettered job), whatever earlier attempts returned. */
   workerFailed: number
-  /** Ended without a further send: suppressed, superseded, or the window closed before the next attempt. */
   notSent: number
-  /** Terminal rows that needed more than one provider attempt. */
   retried: number
 }
 
 export interface PushBacklog {
   pending: number
-  /** Pending with at least one settled attempt: waiting for a retry. */
   retrying: number
-  /** Due, still unsettled, and waiting longer than the threshold. */
   overdue: number
   oldestDueSec: number | null
 }
@@ -52,14 +32,11 @@ type ReceiptClass =
   | "collapse_uncertain"
 
 export interface ReceiptCohort {
-  /** Matured automatic deliveries in the cohort: the denominator. */
   eligible: number
-  /** Of those, the device reported anything: `received` or a terminal stage (a terminal stage proves receipt). */
   confirmed: number
   created: number
   suppressed: number
   creationFailed: number
-  /** Matured receipt rows left out, by the first rule that excluded them. */
   excluded: Record<Exclude<ReceiptClass, "eligible">, number>
 }
 
@@ -71,7 +48,6 @@ export interface PushReport {
   outcomes: { since: PushOutcomeCounts; prior: PushOutcomeCounts } | null
   backlog: PushBacklog | null
   receipts: ReceiptHealth
-  /** Parts the schema cannot answer yet; never reported as zero. */
   unavailable: Array<{ part: "outcomes" | "receipts"; detail: string }>
   findings: Finding[]
 }
@@ -107,12 +83,6 @@ const emptyCohort = (): ReceiptCohort => ({
   },
 })
 
-/**
- * Where one terminal row lands, by the reason its final settle recorded; the
- * attempt count says nothing about why an attempt that follows it failed.
- * Mirrors PUSH_DELIVERY_STATUSES, decideSettlement and PUSH_INFRASTRUCTURE_FAILURE
- * in apps/backend/src/features/push.
- */
 function outcomeBucket(status: string, reason: string | null): keyof Omit<PushOutcomeCounts, "retried"> | null {
   switch (status) {
     case "accepted":
@@ -150,11 +120,6 @@ const SCHEMA_SQL = `
               )
          ) AS consent_columns`
 
-/**
- * Terminal rows by settle time. A terminal row is never written again (start,
- * send record and settle all require `pending`), so its `updated_at` is the
- * settle. Pending rows are excluded: starts and send records move their `updated_at`.
- */
 const OUTCOMES_SQL = `
   SELECT CASE WHEN updated_at >= $1 THEN 'since' ELSE 'prior' END AS win,
          status,
@@ -177,49 +142,6 @@ const BACKLOG_SQL = `
     FROM push_deliveries
    WHERE status = 'pending'`
 
-/**
- * Matured automatic receipt cohorts. A delivery matures when its receipt
- * capability expires (original expiry + grace): after that no report can land,
- * so both windows are closed and comparable. `cutoff` never runs ahead of the
- * database clock. Each row takes the first exclusion that applies:
- *
- * - revoked: consent or root policy was withdrawn at a report
- * - not_accepted: armed on some attempt, but the delivery did not end accepted
- * - unarmed_send: the accepting attempt start (always `version - 1`: each start
- *   and each settle moves `version` by one) did not record a send with a
- *   capability; a replica that predates recording leaves an earlier start's
- *   record behind
- * - consent: the analytics consent grant the receipt was armed under is not
- *   the user's current grant (withdrawn, reset or granted again since), or
- *   the row predates grant tracking
- * - policy: the stream, or the root it inherits from (INV-62), is gone, or the
- *   root is end-to-end encrypted now
- * - endpoint_unknown: this delivery has a topic but its accepting start did
- *   not record an endpoint, so replacement cannot be checked
- * - collapsed: a same-topic send to the same endpoint was accepted, and
- *   passed its last check no earlier than this delivery's acceptance and before
- *   its expiry, so the provider may have replaced it
- * - collapse_uncertain: another send to the same endpoint, same topic or topic
- *   unknown, or any send whose endpoint is unknown (an old-build send, or one
- *   not recorded yet), may have reached the provider while this one could
- *   still be replaced, in an order the ledger cannot tell. A send that provably
- *   finished before this one was sent, started after it expired, never reached
- *   a send, or was rejected outright on its only start replaces nothing.
- *   Missing metadata cannot prove an abandoned start used a recording writer:
- *   even a new-code crash followed by an unsent settlement can exclude nearby
- *   workspace deliveries. These incident-correlated exclusions can hide a
- *   receipt shortfall; the eligible rate is not a fleet-wide reliability rate.
- *
- * The provider replaces by endpoint and topic, and topics carry no recipient,
- * so identity is the endpoint recorded at send, never the subscription row:
- * one endpoint can back several rows (two accounts in one browser, a re-enable
- * after an opt-out) and a re-registration keeps the endpoint. Current
- * subscription rows are never joined: deleting one would rewrite history.
- *
- * The collapse checks look across the whole ledger, not just the window.
- * Membership never depends on whether the device reported, so numerator and
- * denominator are the same cohort.
- */
 const RECEIPTS_SQL = `
   WITH bounds AS (
     SELECT LEAST($1::timestamptz, NOW()) AS cutoff, $2 * INTERVAL '1 millisecond' AS span
@@ -362,7 +284,6 @@ export function foldCohorts(rows: Raw[]): { current: ReceiptCohort; baseline: Re
   return out
 }
 
-/** Wilson score interval (95%): honest bounds for a proportion from a small sample. */
 export function wilson(successes: number, trials: number): { lower: number; upper: number } {
   if (trials <= 0) return { lower: 0, upper: 1 }
   const z = 1.96
@@ -373,12 +294,10 @@ export function wilson(successes: number, trials: number): { lower: number; uppe
   return { lower: Math.max(0, (centre - margin) / denominator), upper: Math.min(1, (centre + margin) / denominator) }
 }
 
-/** Device deliveries whose final status is a provider result (the transport rate's denominator). */
 export function providerSettled(counts: PushOutcomeCounts): number {
   return counts.accepted + providerFailed(counts) + counts.registrationGone
 }
 
-/** Final statuses the provider caused: rejected outright, or unreachable until attempts or the window ran out. */
 export function providerFailed(counts: PushOutcomeCounts): number {
   return counts.rejected + counts.unreachable
 }

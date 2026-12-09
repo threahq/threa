@@ -60,7 +60,6 @@ export function createStreamConnectionHandlers({ streamConnectionService }: Depe
       res.json({ snapshots: await streamConnectionService.listForWorkspace(body) })
     },
 
-    /** Session-authenticated: the invite page before the user picks a workspace. */
     async lookup(req: Request, res: Response) {
       res.setHeader("Cache-Control", "no-store")
       if (!req.workosUserId) throw new HttpError("Not authenticated", { status: 401, code: "NOT_AUTHENTICATED" })

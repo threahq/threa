@@ -22,13 +22,6 @@ function touchById(list: TouchList, id: number): Touch | null {
   return null
 }
 
-/**
- * Pointer rules dnd-kit's stock sensors can't express: a mouse activates on
- * {@link MOUSE_DRAG_THRESHOLD_PX} of movement, while a touch activates on a
- * {@link LONG_PRESS_THRESHOLD_MS} hold *or* — when the pill is already
- * node-selected — as soon as it moves past {@link LONG_PRESS_MOVE_TOLERANCE_PX}.
- * A touch that neither holds nor qualifies stays a tap or a scroll.
- */
 export class ComposerPillSensor implements SensorInstance {
   autoScrollEnabled = true
 

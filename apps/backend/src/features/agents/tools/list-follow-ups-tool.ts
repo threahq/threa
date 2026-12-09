@@ -11,12 +11,6 @@ const PROMPT_BLOCK = `## Reviewing your follow-ups
 
 Use \`list_follow_ups\` to see the follow-ups you currently have pending in this stream — each with its \`followUpId\`, its note, and when it fires. Call it before \`cancel_follow_up\` or \`update_follow_up\` so you're acting on a real id, and when you're unsure whether you've already scheduled something (don't schedule a near-duplicate). It returns only this stream's pending follow-ups; fired or cancelled ones aren't listed.`
 
-/**
- * List the running stream's pending follow-ups so the persona can administer
- * them (cancel/reschedule) or avoid scheduling a duplicate. Stream/workspace
- * scope is bound by the caller, so this only ever returns follow-ups the persona
- * can act on here. Read-only.
- */
 export function createListFollowUpsTool(deps: ListFollowUpsToolDeps, opts?: { timezone?: string }) {
   return defineAgentTool({
     name: AgentToolNames.LIST_FOLLOW_UPS,

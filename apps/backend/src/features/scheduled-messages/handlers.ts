@@ -17,9 +17,6 @@ const scheduleSchema = z.object({
   confirmedPrivacyWarning: z.boolean().optional(),
 })
 
-// PATCH allows any subset of editable fields plus a required
-// `expectedVersion` so the server can run the optimistic-CAS check that
-// makes "first save wins" possible without an exclusive editor lock.
 const updateSchema = z
   .object({
     contentJson: contentJsonSchema.optional(),
@@ -122,9 +119,6 @@ export function createScheduledMessagesHandlers({ scheduledMessagesService }: De
         id,
         expectedVersion: data.expectedVersion,
         contentJson: data.contentJson,
-        // Markdown moves with the JSON: derive it when the content changes, and
-        // leave it untouched (undefined) when this edit only touches scheduling
-        // or attachments.
         contentMarkdown: data.contentJson ? deriveContentMarkdown(data.contentJson) : undefined,
         attachmentIds: data.attachmentIds,
         metadata: data.metadata,

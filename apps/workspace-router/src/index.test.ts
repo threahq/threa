@@ -31,7 +31,6 @@ function makeEnv(
   } as any
 }
 
-/** Env with KV returning a known region for workspace routing tests */
 function makeEnvWithKv(region = "local", overrides: Parameters<typeof makeEnv>[0] = {}) {
   return makeEnv({
     WORKSPACE_REGIONS: {
@@ -65,8 +64,6 @@ async function getJson<T>(response: Response): Promise<T> {
 }
 
 describe("workspace-router", () => {
-  // The in-isolate region cache is module-level state; without a reset, one
-  // test's resolved region leaks into the next test's identically-named ws id.
   beforeEach(() => clearRegionCache())
 
   describe("health check", () => {
@@ -91,7 +88,6 @@ describe("workspace-router", () => {
 
     test("falls back to control-plane when workspace not in KV", async () => {
       const originalFetch = globalThis.fetch
-      // Mock the control-plane internal API response, then the proxy response
       const fn = mock(() => Promise.resolve(Response.json({ region: "eu-north-1" })))
       globalThis.fetch = fn as any
       try {
@@ -105,7 +101,6 @@ describe("workspace-router", () => {
           region: "eu-north-1",
           wsUrl: "ws://eu-north-1.backend:3002",
         })
-        // Verify it called the control-plane internal API
         expect(getProxiedUrl(fn)).toBe("http://localhost:3003/internal/workspaces/ws_unknown/region")
       } finally {
         globalThis.fetch = originalFetch
@@ -175,7 +170,6 @@ describe("workspace-router", () => {
         const env = makeEnv({ CONTROL_PLANE_URL: "http://cp", INTERNAL_API_KEY: "k" })
         await worker.fetch(makeRequest("/api/workspaces/ws_known/a"), env)
         await worker.fetch(makeRequest("/api/workspaces/ws_known/b"), env)
-        // one control-plane resolve + two proxied requests (not two resolves)
         const cpCalls = fn.mock.calls.filter((c) => String(c[0]).includes("/internal/workspaces/")).length
         expect(cpCalls).toBe(1)
         expect(env.WORKSPACE_REGIONS.get).toHaveBeenCalledTimes(1)
@@ -184,7 +178,6 @@ describe("workspace-router", () => {
         const missB = await worker.fetch(makeRequest("/api/workspaces/ws_gone/b"), env)
         expect(missA.status).toBe(404)
         expect(missB.status).toBe(404)
-        // the negative result is cached too: KV consulted once for ws_gone
         expect(env.WORKSPACE_REGIONS.get).toHaveBeenCalledTimes(2)
       } finally {
         globalThis.fetch = originalFetch
@@ -250,8 +243,6 @@ describe("workspace-router", () => {
           makeRequest("/api/integrations/github/webhook", "GET"),
           makeEnv({ CONTROL_PLANE_URL: CP_URL })
         )
-        // Falls through to workspace routing, which can't resolve it → 404, and
-        // never reaches the control-plane proxy.
         expect(res.status).toBe(404)
         expect(fn).not.toHaveBeenCalled()
       } finally {
@@ -339,7 +330,6 @@ describe("workspace-router", () => {
       const originalFetch = globalThis.fetch
       const fn = mockFetchFn()
       try {
-        // KV returns region so the route goes to the regional backend, not control-plane
         const env = makeEnvWithKv("local", { CONTROL_PLANE_URL: CP_URL })
         await worker.fetch(makeRequest("/api/workspaces/ws_123/messages"), env)
         expect(getProxiedUrl(fn)).toBe("http://localhost:3002/api/workspaces/ws_123/messages")

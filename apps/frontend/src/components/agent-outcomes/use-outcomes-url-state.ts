@@ -1,9 +1,12 @@
 import { useCallback, useMemo } from "react"
 import { useSearchParams } from "react-router-dom"
-import { AGENT_OUTCOME_KINDS, AGENT_OUTCOME_STATES, type AgentOutcomeKind, type AgentOutcomeState } from "@threahq/types"
+import {
+  AGENT_OUTCOME_KINDS,
+  AGENT_OUTCOME_STATES,
+  type AgentOutcomeKind,
+  type AgentOutcomeState,
+} from "@threahq/types"
 
-// Namespaced because the attachment explorer is mounted on every workspace
-// route, including this one, and claims the bare `streams` / `q` / `selected`.
 export const OUTCOMES_PARAM = "agenda"
 const STREAMS_PARAM = "aStreams"
 const STATE_PARAM = "aState"
@@ -14,13 +17,8 @@ const SELECTED_PARAM = "aSelected"
 export const DEFAULT_OUTCOMES_STATE: AgentOutcomeState = "outstanding"
 
 export interface OutcomesFilters {
-  /**
-   * IDs of streams the user has scoped to. Empty means workspace-wide — the
-   * scope chip's remove action writes exactly this.
-   */
   streamIds: string[]
   state: AgentOutcomeState
-  /** null = both kinds interleaved. */
   kind: AgentOutcomeKind | null
   queryText: string
   selectedOutcomeId: string | null
@@ -89,23 +87,12 @@ export function writeOutcomesFiltersToParams(params: URLSearchParams, next: Part
 
 const OUTCOMES_KEYS = [OUTCOMES_PARAM, STREAMS_PARAM, STATE_PARAM, KIND_PARAM, QUERY_PARAM, SELECTED_PARAM]
 
-/**
- * The search string that opens this surface, for the entry points that are
- * navigation rather than an action — a `<Link>` on a card, not a menu item
- * (INV-40). Same writer as `open()`, so the two produce identical URLs.
- */
 export function outcomesSearch(current: URLSearchParams, overrides: Partial<OutcomesFilters> = {}): string {
   const next = writeOutcomesFiltersToParams(current, overrides)
   next.set(OUTCOMES_PARAM, "")
   return `?${next.toString()}`
 }
 
-/**
- * Outcomes view state lives entirely in URL search params (INV-59) so refresh,
- * back/forward, and a shared link all land on the same view. Mirrors
- * `use-explorer-url-state` — same open/close/update contract, and `close` strips
- * only the keys this surface owns so a host page's own params survive.
- */
 export function useOutcomesUrlState() {
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -128,9 +115,6 @@ export function useOutcomesUrlState() {
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 
-  // Applied to the CURRENT params, not the ones captured at render: two writes
-  // in the same tick both resolve against the snapshot, so the later one drops
-  // the earlier one's filter.
   const update = useCallback(
     (overrides: Partial<OutcomesFilters>, options: { history?: "push" | "replace" } = {}) => {
       setSearchParams((prev) => writeOutcomesFiltersToParams(prev, overrides), {

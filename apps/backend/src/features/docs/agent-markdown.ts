@@ -4,7 +4,6 @@ import type { DocAgentEditRefusal } from "./agent-types"
 
 export type AgentSection = Pick<DocSection, "blockId" | "markdown" | "contentJson">
 
-/** An unchanged section carries its stored node, which buildContent reuses verbatim. */
 export type NextSection =
   | { changed: false; blockId: string; markdown: string; contentJson: JSONContent }
   | { changed: true; blockId: string; markdown: string }
@@ -15,7 +14,6 @@ export interface DocAgentEdit {
   new: string
 }
 
-/** `reinserted` names a moved block, which must be written as a delete plus a fresh insert. */
 export type DocRewrite =
   | { ok: true; sections: NextSection[]; reinserted?: string }
   | { ok: false; refusal: DocAgentEditRefusal }
@@ -30,7 +28,6 @@ export function stripMarkers(text: string): string {
   return text.replace(MARKER_PATTERN, "")
 }
 
-/** Also drops `\r`, so CRLF input lines up with stored LF markdown, and NBSP, which `docs read` shows as a space. */
 export function normalizeTrailingWs(text: string): string {
   return text
     .split("\n")
@@ -45,12 +42,10 @@ interface Match {
   replacement: string
 }
 
-/** One way to read an edit's `old` against a block, yielding each match and what replaces it. */
 interface Reading {
   find: (text: string) => { at: number; length: number; replacement: string }[]
 }
 
-/** A newline that isn't part of a blank line or already behind a hard break's backslash. */
 const LONE_NEWLINE = /(?<![\\\n])\n(?!\n)/g
 
 const edgeNewlines = (text: string) => ({
@@ -58,7 +53,6 @@ const edgeNewlines = (text: string) => ({
   trailing: text.length - text.replace(/\n+$/, "").length,
 })
 
-/** Drops the edge newlines `old` lost, and no more, so a replacement that adds a blank line keeps it. */
 function trimLike(old: string, replacement: string): string {
   const dropped = edgeNewlines(old)
   const rest = replacement.slice(Math.min(dropped.leading, edgeNewlines(replacement).leading))
@@ -71,12 +65,6 @@ function literalReading(needle: string, replacement: string): Reading {
   }
 }
 
-/**
- * Each lone newline in `needle` also matches a hard break (stored as a trailing
- * backslash), independently, so a list item's line break can sit beside a hard
- * break. The replacement takes the matched separators positionally when it has
- * as many lone newlines; otherwise it stays literal.
- */
 function hardBreakReading(needle: string, replacement: string): Reading {
   const pattern = needle
     .split(LONE_NEWLINE)
@@ -127,7 +115,6 @@ function refuse(
   }
 }
 
-/** Overlapping occurrences, so `aa` in `aaa` is ambiguous; stops counting at two. */
 function findOccurrences(text: string, needle: string): number[] {
   const found: number[] = []
   for (let at = text.indexOf(needle); at !== -1 && found.length < 2; at = text.indexOf(needle, at + 1)) {
@@ -142,7 +129,6 @@ function scopeOf(sections: readonly AgentSection[], blockId: string | undefined)
   return index === -1 ? null : [index]
 }
 
-/** Replaces `[at, at + length)` of `text`'s normalized form; lines outside the match keep their trailing whitespace. */
 function spliceNormalized(text: string, at: number, length: number, replacement: string): string {
   const normalized = normalizeTrailingWs(text)
   const end = at + length
@@ -156,15 +142,6 @@ function spliceNormalized(text: string, at: number, length: number, replacement:
   return lines.join("\n")
 }
 
-/**
- * Applies `edits` in order against `sections` (the doc's current state). Each
- * `old` must occur exactly once in its scope, the named block or else any one
- * block; a match never spans two blocks. Matching ignores trailing whitespace,
- * then surrounding newlines, then a hard break's backslash, each tier tried only
- * when the stricter ones found nothing.
- * The first failing edit refuses the whole call with the scope's current
- * markdown.
- */
 export function resolveEdits(sections: readonly AgentSection[], edits: readonly DocAgentEdit[]): DocRewrite {
   const working = sections.map((section) => section.markdown)
   for (const [editIndex, edit] of edits.entries()) {
@@ -175,7 +152,6 @@ export function resolveEdits(sections: readonly AgentSection[], edits: readonly 
     const replacement = normalizeTrailingWs(stripMarkers(edit.new))
     const trimmed = exact.replace(/^\n+|\n+$/g, "")
     const trimmedReplacement = trimLike(exact, replacement)
-    // Each looser reading runs only when the stricter ones found nothing, so a unique match never turns ambiguous.
     const readings = [
       literalReading(exact, replacement),
       ...(trimmed === exact ? [] : [literalReading(trimmed, trimmedReplacement)]),
@@ -233,11 +209,6 @@ export function deleteSection(sections: readonly AgentSection[], params: { block
   return { ok: true, sections: sections.filter((s) => s.blockId !== params.blockId).map(keep) }
 }
 
-/**
- * Unchanged sections reuse their stored node, so the Yjs diff leaves them
- * alone. A changed section is reparsed: its first block keeps the section's
- * id, further blocks are new, and a blank section is deleted.
- */
 export function buildContent(
   next: readonly NextSection[],
   previousBody: JSONContent,

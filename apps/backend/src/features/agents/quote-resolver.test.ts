@@ -107,7 +107,6 @@ describe("resolveQuoteReplies", () => {
   })
 
   test("follows a depth chain up to maxDepth=5", async () => {
-    // A quotes B, B quotes C, C quotes D, D quotes E, E quotes F, F quotes G
     const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
     const b = createMessage({ id: "msg_B", contentJson: doc(quoteReplyNode("msg_C")) })
     const c = createMessage({ id: "msg_C", contentJson: doc(quoteReplyNode("msg_D")) })
@@ -129,14 +128,12 @@ describe("resolveQuoteReplies", () => {
       maxDepth: 5,
     })
 
-    // Should resolve B through F (5 hops), stop before G
     expect([...resolved.keys()].sort()).toEqual(["msg_B", "msg_C", "msg_D", "msg_E", "msg_F"])
     expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(5)
   })
 
   test("cycle detection: A → B → A terminates", async () => {
     const seed = createMessage({ id: "msg_A", contentJson: doc(quoteReplyNode("msg_B")) })
-    // B has been edited to quote A back
     const b = createMessage({ id: "msg_B", contentJson: doc(quoteReplyNode("msg_A")) })
     mockFindByIdsInStreams.mockResolvedValueOnce(new Map([["msg_B", b]]))
 
@@ -146,7 +143,6 @@ describe("resolveQuoteReplies", () => {
     })
 
     expect([...resolved.keys()]).toEqual(["msg_B"])
-    // Only one fetch: A is the seed (visited), B's quote of A is a cycle
     expect(mockFindByIdsInStreams).toHaveBeenCalledTimes(1)
   })
 
@@ -164,10 +160,8 @@ describe("resolveQuoteReplies", () => {
   })
 
   test("maxTotalResolved caps total precursors fetched", async () => {
-    // Seed with many direct quotes to test the total cap
     const manyQuotes = Array.from({ length: 10 }, (_, i) => quoteReplyNode(`msg_B${i}`))
     const seed = createMessage({ id: "msg_A", contentJson: doc(...manyQuotes) })
-    // Only return the first 3 (simulating the cap)
     mockFindByIdsInStreams.mockImplementation((_db, _workspaceId, ids) => {
       const result = new Map<string, Message>()
       for (const id of ids) {
@@ -183,7 +177,6 @@ describe("resolveQuoteReplies", () => {
     })
 
     expect(resolved.size).toBe(3)
-    // Only the first 3 IDs should have been fetched
     expect(mockFindByIdsInStreams.mock.calls[0][2]).toEqual(["msg_B0", "msg_B1", "msg_B2"])
   })
 })
@@ -235,7 +228,6 @@ describe("renderMessageWithQuoteContext", () => {
       ])
     )
 
-    // B is inside A, C is inside B
     const bIdx = rendered.indexOf('id="msg_B"')
     const cIdx = rendered.indexOf('id="msg_C"')
     expect(bIdx).toBeGreaterThan(-1)

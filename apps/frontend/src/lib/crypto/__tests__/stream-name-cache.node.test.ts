@@ -67,10 +67,8 @@ describe("stream-name-cache", () => {
     )
     const pending = requestStreamName(KEY, PAYLOAD, STUB_OPTS)
 
-    // Session locks (or account switches) while the decrypt is still in flight.
     clearStreamNameCache()
 
-    // The decrypt now resolves — its plaintext must NOT be written back.
     resolveOpen("Top Secret")
     await pending
     expect(getCachedStreamName(KEY)).toBeNull()
@@ -98,7 +96,6 @@ describe("applyDecryptedNameOverlay", () => {
 
     const [overlaid] = applyDecryptedNameOverlay("ws_1", [sealedRow])
     expect(overlaid.displayName).toBe("Budget 2026")
-    // The input row is not mutated — only a fresh copy carries the plaintext.
     expect(sealedRow.displayName).toBe("New scratchpad")
   })
 })

@@ -155,7 +155,6 @@ function makeTriggerMessage(authorId: string) {
   }
 }
 
-/** Every unstubbed repository read hits this and sees an empty database. */
 const emptyDb = { query: async () => ({ rows: [], rowCount: 0 }) } as any
 
 let audienceBrowsesSpy: ReturnType<typeof stubAudienceBrowses>
@@ -173,11 +172,6 @@ function makeFakeIo() {
   return { to: () => target } as any
 }
 
-/**
- * Run PersonaAgent.run for a supersede rerun against a stubbed AI, capturing
- * which model the agent loop is invoked with (the "stubbed AI capture" the
- * roadmap 2.3 Done-when asks for).
- */
 async function runSupersedeRerun(params: {
   supersededFailedValidation: boolean
   authorityError?: Error
@@ -185,16 +179,13 @@ async function runSupersedeRerun(params: {
   streamOverride?: Record<string, unknown>
   personaOverride?: Partial<Persona>
   purpose?: PersonaAgentInput["purpose"]
-  /** When set, the trigger message resolves to this user's message (so the turn has an invoking user). */
   triggerAuthorUserId?: string
-  /** Tool calls the stubbed model issues on its first turn; the second turn answers in text. */
   firstTurnToolCalls?: Array<{ toolCallId: string; toolName: string; input: unknown }>
   toolCallsByTurn?: Array<Array<{ toolCallId: string; toolName: string; input: unknown }>>
   toolPolicy?: ToolPrivacyPolicy
   subagentRun?: SubagentRun
   finalText?: string
   extraDeps?: Partial<PersonaAgentDeps>
-  /** The model the resumed session's previous attempt failed on with a provider error. */
   providerFailedModel?: string
 }) {
   const supersededSession = makeSession({
@@ -217,8 +208,6 @@ async function runSupersedeRerun(params: {
       makeTriggerMessage(params.triggerAuthorUserId) as unknown as never
     )
   }
-  // A thread's context walks parent ids up to its root (context-builder); the
-  // parent must resolve to a different, rootless stream or that walk never ends.
   spyOn(StreamRepository, "findById").mockImplementation(async (_db, _workspaceId: string, id: string) =>
     id === PARENT_STREAM_ID ? { ...stream, id: PARENT_STREAM_ID } : { ...stream, ...params.streamOverride }
   )
@@ -304,7 +293,6 @@ async function runSupersedeRerun(params: {
         response: { messages: [{ role: "assistant", content: text }] },
       }
     },
-    // Supersede response validator: accept the revision so the turn commits.
     generateObject: async () => ({ value: { verdict: "accept", reason: "directly answers the edit" } }),
   } as any
 
@@ -423,8 +411,6 @@ describe("PersonaAgent aside drafts in context", () => {
     })
     expect(capturedVolatilePrompts[0]).toContain("## Drafts open in this aside")
     expect(capturedVolatilePrompts[0]).toContain("Half a thought about the rollout window")
-    // Never the cached half: the body changes as the user types, and a change
-    // inside the prefix invalidates the cache for every turn that follows.
     expect(capturedStablePrompts[0]).not.toContain("Drafts open in this aside")
     expect(capturedStablePrompts[0]).not.toContain("Half a thought about the rollout window")
   })
@@ -436,9 +422,6 @@ describe("PersonaAgent subagent kickoff", () => {
   })
 
   it("opens the model history with the hand-off brief when the thread is empty", async () => {
-    // The kickoff thread has no messages, and the provider refuses an empty
-    // history outright (AI_InvalidPromptError in the first live run) — the
-    // brief must arrive as the opening user message, not only as prompt copy.
     const run: SubagentRun = {
       id: "subagent_run_1",
       workspaceId: WORKSPACE_ID,
@@ -523,7 +506,6 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
     expect(getCurrentRevision).toHaveBeenCalledWith(emptyDb, WORKSPACE_ID, TRIGGER_MESSAGE_ID)
     expect(result.messagesSent).toBe(1)
     expect(capturedModelStrings).toEqual([OPUS])
-    // The escalation is visible in the trace with its provenance.
     expect(escalationSteps).toHaveLength(1)
     expect(JSON.parse((escalationSteps[0][2] as { content: string }).content)).toEqual({
       fromModel: SONNET,
@@ -531,7 +513,6 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
       cause: "previous_attempt_failed_validation",
       personaId: PERSONA_ID,
     })
-    // This turn produced a valid revision, so it must not carry the marker forward.
     expect(markResponseValidationFailed).not.toHaveBeenCalled()
   })
 

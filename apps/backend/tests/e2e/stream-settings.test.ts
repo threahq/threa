@@ -43,11 +43,9 @@ describe("Stream Settings E2E", () => {
       const message = await sendMessage(ownerClient, workspaceId, channel.id, "Thread parent")
       const thread = await createThread(ownerClient, workspaceId, channel.id, message.id)
 
-      // Add member to thread — should auto-add to root channel
       const { status } = await addStreamMember(ownerClient, workspaceId, thread.id, memberUserId)
       expect(status).toBe(201)
 
-      // Verify member also in root channel bootstrap
       const channelBootstrap = await getBootstrap(memberClient, workspaceId, channel.id)
       const channelMemberIds = channelBootstrap.members.map((m: { memberId: string }) => m.memberId)
       expect(channelMemberIds).toContain(memberUserId)
@@ -94,11 +92,9 @@ describe("Stream Settings E2E", () => {
       const addThreadResult = await addStreamMember(ownerClient, workspaceId, thread.id, memberUserId)
       expect(addThreadResult.status).toBe(201)
 
-      // Remove member from channel — should cascade to thread
       const { status } = await removeStreamMember(ownerClient, workspaceId, channel.id, memberUserId)
       expect(status).toBe(204)
 
-      // Member can no longer access thread either
       const { status: threadStatus } = await memberClient.get(
         `/api/workspaces/${workspaceId}/streams/${thread.id}/bootstrap`
       )

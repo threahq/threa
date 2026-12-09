@@ -87,8 +87,6 @@ afterEach(() => {
 describe("getSession access (INV-62)", () => {
   test("grants a viewer with inherited thread access (no direct thread membership row)", async () => {
     stubCommonReads()
-    // The canonical predicate resolves thread→root: a DM member reading a
-    // thread they never posted in gets the root's access, not a 403.
     const accessSpy = spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(THREAD_STREAM)
 
     const handlers = createAgentSessionHandlers({
@@ -117,14 +115,6 @@ describe("getSession access (INV-62)", () => {
   })
 })
 
-/**
- * The guardian's verdict is persisted on the step, but the trace badge reads it
- * from THIS response — and a serializer that lists fields by hand drops a new
- * one silently. That is exactly how it shipped once: DB row `approved`, live
- * socket patch correct, badge invisible on reload because the bootstrap never
- * carried it. Caught by a real browser run, not by any test, so this is the
- * test.
- */
 describe("getSession carries the guardian verdict", () => {
   test("serializes `verification` for a guarded step", async () => {
     stubCommonReads()

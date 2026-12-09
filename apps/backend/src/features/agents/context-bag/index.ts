@@ -1,5 +1,3 @@
-// Public API for the context-bag feature.
-// External consumers import from here (INV-52).
 export { ContextBagRepository } from "./repository"
 
 export { assertRefAccess } from "./registry"

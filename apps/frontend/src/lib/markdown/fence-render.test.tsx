@@ -15,10 +15,6 @@ function renderMarkdown(markdown: string) {
 
 describe("fenced code blocks", () => {
   it("renders a bare fence as a block, not as inline code", () => {
-    // remark only sets `language-*` when the fence carries an info string, so a
-    // bare ``` fence used to reach the inline-code branch: monospace, no
-    // `white-space: pre`, and the newlines collapsed. `/status` posts its tmux
-    // pane capture through exactly this path.
     const container = renderMarkdown(`**Current pane**\n\n\`\`\`\n${PANE}\n\`\`\`\n`)
 
     expect(container.querySelectorAll("pre")).toHaveLength(1)

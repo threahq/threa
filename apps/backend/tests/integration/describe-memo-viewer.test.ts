@@ -41,7 +41,6 @@ describe("describe_memo viewer", () => {
   let memberOnlyMemoId: string
   let guestReadableMemoId: string
 
-  /** Tool deps as a turn in `invocationStreamId` gets them: scope and memo viewer both from the access spec. */
   async function describeFrom(invocationStreamId: string, memo: string): Promise<Record<string, unknown>> {
     const stream = await StreamRepository.findById(pool, testWorkspaceId, invocationStreamId)
     const accessSpec = await computeAgentAccessSpec(pool, { stream: stream!, invokingUserId: ownerId })
@@ -58,7 +57,6 @@ describe("describe_memo viewer", () => {
     return JSON.parse(output)
   }
 
-  /** Tool deps as a turn whose audience is the guest alone gets them. */
   async function describeAsGuest(memo: string): Promise<Record<string, unknown>> {
     const accessSpec = { type: "user_full_access", userId: guestUserId } as const
     const tool = createDescribeMemoTool({
@@ -126,7 +124,6 @@ describe("describe_memo viewer", () => {
       })
       await StreamMemberRepository.insert(client, testWorkspaceId, ownerScratchpadId, ownerId)
 
-      // Joined through one of the scratchpad's threads.
       const guestId = (await addTestMember(client, testWorkspaceId, userId())).id
       await StreamRepository.insert(client, {
         id: sharedScratchpadId,
@@ -138,8 +135,6 @@ describe("describe_memo viewer", () => {
       await StreamMemberRepository.insert(client, testWorkspaceId, sharedScratchpadId, ownerId)
       await StreamMemberRepository.insert(client, testWorkspaceId, sharedScratchpadId, guestId)
 
-      // Both memos cite a message in the public channel, so the source-stream
-      // gate passes in every turn and only the memo's scope separates them.
       const sourceMessageId = messageId()
       await MessageRepository.insert(client, {
         workspaceId: testWorkspaceId,
@@ -170,7 +165,6 @@ describe("describe_memo viewer", () => {
       await MemoRepository.insert(client, { ...memoBase, id: sharedMemoId, title: "Shared" })
       await MemoRepository.insert(client, { ...memoBase, id: supersededMemoId, title: "Superseded" })
       await MemoRepository.markSuperseded(client, testWorkspaceId, [supersededMemoId], "source deleted", null)
-      // Two memos one capture retired, then that capture's memo revised again.
       for (const [id, title] of [
         [revisedFirstId, "First retired"],
         [revisedSecondId, "Second retired"],
@@ -190,8 +184,6 @@ describe("describe_memo viewer", () => {
       await MemoRepository.insert(client, { ...memoBase, id: archivedMemoId, title: "Archived" })
       await MemoRepository.archive(client, testWorkspaceId, archivedMemoId)
 
-      // Agent memos located in a channel the guest reads: one also drew on the
-      // member-only public channel, the other only on what the guest reads.
       guestUserId = (await addTestMember(client, testWorkspaceId, userId(), "guest")).id
       await StreamRepository.insert(client, {
         id: guestChannelId,

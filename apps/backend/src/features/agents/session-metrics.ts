@@ -3,13 +3,6 @@ import { AgentSessionMetricsRepository } from "./session-metrics-repository"
 import { agentSessionsActive, agentSessionDuration } from "../../lib/observability"
 import { logger } from "../../lib/logger"
 
-/**
- * Periodic collector for agent session metrics.
- *
- * Queries the database every 30s to update:
- * - agentSessionsActive: Gauge of sessions by workspace and status
- * - agentSessionDuration: Histogram of completed session durations
- */
 export class AgentSessionMetricsCollector {
   private readonly pool: Pool
   private readonly intervalMs: number
@@ -45,7 +38,6 @@ export class AgentSessionMetricsCollector {
   private async collect(): Promise<void> {
     const now = new Date()
 
-    // Reset gauge before updating (to handle sessions that no longer exist)
     agentSessionsActive.reset()
 
     const counts = await AgentSessionMetricsRepository.countRecentByWorkspaceAndStatus(this.pool)

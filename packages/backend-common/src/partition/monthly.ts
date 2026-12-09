@@ -1,33 +1,15 @@
 import type { Pool } from "pg"
 import { withTransaction } from "../db/index"
 
-/**
- * Pure monthly range-partition helpers for declaratively-partitioned tables
- * (PG 17). Boundaries are UTC month starts of the partition key; a row's
- * `occurred_at` sorts into `<parent>_YYYY_MM` for the month it falls in.
- *
- * All operations are idempotent (IF NOT EXISTS / IF EXISTS) and safe to run on
- * every pod without leader election — same rationale as the sync/outbox
- * retention sweeps.
- */
-
 export interface EnsurePartitionsOptions {
-  /** Number of future months to create beyond the current one. */
   aheadMonths: number
 }
 
 export interface DropExpiredOptions {
-  /** Months of history to retain; older partitions are dropped. */
   retainMonths: number
-  /** Reference "now"; defaults to the current time. Injected for tests. */
   now?: Date
 }
 
-/**
- * Parent names are interpolated into DDL identifiers and a drop-guard RegExp,
- * so only a strict lowercase snake_case identifier is accepted — anything else
- * fails loudly before touching the catalog.
- */
 function assertSafeParentName(parent: string): void {
   if (!/^[a-z_][a-z0-9_]*$/.test(parent)) {
     throw new Error(`partition parent name must match ^[a-z_][a-z0-9_]*$, got: ${parent}`)
@@ -46,7 +28,6 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
-/** `<parent>_YYYY_MM` for the UTC month containing `date`. */
 export function monthlyPartitionName(parent: string, date: Date): string {
   const start = utcMonthStart(date)
   const yyyy = String(start.getUTCFullYear()).padStart(4, "0")
@@ -54,10 +35,6 @@ export function monthlyPartitionName(parent: string, date: Date): string {
   return `${parent}_${yyyy}_${mm}`
 }
 
-/**
- * Create the current month partition plus `aheadMonths` future ones. Idempotent
- * — re-running is a no-op once the partitions exist.
- */
 export async function ensureMonthlyPartitions(
   pool: Pool,
   parent: string,
@@ -68,8 +45,6 @@ export async function ensureMonthlyPartitions(
   for (let i = 0; i <= options.aheadMonths; i++) {
     const monthStart = addMonths(base, i)
     const name = monthlyPartitionName(parent, monthStart)
-    // +00-anchored literals so boundaries are UTC regardless of the session
-    // TimeZone GUC (a bare date literal would coerce to session-local midnight).
     const from = `${isoDate(monthStart)} 00:00:00+00`
     const to = `${isoDate(addMonths(monthStart, 1))} 00:00:00+00`
     await runDdlWithLockTimeout(
@@ -79,22 +54,10 @@ export async function ensureMonthlyPartitions(
   }
 }
 
-/**
- * Partition create/drop takes ACCESS EXCLUSIVE on the parent. Without a lock
- * timeout, the DDL queuing behind a long forensic read would in turn queue
- * every fire-and-forget audit insert behind itself — pool exhaustion from a
- * maintenance tick. Bounded wait + throw lets the worker retry next tick.
- */
 async function runDdlWithLockTimeout(pool: Pool, ddl: string): Promise<void> {
   await withTransaction(pool, (client) => client.query(ddl), { lockTimeout: "5s" })
 }
 
-/**
- * Drop partitions of `parent` whose month is older than `retainMonths` before
- * the current month. Only tables matching the strict `^<parent>_\d{4}_\d{2}$`
- * pattern are ever dropped — a hard guard against dropping anything but a
- * genuine monthly partition of this parent.
- */
 export async function dropExpiredMonthlyPartitions(
   pool: Pool,
   parent: string,

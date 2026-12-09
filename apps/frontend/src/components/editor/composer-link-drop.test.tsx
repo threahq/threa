@@ -35,8 +35,6 @@ beforeEach(() => {
     run: async () => null,
   })) as never)
   spyOnExport(contextsModule, "usePreferences").mockReturnValue((() => NO_PREFERENCES) as never)
-  // The chip's node view reads the viewer off the auth context, which this
-  // harness doesn't mount.
   spyOnExport(currentUserModule, "useCurrentWorkspaceUserId").mockReturnValue((() => null) as never)
 })
 
@@ -45,7 +43,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** jsdom ships no DataTransfer, so stand one up over a plain map. */
 function stubDataTransfer(entries: Record<string, string>) {
   const store = new Map(Object.entries(entries))
   return {
@@ -89,9 +86,6 @@ function mountEditor(initial?: JSONContent) {
   )
 
   const editor = ref.current!.getEditor()!
-  // jsdom has no layout, so ProseMirror's drop handler bails before it can call
-  // `handleDrop` unless the drop point resolves. Land every drop in the (empty)
-  // paragraph unless the test aims somewhere else.
   const dropAt = (pos: number) => {
     editor.view.posAtCoords = () => ({ pos, inside: -1 })
   }
@@ -139,7 +133,6 @@ describe("dropping a link into the composer", () => {
       content: [{ type: "paragraph", content: [{ type: "text", text: "before after" }] }],
     })
     editor.commands.focus("end")
-    // Between "before" and " after".
     dropAt(7)
 
     fireEvent.drop(editor.view.dom, {

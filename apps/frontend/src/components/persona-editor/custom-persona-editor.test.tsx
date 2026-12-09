@@ -24,12 +24,6 @@ import * as uploadManager from "@/lib/uploads/upload-manager"
 import type { UploadJob } from "@/lib/uploads/upload-manager"
 import { CustomPersonaEditor } from "./custom-persona-editor"
 
-/**
- * A controllable stand-in for the app-level upload manager (INV-48 — spy the
- * seam, don't vi.mock the module). Uploads are driven manually: `startUpload`
- * creates a live job, and the returned controls settle / progress / fail it so a
- * test can prove the section binds on settle without touching the real transport.
- */
 function installFakeUploadManager() {
   const jobs = new Map<string, UploadJob>()
   const listeners = new Set<() => void>()
@@ -200,7 +194,6 @@ function attachment(overrides: Partial<PersonaAttachmentItem> = {}): PersonaAtta
   }
 }
 
-/** The hidden knowledge file input, distinguished from the avatar input by its mime accept. */
 function attachmentInput(container: HTMLElement): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>('input[type="file"][accept*="application/pdf"]')
   if (!input) throw new Error("attachment file input not found")
@@ -247,7 +240,6 @@ describe("CustomPersonaEditor", () => {
     expect(escalationOptions.map((option) => option.textContent)).toEqual(["None (no escalation)", "Claude Opus 5"])
     await user.keyboard("{Escape}")
 
-    // The plain model picker is unaffected — only escalation is governed.
     await user.click(screen.getByRole("combobox", { name: "Model" }))
     const modelOptions = await screen.findAllByRole("option")
     expect(modelOptions.map((option) => option.textContent)).toEqual(["Claude Sonnet 4.6", "Claude Opus 5"])
@@ -311,9 +303,6 @@ describe("CustomPersonaEditor", () => {
     await user.clear(name)
     await user.type(name, "Mine")
 
-    // An avatar upload bumps the row's updated_at and rebroadcasts, refetching a
-    // config with a NEW overrideUpdatedAt and a new avatarUrl but the still-old
-    // (uncommitted) name. This is the user's own action, not a foreign commit.
     rerenderConfig(
       config({
         overrideUpdatedAt: "2026-07-12T03:00:00Z",
@@ -351,7 +340,6 @@ describe("CustomPersonaEditor", () => {
       fireEvent.change(attachmentInput(container), { target: { files: [file] } })
       expect(manager.startUpload).toHaveBeenCalledTimes(1)
 
-      // Bind fires only once the transport settles — never mid-upload.
       expect(bind).not.toHaveBeenCalled()
       manager.settle("job_1")
 
@@ -373,7 +361,6 @@ describe("CustomPersonaEditor", () => {
       manager.settle("job_1")
 
       await waitFor(() => expect(errorToast).toHaveBeenCalledWith("You can attach at most 50 files."))
-      // The settled-but-unbound reservation is cleaned up and the row removed.
       await waitFor(() => expect(manager.removeUpload).toHaveBeenCalledWith("job_1"))
       await waitFor(() => expect(screen.queryByText("notes.txt")).not.toBeInTheDocument())
       expect(successToast).not.toHaveBeenCalled()
@@ -395,7 +382,6 @@ describe("CustomPersonaEditor", () => {
       const manager = installFakeUploadManager()
       vi.spyOn(personasApi, "bindAttachment").mockResolvedValue(attachment())
       const errorToast = vi.spyOn(toast, "error")
-      // One slot left.
       const attachments = Array.from({ length: PERSONA_ATTACHMENT_MAX_COUNT - 1 }, (_, i) =>
         attachment({ id: `att_${i}`, filename: `f${i}.pdf` })
       )

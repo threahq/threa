@@ -1,13 +1,5 @@
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 
-/**
- * Segmented digit entry for a device PIN, shared by the setup and unlock
- * surfaces. A segmented OTP needs a FIXED length to read well and to fire
- * `onComplete` at the right moment, so the UI standardizes on a 6-digit PIN
- * (Signal/Messenger default; the crypto layer still accepts 6–8 should we add a
- * length choice later). `onComplete` fires when all six slots are filled, so the
- * unlock modal can submit without a separate button press.
- */
 export const PIN_LENGTH = 6
 export function PinInput({
   value,

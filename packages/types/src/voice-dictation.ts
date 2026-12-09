@@ -13,9 +13,7 @@ export type VoiceRelayPhase = "live" | "formatting" | "closing" | "closed"
 export interface VoiceStartAck {
   ok: boolean
   error?: string
-  /** Stable machine code for a refused start, e.g. `AI_SPEND_DENIED`. */
   code?: string
-  /** Set with `code: "AI_SPEND_DENIED"` so the client can say which limit stopped it. */
   spendDenial?: AISpendDenialReason
   protocolVersion: number
 }
@@ -49,7 +47,6 @@ export type VoiceTranscriptDeltaV4 =
       isFinal: true
       chunkId: string
       afterChunkId?: string
-      /** Preserve a hard scalar split without inserting whitespace between chunks. */
       joinPrevious?: boolean
       contentJson: JSONContent
     })

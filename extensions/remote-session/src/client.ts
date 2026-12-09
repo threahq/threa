@@ -153,12 +153,6 @@ export class ThreaClient {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    // One abort window over headers AND body. Clearing the timer once headers
-    // arrived left every `response.text()`/`response.json()` below unbounded —
-    // a stalled body hung the channel's request forever, the MCP server went
-    // unresponsive, and Claude Code SIGINT-restarted it, failing the in-flight
-    // invocation as "channel shut down" (observed live 2026-08-10; same
-    // pathogen as pi-remote's #1841).
     const controller = new AbortController()
     const abortFromCaller = () => controller.abort(init?.signal?.reason)
     if (init?.signal?.aborted) abortFromCaller()
@@ -173,8 +167,6 @@ export class ThreaClient {
   }
 
   private async requestWithin<T>(path: string, init: RequestInit | undefined, signal: AbortSignal): Promise<T> {
-    // A FormData body must keep its multipart boundary header, which fetch sets
-    // only when Content-Type is left unset — so never force JSON on uploads.
     const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData
     const response = await fetch(`${this.base}${path}`, {
       ...init,
@@ -186,11 +178,6 @@ export class ThreaClient {
       },
     })
     if (!response.ok) {
-      // Read the structured `code` so callers can branch on the specific error
-      // (e.g. an E2E-plaintext rejection vs a capability/validation 400) instead
-      // of swallowing every same-status error alike. Only parse a JSON body and
-      // cap it — a proxy/server 5xx can return a large HTML page, which we must
-      // not pull into memory.
       let code: string | undefined
       let serverMessage: string | undefined
       if (response.headers.get("content-type")?.includes("application/json")) {
@@ -203,9 +190,6 @@ export class ThreaClient {
           code = undefined
         }
       }
-      // Carry the structured code + server message in the text too — most call
-      // sites log `error.message` only, and "Threa API 409: Conflict" gives the
-      // user nothing to act on.
       const detail = [code, serverMessage].filter(Boolean).join(" — ")
       throw new ThreaApiError(
         `Threa API ${response.status}${detail ? ` (${detail})` : `: ${response.statusText}`}`,

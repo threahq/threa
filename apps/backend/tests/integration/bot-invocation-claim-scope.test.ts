@@ -4,16 +4,6 @@ import { setupTestDatabase, withTransaction } from "./setup"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { streamId, workspaceId, userId } from "../../src/lib/id"
 
-/**
- * `claimOne`'s response-stream filter, against the real schema.
- *
- * A connector that folds several queued messages into one turn can only fold
- * messages sharing a response stream — the turn is delivered with one stream
- * id, so folding across streams answers one stream's question in another and
- * closes the rest unanswered. There is no way to release a claim, so the filter
- * has to keep the wrong invocation from being claimed at all rather than let
- * the client claim and inspect.
- */
 describe("BotInvocationRepository.claimOne response-stream scope", () => {
   let pool: Pool
   const ws = workspaceId()
@@ -162,7 +152,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
 
     expect(scoped?.id).toBe("binv_root_second")
     expect(scoped?.responseStreamId).toBe(rootStream)
-    // The thread's invocation is untouched — still claimable in its own stream.
     const remaining = await claim(threadStream)
     expect(remaining?.id).toBe("binv_thread_first")
   })

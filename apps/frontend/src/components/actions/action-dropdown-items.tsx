@@ -11,12 +11,6 @@ import {
 import { cn } from "@/lib/utils"
 import { type ActionDefinition, type GroupedAction, hasSeparatorBefore, resolveActionLabel } from "./action-model"
 
-/**
- * The body of a row context menu: grouped actions rendered as dropdown items.
- * Shared by the timeline's `MessageContextMenu` and the drafts explorer's
- * `DraftContextMenu` so both surfaces present the same wording, ordering and
- * split-button behavior over their own context types.
- */
 export function ActionDropdownItems<Context>({
   items,
   context,
@@ -66,12 +60,6 @@ function GroupedItem<Context>({
     )
   }
 
-  // Split-button group: render the primary as a normal item, then a chevron
-  // sub-trigger that opens a sub-menu listing ALL group members (primary
-  // first, then the rest). Radix positions the sub-menu next to the trigger
-  // (side/align are not configurable on `DropdownMenuSubContent`); we nudge
-  // it with `sideOffset` / `alignOffset` for visual breathing room. Same
-  // data model as the mobile drawer (driven by `groupVisibleActions`).
   const { members } = item
   const primary = members[0]
   const PrimaryIcon = primary.icon

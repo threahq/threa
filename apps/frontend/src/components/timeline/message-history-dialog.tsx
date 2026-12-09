@@ -155,9 +155,6 @@ export function buildRevisionList(
     timestamp: currentContent.editedAt,
   })
 
-  // Shift timestamps so each revision shows when its content was *introduced*,
-  // not when the snapshot was taken (which is when the content was replaced).
-  // Version 1 was introduced at messageCreatedAt, version N at versions[N-2].createdAt.
   const sortedAsc = [...versions].sort((a, b) => a.versionNumber - b.versionNumber)
   for (let i = sortedAsc.length - 1; i >= 0; i--) {
     const version = sortedAsc[i]

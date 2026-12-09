@@ -22,9 +22,6 @@ beforeEach(() => {
   vi.spyOn(attachmentsApi, "getDownloadUrl").mockImplementation(
     (...args: Parameters<typeof attachmentsApi.getDownloadUrl>) => mockGetDownloadUrl(...args)
   )
-  // The gallery's swipe strip carousel renders for an active touch input and
-  // animates whenever touch is available; it still needs a real measured width
-  // to position.
   vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("touch")
   vi.spyOn(touchCapableModule, "useTouchCapable").mockReturnValue(true)
   vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(true)

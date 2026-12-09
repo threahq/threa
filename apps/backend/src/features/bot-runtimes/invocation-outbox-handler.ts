@@ -92,13 +92,6 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
     })
   }
 
-  /**
-   * Archiving a stream ends the runtime session links attached to it and to
-   * every descendant that inherits the archive (`threadStreamIds`), and
-   * notifies each linked runtime so it can shut itself down. The service call
-   * is idempotent (set-based end of still-active links), so a retried batch
-   * is a no-op.
-   */
   private async processStreamArchived(payload: StreamArchivedOutboxPayload): Promise<void> {
     if (!payload?.workspaceId || !payload?.streamId) return
     await this.service.endSessionsForArchivedStream({
@@ -107,12 +100,6 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
     })
   }
 
-  /**
-   * The unarchive counterpart: revive the links the archive ended and notify
-   * each linked runtime so a live agent reattaches without a restart. Same
-   * idempotency shape as the archive branch — already-active links return no
-   * rows, so a retried batch re-notifies nothing.
-   */
   private async processStreamUnarchived(payload: StreamUnarchivedOutboxPayload): Promise<void> {
     if (!payload?.workspaceId || !payload?.streamId) return
     await this.service.restoreSessionsForUnarchivedStream({
@@ -123,7 +110,6 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
 
   private async processReaction(change: "added" | "removed", payload: ReactionOutboxPayload): Promise<void> {
     if (payload.actorType && payload.actorType !== AuthorTypes.USER) return
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.pool, payload.workspaceId, payload.streamId)) return
     await this.service.recordReactionChange({
       workspaceId: payload.workspaceId,
@@ -166,7 +152,6 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
   }
 
   private async reconcileMessage(workspaceId: string, streamId: string, sourceMessageId: string): Promise<void> {
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.pool, workspaceId, streamId)) return
     const notices = await this.service.reconcileInvocationSource({ workspaceId, sourceMessageId })
     for (const notice of notices) {

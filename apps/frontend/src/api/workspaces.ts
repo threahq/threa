@@ -69,22 +69,10 @@ export const workspacesApi = {
     return res.users
   },
 
-  /**
-   * `fresh` forbids the service worker's lock-time bootstrap snapshot from
-   * answering this request — it drops the entry and goes to the network. Set it
-   * whenever the caller is about to treat the response as the authority for
-   * everything at or below a separately-read sync head: a snapshot captured
-   * before the device went away would silently be older than that head, and
-   * every entry between the two would be stranded.
-   */
   async bootstrap(
     workspaceId: string,
     opts?: { fresh?: boolean; accountId?: string | null }
   ): Promise<WorkspaceBootstrap> {
-    // Both signals: the query flag survives every engine's request handling,
-    // `no-store` also keeps the HTTP cache out of it. `accountId` names the
-    // viewer this snapshot is for, so the service worker can only answer from a
-    // pre-fetched copy captured for the same account.
     const params = new URLSearchParams()
     if (opts?.fresh) params.set(BOOTSTRAP_FRESH_PARAM, "1")
     if (opts?.accountId) params.set(BOOTSTRAP_ACCOUNT_PARAM, opts.accountId)
@@ -159,7 +147,6 @@ export const workspacesApi = {
     return res.user
   },
 
-  /** Pause notifications: `until` is an ISO instant for a timed pause, or null for indefinite. */
   async pauseNotifications(workspaceId: string, until: string | null): Promise<User> {
     const res = await api.put<{ user?: User }>(`/api/workspaces/${workspaceId}/notifications/pause`, { until })
     if (!res.user) {

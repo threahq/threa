@@ -38,7 +38,6 @@ const persona: Persona = {
   updatedAt: new Date("2026-01-01T00:00:00Z"),
 }
 
-/** Every unstubbed repository read sees an empty database. */
 const emptyDb = { query: async () => ({ rows: [], rowCount: 0 }) } as never
 
 beforeEach(() => {
@@ -181,7 +180,6 @@ describe("buildAgentContext prepared recall", () => {
         memo("memo_allergy", ["msg_elsewhere"]),
         memo("memo_picnic", ["msg_1"], trigger.createdAt),
         memo("memo_undated", ["msg_1"]),
-        // Written from a later message elsewhere; the window holds only a source it inherited.
         memo("memo_reversal", ["msg_later", "msg_1"], new Date("2026-10-05T10:00:00Z")),
       ],
     }))
@@ -401,7 +399,7 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
       streamId: "stream_pad",
       stream: scratchpad,
       messageId: "msg_1",
-      persona, // managedBy: "system"
+      persona,
       purpose: { kind: "catch_up" },
       policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
     })

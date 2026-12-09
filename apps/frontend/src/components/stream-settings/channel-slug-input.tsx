@@ -21,9 +21,7 @@ interface ChannelSlugInputProps {
   inputRef?: Ref<HTMLInputElement>
   onBlur?: () => void
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
-  /** Fills the status slot while the slug is unchanged, e.g. a save indicator. */
   indicator?: ReactNode
-  /** A save is in flight, so the indicator takes the status slot from the slug check. */
   saving?: boolean
 }
 
@@ -103,7 +101,6 @@ export function ChannelSlugInput({
       return
     }
 
-    // Current slug is always valid (only applies when editing an existing stream)
     if (currentSlug && normalized === currentSlug) {
       setStatus("available")
       onValidityChange(true)
@@ -113,7 +110,6 @@ export function ChannelSlugInput({
     debouncedCheck(normalized)
   }
 
-  // A value set from outside (a revert, a save landing) is the current slug again: nothing to check.
   const shownStatus = saving || (currentSlug && value === currentSlug) ? "idle" : status
 
   const errorId = useId()

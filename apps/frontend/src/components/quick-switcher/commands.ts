@@ -32,10 +32,6 @@ import type { ExplorerFilters } from "@/components/attachment-explorer"
 import type { OutcomesFilters } from "@/components/agent-outcomes"
 import type { StreamSettingsTab } from "@/contexts/settings-context"
 
-/**
- * Commands can request an input prompt via this interface.
- * The QuickSwitcher will render this generically.
- */
 export interface InputRequest {
   icon: React.ComponentType<{ className?: string }>
   placeholder: string
@@ -48,67 +44,31 @@ export interface CommandContext {
   navigate: NavigateFunction
   closeDialog: () => void
   createDraftScratchpad: (companionMode: "on" | "off") => Promise<string>
-  /**
-   * Create a real (server-persisted) encrypted scratchpad and return its id.
-   * Drafts don't apply here — the stream must exist on the server so the
-   * `e2e_streams` row can be written atomically with the stream insert
-   * (INV-7). Returns the new stream id; throws/toasts if the user's E2E
-   * session isn't unlocked. `withAriadne` invites the enclave actor so the
-   * scratchpad gets AI replies; pass false for a no-AI encrypted quick note.
-   */
   createEncryptedScratchpad: (withAriadne: boolean) => Promise<string>
   openCreateChannel: () => void
-  /** Start a new board post: its pane on desktop, the overlay on a phone. */
   openNewPost: () => void
   setMode?: (mode: "stream" | "command") => void
-  /** Open the workspace search surface (sidebar panel on desktop, /search page on mobile). */
   openSearch: () => void
   requestInput: (request: InputRequest) => void
   openSettings: (tab?: SettingsTab, setting?: string) => void
   openExplorer: (overrides?: Partial<ExplorerFilters>) => void
-  /** Open the outcomes view (follow-ups + delegated tasks) over the current route. */
   openOutcomes: (overrides?: Partial<OutcomesFilters>) => void
-  /**
-   * The stream currently in view (route param), or null on non-stream routes.
-   * Contextual stream commands (archive, settings, files, labels) read this to
-   * know what they act on; they are only surfaced when it is set.
-   */
   currentStreamId?: string | null
-  /** Resolved display name of `currentStreamId`, for section headers/confirm copy. */
   currentStreamName?: string | null
-  /** Type of the stream in view, when resolved. */
   currentStreamType?: StreamType
-  /** Archive state of the stream in view, when resolved. */
   currentStreamArchived?: boolean
-  /** Open the stream settings dialog for a stream. */
   openStreamSettings: (streamId: string | null, tab?: StreamSettingsTab, setting?: string) => void
-  /** Open the Members overlay for a stream; absent when the stream in view has no member list. */
   openStreamMembers?: (streamId: string) => void
-  /** Open the destructive confirmation for archiving (or deleting a draft) a stream. */
   requestArchiveStream: (streamId: string) => void
-  /** Restore an archived stream without a destructive confirmation. */
   unarchiveStream: (streamId: string) => Promise<void>
-  /** Open the label picker for a stream. */
   openLabelPicker: (streamId: string) => void
-  /**
-   * Create a standalone saved item (to-do) titled `title`. Backed by the same
-   * mutation as the Saved page's quick-add, so the new item lands in the
-   * Saved tab and the offline cache immediately.
-   */
   createSavedTodo: (title: string) => Promise<void>
-  /** Create a doc in the stream in view and open it beside it. Absent when that stream can't host one. */
   createDoc?: () => Promise<unknown>
-  /** Create a top-level doc and go to it. Absent when the stream in view hosts docs, or the viewer can't. */
   createTopLevelDoc?: () => Promise<unknown>
-  /** Open a private aside on the stream in view. Absent when that stream can't host one. */
   openAside?: (streamId: string) => Promise<void>
-  /** Settle the stream in view out of the Inbox. Absent when it isn't in the Inbox. */
   settleStream?: (streamId: string) => void
-  /** Close the pane worked in. Absent when it can't close. */
   closePane?: () => void
-  /** Close every pane but the one worked in. Absent when none of them can close. */
   closeOtherPanes?: () => void
-  /** Close every pane the page doesn't keep. Absent when none can close. */
   closeAllPanes?: () => void
 }
 
@@ -117,7 +77,6 @@ export interface Command {
   label: string
   icon: React.ComponentType<{ className?: string }>
   keywords?: string[]
-  /** Workspace-relative page the command shows, for opening it to the side. */
   path?: string
   action: (context: CommandContext) => void | Promise<void>
 }
@@ -226,9 +185,6 @@ export const commands: Command[] = [
     label: "Add To-do",
     icon: ListTodo,
     keywords: ["todo", "task", "saved", "remember", "capture", "quick add", "later"],
-    // Switches the palette into its inline input mode: type the title, Enter
-    // saves it as a standalone saved item. Deliberately not called a "note" —
-    // Quick Notes are scratchpads; this lands in Saved.
     action: ({ requestInput, createSavedTodo, closeDialog }) => {
       requestInput({
         icon: ListTodo,
@@ -279,9 +235,6 @@ export const commands: Command[] = [
       openSearch()
     },
   },
-  // Destination commands mirror the sidebar's Quick Links block (board, drafts,
-  // saved, files, scheduled, memory, labels, activity) so every standing view is
-  // reachable from the palette, in the same order.
   {
     id: "view-board",
     label: "View Board",
@@ -377,8 +330,6 @@ export const commands: Command[] = [
       openSettings()
     },
   },
-  // One palette entry per settings page, so typing "notifications",
-  // "keyboard", or "members" finds the right page without knowing the window.
   ...SETTINGS_TABS.map((tab): Command => {
     const config = SETTINGS_PAGE_CONFIG[tab]
     return {
@@ -404,7 +355,6 @@ export const commands: Command[] = [
   },
 ]
 
-/** Surfaced only while their `CommandContext` closer is set — see `use-command-items`. */
 export const paneCommands: Command[] = [
   {
     id: "pane-close",

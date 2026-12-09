@@ -25,12 +25,6 @@ export const labelKeys = {
   messages: (workspaceId: string, labelId: string) => ["labels", workspaceId, labelId, "messages"] as const,
 }
 
-/**
- * Composite key for a cached assignment row. Resource-generic: the same shape
- * keys a stream, message, or any future labelable resource. Exported so the
- * socket-sync layer builds identical ids (no drift between optimistic writes
- * and `label:assigned` events).
- */
 export function assignmentId(
   workspaceId: string,
   resourceType: LabelableResourceType,
@@ -101,18 +95,6 @@ async function removeAssignment(
   await db.labelAssignments.delete(assignmentId(workspaceId, resourceType, resourceId, labelId, userId))
 }
 
-/**
- * Reconcile the workspace's cached labels + assignments with the authoritative
- * server response. Rows that exist in IDB for this workspace but are missing
- * from the response are deleted; rows in the response are upserted. Mirrors the
- * stream-sync / saved-sync reconciliation so labels archived while we were
- * offline don't linger in the catalog.
- *
- * `staleBefore` guards against a `label:*` socket write that lands while the
- * HTTP snapshot is in flight: only rows cached before the fetch started are
- * pruned, so a newer socket-written row the snapshot can't know about survives
- * (same `_cachedAt < cutoff` rule the bootstrap stale-sweep uses).
- */
 export async function reconcileLabels(
   workspaceId: string,
   labels: Label[],
@@ -142,14 +124,6 @@ export async function reconcileLabels(
   })
 }
 
-/**
- * Refresh-on-mount server fetch. The render source is always IDB via the
- * workspace store; this background fetch keeps it warm and reconciles entries
- * created/archived while we were offline. Labels are part of the workspace
- * bootstrap, so first paint never blocks on this. Returns the query so a detail
- * view can tell "still settling" apart from "genuinely absent" (a cold
- * deep-link lands before bootstrap populates the cache).
- */
 export function useLabelsSync(workspaceId: string) {
   const labelService = useLabelService()
 
@@ -164,26 +138,16 @@ export function useLabelsSync(workspaceId: string) {
     staleTime: Infinity,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
-    // Explicit false (the v5 default is true): with staleTime Infinity a
-    // reconnect refetch only ever fires for a query invalidated while offline,
-    // and the only invalidators of this key are the label mutations below —
-    // which can't run offline. Reconnect healing lives elsewhere: active-mode
-    // catch-up replays `label:*` events through the gate-registered
-    // workspace-sync handlers, the same path that heals every other
-    // workspace-scoped projection into IDB (the render source).
     refetchOnReconnect: false,
     enabled: !!workspaceId,
   })
 }
 
 export interface LabelViewerContext {
-  /** Workspace-scoped user id (UserId) of the current viewer. */
   currentUserId: string | null
-  /** The viewer's active labels, sorted by name. This is the whole catalog. */
   myLabels: CachedLabel[]
 }
 
-/** The viewer's labels for the catalog page and the picker. */
 export function useLabelsView(workspaceId: string): LabelViewerContext {
   const labels = useWorkspaceLabels(workspaceId)
   const currentUserId = useCurrentWorkspaceUserId(workspaceId)
@@ -235,18 +199,10 @@ export function useDeleteLabel(workspaceId: string) {
 }
 
 export interface ResourceLabelState {
-  /** Active (non-archived) labels applied to this resource by the viewer, sorted by name. */
   labels: CachedLabel[]
-  /** labelIds the viewer applied to this resource — drives the picker's checked state. */
   myLabelIds: Set<string>
 }
 
-/**
- * Labels applied to one resource. Generic over `resourceType` — a stream today,
- * anything labelable later. Assignments are owner-scoped, so this is the
- * viewer's own set. Assignments whose label is gone or archived are dropped (a
- * row may briefly outlive its label after a delete).
- */
 export function useResourceLabelAssignments(
   workspaceId: string,
   resourceType: LabelableResourceType,
@@ -288,8 +244,6 @@ export function useAssignLabel(workspaceId: string) {
       void persistAssignment(assignment)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },
-    // The picker isn't optimistic — on failure nothing is written, so without
-    // this the box just silently snaps back. Surface it instead of swallowing.
     onError: () => toast.error("Failed to apply label"),
   })
 }
@@ -314,19 +268,10 @@ export function useUnassignLabel(workspaceId: string) {
   })
 }
 
-/** Most recent activity wins: last message, else stream creation (mirrors the sidebar's "activity" sort). */
 function streamActivityTime(stream: CachedStream): number {
   return new Date(stream.lastMessagePreview?.createdAt ?? stream.createdAt).getTime()
 }
 
-/**
- * The streams carrying a label, newest activity first. Pure so it's unit-tested
- * directly (INV-39). Mirrors the sidebar label section: a stream matches when an
- * assignment row ties it to this label; archived streams and assignment rows for
- * other resource types are dropped. Threads are streams, so a labeled thread
- * surfaces here exactly like any other stream — the landing page is the one
- * place that lists them together.
- */
 export function selectLabelStreams(
   assignments: CachedLabelAssignment[],
   streams: CachedStream[],
@@ -338,7 +283,6 @@ export function selectLabelStreams(
     if (assignment.labelId === labelId) streamIds.add(assignment.resourceId)
   }
   if (streamIds.size === 0) return []
-  // Hosted docs never list in the sidebar, but a label's page is where a labeled doc is found again.
   const hidden = hiddenStreamIds(streams)
   return streams
     .filter(
@@ -348,14 +292,6 @@ export function selectLabelStreams(
     .sort((a, b) => streamActivityTime(b) - streamActivityTime(a))
 }
 
-/**
- * The stream ids carrying ANY of `labelIds` (the viewer's own assignments —
- * labels are owner-scoped). Pure; the board's label filters resolve their
- * selection to streams through this, so the client predicate reads the same
- * assignment rows the server's `boardLabelMatchSql` joins. Returns null when no
- * labels are selected so callers can tell "no label filter" from "labels
- * selected but nothing labeled" (which must match NOTHING, not everything).
- */
 export function selectLabeledStreamIds(assignments: CachedLabelAssignment[], labelIds: string[]): Set<string> | null {
   if (labelIds.length === 0) return null
   const wanted = new Set(labelIds)
@@ -367,27 +303,12 @@ export function selectLabeledStreamIds(assignments: CachedLabelAssignment[], lab
   return streamIds
 }
 
-/**
- * Streams in a label, for the label landing page. Reads the same caches the
- * sidebar label section does (assignments ∩ workspace streams), so the page and
- * the sidebar can never disagree, and it stays live through the
- * `label:assigned/unassigned` socket handlers with no extra fetch.
- */
 export function useLabelStreams(workspaceId: string, labelId: string): CachedStream[] {
   const assignments = useWorkspaceLabelAssignments(workspaceId)
   const streams = useWorkspaceStreams(workspaceId)
   return useMemo(() => selectLabelStreams(assignments, streams, labelId), [assignments, streams, labelId])
 }
 
-/**
- * The messages filed under a label, hydrated server-side (content, reactions,
- * attachments, link previews) for the label landing page's Messages section.
- *
- * Unlike streams, messages aren't fully cached client-side, so this is a real
- * fetch rather than a cache projection. The assign/unassign mutations invalidate
- * `["labels", workspaceId]`, which prefix-covers this key — so labeling a message
- * from anywhere refreshes the list without extra wiring.
- */
 export function useLabelMessages(workspaceId: string, labelId: string) {
   const labelService = useLabelService()
   return useQuery<LabeledMessage[]>({

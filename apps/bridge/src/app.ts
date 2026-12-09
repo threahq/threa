@@ -11,10 +11,8 @@ import { createSlackEventHandlers } from "./events/routes"
 import { createOAuthHandlers } from "./oauth/routes"
 import type { SlackOAuthService } from "./oauth/service"
 
-/** Slack caps an event payload well below this; the limit only stops a forged body before its signature is checked. */
 const EVENT_BODY_LIMIT = "1mb"
 
-/** `signingSecret` null (Socket Mode) leaves `POST /slack/events` unmounted, so it answers 404. */
 export function createApp(deps: {
   signingSecret: string | null
   intake: SlackEventIntake
@@ -25,7 +23,6 @@ export function createApp(deps: {
   const oauth = createOAuthHandlers(deps)
   const app = express()
 
-  // One proxy (Railway's edge) sits in front: the client is the address it appended to X-Forwarded-For.
   app.set("trust proxy", 1)
   const installLimit = createRateLimit({
     name: "bridge-oauth",

@@ -118,9 +118,6 @@ export const baz = 123`
 })
 
 describe("preview bounds", () => {
-  // A line budget alone bounds nothing: minified HTML/JSON and single-line log
-  // dumps put a whole file on one line. Production sent 278,480 prompt tokens
-  // for one such HTML file before the character cap existed.
   const oneLongLine = "x".repeat(500_000)
 
   test("caps a single enormous line at the character ceiling", () => {

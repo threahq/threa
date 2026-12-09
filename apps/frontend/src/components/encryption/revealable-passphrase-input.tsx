@@ -5,15 +5,6 @@ import { cn } from "@/lib/utils"
 
 type RevealablePassphraseInputProps = Omit<React.ComponentProps<"input">, "type">
 
-/**
- * Passphrase input with an inline eye-toggle. Mobile users typing the 10+ char
- * passphrase need to see what they're entering to avoid lockout from typos
- * they can't see — the masked default still wins on shoulder-surfing surfaces.
- *
- * The reveal button sits in the natural tab order right after the input, so a
- * keyboard user can Tab from the passphrase straight onto the toggle (to flip
- * visibility) before moving on to the rest of the form.
- */
 export const RevealablePassphraseInput = forwardRef<HTMLInputElement, RevealablePassphraseInputProps>(
   ({ className, ...props }, ref) => {
     const [revealed, setRevealed] = useState(false)

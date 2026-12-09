@@ -19,7 +19,6 @@ import {
   type WorkspaceInvitableRole,
 } from "@threahq/types"
 import { z } from "zod/v4"
-// Type-only to avoid a runtime module cycle; injected by the composition root.
 import type { PlatformAdminSyncService } from "../platform-admin"
 
 const invitationStatusSchema = z.enum(INVITATION_STATUSES)
@@ -53,7 +52,6 @@ const WORKOS_ERROR_CODES = {
   INVITE_NOT_PENDING: "invite_not_pending",
 } as const
 
-/** User info for shadow acceptance — accepts either pre-derived name (stub) or WorkOS fields */
 type ShadowUser = { id: string; email: string; emailVerified: boolean } & (
   | { name: string }
   | { firstName?: string | null; lastName?: string | null }
@@ -93,7 +91,6 @@ export class InvitationShadowService {
     return displayNameFromWorkos(user)
   }
 
-  /** List pending invitations for a user email, including workspace names */
   async listPendingForEmail(email: string): Promise<PendingInvitation[]> {
     const rows = await InvitationShadowRepository.findPendingByEmailWithWorkspace(this.pool, email)
     return rows.map((row) => ({
@@ -105,7 +102,6 @@ export class InvitationShadowService {
     }))
   }
 
-  /** Accept a single shadow invitation on behalf of a user */
   async acceptShadow(shadowId: string, user: ShadowUser): Promise<{ workspaceId: string }> {
     const shadow = await InvitationShadowRepository.findById(this.pool, shadowId)
     if (!shadow || !shadow.email || shadow.email.toLowerCase() !== user.email.toLowerCase()) {
@@ -276,12 +272,6 @@ export class InvitationShadowService {
     }
   }
 
-  /**
-   * Create an invitation shadow. For email invites, also send the WorkOS
-   * invitation email. For link invites, the shadow is created with no email
-   * yet — WorkOS isn't contacted until the recipient claims the link.
-   * WorkOS state conflicts (already invited, already member) are logged as warnings.
-   */
   async createShadow(params: {
     id: string
     workspaceId: string
@@ -307,14 +297,12 @@ export class InvitationShadowService {
       status: params.status ?? "pending",
     })
 
-    // Link invites have no email at creation — defer WorkOS until claim.
     if (params.kind === "link" || !params.email) {
       return shadow
     }
 
     const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(params.workspaceId)
 
-    // No DB connection held during the WorkOS send (INV-41).
     if (orgId && params.inviterWorkosUserId) {
       await this.sendWorkosInvitationForShadow({
         shadowId: shadow.id,
@@ -330,10 +318,6 @@ export class InvitationShadowService {
     return shadow
   }
 
-  /**
-   * Resolve a public-surface link token. Returns the workspace's id, name and icon
-   * plus the expiry — never the email, role, note, or inviter identity.
-   */
   async lookupByToken(token: string): Promise<InvitationLinkLookupResponse> {
     const tokenHash = hashToken(token)
     const row = await InvitationShadowRepository.findByTokenHashWithWorkspace(this.pool, tokenHash)
@@ -361,12 +345,6 @@ export class InvitationShadowService {
     }
   }
 
-  /**
-   * Public-surface claim. The token-hash lookup happens on CP (so the public
-   * call doesn't have to leak which region owns the row), then forwards to
-   * the regional backend for the atomic single-use claim. Regional emits an
-   * outbox event that loops back to `acceptLinkClaim` below to drive WorkOS.
-   */
   async claimByToken(token: string, email: string): Promise<{ ok: true; alreadyMember?: { workspaceId: string } }> {
     const tokenHash = hashToken(token)
     const shadow = await InvitationShadowRepository.findByTokenHashWithWorkspace(this.pool, tokenHash)
@@ -377,7 +355,6 @@ export class InvitationShadowService {
       throw new HttpError("Invitation already used", { status: 409, code: "INVITATION_ALREADY_CLAIMED" })
     }
 
-    // Look up region from full shadow row (the workspace-joined row drops region)
     const fullShadow = await InvitationShadowRepository.findById(this.pool, shadow.id)
     if (!fullShadow) {
       throw new HttpError("Invitation not found", { status: 404, code: "INVITATION_NOT_FOUND" })
@@ -409,11 +386,6 @@ export class InvitationShadowService {
     }
   }
 
-  /**
-   * Inbound shadow-sync: regional has bound an email to a previously-unclaimed
-   * link invitation. Mirror the email locally, then trigger the WorkOS
-   * invitation so the recipient gets a verification email. Idempotent.
-   */
   async acceptLinkClaim(params: {
     id: string
     childInvitationId?: string
@@ -549,10 +521,6 @@ export class InvitationShadowService {
     }
   }
 
-  /**
-   * Update shadow status. When revoking, also revoke the WorkOS invitation
-   * if one was sent. Uses atomic claim to prevent accept/revoke races (INV-20).
-   */
   async updateStatus(id: string, status: "accepted" | "revoked") {
     const result = await withTransaction(this.pool, async (client) => {
       const claimed = await InvitationShadowRepository.claimPending(client, id, status)

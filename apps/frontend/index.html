@@ -8,11 +8,6 @@
     />
     <title>Threa</title>
 
-    <!-- Primary Meta Tags -->
-    <!-- The app shell is login-walled and every route serves this same HTML;
-         indexing it would only compete with threa.io (the marketing site and
-         canonical search presence). noindex still lets link unfurlers read the
-         Open Graph tags below. -->
     <meta name="robots" content="noindex" />
     <meta name="title" content="Threa — AI-Powered Knowledge Chat" />
     <meta
@@ -22,25 +17,19 @@
     <meta name="theme-color" content="#C8A055" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#8B7332" media="(prefers-color-scheme: light)" />
 
-    <!-- Favicons: Dark mode (gold on dark) -->
     <link rel="icon" type="image/svg+xml" href="/threa-favicon.svg" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" sizes="48x48" href="/threa-favicon-48.png" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" sizes="32x32" href="/threa-favicon-32.png" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" sizes="16x16" href="/threa-favicon-16.png" media="(prefers-color-scheme: dark)" />
 
-    <!-- Favicons: Light mode (dark gold on light) -->
     <link rel="icon" type="image/svg+xml" href="/threa-favicon-light.svg" media="(prefers-color-scheme: light)" />
 
-    <!-- Fallback favicon (ICO for legacy browsers) -->
     <link rel="icon" type="image/x-icon" href="/threa-favicon.ico" />
 
-    <!-- Opaque: iOS paints transparent home-screen icon pixels black. -->
     <link rel="apple-touch-icon" href="/threa-logo-apple-180.png" />
 
-    <!-- Web App Manifest -->
     <link rel="manifest" href="/manifest.json" />
 
-    <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://app.threa.io/" />
     <meta property="og:title" content="Threa — AI-Powered Knowledge Chat" />
@@ -53,7 +42,6 @@
     <meta property="og:image:height" content="512" />
     <meta property="og:site_name" content="Threa" />
 
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:url" content="https://app.threa.io/" />
     <meta name="twitter:title" content="Threa — AI-Powered Knowledge Chat" />
@@ -63,10 +51,6 @@
     />
     <meta name="twitter:image" content="https://app.threa.io/threa-logo-512.png" />
 
-    <!-- Fonts — all self-hosted (Switzer body/UI, Commit Mono data, OpenDyslexic accessibility);
-         @font-face in src/index.css. Preload the variable body face so first paint has it
-         without a round-trip. OpenDyslexic is fetched by the browser only when the
-         accessibility font preference applies it. -->
     <link rel="preload" href="/fonts/switzer.woff2" as="font" type="font/woff2" crossorigin />
     <style id="entry-failure-style">
       /* Entry-load failure card. Lives outside #root and uses no bundle CSS, since

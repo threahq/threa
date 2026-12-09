@@ -24,7 +24,6 @@ export interface AttachmentUploader {
   uploadLargeAttachment?(file: LargeUploadFile): Promise<UploadedAttachment>
 }
 
-/** A reply line `THREA_ATTACH: ./out.png` tells the runtime to upload that file and attach it to the reply. */
 const ATTACH_DIRECTIVE_RE = /^THREA_ATTACH:\s*(.+?)\s*$/
 
 /** Strip `THREA_ATTACH:` directive lines out of a reply, returning the remaining text and the paths. */
@@ -121,11 +120,6 @@ export async function uploadReplyAttachments(
   }
 }
 
-/**
- * Server cap on `attachmentIds` per sealed message (`sealedAttachmentIdsSchema`
- * caps at 16). Clamp before uploading: sending more ids would 400 the whole
- * completion, and the retry loop would re-send the same over-limit body forever.
- */
 const MAX_SEALED_ATTACHMENTS_PER_MESSAGE = 16
 
 /**
@@ -155,7 +149,6 @@ export async function uploadSealedReplyAttachments(
     const encrypted = await encryptAttachmentBytes(bytes)
     const form = new FormData()
     form.append("e2e", "true")
-    // The real name and type ride only in the sealed ref.
     form.append("file", new Blob([encrypted.ciphertext], { type: "application/octet-stream" }), "encrypted")
     const uploaded = await uploader.uploadAttachment(form)
     const ref = {
@@ -170,7 +163,6 @@ export async function uploadSealedReplyAttachments(
     return ref
   }
   const { markdown: stripped, paths } = extractAttachmentDirectives(markdown)
-  // Explicit directives claim the capped slots before embedded images.
   const directives = await uploadEach(paths, uploadFile)
   const files = await uploadLocalFileLinks(stripped, cwd, uploadFile, () => "")
   const failed = [...directives.failed, ...files.failed]

@@ -42,7 +42,6 @@ describe("connectivity diagnostics persistence", () => {
     await connectivityDiagnosticsTestApi.db.events.clear()
     await connectivityDiagnosticsTestApi.db.consent.clear()
     vi.restoreAllMocks()
-    // Background producers share the registered runtime; keep their events out of this persistence fixture.
     vi.spyOn(diagnosticsFacade, "recordConnectivityEvent").mockImplementation(() => {})
     connectivityDiagnosticsTestApi.setNetworkTimeoutMs(connectivityDiagnosticsTestApi.NETWORK_TIMEOUT_MS)
     connectivityDiagnosticsTestApi.setRetryBaseMs(20)

@@ -9,14 +9,8 @@ import { fetchGenericMetadata } from "./worker"
 
 const FAVICON_ENSURE_WINDOW_MS = 10 * 60_000
 
-// Each job fetches a page and up to two icons; one pasted link list must not queue hundreds of them. Hosts past the
-// cap are picked up when their blocks are next edited.
 const MAX_ENSURES_PER_DOC_UPDATE = 20
 
-/**
- * Collapses ensure jobs per doc+host within one window; completed rows persist, so the id carries the bucket. Per doc,
- * so each doc linking a host hears its icon announced; the icon itself is fetched once.
- */
 export function linkFaviconEnsureQueueId(workspaceId: string, docId: string, host: string, nowMs: number): string {
   return `queue_lfav_${workspaceId}_${docId}_${host}_b${Math.floor(nowMs / FAVICON_ENSURE_WINDOW_MS)}`
 }
@@ -29,7 +23,6 @@ export async function enqueueDocLinkFaviconEnsures(
   if (blockIds.length === 0) return
 
   const uncached = await LinkFaviconRepository.listUncachedDocLinkOrigins(db, workspaceId, docId, blockIds)
-  // Links to the app itself draw no site icon.
   const appOrigins = new Set(getAppOrigins())
   const external = uncached.filter(({ origin }) => !appOrigins.has(origin)).slice(0, MAX_ENSURES_PER_DOC_UPDATE)
   const now = Date.now()

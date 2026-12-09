@@ -1,13 +1,3 @@
-/**
- * Conversation highlight integration tests (agent-runtimes §2.8 Q8).
- *
- * `loadConversationHighlight` surfaces the "Current Topic" the companion turn is
- * sitting in, read best-effort from the `conversations` segmenter's current
- * state. Verifies the Fork-1 anchoring (prefer the trigger's own conversation,
- * fall back to the most recently active in-window topic) and the eligibility
- * filter (unresolved + non-null topic summary).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
@@ -67,8 +57,6 @@ describe("loadConversationHighlight", () => {
       })
       await ConversationRepository.addPrimaryMessage(client, testWorkspaceId, triggerConv, triggerMsg, testUserId)
 
-      // A different topic in the same window, made strictly more recently active
-      // — it would win the recency fallback, so the trigger preference must beat it.
       const otherConv = conversationId()
       await ConversationRepository.insert(client, {
         id: otherConv,
@@ -93,7 +81,7 @@ describe("loadConversationHighlight", () => {
 
   test("falls back to the most recently active in-window topic when the trigger is unclassified", async () => {
     await withTransaction(pool, async (client) => {
-      const triggerMsg = messageId() // never assigned to a conversation
+      const triggerMsg = messageId()
       const staleMsg = messageId()
       const liveMsg = messageId()
 

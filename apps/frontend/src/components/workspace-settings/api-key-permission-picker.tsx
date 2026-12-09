@@ -30,7 +30,6 @@ const LEVEL_OPTIONS: readonly ChoiceOption<ScopeLevel>[] = [
 const READ_ONLY_OPTIONS = LEVEL_OPTIONS.slice(0, 2)
 const LEVEL_LABELS: Record<Exclude<AreaLevel, "none">, string> = { read: "Read", write: "Write", partial: "Some" }
 
-/** Three equal columns, so every row's levels sit under the group's; a read-only area leaves the third empty. */
 const LEVEL_COLUMNS = "grid w-48 shrink-0 grid-cols-3 sm:w-60"
 
 type Scopes = ReadonlySet<WorkspacePermissionSlug>
@@ -41,11 +40,6 @@ interface PickerProps {
   disabled?: boolean
 }
 
-/**
- * The permissions of an API key, as areas a key can touch at None, Read or
- * Write, grouped, with presets on top. Each area opens to its individual
- * permissions. Permissions outside the picker's areas pass through untouched.
- */
 export function ApiKeyPermissionPicker({ scopes, onChange, disabled = false }: PickerProps) {
   return (
     <div className="space-y-5">
@@ -194,10 +188,6 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
   )
 }
 
-/**
- * What a key grants, at a glance: the preset it matches, else each area with
- * access at its level. Permissions no key can be granted show by name.
- */
 export function ApiKeyScopeSummary({
   scopes,
   labels,

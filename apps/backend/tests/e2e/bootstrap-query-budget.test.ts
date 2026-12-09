@@ -21,7 +21,6 @@ setDefaultTimeout(120_000)
 const WORKSPACE_BOOTSTRAP_QUERY_CEILING = 37
 const STREAM_BOOTSTRAP_QUERY_CEILING = 28
 
-/** The second of two calls, so first-touch work (lazy upserts, cache fills) is out of the count. */
 async function warmQueryCount(client: TestClient, path: string): Promise<number> {
   await client.get(path)
   const { status, headers } = await client.request("GET", path, undefined, { [QUERY_COUNT_REQUEST_HEADER]: "1" })
@@ -39,7 +38,6 @@ async function setUpWorkspace(label: string) {
   return { ownerClient, memberClient, workspaceId: workspace.id }
 }
 
-/** One channel the member posts into, with a reacted message and a thread reply. */
 async function addActiveChannel(
   ctx: Awaited<ReturnType<typeof setUpWorkspace>>,
   name: string,

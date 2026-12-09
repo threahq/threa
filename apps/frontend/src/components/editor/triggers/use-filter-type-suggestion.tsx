@@ -4,11 +4,6 @@ import { useSuggestion } from "./use-suggestion"
 import { FilterTypeList } from "./filter-type-list"
 import { FILTER_TYPE_OPTIONS, type FilterTypeItem } from "./filter-type-extension"
 
-/**
- * Filters and ranks stream type options by query string. Label and inserted
- * value are both visible match targets; the description is a hidden alias
- * scored a tier below.
- */
 export function filterFilterTypes(items: FilterTypeItem[], query: string): FilterTypeItem[] {
   return rankMatches(items, query, (item) => ({
     labels: [item.label, item.value],
@@ -16,9 +11,6 @@ export function filterFilterTypes(items: FilterTypeItem[], query: string): Filte
   }))
 }
 
-/**
- * Hook for managing filter type suggestions (`is:` trigger).
- */
 export function useFilterTypeSuggestion(options: FilterTypeItem[] = FILTER_TYPE_OPTIONS) {
   const getItems = useCallback(() => options, [options])
 

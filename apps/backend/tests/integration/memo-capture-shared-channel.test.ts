@@ -145,10 +145,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     return id
   }
 
-  /**
-   * An active memo sourced in `stream`. Given `sharedRootStreamId`, it is a conversation memo captured inside that
-   * share, the only kind capture stamps; otherwise a message memo.
-   */
   async function seedMemo(
     ws: Workspace,
     stream: string,
@@ -173,7 +169,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     await MemoRepository.updateEmbedding(pool, ws.id, id, memo.embedding ?? SAME_EMBEDDING)
   }
 
-  /** A conversation of these messages in `stream`. */
   async function seedConversation(ws: Workspace, stream: string, messageIds: string[] = []): Promise<string> {
     const id = conversationId()
     await withTransaction(pool, async (client) => {
@@ -189,7 +184,6 @@ describe("memo capture in a channel its workspace shares as host", () => {
     return id
   }
 
-  /** A conversation of these messages in `stream`, queued for capture. */
   async function queueConversation(ws: Workspace, stream: string, messageIds: string[]): Promise<string> {
     const id = await seedConversation(ws, stream, messageIds)
     await withTransaction(pool, (client) =>

@@ -1,13 +1,3 @@
-/**
- * Context Builder Integration Tests
- *
- * Tests verify:
- * 1. Scratchpad context includes conversation history
- * 2. Channel context includes members and conversation
- * 3. Thread context includes hierarchy path
- * 4. DM context includes both participants
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { addTestMember, withTestTransaction } from "./setup"
@@ -61,7 +51,6 @@ describe("Context Builder", () => {
           createdBy: ownerUserId,
         })
 
-        // Add some messages
         const msg1Id = messageId()
         const msg2Id = messageId()
         await MessageRepository.insert(client, {
@@ -128,7 +117,6 @@ describe("Context Builder", () => {
           updatedAt: new Date().toISOString(),
         }
 
-        // November → CET (UTC+1), deterministic across DST.
         const pinned = new Date("2026-11-15T10:00:00.000Z")
         const context = await buildStreamContext(client, scratchpad, {
           preferences,
@@ -141,7 +129,6 @@ describe("Context Builder", () => {
           utcOffset: "UTC+1",
         })
 
-        // Without a device timezone the preference (UTC default) still grounds.
         const fallback = await buildStreamContext(client, scratchpad, { preferences, currentTime: pinned })
         expect(fallback.temporal).toMatchObject({ timezone: "UTC" })
       })
@@ -179,11 +166,9 @@ describe("Context Builder", () => {
           createdBy: ownerUserId,
         })
 
-        // Add members
         await StreamMemberRepository.insert(client, wsId, channelId, ownerUserId)
         await StreamMemberRepository.insert(client, wsId, channelId, memberUserId)
 
-        // Add a message
         const msgId = messageId()
         await MessageRepository.insert(client, {
           workspaceId: wsId,
@@ -225,7 +210,6 @@ describe("Context Builder", () => {
         })
         const ownerUserId = (await addTestMember(client, wsId, workosUserId)).id
 
-        // Create channel
         await StreamRepository.insert(client, {
           id: channelId,
           workspaceId: wsId,
@@ -236,7 +220,6 @@ describe("Context Builder", () => {
           createdBy: ownerUserId,
         })
 
-        // Add parent message
         const parentMsgId = messageId()
         await MessageRepository.insert(client, {
           workspaceId: wsId,
@@ -248,7 +231,6 @@ describe("Context Builder", () => {
           ...testMessageContent("This is the parent message that spawned the thread"),
         })
 
-        // Create thread from channel
         const thread = await StreamRepository.insert(client, {
           id: threadId,
           workspaceId: wsId,
@@ -261,7 +243,6 @@ describe("Context Builder", () => {
           createdBy: ownerUserId,
         })
 
-        // Add thread message
         const threadMsgId = messageId()
         await MessageRepository.insert(client, {
           workspaceId: wsId,
@@ -278,12 +259,10 @@ describe("Context Builder", () => {
         expect(context).toMatchObject({
           streamType: StreamTypes.THREAD,
           streamInfo: { name: "Thread Discussion" },
-          // Parent message is prepended to conversation history for full context
           conversationHistory: [
             { contentMarkdown: "This is the parent message that spawned the thread" },
             { contentMarkdown: "Reply in thread" },
           ],
-          // The prepended parent is the pinned anchor the C-2b trim must keep.
           pinnedHistoryPrefix: 1,
           threadContext: {
             depth: 2,
@@ -294,7 +273,6 @@ describe("Context Builder", () => {
           },
         })
 
-        // Verify anchor message content (uses toContain, cannot express in toMatchObject)
         expect(context.threadContext!.path[1].anchorMessage!.content).toContain("parent message")
       })
     })
@@ -388,7 +366,6 @@ describe("Context Builder", () => {
           createdBy: ownerUserId,
         })
 
-        // 6 messages of 100 chars each (chronological).
         const body = "x".repeat(100)
         for (let i = 1; i <= 6; i++) {
           await MessageRepository.insert(client, {
@@ -402,13 +379,10 @@ describe("Context Builder", () => {
           })
         }
 
-        // No char budget → all 6 fetched (within the message ceiling).
         const full = await buildStreamContext(client, scratchpad, { maxMessages: 10 })
         expect(full.conversationHistory).toHaveLength(6)
         expect(full.conversationHistory.at(-1)?.contentMarkdown).toContain("-6")
 
-        // ~250 char budget keeps only the newest messages that fit, always the
-        // last one. Each message is ~102 chars, so the window holds the newest 2.
         const trimmed = await buildStreamContext(client, scratchpad, { maxMessages: 10, maxChars: 250 })
         expect(trimmed.conversationHistory).toHaveLength(2)
         expect(trimmed.conversationHistory.at(-1)?.contentMarkdown).toContain("-6")

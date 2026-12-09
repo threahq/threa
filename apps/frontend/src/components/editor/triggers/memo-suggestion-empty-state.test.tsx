@@ -21,10 +21,6 @@ function Harness({
   return <>{renderMemoList()}</>
 }
 
-// Drive the picker for the given query with the given results. onStart only
-// reads editor.storage, items, query, clientRect and command, so a partial
-// props object is sufficient. `storage` is the editor.storage.memoSearch object
-// the hook writes popupVisible into — pass one in to assert on it.
 function activateWith(cfg: MemoSuggestionConfig, query: string, items: Memo[], storage: Record<string, unknown> = {}) {
   const props = {
     editor: { storage: { memoSearch: storage } },
@@ -80,7 +76,6 @@ describe("/memos picker discoverability", () => {
 
     const items = (await getCfg().items({ query: "" })) as Memo[]
 
-    // An empty query searches (returns recent memos) rather than short-circuiting.
     expect(postSpy).toHaveBeenCalledWith("/api/workspaces/ws_1/memos/search", expect.objectContaining({ query: "" }))
     expect(items.map((m) => m.title)).toEqual(["Recent memo"])
 
@@ -91,8 +86,6 @@ describe("/memos picker discoverability", () => {
   it("marks the popup visible even with zero results so Escape dismisses it (not blur the editor)", () => {
     const getCfg = renderPicker()
     const storage: { popupVisible?: boolean } = {}
-    // An empty result set still renders the empty-state popup; popupVisible must
-    // be true so isSuggestionActive reports it and Escape/Enter route to the picker.
     activateWith(getCfg(), "", [], storage)
     expect(storage.popupVisible).toBe(true)
   })

@@ -221,14 +221,11 @@ describe("groupVisibleActions", () => {
   it("returns single items for ungrouped actions and groups same-id ones", () => {
     const ctx = createContext()
     const items = groupVisibleActions(getVisibleActions(ctx))
-    // No share/save/copy-link callbacks, so just reply + copy-as-markdown + copy-as-plain-text.
-    // copy-as-markdown + copy-as-plain-text share groupId="copy" → one group.
     expect(items.map((i) => i.kind)).toEqual(["single", "group"])
     const reply = items[0]
     expect(reply.kind === "single" && reply.action.id).toBe("reply-in-thread")
     const copyGroup = items[1]
     if (copyGroup.kind !== "group") throw new Error("expected group")
-    // Members include the default first.
     expect(copyGroup.members.map((m) => m.id)).toEqual(["copy-as-markdown", "copy-as-plain-text"])
   })
 
@@ -250,7 +247,6 @@ describe("groupVisibleActions", () => {
   })
 
   it("degrades a single-member group to a single item (no chevron)", () => {
-    // Only share-to-root visible, share-to-parent gone — group should collapse.
     const ctx = createContext({ onShareToRoot: () => {} })
     const items = groupVisibleActions(getVisibleActions(ctx))
     const shareItem = items.find((i) => i.kind === "single" && i.action.id === "share-to-root")
@@ -267,7 +263,6 @@ describe("the settling pair", () => {
   })
 
   it("shows exactly one picker entry on a settling row with a move target — the conversation surfaces suppress 'Move to sub-topic…' in favour of 'Not this topic…' (same icon, same dialog)", () => {
-    // The full list, not a prefix: a duplicate would appear anywhere in it.
     const ids = getVisibleActions(settlingCtx).map((a) => a.id)
 
     expect(ids).toEqual([

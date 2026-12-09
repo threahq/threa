@@ -14,24 +14,12 @@ const GeneralResearchSchema = z.object({
 
 export type GeneralResearchToolInput = z.infer<typeof GeneralResearchSchema>
 
-/**
- * Options passed from the tool layer into the general-researcher callback: the
- * abort signal (from SessionAbortRegistry via AgentRuntime.toolSignalProvider),
- * the substep emission callback (from AgentToolConfig.execute.onProgress), and an
- * absolute wall-clock deadline.
- */
 export interface RunGeneralResearchOptions {
   signal: AbortSignal
   onSubstep: (text: string) => void
   deadlineAt: number
 }
 
-/**
- * Which surfaces the bound researcher can actually reach. Drives the tool's
- * wire description and prompt prose so a host never advertises reach it does
- * not have: the backend persona's researcher spans workspace + web +
- * integrations, while the enclave's drives the web subset only.
- */
 export type GeneralResearchScope = "workspace-web-integrations" | "web-only"
 
 export interface GeneralResearchCallbacks {
@@ -79,17 +67,8 @@ ${simplerToolSentence} Do not reach for general_research for greetings, small ta
 Pass a fully self-contained \`query\`: the researcher does not see this conversation, only the query you give it. The brief is added to this system prompt under \`${BRIEF_HEADING}\`. The tool result carries only status. Read the brief and answer the user directly from it, in your own voice, keeping its cited sources. Never tell the user the brief was "attached to system context" or otherwise narrate the plumbing; just give them the answer. The brief may come back \`partial: true\` if the user stopped it or it ran out of time — answer with what it found and note that the view may be incomplete.`
 }
 
-/** Fallback signal for callers that did not wire toolSignalProvider (tests). Never fires. */
 const NEVER_SIGNAL = new AbortController().signal
 
-/**
- * Bounded, multi-step research delegated to the general researcher sub-agent;
- * its synthesised brief folds into the caller's context, the same way
- * `workspace_research` does for workspace-only retrieval. The callback
- * indirection lets each host (backend persona / enclave) supply its own
- * researcher binding while sharing this one tool definition; `scope` keeps the
- * advertised reach honest per host.
- */
 export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
   const { runGeneralResearch, scope } = callbacks
   const prose = RESEARCH_PROSE_BY_SCOPE[scope]
@@ -113,16 +92,11 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
       const brief = result.brief.trim()
       const sourceItems = result.sources.filter((s) => s.title && s.url)
 
-      // The LLM gets a compact status summary; the synthesised brief goes into
-      // systemContext (injected into the caller's system prompt next turn,
-      // exactly like workspace_research). The substep log rides along in `output`
-      // so the trace dialog's phase timeline survives a browser refresh.
       const output = JSON.stringify({
         status: partial ? "partial" : "ok",
         partial,
         partialReason: partial ? (result.partialReason ?? null) : null,
         briefAdded: Boolean(brief),
-        // Without this the status-only result reads as research that found nothing.
         briefLocation: brief ? "your system prompt, under the Research Brief heading" : null,
         sourceCount: sourceItems.length,
         substeps: result.substeps,
@@ -139,10 +113,6 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
     trace: {
       stepType: AgentStepTypes.RESEARCH,
       formatContent: (_input, result) => {
-        // The trace carries the full synthesised brief so it stays inspectable
-        // in the trace dialog even when the caller's reply folds it in poorly.
-        // The LLM-facing `output` stays lean — the model already receives the
-        // brief via systemContext next turn, so we never duplicate it there.
         try {
           const summary = JSON.parse(result.output) as Record<string, unknown>
           const brief = result.systemContext?.slice(BRIEF_HEADING.length).trim()
@@ -153,8 +123,6 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
       },
       extractSources: (_input, result) =>
         (result.sources ?? []).map((source) => ({
-          // SourceType ("web" | "workspace" | "github") is a subset of TraceSourceType,
-          // so the source type carries through directly; default to "web".
           type: source.type ?? "web",
           title: source.title,
           url: source.url,

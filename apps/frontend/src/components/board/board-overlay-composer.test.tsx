@@ -21,8 +21,6 @@ const channel = createMockStream({
   slug: "general",
 })
 
-// The behavior under test is the host wiring (target → board post → MRU → close),
-// not editor mechanics, so the heavy tiptap composer is a marker that exposes onSubmit.
 const EditorStub = (props: MessageComposerProps) => (
   <div>
     <span data-testid="placeholder">{props.placeholder}</span>
@@ -103,10 +101,7 @@ describe("BoardOverlayComposer", () => {
     )
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(onPosted).toHaveBeenCalledWith("conv_1")
-    // The stream still enters Recents (the MRU)...
     expect(readTargetMru("workspace_1")).toEqual([channel.id])
-    // ...but the draft's persisted target is cleared on send, so a fresh "New
-    // post" doesn't re-default to wherever the last one went.
     expect(readDraftTarget("workspace_1")).toBe("")
   })
 
@@ -130,9 +125,6 @@ describe("BoardOverlayComposer", () => {
   })
 
   it("does not re-seed the target from the MRU on reopen — a fresh post always starts unpicked", async () => {
-    // A prior post landed this stream in the MRU, but with no in-progress draft
-    // target persisted, opening fresh must start with nothing selected rather
-    // than re-defaulting to wherever the last post went.
     const { rerender } = render(<BoardOverlayComposer workspaceId="workspace_1" open={false} onOpenChange={vi.fn()} />)
     localStorage.setItem(accountStorageKey("board:post-target-mru:workspace_1")!, JSON.stringify([channel.id]))
     rerender(<BoardOverlayComposer workspaceId="workspace_1" open onOpenChange={vi.fn()} />)

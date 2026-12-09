@@ -287,10 +287,6 @@ describe("completeDelegation", () => {
       (mock(async () =>
         makeDelegation({ status: DelegationStatuses.CLAIMED })
       ) as DelegationService["findClaimedForUpdate"])
-    // The `delegation:created` card event the result thread anchors on. Legacy
-    // delegations (predating the anchor substrate) return their existing event
-    // id here just the same — the completion path never depends on when it was
-    // created, only that the card exists to hang the thread under.
     const findCreatedEventId =
       overrides.findCreatedEventId ?? (mock(async () => "event_created") as DelegationService["findCreatedEventId"])
     const createThreadOn = mock(
@@ -339,16 +335,12 @@ describe("completeDelegation", () => {
       res
     )
 
-    // The thread hangs under the delegation's own card event, created by the
-    // completing identity.
     expect((createThreadOn as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
       parentStreamId: "stream_1",
       parentAnchorId: "event_created",
       createdBy: "usr_1",
       createdByType: "user",
     })
-    // Exactly one message is posted — the result, inside the thread — carrying
-    // the metadata. No synthetic anchor message lands in the host stream (INV-23).
     const messageCalls = (createMessageInTransaction as ReturnType<typeof mock>).mock.calls
     expect(messageCalls.length).toBe(1)
     expect(messageCalls[0][1]).toMatchObject({
@@ -361,7 +353,6 @@ describe("completeDelegation", () => {
       metadata: { "github.pr": "https://x/1" },
     })
     expect(messageCalls.some((call) => (call[1] as { streamId: string }).streamId === "stream_1")).toBe(false)
-    // The card points at the result message and its thread (zero-fetch card).
     expect((completeInTransaction as ReturnType<typeof mock>).mock.calls[0][1]).toMatchObject({
       claimToken: "tok",
       resultMessageId: "msg_result",

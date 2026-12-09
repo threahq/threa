@@ -20,11 +20,6 @@ const QUERY_DEBOUNCE_MS = 200
 
 interface OutcomesShellProps {
   workspaceId: string
-  /**
-   * "modal" hides the page chrome and shows a close button that strips the URL
-   * marker. "page" omits it — the host page owns its own navigation chrome and
-   * the surface never closes.
-   */
   mode: "modal" | "page"
   enabled: boolean
 }
@@ -32,8 +27,6 @@ interface OutcomesShellProps {
 export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps) {
   const { filters, close, update } = useOutcomesUrlState()
   const isMobile = useIsMobile()
-  // MIN_LIST_WIDTH + MIN_DETAIL_WIDTH is 620px before the docked sidebar, so
-  // the split needs SPLIT_VIEW_BREAKPOINT, not the phone breakpoint.
   const isSplitCapable = useIsSplitCapable()
 
   const query = useAgentOutcomes(
@@ -47,10 +40,6 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
     { enabled }
   )
 
-  // Deduped by id across pages: the keyset orders on `occurs_at`, which for a
-  // delegation IS its last transition — a row that changes status between two
-  // page fetches moves past the cursor and comes back on the next page. The
-  // list keys on id, so without this the reader sees the same outcome twice.
   const items = useMemo(() => {
     const seen = new Set<string>()
     const rows = (query.data?.pages.flatMap((page) => page.items) ?? []).filter((row) => {
@@ -67,12 +56,6 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
     delayMs: QUERY_DEBOUNCE_MS,
   })
 
-  // The detail pane never sits empty in the split layout — same affordance the
-  // explorer shell this copies has. The default is DERIVED, not written to the
-  // URL: a write here races every filter chip (both land in one tick, and the
-  // later one resolves against pre-click params), and a default nobody picked
-  // is not view state worth a history entry. Only the split layout defaults —
-  // below it the detail REPLACES the list, so a default would hide the list.
   const selectedItem = useMemo(() => {
     if (filters.selectedOutcomeId) return items.find((item) => item.id === filters.selectedOutcomeId) ?? null
     return isSplitCapable ? (items[0] ?? null) : null
@@ -83,8 +66,6 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
       const target = e.target instanceof HTMLElement ? e.target : null
-      // Scoped to this surface: on /agenda it shares the window with the
-      // sidebar, where the arrows keep their default behaviour.
       if (!target || !shellRef.current?.contains(target)) return
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) return
       if (items.length === 0) return
@@ -147,10 +128,6 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
           <Button
             size="icon"
             variant="ghost"
-            // Clears the selection rather than popping history: a deep link
-            // (the timeline's follow-up card) opens straight into the detail
-            // with no list entry behind it, and `history.back()` would close
-            // the whole surface — the one thing this arrow must not do.
             onClick={() => update({ selectedOutcomeId: null })}
             aria-label="Back to the agenda list"
             className="h-7 w-7"
@@ -190,14 +167,7 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
             isFetchingNextPage={query.isFetchingNextPage}
             fetchNextPage={query.fetchNextPage}
             selectedId={filters.selectedOutcomeId}
-            onSelect={(id) =>
-              update(
-                { selectedOutcomeId: id },
-                // Below the split breakpoint the detail replaces the list, so push history and
-                // hardware Back returns to the list instead of leaving the page.
-                { history: isSplitCapable ? "replace" : "push" }
-              )
-            }
+            onSelect={(id) => update({ selectedOutcomeId: id }, { history: isSplitCapable ? "replace" : "push" })}
             onClearFilters={clearFilters}
             onWidenScope={widenScope}
           />

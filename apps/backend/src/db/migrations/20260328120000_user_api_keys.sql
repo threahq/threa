@@ -1,5 +1,3 @@
--- User-scoped API keys: owned by individual users, inherit user's stream access.
--- Unlike workspace-scoped WorkOS keys, these are managed by Threa directly.
 CREATE TABLE user_api_keys (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
@@ -22,6 +20,4 @@ CREATE INDEX idx_user_api_keys_prefix
   ON user_api_keys (key_prefix)
   WHERE revoked_at IS NULL;
 
--- Track when a message was sent via an API key (user-scoped).
--- NULL for normal user/persona/system messages.
 ALTER TABLE messages ADD COLUMN sent_via TEXT;

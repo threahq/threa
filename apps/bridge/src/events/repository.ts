@@ -7,7 +7,6 @@ export interface SlackEventRow {
   tenantId: string
   eventId: string
   eventType: string
-  /** The whole Events API envelope as received, NUL and lone surrogates removed. */
   payload: Record<string, unknown>
   status: SlackEventStatus
   lastError: string | null
@@ -42,7 +41,6 @@ function mapRow(row: SlackEventDbRow): SlackEventRow {
 }
 
 export const SlackEventRepository = {
-  /** Stores a delivery once per Slack `event_id`; a redelivery returns the stored row's id with `inserted: false`. */
   async insertIfAbsent(
     db: Querier,
     params: { id: string; tenantId: string; eventId: string; eventType: string; payload: Record<string, unknown> }
@@ -61,11 +59,6 @@ export const SlackEventRepository = {
     return { id: existing.rows[0]!.id, inserted: false }
   },
 
-  /**
-   * Settles a received event: `delivered`, `skipped` (with why, in `last_error`) or `dead` (with the code and details).
-   * A settled event is never settled again. Only a `dead` event keeps its payload, for whoever has to work out why:
-   * the bridge holds message text no longer than it takes to hand it on or leave it out.
-   */
   async settle(
     db: Querier,
     params: { tenantId: string; id: string; status: Exclude<SlackEventStatus, "received">; detail: string | null }

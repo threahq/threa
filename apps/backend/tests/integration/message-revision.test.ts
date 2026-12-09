@@ -1,12 +1,3 @@
-/**
- * `messages.revision` — the number a pinned reference resolves against.
- *
- * It used to be derived as `MAX(message_versions.version_number) + 1`. The
- * column has to agree with that derivation for rows written before it existed
- * and for every row written after, so both the live edit path and the
- * migration's backfill are exercised against the real schema (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { resolve } from "node:path"
@@ -91,8 +82,6 @@ describe("message revision", () => {
       .map((e) => (e.payload as MessageEditedPayload).revision)
     expect(edits).toEqual([2, 3])
 
-    // `message_edited` is filtered out of a bootstrap window, so the pin a
-    // client can read comes from the overlaid `message_created` payload.
     const enriched = await eventService.enrichBootstrapEvents(events, new Map(), new Map(), {
       workspaceId: testWorkspaceId,
       streamId: channel,
@@ -120,8 +109,6 @@ describe("message revision", () => {
       ...testMessageContent("v2 body"),
     })
 
-    // An old-code replica during the rollout: it inserts MAX+1 and rewrites the
-    // body without touching `revision`.
     await pool.query(
       `INSERT INTO message_versions (id, workspace_id, message_id, version_number, content_json, content_markdown, edited_by)
        SELECT $1, $4, $2, COALESCE(MAX(version_number), 0) + 1, '{"type":"doc"}', 'v2 body', $3
@@ -167,7 +154,6 @@ describe("message revision", () => {
             ...testMessageContent("body"),
           })
         }
-        // Pre-migration state: the derived number lived only in message_versions.
         await client.query(`UPDATE messages SET revision = 1 WHERE id = ANY($1)`, [[edited, untouched]])
         await client.query(
           `INSERT INTO message_versions (id, workspace_id, message_id, version_number, content_json, content_markdown, edited_by)

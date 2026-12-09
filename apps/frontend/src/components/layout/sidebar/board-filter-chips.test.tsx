@@ -51,8 +51,6 @@ describe("BoardFilterChips", () => {
     stubStores()
     mountAt(`/w/${WS}/board?lens=active&in=stream_1&label=label_a`)
     fireEvent.click(screen.getByRole("link", { name: "Clear" }))
-    // Never the bare query-less /board — that's the home-redirect entry alias,
-    // and targeting it is the clear-filters bounce this URL scheme prevents.
     expect(loc()).toBe(`/w/${WS}/board?lens=all`)
   })
 })

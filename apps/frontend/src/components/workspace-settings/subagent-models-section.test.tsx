@@ -75,8 +75,6 @@ describe("SubagentModelsSection", () => {
 
   it("round-trips an untick and retick to the canonical order, so the default elides again", async () => {
     const queryClient = new QueryClient()
-    // Stored in an order no admin would have arranged by hand — the shape a
-    // naive append leaves behind, and the one that stops the default eliding.
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [DEFAULT_SUBAGENT_MODELS[1]])
     const update = vi
       .spyOn(workspaceSettingsApi, "update")

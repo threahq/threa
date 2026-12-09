@@ -9,11 +9,6 @@ interface SavedIndicatorProps {
   className?: string
 }
 
-/**
- * Inline chip next to a message timestamp when the viewer has saved it. A
- * distinct variant per status keeps users from "re-saving" a message already
- * in their done/archived lists.
- */
 export const SavedIndicator = memo(function SavedIndicator({ saved, className }: SavedIndicatorProps) {
   if (!saved) return null
 

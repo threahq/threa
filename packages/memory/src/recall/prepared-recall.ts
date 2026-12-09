@@ -30,21 +30,16 @@ export interface RecalledMemo {
   score: number
 }
 
-/** Who asked: Ariadne's turn, or an external agent through the public API. Kept apart so one never skews the other's hit rate. */
 export type RecallSurface = "companion" | "public_api"
 
 export interface PreparedRecallParams {
   workspaceId: string
-  /** Absent for a bot key, which has no user to attribute the scoring call to. */
   invokingUserId: string | undefined
   surface: RecallSurface
   query: string
   accessibleStreamIds: Set<string>
-  /** Set only for a turn private to its user; admits that user's own memos (`resolveMemoViewer`). */
   memoViewerUserId: string | undefined
-  /** Who reads the recalled memos: the turn's audience, or a bot key's fixed readable set. */
   memoAudience: MemoAudience
-  /** The person whose message this is; an external agent's query has none. */
   asker: RecallAsker | undefined
 }
 
@@ -59,18 +54,6 @@ interface Found extends RecallResult {
   candidateCount: number
 }
 
-/**
- * The memos a reply to this message should take into account, found before the
- * model runs so it never has to think of searching. Candidates come from the
- * same access-scoped memo search the explorer uses, so nothing outside the
- * turn's audience can be recalled; the scorer only drops candidates.
- *
- * An unscored pool recalls nothing: fusion order says what is similar, not what
- * matters, and injecting it every turn would be noise the model has to ignore.
- * That happens for residency-pinned workspaces and when the decision model is
- * unavailable, and is counted. `workspace_research` stays the deep path either way.
- * Recall is enrichment: past its deadline or on failure the turn goes on without it.
- */
 export class PreparedRecall {
   private readonly memoExplorerService: Pick<MemoExplorerService, "search">
   private readonly scorer: RelevanceScorerLike
@@ -123,8 +106,6 @@ export class PreparedRecall {
         "Prepared recall"
       )
     }
-    // A workspace-grouped service event with no person profile and no content,
-    // so retrieval latency and hit rate are counted for every turn.
     this.analyticsReporter.captureEvent({
       distinctId: `workspace:${params.workspaceId}`,
       event: PREPARED_RECALL_EVENT,
@@ -156,8 +137,6 @@ export class PreparedRecall {
       query,
       limit: PREPARED_RECALL_CANDIDATE_LIMIT,
       mode: "fast",
-      // The memo a reply needs is often far from the message in embedding space
-      // (a Thai menu vs a peanut allergy); the scorer, not distance, decides.
       semanticDistanceThreshold: null,
     })
     if (candidates.length === 0) return { outcome: "no_candidates", candidateCount: 0, memos: [] }
@@ -191,7 +170,6 @@ export class PreparedRecall {
   }
 }
 
-/** `timezone` is the asker's clock; UTC when the asker has none. */
 export function formatRecalledMemosBlock(memos: RecalledMemo[], timezone = "UTC"): string | null {
   if (memos.length === 0) return null
   const entries = memos.map((memo) => {

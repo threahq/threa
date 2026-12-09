@@ -34,9 +34,6 @@ export interface CarryOnTiming {
 }
 
 export const DEFAULT_CARRY_ON_TIMING: CarryOnTiming = {
-  // Must stay well under the session's idleTimeoutMs (default 1h in
-  // remote-session/identity.ts) or the idle reaper closes the held turn
-  // between keep-alives.
   keepAliveIntervalMs: 5 * 60_000,
   transientResumeDelayMs: 2 * 60_000,
   resumeJitterMs: 45_000,
@@ -69,10 +66,8 @@ interface Hold {
   invocationId: string
   streamId: string
   resumeAt: number
-  /** Resumes already fired for this blocked turn (caps re-detection loops). */
   attempts: number
   resumeTimer?: ReturnType<typeof setTimeout>
-  /** The resume prompt landed; the turn is running again. */
   resumed: boolean
   keepAliveTimer: ReturnType<typeof setInterval>
 }
@@ -131,7 +126,6 @@ export class CarryOnController {
 
   /** A provider error landed for an in-flight turn. True when carry-on owns it (held, given up, or already held). */
   onApiError(invocationId: string, text: string): boolean {
-    // The transcript tail and Claude's StopFailure hook can both report the same failure.
     if (this.gaveUpOn === invocationId) return true
     if (this.turn?.invocationId !== invocationId || !this.host.isInflight(invocationId)) return false
     const heldTurn = this.hold?.invocationId === invocationId ? this.hold : undefined
@@ -219,7 +213,6 @@ export class CarryOnController {
     hold.attempts += 1
     this.host.log(`quota carry-on: resuming ${hold.invocationId} (attempt ${hold.attempts})`)
     const injected = await this.host.inject(buildResumePrompt(hold.invocationId))
-    // /stop, a superseding turn or a fresh hold replaced this one during the inject.
     if (this.hold !== hold) return
     if (!injected) {
       await this.giveUp(hold.invocationId, "could not type into the session (tmux control unavailable)", undefined)
@@ -227,14 +220,10 @@ export class CarryOnController {
     }
     hold.resumed = true
     this.host.holdEnded()
-    // The hold stays (minus its resume timer): keep-alives continue while the
-    // resumed turn works, onTurnClosed clears everything when the reply lands,
-    // and a fresh quota error re-enters onApiError with the attempt count.
   }
 
   /** Close the turn loudly. Works with or without an active hold — the unschedulable paths (no reset time, reset too far away) give up before one exists. */
   private async giveUp(invocationId: string, reason: string, signal: QuotaSignal | undefined): Promise<void> {
-    // Closing the turn claims what waited; claiming first would steer into the quota-dead prompt.
     this.dropHold(`giving up: ${reason}`, false)
     this.gaveUpOn = invocationId
     if (this.turn?.invocationId === invocationId) this.turn = undefined
@@ -242,8 +231,6 @@ export class CarryOnController {
     if (signal) lines.push("", `Provider said: ${signal.summary}`)
     const message = lines.join("\n")
     await this.host.closeTurn(invocationId, message).catch((error) => {
-      // The SDK re-arms a failed reply for retry, but nothing here tracks the
-      // turn anymore — one delayed re-attempt beats stranding it on the idle reaper.
       this.host.log(`carry-on give-up close failed (retrying once): ${String(error)}`)
       setTimeout(() => {
         void this.host

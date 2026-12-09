@@ -12,7 +12,6 @@ describe("SyncLogRetentionWorker.pruneOnce", () => {
   })
 
   it("pages bounded batches until a short batch drains the eligible window", async () => {
-    // First batch fills the limit (more may remain), second drains it.
     const prune = spyOn(SyncLogRepository, "pruneExpiredEntries")
       .mockResolvedValueOnce({ prunedThrough: new Map([["ws_a", 100n]]), deletedCount: 2 })
       .mockResolvedValueOnce({
@@ -26,7 +25,6 @@ describe("SyncLogRetentionWorker.pruneOnce", () => {
     const worker = new SyncLogRetentionWorker({ pool }, { batchSize: 2, minKeep: 10, retentionMs: 1000 })
     await worker.pruneOnce()
 
-    // Paged twice: the first full batch continued, the short second stopped.
     expect(prune).toHaveBeenCalledTimes(2)
     expect(prune.mock.calls[0][1]).toMatchObject({ minKeep: 10, limit: 2 })
     expect(prune.mock.calls[0][1].cutoff).toBeInstanceOf(Date)

@@ -88,9 +88,6 @@ describe("attachRuntimeSessionToThread", () => {
   })
 
   test("grants the bot access to the root before creating the thread", async () => {
-    // `/spawn pi` in a scratchpad only the Claude bot can reach: without the
-    // grant the bot's own thread create is refused as STREAM_READ_ONLY /
-    // not_a_member by `resolveLockedStreamAuthorities`.
     const stranger = `bot_${crypto.randomUUID().slice(0, 8)}`
     await BotRepository.create(pool, {
       id: stranger,

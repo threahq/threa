@@ -1,16 +1,3 @@
-/**
- * Run the whole control-plane hostile matrix (Half A) and print an aggregate
- * pass/fail table. Each matrix runs as its OWN subprocess for isolation (matrix-2
- * SIGKILLs a backend; a leaked port or wedged pool can't bleed into the next
- * matrix). Parses each child's `__MATRIX_RESULT__` line and exits non-zero if any
- * matrix failed.
- *
- *   bun apps/backend/scripts/calls-spike/run-all.ts
- *
- * Knobs: forwards the environment, so CALLS_SPIKE_DB_URL / CALLS_SPIKE_VERBOSE /
- * CALLS_SPIKE_GLARE_N apply. Writes the raw results to last-results.json alongside.
- */
-
 import { parseResultLine, type MatrixResult } from "./harness"
 
 const MATRICES = [
@@ -23,9 +10,6 @@ const MATRICES = [
 
 const here = new URL(".", import.meta.url).pathname
 
-// Ctrl-C must reach the running matrix (which kills ITS spawned backends via the
-// harness signal teardown) before this parent dies, or backends orphan two levels
-// deep and their global sweepers keep reaping threa_test.
 let currentChild: ReturnType<typeof Bun.spawn> | null = null
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {

@@ -7,9 +7,6 @@ import threaRemote, { __testing } from "./threa-remote"
 import { invocation, type TestInvocation } from "./threa-remote.test-helpers"
 
 process.env.THREA_HARNESS_LINKS_DIR = mkdtempSync(join(tmpdir(), "harness-links-test-"))
-// A harness-supervised shell exports this, and verifySupervisedRevival then
-// blocks every fake session as "points at a different scratchpad" — the suite
-// must behave the same inside a supervised pane as in CI.
 delete process.env.THREA_EXPECTED_ROOT_STREAM_ID
 
 const SPAWN_RUNTIMES: SpawnRuntimeOption[] = [
@@ -161,10 +158,6 @@ describe("Pi remote trace safety", () => {
   })
 
   test("uses only the last assistant message as the reply, not the concatenated narration", () => {
-    // During an agentic turn the model emits one assistant message per step
-    // ("I'll rebase…", "Running the suite…", …). Only the final summary is the
-    // user-facing answer; the intermediate narration must stay in the trace,
-    // not get joined into the posted reply.
     expect(
       __testing.resolveFinalText(
         {},
@@ -180,11 +173,6 @@ describe("Pi remote trace safety", () => {
     ).toBe("Done.\n- Rebased onto b328a444\n- CI is green")
   })
 
-  // The 2026-07-03 Pi-Orchestrator failure: opencode's gateway 502'd every
-  // call, the client THREW (so `after_provider_response` never fired and
-  // providerError stayed unset), and each errored assistant message had empty
-  // content plus `stopReason: "error"`. The turn fell through every branch and
-  // closed clean — the user asked "Did I mess up?" and got no sign of it.
   test("surfaces a model error carried on an errored assistant message", () => {
     const messages = [
       { role: "user", content: "Hi" },
@@ -272,9 +260,6 @@ describe("instanceIdForRemoteCreate", () => {
 
 describe("migrateInstanceId", () => {
   test("rewrites a dotted macOS-hostname id without losing the random suffix", () => {
-    // Realistic shape of a macOS-derived id (`hostname()` returns `*.lan`).
-    // The server `bot:hello` schema (`^[A-Za-z0-9_-]+$`) rejects the dot, so
-    // the migration must preserve the suffix while normalising the host.
     expect(__testing.migrateInstanceId("pi-kristoffers-mbp.lan-249fae79")).toBe("pi-kristoffers-mbp-lan-249fae79")
   })
 })
@@ -308,11 +293,6 @@ describe("formatShellResult", () => {
 
 describe("execShellCommand", () => {
   test("escalates SIGTERM to SIGKILL when the child traps and ignores SIGTERM", async () => {
-    // A bare `trap '' TERM` sh-builtin ignores SIGTERM. Without escalation
-    // the watchdog would sit forever. We've previously regressed this by
-    // gating the SIGKILL on `child.killed`, which flips to `true` the moment
-    // `kill()` is called and so blocked the escalation — pinned via the
-    // `settled` flag now. 150ms timeout + 250ms grace keeps the test fast.
     const result = await __testing.execShellCommand("trap '' TERM; sleep 5", process.cwd(), {
       timeoutMs: 150,
       sigkillGraceMs: 250,
@@ -462,9 +442,6 @@ describe("Pi reload session control", () => {
       expect(reloads).toBe(1)
       expect(__testing.reloadPending()).toBe(false)
 
-      // A handoff Pi never dispatches (observed live 2026-08-10: the text was
-      // injected as a MODEL prompt instead) must not latch claims off forever —
-      // the watchdog releases the latch and says so.
       await __testing.runReloadCommand(
         pi as never,
         {
@@ -1402,11 +1379,6 @@ describe("reload claim continuity", () => {
   })
 
   test("a Threa-triggered /reload leaves the claim loop able to claim the next message", async () => {
-    // The 2026-08-10 second wedge: a /reload arriving AS a Threa invocation
-    // (complete → handoff followUp → ctx.reload) left the reloaded session
-    // unable to claim the message that arrived mid-reload, while a pane-native
-    // reload recovered fine. This drives the full command → handoff → shutdown
-    // → start sequence and requires the next claim to happen.
     const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
     const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
     const deliveries: Array<{ text: string; options?: unknown }> = []
@@ -1507,12 +1479,9 @@ describe("reload claim continuity", () => {
         ctx as never
       )
       expect(__testing.reloadPending()).toBe(true)
-      // Pi delivers the handoff followUp; its handler runs ctx.reload.
       await commands.get("threa-remote-reload")!.handler("", ctx)
 
       offer = true
-      // Quiet-poll backoff accumulated across the suite stretches the cadence,
-      // so wait on the claim rather than a fixed tick.
       for (let i = 0; i < 100 && claimedAfterReload === 0; i++) await Bun.sleep(50)
 
       expect(reloadRuns).toBe(1)
@@ -1589,7 +1558,6 @@ describe("recovered completion retry", () => {
 describe("nextQuietPollMs (no-socket idle backoff)", () => {
   test("doubles empty idle ticks to the cap and resets cleanly", () => {
     __testing.resetQuietPollsForTesting()
-    // No transport, no pending turn, default 3s pollMs.
     expect(__testing.nextQuietPollMs()).toBe(3000)
     expect(__testing.nextQuietPollMs()).toBe(6000)
     expect(__testing.nextQuietPollMs()).toBe(12000)
@@ -1646,8 +1614,6 @@ describe("archived-scratchpad wind-down", () => {
       await __testing.probeArchiveState(ctx)
 
       expect(__testing.archivePendingRootStreamId()).toBe("stream_root")
-      // Detached: no claims against an archived scratchpad, and the poll drops
-      // onto the reattach probe cadence instead of the 15-min backstop.
       expect(await __testing.claimIfIdle({} as never, ctx)).toBe(false)
       expect(__testing.nextQuietPollMs()).toBe(45_000)
     } finally {
@@ -1726,8 +1692,6 @@ describe("archived-scratchpad wind-down", () => {
 
       await Bun.sleep(120)
 
-      // The record must survive, carrying the mark: harnessd does the pushing
-      // and the removal, and it can only find this worktree through the record.
       expect({
         windowsKilled,
         pending: __testing.archivePendingRootStreamId(),

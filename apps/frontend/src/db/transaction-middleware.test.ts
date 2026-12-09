@@ -17,7 +17,6 @@ afterEach(() => {
 })
 
 describe("transaction durability", () => {
-  // Below the app middleware, so it sees exactly what reaches IndexedDB.
   async function openRecording(): Promise<{
     db: ThreaDatabase
     writes: Array<{ stores: string[]; durability: string }>
@@ -100,14 +99,12 @@ describe("SQLite mirror marks", () => {
     const running = new Promise<void>((resolve) => (markRunning = resolve))
     const finished: string[] = []
 
-    // Holds its scope with a chain of requests until released.
     const held = db.transaction("rw", db.streams, async () => {
       await db.streams.put({ id: "held", workspaceId: "ws" } as never)
       markRunning()
       while (!releasedYet) await db.streams.count()
     })
     await running
-    // Resolved inside the held transaction, `running` would otherwise carry its zone into these writes.
     const disjoint = Dexie.ignoreTransaction(() =>
       db.syncCursors.put({ key: "cursor_1", value: "1", updatedAt: 1 } as never)
     ).then(() => finished.push("disjoint"))

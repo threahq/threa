@@ -12,29 +12,14 @@ export const COMPANION_TEMPERATURE = ariadneTemperature
 
 export const COMPANION_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
-// Lower temperature for deterministic summary updates
 export const COMPANION_SUMMARY_TEMPERATURE = 0.1
 
-// Episode summaries (roadmap 3.1): a cheap post-completion condensation of what
-// the persona did and concluded in a session, stored on the session row and
-// replayed into later turns as "Previous sessions". Same small model the memo
-// classifier/memorizer runs (`MEMO_CLASSIFIER_MODEL_ID`).
 export const EPISODE_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const EPISODE_SUMMARY_TEMPERATURE = 0.1
 export const EPISODE_SUMMARY_MAX_TOKENS = 256
 
-// How many prior completed-session summaries a turn carries in its context.
 export const EPISODE_SUMMARY_INJECT_COUNT = 3
 
-// Persona style-slot fragments (roadmap 7.1). Each preset maps to an authored,
-// style-only prompt fragment that replaces its aspect's default guidance in the
-// `## Response Style` section (buildResponseStyleSection). Backend-only — the
-// frontend renders the preset key + a one-line description, never this text —
-// and co-located with the persona-style eval suite that asserts each fragment
-// shifts output (INV-44, one source). Deliberately capability-free: they steer
-// how the persona *sounds* and how *long* it goes, nothing about what it can do.
-// A fork materializes the source persona's preset into a custom's free-text slot
-// by copying the matching fragment.
 export const TONE_PRESET_FRAGMENTS: Record<TonePreset, string> = {
   warm: "Be warm and encouraging. Acknowledge the person's effort or situation, and let genuine care come through in how you phrase things. Keep it natural — warmth lives in the wording, not in added flattery.",
   neutral:
@@ -52,16 +37,6 @@ export const BREVITY_PRESET_FRAGMENTS: Record<BrevityPreset, string> = {
     "Be comprehensive. Walk through the reasoning, cover the relevant edge cases, and lay out steps or alternatives in full when they matter. Prefer completeness over brevity, while still avoiding filler.",
 }
 
-/**
- * Resolve a persona's tone/brevity style slots to the text that overrides each
- * aspect's default `## Response Style` guidance. Built-in personas resolve their
- * preset keys to the authored fragments above; custom personas pass their
- * free-text slot content straight through (a fork already materialized any
- * source preset into that text). An unset slot resolves to `undefined`, which
- * `buildResponseStyleSection` reads as "keep the default guidance for this
- * aspect". Free text wins over a preset if both are somehow present (customs
- * never carry presets, so this only guards malformed input).
- */
 export function resolvePersonaStyleSlots(persona: Persona): { tone?: string; brevity?: string } {
   const tone = persona.tonePrompt ?? (persona.tonePreset ? TONE_PRESET_FRAGMENTS[persona.tonePreset] : undefined)
   const brevity =

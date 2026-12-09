@@ -43,7 +43,6 @@ export class StepBatcher {
     const batch = this.frames
     const { statusText } = this
     this.frames = []
-    // recordSteps chunks to the wire limit and logs its own failures; a recorder that rejects fails only its own batch.
     const posted = this.tail.then(async () => {
       await this.recorder.recordSteps(this.invocationId, batch, statusText)
     })

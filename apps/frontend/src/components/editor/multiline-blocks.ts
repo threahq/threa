@@ -19,9 +19,6 @@ interface GraphemeSegment {
   text: string
 }
 
-// `@`/`#` cover mention and channel refs — emails like `a@b` are safe because
-// the parser only converts the strict `@slug` shape. `[` covers markdown-link
-// pair start; `<` covers our pointer URL syntax.
 const PASTE_STYLING_CHARS = /[*_~`[:<@#]/
 
 interface AncestorInfo {
@@ -141,7 +138,6 @@ function fallbackGraphemeSegments(text: string): GraphemeSegment[] {
     index += codePointSize(firstCodePoint)
     index = consumeGraphemeExtenders(text, index)
 
-    // Flags are pairs of regional indicators.
     if (isRegionalIndicator(firstCodePoint)) {
       const nextCodePoint = codePointAt(text, index)
       if (nextCodePoint !== null && isRegionalIndicator(nextCodePoint)) {
@@ -150,7 +146,6 @@ function fallbackGraphemeSegments(text: string): GraphemeSegment[] {
       }
     }
 
-    // Emoji ZWJ sequences should delete as one visible character.
     while (text.charCodeAt(index) === 0x200d) {
       index += 1
       const joinedCodePoint = codePointAt(text, index)
@@ -214,8 +209,6 @@ function isEmptyParagraphNode(node: ProseMirrorNode | null | undefined): boolean
 }
 
 function isDeletableInlineAtom(node: ProseMirrorNode): boolean {
-  // Text nodes are leaf/atom nodes in ProseMirror, but normal character
-  // deletion must stay on the browser/ProseMirror text path.
   return !node.isText && node.isInline && node.isAtom
 }
 
@@ -236,10 +229,6 @@ function rangeContainsInlineAtom(state: EditorState, from: number, to: number): 
   return containsAtom
 }
 
-// `cancelDeferred`: ProseMirror's own Chrome Android `deleteContentBackward`
-// handler schedules a 20 ms deferred flush, and while that timer is pending a
-// plain `flush()` is a no-op — exactly the window Gboard's enter-and-pick
-// (delete word → insert correction → Enter, one batch) lands in.
 function flushPendingDomSelection(editor: Editor, options: FlushPendingDomOptions = {}): void {
   const domObserver = (editor.view as unknown as EditorViewWithDomObserver).domObserver
   if (options.cancelDeferred) domObserver?.forceFlush?.()
@@ -754,12 +743,6 @@ export function insertPastedText(
     return false
   }
 
-  // When the parsed markdown is a single paragraph (the common case for pasted
-  // plain text), unwrap to its inline content. Inserting a paragraph node mid-
-  // paragraph makes ProseMirror split the current paragraph, producing stray
-  // newlines around the paste. Inserting inline content lets tiptap route plain
-  // text through `tr.insertText`, which also preserves the cursor's active
-  // marks (bold, inline code, link, ...).
   if (blocks.length === 1 && blocks[0].type === "paragraph") {
     const inline = blocks[0].content
     return inline?.length ? editor.commands.insertContent(inline) : false
@@ -777,7 +760,6 @@ export function insertPastedText(
     .run()
 }
 
-/** The innermost list item around the selection, by its node type. */
 export function activeListItemType(editor: Editor): "listItem" | "taskItem" | null {
   const { $from } = editor.state.selection
   for (let depth = $from.depth; depth > 0; depth--) {
@@ -787,21 +769,13 @@ export function activeListItemType(editor: Editor): "listItem" | "taskItem" | nu
   return null
 }
 
-/**
- * Handle Enter key press for creating newlines / smart block exits.
- * Shared by keyboard shortcuts and mobile beforeinput handling.
- */
 export function handleEnterTextBehavior(editor: Editor): boolean {
-  // A selected equation opens its TeX rather than being replaced by a newline.
   if (openSelectedMath(editor)) return true
 
   const { $from } = editor.state.selection
 
-  // `textContent` skips atoms, so a fence typed after an equation or a mention
-  // would match and the trigger would delete the atom along with it.
   const textOnly = $from.parent.content.size === $from.parent.textContent.length
 
-  // Check for ``` code block trigger
   if ($from.parent.isTextblock && textOnly && !editor.isActive("codeBlock")) {
     const lineText = $from.parent.textContent
     const match = lineText.match(/^```(\w*)$/)
@@ -821,7 +795,6 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
     }
   }
 
-  // `$$` then Enter opens a display equation, the way ``` opens a code block.
   if ($from.parent.isTextblock && textOnly && !editor.isActive("codeBlock") && $from.parent.textContent === "$$") {
     return editor
       .chain()
@@ -834,7 +807,6 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
       .run()
   }
 
-  // In lists: exit on empty item, otherwise split to create new item
   const listItemType = activeListItemType(editor)
   if (listItemType) {
     const listItem = $from.node($from.depth - 1)
@@ -852,7 +824,6 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
     return editor.chain().focus().splitListItem(listItemType).run()
   }
 
-  // In code blocks: keep one blank line inside the block, exit on the third newline.
   if (editor.isActive("codeBlock")) {
     const codeBlock = $from.parent
     const text = codeBlock.textContent
@@ -875,7 +846,6 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
     return editor.chain().focus().insertContent("\n").run()
   }
 
-  // In blockquotes: allow one blank quoted paragraph, then exit on the next empty line.
   if (editor.isActive("blockquote")) {
     const paragraph = $from.parent
     if (isEmptyParagraphNode(paragraph)) {
@@ -897,18 +867,6 @@ interface HandleBeforeInputNewlineOptions {
   allowDuringComposition?: boolean
 }
 
-/**
- * Mobile Enter. Chrome Android drops `keydown` Enter inside ProseMirror, so the
- * keystroke only surfaces here. Re-dispatch it as a keydown so the popovers,
- * pickers and the Enter keymap see the same single keystroke desktop does.
- * Flush the DOM observer first: Gboard's enter-and-pick deletes the word,
- * inserts the correction and presses Enter in one batch, so editor state can
- * still trail the DOM by a word — acting on the stale word is what used to eat
- * it (and left ProseMirror's 50 ms lost-backspace hack to join the new item
- * back, since it never saw a DOM change). Mid-composition the native
- * path is left alone (ProseMirror's own Android handling); only an open
- * popover overrides that, since it must claim Enter or the newline closes it.
- */
 export function handleBeforeInputNewline(
   editor: Editor,
   event: BeforeInputEventLike,
@@ -921,17 +879,12 @@ export function handleBeforeInputNewline(
   const { view } = editor
   if (view.composing && !options.allowDuringComposition) return false
 
-  // React-backed pickers must read the flushed query before accepting Enter.
   flushSync(() => flushPendingDomSelection(editor, { cancelDeferred: true }))
 
   const keydown = new KeyboardEvent("keydown", { key: "Enter", shiftKey: event.inputType === "insertLineBreak" })
   const handled = !!view.someProp("handleKeyDown", (handleKeyDown) => handleKeyDown(view, keydown))
   if (handled) {
     event.preventDefault()
-    // iOS Safari: ProseMirror lets the Return keydown through and arms a 200 ms
-    // fallback that re-dispatches Enter unless a DOM change was read. Claiming
-    // the newline here means no DOM change is read, so clear the marker the
-    // same way ProseMirror does when it handles the Enter itself.
     const input = (view as unknown as EditorViewWithDomObserver).input
     if (input?.lastIOSEnter) input.lastIOSEnter = 0
   }
@@ -939,11 +892,6 @@ export function handleBeforeInputNewline(
   return handled
 }
 
-/**
- * Delete the inline atom adjacent to the caret (or already wrapped in a
- * `NodeSelection`). Covers Firefox Android's first-Backspace promote-to-
- * selection step so the second tap isn't needed.
- */
 export function deleteAdjacentInlineAtom(
   editor: Editor,
   direction: "backward" | "forward",
@@ -969,18 +917,10 @@ export function deleteAdjacentInlineAtom(
   return true
 }
 
-/**
- * `beforeinput` adapter for {@link deleteAdjacentInlineAtom}. Needed because
- * Android Chrome skips `keydown` for Backspace, so the keymap-based path
- * never runs and the browser would otherwise blur the editor mid-flow.
- */
 export function handleBeforeInputAtomDelete(editor: Editor, event: BeforeInputEventLike): boolean {
   if (event.inputType !== "deleteContentBackward" && event.inputType !== "deleteContentForward") return false
   const direction = event.inputType === "deleteContentBackward" ? "backward" : "forward"
 
-  // Firefox Android can update the native selection around an inline atom
-  // before ProseMirror has observed it. Flush first so a native atom/range
-  // selection becomes editor state before deciding whether to intercept.
   flushPendingDomSelection(editor)
 
   if (
@@ -994,12 +934,6 @@ export function handleBeforeInputAtomDelete(editor: Editor, event: BeforeInputEv
   return true
 }
 
-/**
- * Firefox Android can delete a text emoji one UTF-16 code unit at a time,
- * leaving a broken surrogate/variation fragment that shows up as the square
- * highlight. Only intercept multi-code-unit graphemes so normal text deletion
- * stays on the native ProseMirror path.
- */
 export function handleBeforeInputGraphemeDelete(editor: Editor, event: BeforeInputEventLike): boolean {
   if (event.inputType !== "deleteContentBackward" && event.inputType !== "deleteContentForward") return false
   const direction = event.inputType === "deleteContentBackward" ? "backward" : "forward"
@@ -1017,14 +951,6 @@ export function handleBeforeInputGraphemeDelete(editor: Editor, event: BeforeInp
   return true
 }
 
-/**
- * Catch Gboard / SwiftKey clipboard-bar pastes that the browser surfaces as
- * `insertText`, not `paste` (Marijn confirmed this is unfixable upstream:
- * https://discuss.prosemirror.net/t/transformpasted-doesnt-catch-pasted/8157).
- * Heuristic: 3+ chars containing a newline or markdown styling char, outside
- * composition and code blocks. Once matched we never fall back to TipTap's
- * default insert, which would silently drop mention / channel / emoji parsing.
- */
 export function handleBeforeInputKeyboardPaste(
   editor: Editor,
   event: BeforeInputEventLike,
@@ -1032,22 +958,12 @@ export function handleBeforeInputKeyboardPaste(
   getEmoji?: EmojiLookup,
   parseOptions?: ParseMarkdownOptions
 ): boolean {
-  // `insertFromPaste` / `insertReplacementText` reaching this handler means no
-  // `paste` event was intercepted upstream (Android IMEs commit clipboard
-  // suggestions this way); they are definitively pastes, so the size/styling
-  // heuristic below is skipped for them.
   const isPasteLike = event.inputType === "insertFromPaste" || event.inputType === "insertReplacementText"
   if (event.inputType !== "insertText" && !isPasteLike) return false
-  // Android spellcheck (tap squiggled word → pick suggestion) also arrives as
-  // `insertReplacementText`, distinguished by a non-collapsed target range over
-  // the word being replaced; intercepting would insert at the caret and keep the
-  // misspelled word. Fall through so the native replacement applies.
   if (event.inputType === "insertReplacementText" && event.getTargetRanges?.().some((range) => !range.collapsed)) {
     return false
   }
   if (editor.view.composing) return false
-  // Chromium on Android delivers large IME clipboard payloads with `data`
-  // null and the text on `dataTransfer` instead.
   const data = event.data ?? event.dataTransfer?.getData("text/plain")
   if (!data) return false
   if (!isPasteLike) {
@@ -1056,10 +972,6 @@ export function handleBeforeInputKeyboardPaste(
   }
   if (editor.isActive("codeBlock")) return false
 
-  // The event is prevented before inserting, so a parse/insert failure must
-  // never eat the payload — both fallbacks insert the raw text via
-  // `tr.insertText`, which cannot reject or reinterpret any content shape
-  // (`insertContent` would parse strings as HTML).
   const insertRawText = () =>
     editor
       .chain()

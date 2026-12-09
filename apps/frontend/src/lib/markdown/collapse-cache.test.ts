@@ -65,7 +65,6 @@ describe("collapse-cache localStorage mirror", () => {
   })
 
   it("hydrates IDB rows into localStorage on first migration so subsequent boots are sync", async () => {
-    // Existing user: state lives in IDB, localStorage is empty.
     await db.markdownBlockCollapse.put({
       id: "msg_legacy:code:xyz",
       messageId: "msg_legacy",

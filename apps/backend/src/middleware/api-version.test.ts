@@ -99,8 +99,6 @@ describe("createApiVersionGate — transform pipeline", () => {
         return { steps: [...arr, "down-newer"] }
       },
     }
-    // changesAfter returns ascending order; the gate applies upgrades in that
-    // order and downgrades in reverse.
     changesAfterSpy = spyOn(apiVersions, "changesAfter").mockReturnValue([older, newer])
 
     const gate = createApiVersionGate("listMessages")

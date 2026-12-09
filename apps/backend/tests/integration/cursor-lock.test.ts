@@ -202,8 +202,6 @@ describe("CursorLock", () => {
       const event3 = await insertTestEvent()
       await ensureListener(pool, testListenerId, event1 - 1n)
 
-      // gapWindowMs=0 so cursor advances past all processed IDs immediately,
-      // even if concurrent inserts from other test files create gaps
       const cursorLock = createTestCursorLock({ gapWindowMs: 0 })
       const processedEventIds: bigint[] = []
 
@@ -275,9 +273,7 @@ describe("CursorLock", () => {
         await cursorLock.run(async () => {
           throw new Error("Unexpected crash")
         })
-      } catch {
-        // Expected
-      }
+      } catch {}
 
       const state = await getListenerState()
       expect(state!.locked_until).toBeNull()
@@ -290,8 +286,6 @@ describe("CursorLock", () => {
       const now = new Date()
       const oldTime = new Date(now.getTime() - 2000).toISOString()
 
-      // IDs 11, 12, 14 were processed 2s ago (expired at 1s window)
-      // 13 is a gap that never appeared
       const processedIds: ProcessedIdsMap = {
         "11": oldTime,
         "12": oldTime,
@@ -300,8 +294,6 @@ describe("CursorLock", () => {
 
       const result = compact(10n, processedIds, [], now, 1000)
 
-      // max expired = 14, so base advances to 14
-      // All entries <= 14 are removed
       expect(result.cursor).toBe(14n)
       expect(Object.keys(result.processedIds)).toHaveLength(0)
     })
@@ -311,8 +303,6 @@ describe("CursorLock", () => {
     test("holds an expired entry above a gap while a transaction predating it runs", () => {
       const now = new Date()
       const readAt = new Date(now.getTime() - 5000)
-      // Entry 14 (gap at 11-13) expired by the window, but a transaction that
-      // started before it was observed is still running — could still fill 11.
       const result = compact(10n, { "14": readAt.toISOString() }, [], now, 1000, {
         oldestRunningTxnStart: new Date(readAt.getTime() - 1000),
         gapCeilingMs: 60_000,
@@ -336,8 +326,6 @@ describe("CursorLock", () => {
 
   describe("run - transaction liveness gap guard", () => {
     test("holds a gap open while the owning transaction runs, then processes the late commit", async () => {
-      // Transaction A allocates an outbox id but stays uncommitted — the
-      // classic BIGSERIAL visibility gap, held open longer than the window.
       const txnClient = await pool.connect()
       try {
         await txnClient.query("BEGIN")
@@ -360,24 +348,14 @@ describe("CursorLock", () => {
         }
 
         await cursorLock.run(processor)
-        // Window expired while transaction A still runs. Commit ANOTHER event
-        // so the next run processes a real batch — compaction only happens on
-        // the processed path, so without this the second run would return
-        // no_events and never reach the gap guard at all (the pre-hardening
-        // window would pass a no-op run too).
         await new Promise((r) => setTimeout(r, 50))
         const laterId = await insertTestEvent()
         await cursorLock.run(processor)
 
-        // The guard must hold the cursor below the gap even though the gap
-        // window expired — the pre-hardening compaction would have expired
-        // visibleId and pulled the cursor past gapId here.
         expect(processed).toContain(laterId)
         let state = await getListenerState()
         expect(BigInt(state!.last_processed_id)).toBeLessThan(gapId)
 
-        // Transaction A commits after the gap window — the pre-hardening
-        // window would have skipped this event permanently.
         await txnClient.query("COMMIT")
         await cursorLock.run(processor)
 

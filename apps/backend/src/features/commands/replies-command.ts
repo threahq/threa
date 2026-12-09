@@ -11,10 +11,6 @@ export interface RepliesResult {
   replyMode: RuntimeReplyMode
 }
 
-/**
- * /replies [thread|flat] — where the session linked to this scratchpad answers
- * messages posted at its root. Bare `/replies` reports the current mode.
- */
 export class RepliesCommand implements Command {
   name = REPLIES_COMMAND
   description = "Choose whether the linked session replies in threads or in the scratchpad"

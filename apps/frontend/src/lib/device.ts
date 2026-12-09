@@ -10,7 +10,6 @@ export interface DeviceSignals {
   maxTouchPoints: number
 }
 
-/** Whether Threa runs as an installed app (PWA) rather than a browser tab. */
 export function isStandaloneApp(): boolean {
   const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean }
   return (
@@ -29,7 +28,6 @@ export function readDeviceSignals(): DeviceSignals {
 }
 
 function osFromSignals({ platform, userAgent, maxTouchPoints }: DeviceSignals): DeviceOs {
-  // Android's UA also says Linux, and iPadOS 13+ says Macintosh; both are told apart first.
   if (/Android/.test(userAgent)) return "android"
   if (/iPhone|iPod|iPad/.test(platform) || /iPhone|iPod|iPad/.test(userAgent)) return "ios"
   if (/Mac/.test(platform) && maxTouchPoints > 1) return "ios"
@@ -40,7 +38,6 @@ function osFromSignals({ platform, userAgent, maxTouchPoints }: DeviceSignals): 
   return "other"
 }
 
-/** What the agent is told about the device in use: the layout Threa renders, the OS, and whether Threa is installed. */
 export function describeDevice(signals: DeviceSignals): Omit<DeviceContext, "openDocIds"> {
   return {
     layout: signals.mobileLayout ? "mobile" : "desktop",
@@ -56,14 +53,10 @@ interface HeartbeatInput {
   openDocIds: string[]
 }
 
-/** The socket heartbeat payload; `device` is left out entirely when the user has turned sharing off. */
 export function buildHeartbeatPayload({ focused, interacted, shareDeviceWithAgents, openDocIds }: HeartbeatInput) {
   return {
     focused,
     interacted,
-    // Resolved per emit (not cached) so travel/DST changes reach the backend
-    // on the next beat — it keeps users.timezone matching the device, which
-    // grounds agent runs in the user's actual local time.
     timezone: deviceTimezone(),
     ...(shareDeviceWithAgents
       ? {

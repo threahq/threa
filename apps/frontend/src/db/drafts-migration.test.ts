@@ -11,7 +11,6 @@ describe("v34 drafts migration", () => {
   it("folds draftMessages + stashedDrafts into drafts + composerLoaded", async () => {
     const name = `threa_test_${Math.random().toString(36).slice(2)}`
 
-    // Seed an old-schema database carrying the two pre-unification draft tables.
     const legacy = new Dexie(name)
     legacy.version(33).stores({
       draftMessages: "id, workspaceId, updatedAt",
@@ -40,7 +39,6 @@ describe("v34 drafts migration", () => {
     const drafts = await db.drafts.toArray()
     const loaded = await db.composerLoaded.toArray()
 
-    // One draft per old row; the ambient becomes the loaded pointer, the stash stays unloaded.
     expect(drafts).toHaveLength(2)
     expect(loaded).toHaveLength(1)
 

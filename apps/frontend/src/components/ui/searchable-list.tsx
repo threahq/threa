@@ -3,43 +3,24 @@ import { Input } from "@/components/ui/input"
 import { Search } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-// ============================================================================
-// Types
-// ============================================================================
-
 export interface SearchableListItem {
   id: string
   label: string
-  /** Secondary text shown below or beside the label */
   description?: string
 }
 
 interface SearchableListProps<T extends SearchableListItem> {
-  /** Items to display (already filtered by caller) */
   items: T[]
-  /** Render a single item row. Receives the item and whether it's currently highlighted. */
   renderItem: (item: T, highlighted: boolean) => ReactNode
-  /** Called when an item is selected via click or Enter */
   onSelect: (item: T) => void
-  /** Placeholder for the search input */
   placeholder?: string
-  /** Controlled search value */
   search: string
-  /** Called when search input changes */
   onSearchChange: (value: string) => void
-  /** Message shown when items array is empty and search is non-empty */
   emptyMessage?: string
-  /** Max height of the results list */
   maxHeight?: number
-  /** Additional className for the root container */
   className?: string
-  /** Icon shown in the search input (defaults to Search) */
   icon?: React.ComponentType<{ className?: string }>
 }
-
-// ============================================================================
-// Component
-// ============================================================================
 
 export function SearchableList<T extends SearchableListItem>({
   items,
@@ -57,12 +38,10 @@ export function SearchableList<T extends SearchableListItem>({
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Reset highlight when items change
   useEffect(() => {
     setHighlightedIndex(items.length > 0 ? 0 : -1)
   }, [items.length, search])
 
-  // Scroll highlighted item into view
   useEffect(() => {
     if (listRef.current && highlightedIndex >= 0) {
       const el = listRef.current.querySelector(`[data-index="${highlightedIndex}"]`)
@@ -96,7 +75,6 @@ export function SearchableList<T extends SearchableListItem>({
 
   return (
     <div className={cn("space-y-2", className)}>
-      {/* Search input */}
       <div className="relative">
         <Icon className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
@@ -110,7 +88,6 @@ export function SearchableList<T extends SearchableListItem>({
         />
       </div>
 
-      {/* Results list */}
       {search.length > 0 && (
         <div
           ref={listRef}

@@ -66,19 +66,9 @@ interface MessageInputProps {
   streamId: string
   disabled?: boolean
   disabledReason?: string
-  /** A shared channel's copy, whose host takes no scheduled sends from it yet. */
   sharedCopy?: boolean
   autoFocus?: boolean
-  /**
-   * Notified when the composer's measured height changes (or when the initial
-   * measurement differs from the persisted inset the list first painted with).
-   * The timeline uses this to re-anchor to the bottom so the last message isn't
-   * left covered by a composer that settled taller. `opts.initial`
-   * marks the pre-paint first measurement so the timeline can correct it
-   * synchronously instead of debouncing.
-   */
   onComposerHeightChange?: (px: number, opts: { initial: boolean }) => void
-  /** Notifies the timeline when focused mobile typing should suppress floating chrome. */
   onMobileTypingChange?: (typing: boolean) => void
 }
 
@@ -129,14 +119,6 @@ export function materializePendingAttachmentReferences(
   const materializableAttachmentById = new Map<string, PendingAttachment>()
   const imageIndexByAttachment = buildImageIndexByAttachment(pendingAttachments)
   for (const attachment of pendingAttachments) {
-    // Reserved-but-still-uploading attachments materialize like uploaded ones
-    // (send-while-uploading): their id is real and the message binds it while
-    // the bytes finish. The node's persisted status is always "uploaded" —
-    // stored contentJson is never revisited when the upload settles, so a
-    // baked-in "uploading" would spin forever and be dropped from
-    // content_markdown (the serializer skips uploading nodes). Live upload
-    // state rides the message's attachment summaries instead. Errors and
-    // still-reserving (temp-id) files stay out of the message.
     if (!isMaterializableAttachment(attachment)) continue
     materializableAttachments.push(attachment)
     materializableAttachmentById.set(attachment.id, attachment)
@@ -215,8 +197,6 @@ export function materializePendingAttachmentReferences(
     type: "paragraph",
     content: remainingAttachments.flatMap((attachment, index) => {
       const isImage = attachment.mimeType.startsWith("image/")
-      // The pending list preserves picker order even when an inline placeholder
-      // is lost, so the send-time fallback keeps that original image ordinal.
       const imageIndex = isImage ? (imageIndexByAttachment.get(attachment) ?? null) : null
 
       const nodes: JSONContent[] = [
@@ -249,16 +229,10 @@ export function materializePendingAttachmentReferences(
   }
 }
 
-// Every draft save echoes back through the draft store and re-renders
-// `MessageInputComponent`; this boundary keeps those echoes out of the composer.
 const MemoizedMessageComposer = memo(function MemoizedMessageComposer(props: ComponentProps<typeof MessageComposer>) {
   return <MessageComposer {...props} />
 })
 
-// Memoized so trace/presence-driven re-renders of `StreamContent` (which fire
-// on every Pi step + heartbeat while a bot is active) don't tear through the
-// composer subtree. All props here are primitives that stay reference-stable
-// across `StreamContent` renders, so the default shallow comparison is enough.
 export const MessageInput = memo(MessageInputComponent)
 
 function MessageInputComponent({
@@ -280,81 +254,28 @@ function MessageInputComponent({
   const scheduleMessageMutation = useScheduleMessage(workspaceId)
   const hostScope = getDraftMessageKey({ type: "stream", streamId })
 
-  // Send-time command routing (raw-text `/model ` included, even when the editor
-  // never materialized a `slashCommand` node), over the same effective command
-  // list the `/` palette reads.
   const { planSend, dispatchCommand, canOpenAside, openAsideHere } = useComposerCommandSend(workspaceId, streamId)
 
-  // Broadcast/mention filtering, member/bot allow-lists, and the admin gate
-  // for bot invites all live in `useMentionStreamContext`. Threads route
-  // through their root channel for access grants — handled inside the hook.
   const streamContext = useMentionStreamContext(workspaceId, stream)
 
   const isMobile = useIsMobile()
   const e2eEnabled = stream?.e2eEnabled === true
-  // The encrypted root holds the SSK + wraps (a thread shares its root's key), so
-  // both sealing and the repair notice key off the root, not the (maybe-thread) id.
   const e2eRootStreamId = e2eEnabled ? (stream?.rootStreamId ?? streamId) : undefined
 
-  // "Reply in conversation" (Mechanism C) points this host at the conversation's
-  // own draft scope, durably (`composerTarget`). The composer then edits THAT
-  // draft: the arm is which draft is open, not a flag riding whatever is typed
-  // next, so it survives a reload and the strip renders straight from it.
   const { scope: storedTarget, isResolved: targetResolved } = useComposerTarget(workspaceId, hostScope)
   const parsedTarget = storedTarget ? parseBoardDraftKey(storedTarget) : null
   const targetConversationId =
     parsedTarget && (parsedTarget.kind === "reply" || parsedTarget.kind === "branch-reply")
       ? parsedTarget.conversationId
       : null
-  // Topic label for the strip — cached board card or a one-shot by-id fetch. The
-  // same projection carries the conversation's most-recently-active stream: the
-  // latest reply's own stream (a thread under the root), falling back to the
-  // conversation's anchor.
   const { post: conversationReplyPost, notFound: conversationReplyNotFound } = useConversationBoardPost(
     workspaceId,
     targetConversationId
   )
-  // Never apply the target on an encrypted stream: a board draft is plaintext at
-  // rest, and this composer purges the plaintext drafts of whatever scope it
-  // holds (E2EE-4). `e2eEnabled` and `draftKey` derive from the same `stream`
-  // value in one render, so a late resolve flips both together and the purge can
-  // never see a board scope. An unresolvable target (an unparseable scope, or a
-  // conversation the server says is gone) falls back to the host's own scope
-  // rather than leaving the composer pointed at nothing (INV-11 — report it,
-  // don't strand the user).
-  //
-  // Only a 404 counts as gone. A failed request (`loadFailed`) must HOLD the arm:
-  // clearing on any error would yank the composer's scope out from under whatever
-  // is being typed, on one 502, irreversibly.
   const targetUnresolvable = (storedTarget !== null && !targetConversationId) || conversationReplyNotFound
 
-  // Which arm came from the gesture in this session, and on which host. The
-  // target is durable, so "armed" alone can no longer tell a deliberate act from
-  // a page load — and the host is part of it because this component is NOT
-  // remounted per stream: without it, arming in stream A and navigating back to
-  // A (or onto a B that is armed for the same conversation) would read as a
-  // fresh gesture and route on a plain navigation.
   const gestureArmedIdRef = useRef<{ host: string; conversationId: string } | null>(null)
 
-  // Disarm: this composer stops pointing at the conversation and reverts to the
-  // stream's own draft. The typed draft is NOT moved — its scope IS its target,
-  // so it stays a draft of that conversation and keeps its filing.
-  //
-  // It must also stop being CHECKED OUT here — a pure DETACH (`putAway:
-  // false`): the drafts explorer keys its `?stash=` deep link on the pointer,
-  // so the detach is what keeps the disarmed draft reachable there, while the
-  // conversation's own board button and auto-restore keep advertising it (the
-  // user dismissed the ARM, not the draft). Unless another composer is already
-  // mounted on the scope: then it is showing the draft and owns it.
-  //
-  // ONE disarm, for every path that drops the target: clearing the target alone
-  // strands the gesture latch, and a stranded latch makes the NEXT arm read as a
-  // fresh gesture — which redirects to the panel and wipes the target that arm
-  // just set. The ref is cleared here rather than in the routing effect because
-  // the gesture sets it synchronously while the target lands an IDB write later:
-  // an effect re-run in that window would erase the very gesture it recognises.
-  // Read through refs: `disarmTarget` is handed to `useStashComposer`, so a new
-  // identity on every target change would churn its callbacks for nothing.
   const effectiveTargetRef = useRef<string | null>(null)
   const mountedOnTargetRef = useRef(0)
   const disarmTarget = useCallback(async () => {
@@ -368,11 +289,6 @@ function MessageInputComponent({
       console.error("[composer] flush before disarm failed", err)
     }
     try {
-      // A disarm is MECHANICAL — "stop replying to that conversation here", not
-      // "put the draft away". Detach only: the draft keeps its board button,
-      // auto-restore and explorer link (putAway would hide all three on every
-      // device). No marker means no push either, so nothing to drain here — the
-      // component stays free of persistence orchestration (INV-15).
       await stashLoadedDraft(workspaceId, vacated, { putAway: false })
     } catch (err) {
       console.error("[composer] could not release the disarmed draft", err)
@@ -389,7 +305,6 @@ function MessageInputComponent({
   }, [targetUnresolvable, hostScope, storedTarget, disarm])
   const effectiveTarget =
     targetResolved && !e2eEnabled && targetConversationId && !targetUnresolvable ? storedTarget : null
-  // Includes this composer once it is pointed at the scope, so >1 means someone else.
   const mountedOnTarget = useMountedComposerCount(workspaceId, effectiveTarget)
   effectiveTargetRef.current = effectiveTarget
   mountedOnTargetRef.current = mountedOnTarget
@@ -399,18 +314,11 @@ function MessageInputComponent({
     ? boardPostLastActiveStreamId(conversationReplyPost)
     : null
 
-  // The persistence key follows the route, while editor identity spans the one
-  // draft→real promotion handoff so in-flight keystrokes are not rehydrated away.
   const draftKey = effectiveTarget ?? hostScope
   const promotedFromDraftId = getDraftPromotionSource(workspaceId, streamId)
   const composerScopeId =
     effectiveTarget ?? getDraftMessageKey({ type: "stream", streamId: promotedFromDraftId ?? streamId })
   const syncEngine = useOptionalSyncEngine()
-  // Submits go out one at a time, in the order they were made. One submitted
-  // while an earlier one is in flight leaves the editor at once and waits only
-  // for the earlier local write (`writes`); the draft bookkeeping after each
-  // write keeps the same order on its own chain (`resolves`). A failed send
-  // takes back every later submit from its stream, so nothing goes out on its own.
   const sendLineRef = useRef({
     writes: Promise.resolve(),
     resolves: Promise.resolve(),
@@ -432,32 +340,12 @@ function MessageInputComponent({
     content: composer.content,
   })
   const quoteReplyCtx = useQuoteReply()
-  // An aside's composer is a private thinking surface: nothing to schedule,
-  // no stash pile (its drafts live in the aside's own dock), no fullscreen
-  // document editor — the pane is the surface. Those three slots stay off.
   const isAsideComposer = useStreamFromStore(workspaceId, streamId)?.type === StreamTypes.ASIDE
   const schedulingHidden = isAsideComposer || sharedCopy
 
-  // Stashed drafts — explicit "Save for later" pile scoped to this stream.
-  // Active DraftMessage stays one-per-scope; this hook manages the sibling
-  // many-per-scope stash and the `?stash=<id>` URL auto-restore. Stash + restore
-  // are pointer moves, so they work for plaintext and E2E alike (no gating).
-  // `targetHost` is what makes ADOPT reachable here: this is the one composer
-  // that can point itself at another scope, so restoring a conversation's draft
-  // keeps the row where it is and raises the strip instead of moving it.
   const stash = useStashComposer(composer, workspaceId, draftKey, { targetHost: hostScope, disarmTarget })
-  // A `?stash=` deep link naming one of THIS stream's own stashed rows while the
-  // composer is armed: the stash host is the board scope, so nobody would claim
-  // the param and the URL would carry it forever. Disarm — an explicit "work on
-  // this one" outranks the arm — and the restore proceeds on the next render.
-  // Not by pointing the stash host back at `hostScope`: `handleStashDraft` would
-  // then flush the composer's board content and detach the stream scope's
-  // pointer, stashing the wrong draft.
   const stashParamRow = useStashParamDraftRow(workspaceId)
   const stashParamWantsHostScope = !!effectiveTarget && stashParamRow?.scope === hostScope
-  // Decrypt-on-read previews for the stash pile (sealed rows decrypt via the
-  // shared cache; plaintext rows resolve from contentJson). All entries share
-  // this stream's encrypted root.
   const stashPreviewInputs = useMemo(
     () => stash.drafts.map((draft) => ({ draft, rootStreamId: e2eRootStreamId })),
     [stash.drafts, e2eRootStreamId]
@@ -465,8 +353,6 @@ function MessageInputComponent({
   const stashPreviews = useDecryptedDraftPreviews(workspaceId, stashPreviewInputs)
   const stashOrigins = useStashedDraftOrigins(workspaceId, stash.originByDraftId)
 
-  // Use a ref so the handler always reads fresh composer state without
-  // re-registering on every render (composer object is not memoized).
   const composerRef = useRef(composer)
   const armConversationPendingRef = useRef(false)
   const removeConversationFilingPendingRef = useRef(false)
@@ -475,11 +361,8 @@ function MessageInputComponent({
   composerRef.current = composer
   const currentStreamId = useLatest(streamId)
 
-  // Imperative handle for programmatic focus from outside (e.g. quote reply insertion)
   const composerFocusRef = useRef<ComposerControlHandle | null>(null)
 
-  // Register with QuoteReplyContext to insert quote reply nodes into the composer.
-  // Stable deps: quoteReplyCtx is from context, composerRef is a ref.
   useEffect(() => {
     if (!quoteReplyCtx) return
     return quoteReplyCtx.registerHandler((data: QuoteReplyData) => {
@@ -488,10 +371,6 @@ function MessageInputComponent({
     })
   }, [quoteReplyCtx])
 
-  // "Reply in conversation" changes the filing of the content already in this
-  // mounted editor. Flush it, move that same draft row, and update the durable
-  // target in one local-first transaction. An empty composer with no row simply
-  // opens the destination's existing draft, if any.
   const conversationReplyCtx = useConversationReply()
   const { openPanel } = usePanel()
   useEffect(() => {
@@ -521,8 +400,6 @@ function MessageInputComponent({
     if (!vacated || removeConversationFilingPendingRef.current) return
     removeConversationFilingPendingRef.current = true
     try {
-      // The editor owns the payload. Persist it, then move that same row's filing
-      // metadata and durable target together; no identity hand-off occurs.
       await composerRef.current.flushDraft({ keepEmpty: true })
       await relocateLoadedDraft(workspaceId, vacated, hostScope, { targetHost: hostScope })
       gestureArmedIdRef.current = null
@@ -536,7 +413,6 @@ function MessageInputComponent({
   }, [effectiveTarget, workspaceId, hostScope, syncEngine])
 
   const dismissConversationFiling = useCallback(() => {
-    // Keep the focused mobile shell still until its keyboard/chrome session ends.
     setPreserveConversationStripSpace(isMobile && mobileChromeOpenRef.current)
     void removeConversationFiling()
   }, [isMobile, removeConversationFiling])
@@ -550,23 +426,12 @@ function MessageInputComponent({
     if (stashParamWantsHostScope) disarm()
   }, [stashParamWantsHostScope, disarm])
 
-  // Two live editors on one draft row is the failure the mounted-composer registry
-  // exists to police: the second never re-reads an ordinary body change, so
-  // whichever saves last silently wins. Arming let this composer occupy a board
-  // scope the conversation panel also mounts, so when the panel opens, yield —
-  // it is the more specific host, the same precedence the panel hand-off already
-  // uses, and the draft is checked out at that scope so it lands there intact.
   useEffect(() => {
     if (!effectiveTarget || mountedOnTarget <= 1) return
     gestureArmedIdRef.current = null
     void clearComposerTarget(workspaceId, hostScope)
   }, [effectiveTarget, mountedOnTarget, workspaceId, hostScope])
 
-  // Hand the armed conversation off to its side panel (Mechanism B), which renders
-  // it across its root + threads and routes the reply recency-biased into the live
-  // thread. Shared by the resolve effect (proactive, once the projection loads) and
-  // the send guard (the race where the user sends before it loads). The draft stays
-  // at the conversation's scope, which is the scope the panel's composer opens.
   const redirectReplyToPanel = useCallback(
     (conversationId: string) => {
       requestConversationReplyOpen(workspaceId, conversationId)
@@ -576,20 +441,6 @@ function MessageInputComponent({
     [workspaceId, openPanel, disarm]
   )
 
-  // Thread-follow: route the armed reply ONCE, at first resolution of the
-  // projection, and only for an arm the user just made. A restored arm is a page
-  // load, not a gesture: routing it would open the side panel over the channel
-  // the user navigated to (or pop the mobile keyboard) with no action behind it.
-  // A conversation live in THIS stream keeps the inline strip and
-  // focuses the composer to type; one that has moved into a thread hands off to
-  // the panel — a flat send there would re-interleave the channel, the mess
-  // recency-biased continuation avoids.
-  //
-  // The route is latched per arm (`routedArmIdRef`): `conversationReplyLastActive-
-  // StreamId` is a live Dexie value, so without the latch a background reply that
-  // later moves the conversation into a thread would re-fire this effect and evict
-  // the user from the channel mid-composition, unsolicited. Once routed, only an
-  // explicit send re-checks routing. The latch resets when the arm is cleared.
   const routedArmIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (!armedConversationId) {
@@ -597,8 +448,6 @@ function MessageInputComponent({
       return
     }
     if (routedArmIdRef.current === armedConversationId) return
-    // Restored, not gestured: latch it as routed so it shows the strip and does
-    // nothing else. The send guard still routes when the user actually sends.
     const gesture = gestureArmedIdRef.current
     if (gesture?.host !== hostScope || gesture.conversationId !== armedConversationId) {
       routedArmIdRef.current = armedConversationId
@@ -607,10 +456,6 @@ function MessageInputComponent({
     const target = conversationReplyLastActiveStreamId
     if (!target) return
     routedArmIdRef.current = armedConversationId
-    // A gesture routes ONCE. `routedArmIdRef` is reset whenever the arm goes
-    // away (a stream switch does that), so without consuming the gesture here,
-    // navigating back would re-read it as a fresh gesture and route again on a
-    // plain navigation.
     gestureArmedIdRef.current = null
     if (target === streamId) composerFocusRef.current?.focus()
     else redirectReplyToPanel(armedConversationId)
@@ -625,10 +470,6 @@ function MessageInputComponent({
     controlRef: composerFocusRef,
   })
 
-  // Open the snippet editor when the command palette requests one for this
-  // stream. Same hand-off shape as shares: consume on mount (request queued
-  // before this composer existed) and subscribe so a request fired while we're
-  // mounted reaches us without a remount.
   useEffect(() => {
     const open = () => composerFocusRef.current?.openSnippetEditor()
     if (consumeSnippetRequest(workspaceId, streamId)) open()
@@ -638,8 +479,6 @@ function MessageInputComponent({
   }, [workspaceId, streamId])
 
   const [error, setError] = useState<string | null>(null)
-  // Expanded is the stream's compose pane being open: the composer renders there, and a bar holds its place here.
-  // The draft can open as a pane of its own, except an aside's: the aside's pane is its surface.
   const composePane = useComposePane(streamId, { claim: !(disabled && disabledReason), offer: !isAsideComposer })
   const expanded = composePane.open
   const collapse = composePane.close
@@ -649,13 +488,11 @@ function MessageInputComponent({
 
   const composerHeightRef = useComposerHeightPublish({ onHeightChange: onComposerHeightChange })
 
-  // Reset local state on stream change (e.g., draft promotion) without remounting
   useEffect(() => {
     setError(null)
     setPreserveConversationStripSpace(false)
   }, [streamId])
 
-  // A refused draft promotion (the first send of a new DM) asks consent for the restored content.
   const { block: blockOnPrivacy, clear: clearPrivacyBlock } = useSharePrivacyConfirm({
     toastId: `share-privacy-draft-${streamId}`,
     content: composer.content,
@@ -664,7 +501,6 @@ function MessageInputComponent({
   })
 
   const [sendsInFlight, setSendsInFlight] = useState(0)
-  // Bumped whenever a send takes or releases files; the claims live in a ref.
   const [claimsVersion, bumpClaimsVersion] = useReducer((version: number) => version + 1, 0)
   const changeSendsInFlight = (delta: number) => {
     const line = sendLineRef.current
@@ -673,16 +509,11 @@ function MessageInputComponent({
     bumpClaimsVersion()
     composer.setIsSending(line.inFlight > 0)
   }
-  // A send in flight owns its files: removing one would delete it under the send.
   const trayAttachments = useMemo(
     () =>
       composer.pendingAttachments.filter((attachment) => !sendLineRef.current.claimedAttachmentIds.has(attachment.id)),
     [composer.pendingAttachments, claimsVersion]
   )
-  // During a send, only typed text submits: the send ahead still holds its
-  // uploads and the draft's context refs, which would otherwise count as a
-  // payload for an empty editor. An armed reply stays held back, as before: the
-  // send ahead of it disarms the filing when it lands.
   const canSubmit =
     composer.canSend ||
     (sendsInFlight > 0 && composer.isSendable && hasDocContent(composer.content) && !armedConversationId)
@@ -692,16 +523,12 @@ function MessageInputComponent({
     clearPrivacyBlock()
 
     const line = sendLineRef.current
-    // Attachments of a send still in flight stay pending until it releases them.
     const pendingAttachments = composer
       .getPendingAttachmentsSnapshot()
       .filter((attachment) => !line.claimedAttachmentIds.has(attachment.id))
     const liveContent = editorContent ?? composer.content
     const normalizedContent = materializePendingAttachmentReferences(liveContent, pendingAttachments)
 
-    // A slashCommand node or raw text matching an available command dispatches
-    // instead of sending. `/enqueue` stays a message, sent without the
-    // directive and flagged to wait for the session's next turn.
     const sendPlan = planSend(normalizedContent)
     if (sendPlan?.kind === "empty-enqueue") {
       setError(EMPTY_ENQUEUE_ERROR)
@@ -711,15 +538,6 @@ function MessageInputComponent({
     const command = sendPlan?.kind === "command" ? sendPlan : null
     const enqueuePlan = sendPlan?.kind === "enqueue-message" ? sendPlan : null
 
-    // Armed for "Reply in conversation" but not confirmed live in THIS stream
-    // (thread-live, or the board-post projection hasn't resolved yet): filing
-    // flat here would re-interleave the channel. Hand off to the conversation
-    // panel: the draft already lives at the conversation's own scope, which is
-    // exactly the scope the panel's composer opens, so the text follows. The inline flat send below only runs once the
-    // conversation is confirmed same-stream. A toast because the send didn't do
-    // the obvious thing (post here): the panel can cover this view on mobile, so
-    // the kept draft needs a word or the message reads as vanished (INV-63:
-    // deferred action, no other on-screen signal).
     if (!command && armedConversationId && conversationReplyLastActiveStreamId !== streamId) {
       redirectReplyToPanel(armedConversationId)
       toast.info("Opening the conversation to reply — your draft came with it.")
@@ -730,9 +548,6 @@ function MessageInputComponent({
     const attachments = command ? [] : extractUploadedAttachments(messageContent)
     const attachmentIds = attachments.map((attachment) => attachment.id)
 
-    // Clear at once; the sent row lands in the timeline on its own. The durable
-    // draft is kept until the send resolves, so a failed draft promotion can
-    // restore the content. A command's chip goes too: the dispatch consumes it.
     composer.setContent(EMPTY_DOC)
     collapse()
     const sentFrom = streamId
@@ -752,7 +567,6 @@ function MessageInputComponent({
     let dispatchFailed = false
     try {
       await writeTurn
-      // A failed send ahead of it already brought it back into the editor.
       if (!line.waiting.includes(entry)) {
         leaveLine()
         return
@@ -766,9 +580,6 @@ function MessageInputComponent({
           attachments: attachments.length > 0 ? attachments : undefined,
           ...(enqueuePlan && { enqueue: true as const }),
           confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
-          // Armed by "Reply in conversation": file this send into the
-          // conversation synchronously (Mechanism C). Cleared only on success —
-          // a failed send keeps the filing armed alongside the restored content.
           conversation: armedConversationId ? { intent: "existing", conversationId: armedConversationId } : undefined,
         })
       }
@@ -784,10 +595,6 @@ function MessageInputComponent({
           stream?.isDraft === false
             ? "Failed to send message. Please try again."
             : "Failed to create stream. Please try again."
-        // After a route change the old scope still owns its durable draft;
-        // restoring here would inject it into the next stream. Any other failure,
-        // a send storage could not keep among them, comes back with every later
-        // submit, ahead of whatever was typed while they were in flight.
         if (!(error instanceof DraftPromotionAbortedError) && currentStreamId() === sentFrom) {
           const typed = composerRef.current.content
           const parts = [...takenBack.map((waiting) => waiting.content), ...(hasDocContent(typed) ? [typed] : [])]
@@ -833,16 +640,8 @@ function MessageInputComponent({
     }
   })
 
-  /**
-   * Schedule the current composer content for a future send. Mirrors the
-   * happy-path of handleSubmit (materialize attachment refs, capture
-   * attachments, clear the composer) but routes to the schedule API instead
-   * of the live send pipeline. The schedule row appears immediately in the
-   * Scheduled page via the upserted socket event.
-   */
   const handleSchedule = useStableCallback(async (when: Date, options?: ComposerSubmitOptions) => {
     if (!composer.canSend) return
-    // A scheduled row carries no enqueue intent; firing it would steer, the opposite of what /enqueue asked for.
     const plan = planSend(composer.content)
     if (plan && plan.kind !== "command") {
       setError(SCHEDULED_ENQUEUE_ERROR)
@@ -858,12 +657,6 @@ function MessageInputComponent({
     const attachments = extractUploadedAttachments(normalizedContent)
     const attachmentIds = attachments.map((a) => a.id)
 
-    // A live send whose conversation has drifted into a thread hands off to the
-    // panel (handleSubmit above). A scheduled send can't — there's no live thread
-    // at fire time and the picker has no panel affordance — so it always files by
-    // id. Surface that divergence when armed-and-drifted so the deferred reply
-    // doesn't read as a flat channel send (INV-63: deferred action, no other
-    // on-screen signal). Same-stream stays silent (the strip already shows it).
     const filesIntoDriftedConversation =
       armedConversationId !== null && conversationReplyLastActiveStreamId !== streamId
 
@@ -875,12 +668,6 @@ function MessageInputComponent({
         contentJson: normalizedContent,
         attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined,
         scheduledFor: when.toISOString(),
-        // Armed by "Reply in conversation": the directive rides the scheduled
-        // row and is forwarded to the send at fire time, so a scheduled reply
-        // files into its conversation exactly as an immediate send would.
-        // Unlike the live send there's no thread-follow routing — the fired
-        // message posts into this stream and the assigner attaches it to the
-        // conversation by id (cross-stream within one root is allowed).
         conversation: armedConversationId ? { intent: "existing", conversationId: armedConversationId } : undefined,
         confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
       })
@@ -910,15 +697,8 @@ function MessageInputComponent({
   const handleEditLastMessage = useStableCallback(() => {
     const unmountedId = triggerEditLast?.()
     if (!unmountedId) return
-    // Message is in the loaded events but not mounted (virtualized out).
-    // Ask the stream to scroll it into view — scrollToMessage walks
-    // Virtuoso up to the right index and retries until the element lands
-    // in the DOM. Poll triggerEditLast until the registry picks up the
-    // newly-mounted message (or give up after ~1.2s).
     const scrolled = scrollToMessage?.(unmountedId) ?? false
     if (!scrolled) {
-      // No virtualized scroller (non-virtualized path); fall back to
-      // a best-effort DOM scroll so keyboard-edit still works.
       const el = document.querySelector(`[data-message-id="${CSS.escape(unmountedId)}"]`)
       el?.scrollIntoView({ block: "center" })
     }
@@ -995,10 +775,6 @@ function MessageInputComponent({
   )
 
   if (disabled && disabledReason) {
-    // Use the same floating shell as the live composer so the banner anchors to
-    // the bottom and publishes its height to `--composer-height`.
-    // A plain in-flow div lands at the top of the absolutely-positioned stream
-    // area and overlaps the first messages instead.
     return (
       <FloatingComposerShell ref={composerHeightRef} data-message-composer-root>
         <ComposerDisabledNotice reason={disabledReason} />
@@ -1006,20 +782,12 @@ function MessageInputComponent({
     )
   }
 
-  // While an unlocked E2E draft's sealed body decrypts into the composer, signal
-  // it in the placeholder so the briefly-empty editor doesn't read as "no draft";
-  // a failed decrypt says so plainly instead of leaving a permanent spinner.
   const offlinePlaceholder = isOffline ? "Type a message (sent when back online)" : undefined
   let composerPlaceholder = offlinePlaceholder
   if (composer.decryptFailed) composerPlaceholder = "Couldn't decrypt your saved draft"
   else if (composer.isDecrypting) composerPlaceholder = "Decrypting your draft…"
-  // An aside's composer talks to Ariadne about the stream beside it, not to a
-  // room — the default "Type a message" invites the wrong thing.
-  // Offline still wins: a queued send is the one thing the placeholder must
-  // say, and the aside's wording would swallow it (INV-11).
   else if (isAsideComposer && !isOffline) composerPlaceholder = "Ask about what you're reading"
 
-  // Shared composer props used by both inline and expanded layouts
   const composerProps = {
     content: composer.content,
     jumboEmojiPreview: true,
@@ -1033,9 +801,6 @@ function MessageInputComponent({
     contextRefs: composer.contextRefs,
     streamId,
     workspaceId,
-    // Explicit, not route-derived: the thread panel hosts this composer on
-    // routes with no `:streamId` (the board), where the palette would fall to
-    // workspace-only while dispatch held the thread's runtime commands.
     commandStreamId: streamId,
     fileInputRef: composer.fileInputRef,
     onFileSelect: composer.handleFileSelect,
@@ -1060,9 +825,6 @@ function MessageInputComponent({
     scheduledMessagesTriggerFab,
   } as const
 
-  // Removing the filing changes metadata on the same draft. On mobile, retain
-  // the strip's line box until the focused chrome session closes so neither the
-  // composer nor keyboard moves during the action.
   let conversationReplyStrip = preserveConversationStripSpace ? <ConversationReplyStripPlaceholder /> : null
   if (armedConversationId) {
     conversationReplyStrip = (

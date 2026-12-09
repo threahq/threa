@@ -41,14 +41,6 @@ export interface InsertContextBagParams {
 }
 
 export const ContextBagRepository = {
-  /**
-   * Look up the bag attached to a stream.
-   *
-   * Workspace-scoped per INV-8: a copy of the stream in another workspace under
-   * the same id never leaks its bag. The unique key on workspace, stream and
-   * intent allows one bag per intent; `ORDER BY created_at ASC` makes LIMIT 1
-   * pick the oldest when a stream holds bags of several intents.
-   */
   async findByStream(db: Querier, workspaceId: string, streamId: string): Promise<StoredContextBag | null> {
     const result = await db.query<StreamContextAttachmentRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)}
@@ -61,15 +53,6 @@ export const ContextBagRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Race-safe upsert (INV-20). Two write paths can land here for the same
-   * stream and intent: the `createScratchpad` transaction and the
-   * standalone precompute endpoint. The unique key makes the conflict explicit; we
-   * reconcile by replacing the refs payload (the latest writer wins on
-   * payload, which matches user intent — they just pressed "send" with this
-   * exact bag) and refreshing `updated_at`. `created_by`/`created_at` stay
-   * pinned to the original author so audit history isn't rewritten.
-   */
   async insert(db: Querier, params: InsertContextBagParams): Promise<StoredContextBag> {
     const id = streamContextAttachmentId()
     const refsJson = JSON.stringify(params.refs)
@@ -87,10 +70,6 @@ export const ContextBagRepository = {
     return mapRow(result.rows[0])
   },
 
-  /**
-   * Workspace-scoped UPDATE per INV-8 — the snapshot only lands when the
-   * row id actually belongs to the calling workspace. Idempotent.
-   */
   async updateLastRendered(
     db: Querier,
     workspaceId: string,

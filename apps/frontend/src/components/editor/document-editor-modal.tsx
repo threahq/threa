@@ -47,7 +47,6 @@ interface DocumentEditorModalProps {
   onOpenChange: (open: boolean) => void
   initialContent?: string
   onSend: (content: string) => void
-  /** Called when modal is dismissed (Cancel, Escape, click outside) - returns current content for sync */
   onDismiss?: (content: string) => void
   streamName: string
   streamContext?: MentionStreamContext
@@ -85,11 +84,9 @@ export function DocumentEditorModal({
   toEmojiRef.current = toEmoji
   const markdownParseOptions = useMemo(() => ({ emojiAsText: true, isKnownChannel }), [isKnownChannel])
 
-  // Ref for handleSubmit without re-creating extensions
   const handleSubmitRef = useRef(() => {})
   const editorRef = useRef<ReturnType<typeof useEditor>>(null)
 
-  // Effective editor formatting bindings (updated reactively via ref)
   const { preferences } = usePreferences()
   const docCustomBindings = preferences?.keyboardShortcuts ?? {}
   const effectiveDocBindings = useMemo(() => getEffectiveEditorBindings(docCustomBindings), [docCustomBindings])
@@ -103,7 +100,6 @@ export function DocumentEditorModal({
     [effectiveDocBindings]
   )
 
-  // Create extensions (no cmdEnter handling - explicit Send button only)
   const extensions = useMemo(
     () => [
       ...createEditorExtensions({
@@ -116,7 +112,7 @@ export function DocumentEditorModal({
         workspaceId,
       }),
       EditorBehaviors.configure({
-        sendModeRef: { current: "cmdEnter" }, // Use cmdEnter mode in modal
+        sendModeRef: { current: "cmdEnter" },
         onSubmitRef: handleSubmitRef,
         keyBindingsRef: keyBindingsRef,
       }),
@@ -133,8 +129,6 @@ export function DocumentEditorModal({
       },
       clipboardTextSerializer: serializeClipboardSlice,
       handlePaste: (view, event) => {
-        // Paste-without-formatting renders the clipboard's markdown down to
-        // its text, so it preempts the internal-paste shortcut below.
         const pasteAsPlainText = isPlainTextPaste(view)
 
         if (!pasteAsPlainText && isProseMirrorClipboardEvent(event)) {
@@ -172,7 +166,6 @@ export function DocumentEditorModal({
         },
       },
       handleKeyDown: (_view, event) => {
-        // Cmd/Ctrl+Enter: send
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
           event.preventDefault()
           handleSubmitRef.current()
@@ -205,7 +198,6 @@ export function DocumentEditorModal({
 
   handleSubmitRef.current = handleSubmit
 
-  // Reset content only when dialog transitions from closed to open
   useEffect(() => {
     const isNewlyOpened = open && !wasOpenRef.current
     wasOpenRef.current = open
@@ -220,7 +212,6 @@ export function DocumentEditorModal({
     }
   }, [open, editor])
 
-  // Reactively check if content is empty (TipTap v3 requires useEditorState for reactive reads)
   const isEmpty = useEditorState({
     editor,
     selector: (ctx) => !ctx.editor || ctx.editor.isEmpty,
@@ -244,7 +235,6 @@ export function DocumentEditorModal({
         drawerClassName="flex flex-col gap-0 p-0"
         hideCloseButton
         onPointerDownOutside={(e) => {
-          // Prevent closing when clicking on suggestion popover
           const target = e.target as HTMLElement
           if (target.closest('[role="listbox"]')) {
             e.preventDefault()

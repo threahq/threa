@@ -231,7 +231,6 @@ describe("withCompanionSession", () => {
     mockTransactions()
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(session)
-    // The catch checks the latest status (not DELETED/SUPERSEDED) before failing.
     const findByIdSpy = spyOn(AgentSessionRepository, "findById").mockResolvedValue(session)
     spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(
       makeRunningSession({ status: AgentSessionStatuses.FAILED })
@@ -363,13 +362,6 @@ describe("withCompanionSession", () => {
   })
 })
 
-// The running-session slot is the partial unique index on agent_sessions'
-// workspace and stream WHERE status='running' (INV-20). withCompanionSession
-// keys the session on the *addressed* stream id it is handed — persona-agent
-// passes the thread's own id (or, for a channel mention, the freshly created
-// thread's id), never a re-resolved root. So a channel/scratchpad and a thread
-// beneath it hold distinct slots and run concurrently, while two turns targeting
-// the same thread collide on the index and the second serializes to a no-op.
 describe("per-stream session concurrency (roadmap 3.2)", () => {
   afterEach(() => {
     mock.restore()
@@ -437,9 +429,6 @@ describe("per-stream session concurrency (roadmap 3.2)", () => {
 
   it("serializes a second turn in the same stream: the running-index conflict (null insert) skips instead of running a duplicate", async () => {
     mockTransactions()
-    // No prior session for this trigger message, but a concurrent turn already
-    // holds the thread's running slot, so INSERT ... ON CONFLICT DO NOTHING
-    // returns no row.
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(null)
     const eventSpy = spyOn(StreamEventRepository, "insert").mockResolvedValue({} as any)

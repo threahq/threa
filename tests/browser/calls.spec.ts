@@ -18,22 +18,6 @@ import {
   releaseHeldPeerOffer,
 } from "./calls-media-evidence"
 
-/**
- * Two-context 1:1 DM call e2e (plan §Rollout M1 exit gate, PR 1.5). Real browser
- * A + real browser B against the dev-test stack with the fake Cloudflare seam
- * (negotiationless — see tests/browser/fake-cf-runner.ts): the media plane
- * forwards nothing, so every assertion is on the CONTROL plane (roster / dock /
- * ring / timeline card via the `/calls` socket + outbox), never getStats bytes.
- *
- * Fake media (`--use-fake-device-for-media-stream` + auto-accepted permission,
- * wired in playwright.config.ts's `calls` project) lets getUserMedia resolve and
- * the call reach the connected phase headless without a real device.
- *
- * Grace + sweep run low in this stack (CALL_EMPTY_GRACE_MS / CALL_SWEEP_INTERVAL_MS)
- * so an emptied call reaches `ended` — and its timeline card flips — inside the
- * test window.
- */
-
 const CALL_TILE = "[data-testid='call-tile']"
 
 interface DmPair {
@@ -44,12 +28,10 @@ interface DmPair {
   workspaceId: string
   dmStreamId: string
   inviteeUserId: string
-  /** A's credentials, so a test can log the SAME user in on a second "device". */
   ownerEmail: string
   ownerName: string
 }
 
-/** A owner + B member sharing a real DM stream, both viewing it, calls enabled. */
 async function setUpDmPair(
   browser: Browser,
   options: {
@@ -108,9 +90,6 @@ async function setUpDmPair(
     await ownerPage.reload()
   }
 
-  // No enable step: the dev-test stack's fake-CF seam satisfies the only gate.
-
-  // B joins the workspace as a member.
   await expectApiOk(
     await invitee.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
       data: { role: "member", name: inviteeName },
@@ -118,7 +97,6 @@ async function setUpDmPair(
     "Invitee joins workspace"
   )
 
-  // Resolve B's user id, then materialize the DM by sending the first message from A.
   const usersBody = (await ownerPage.request.get(`/api/workspaces/${workspaceId}/users`).then((r) => r.json())) as {
     users: Array<{ id: string; name: string }>
   }
@@ -133,12 +111,9 @@ async function setUpDmPair(
   const dmStreamId = ownerPage.url().match(/\/s\/([^/?]+)/)?.[1]
   if (!dmStreamId) throw new Error("DM stream id not resolved after first message")
 
-  // Reload A onto the freshly-materialized DM stream, and land B on the same DM
-  // so both see the timeline card.
   await ownerPage.reload()
   await invitee.page.goto(`/w/${workspaceId}/s/${dmStreamId}`)
 
-  // The call button proves A's bootstrap has calls on; the composer proves B is in.
   await expect(ownerPage.getByRole("button", { name: "Start a call" })).toBeVisible({ timeout: 15000 })
   await expect(invitee.page.getByRole("textbox", { name: "Message input" })).toBeVisible({ timeout: 15000 })
 
@@ -156,11 +131,8 @@ async function setUpDmPair(
 }
 
 async function startCallFromHeader(page: Page): Promise<void> {
-  // The header call button is a menu (Start voice call / Start video call); open it
-  // and pick the mic-only voice start.
   await page.getByRole("button", { name: "Start a call" }).click()
   await page.getByRole("menuitem", { name: "Start voice call" }).click()
-  // The dock renders once the connected phase lands — self tile present.
   await expect(page.locator(CALL_TILE)).toHaveCount(1, { timeout: 20000 })
 }
 
@@ -500,21 +472,17 @@ test.describe("1:1 DM calls", () => {
     const pair = await setUpDmPair(browser)
     const { ownerPage: a, inviteePage: b } = pair
     try {
-      // A starts the call; B's overlay rings.
       await startCallFromHeader(a)
       await expect(b.getByText(/is calling/i)).toBeVisible({ timeout: 20000 })
 
-      // B accepts → both docks show 2 participants (control-plane roster).
       await b.getByRole("button", { name: "Accept call" }).click()
       await expect(a.locator(CALL_TILE)).toHaveCount(2, { timeout: 20000 })
       await expect(b.locator(CALL_TILE)).toHaveCount(2, { timeout: 20000 })
 
-      // A leaves → A's dock tears down; B is now alone in the call.
       await a.getByRole("button", { name: "Leave call" }).click()
       await expect(a.locator(CALL_TILE)).toHaveCount(0, { timeout: 20000 })
       await expect(b.locator(CALL_TILE)).toHaveCount(1, { timeout: 20000 })
 
-      // B leaves → the call empties → grace → ended; the timeline card flips for both.
       await b.getByRole("button", { name: "Leave call" }).click()
       await expect(b.locator(CALL_TILE)).toHaveCount(0, { timeout: 20000 })
 
@@ -537,15 +505,11 @@ test.describe("1:1 DM calls", () => {
       await expect(a.locator(CALL_TILE)).toHaveCount(2, { timeout: 20000 })
       await expect(b.locator(CALL_TILE)).toHaveCount(2, { timeout: 20000 })
 
-      // A reloads: the media incarnation is gone, but A's `joined` participant row
-      // survives under its lease (B keeps the call active), so the rejoin bar shows.
       await a.reload()
       await a.goto(`/w/${workspaceId}/s/${dmStreamId}`)
       await expect(a.getByText(/still in this call/i)).toBeVisible({ timeout: 25000 })
 
-      // One wording across the bar, the header and the card — see rejoin-bar.tsx.
       await a.getByRole("button", { name: "Take over", exact: true }).first().click()
-      // Both docks converge back to 2 participants.
       await expect(a.locator(CALL_TILE)).toHaveCount(2, { timeout: 25000 })
       await expect(b.locator(CALL_TILE)).toHaveCount(2, { timeout: 25000 })
 

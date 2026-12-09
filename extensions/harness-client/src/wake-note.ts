@@ -43,9 +43,7 @@ export function writeSessionWakeNote(note: SessionWakeNote): void {
   try {
     mkdirSync(wakeNotesDir(), { recursive: true })
     writeFileSync(path, `${JSON.stringify(note, null, 2)}\n`)
-  } catch {
-    // Losing the note costs the brief, never the revival.
-  }
+  } catch {}
 }
 
 /**

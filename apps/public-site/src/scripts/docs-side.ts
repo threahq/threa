@@ -1,8 +1,3 @@
-/*
- * Docs sidebar: a draggable width that survives reloads, and the full text of a
- * truncated entry on hover.
- */
-
 import { SIDE_WIDTH } from "../lib/docs-side-width"
 
 const clampWidth = (w: number) => Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, w)))
@@ -20,9 +15,7 @@ function bindResize(): void {
   const save = (w: number) => {
     try {
       localStorage.setItem(SIDE_WIDTH.storageKey, String(w))
-    } catch {
-      /* private mode: the width just won't persist */
-    }
+    } catch {}
   }
   const current = () => clampWidth(side.getBoundingClientRect().width)
   handle.setAttribute("aria-valuenow", String(current()))
@@ -37,7 +30,6 @@ function bindResize(): void {
     let frame = 0
     document.body.classList.add("docs-resizing")
 
-    // Pointer events can outpace the display; write the width once per frame.
     const move = (ev: PointerEvent) => {
       next = clampWidth(startW + ev.clientX - startX)
       if (!frame)
@@ -79,15 +71,11 @@ function bindResize(): void {
     root.style.removeProperty("--docs-side-w")
     try {
       localStorage.removeItem(SIDE_WIDTH.storageKey)
-    } catch {
-      /* nothing stored to clear */
-    }
+    } catch {}
     handle.setAttribute("aria-valuenow", String(current()))
   })
 }
 
-/* A truncated entry shows its full text in a label laid exactly over it, so
-   the text doesn't move, it just continues past the sidebar's edge. */
 function bindTruncatedTips(): void {
   const side = document.getElementById("docs-side")
   if (!side || !matchMedia("(hover: hover)").matches) return

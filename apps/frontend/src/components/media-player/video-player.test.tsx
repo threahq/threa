@@ -66,7 +66,6 @@ function stubMedia(video: HTMLVideoElement) {
   fireEvent(video, new Event("durationchange"))
 }
 
-/** The player root is the gesture surface; jsdom rects are zero, so give it one. */
 function surface(): HTMLElement {
   const root = dialog().querySelector<HTMLElement>("[data-media-player]")
   if (!root) throw new Error("player not mounted")
@@ -153,7 +152,6 @@ describe("VideoPlayer in the gallery (mouse)", () => {
     Object.defineProperty(video, "paused", { configurable: true, get: () => false })
     fireEvent(video, new Event("error"))
     await waitFor(() => expect(video.getAttribute("src")).toBe("https://example.com/fresh"))
-    // A browser's load algorithm empties the element on a src swap; jsdom does not load media.
     fireEvent(video, new Event("emptied"))
     video.currentTime = 0
     return { video, getDownloadUrl }

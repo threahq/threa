@@ -23,35 +23,19 @@ const stubLoginSchema = z.object({
 const devLoginSchema = z.object({
   email: z.email(),
   name: z.string().min(1),
-  /**
-   * `add` parks the current session and makes this one active, exactly as the
-   * interactive stub form and the real OAuth callback do. Without it the only
-   * way to hold two accounts in one browser context is the interactive form, so
-   * multi-account browser tests would have to bypass the real park/coalesce
-   * sequence — the part most worth testing.
-   */
   intent: z.literal("add").optional(),
 })
 
 const devOrgWorkspaceSchema = z.object({
   domain: z.string().min(1),
   name: z.string().min(1),
-  /** Validated by `ensureOrgWorkspace`. */
   people: z.array(z.any()).default([]),
 })
 
 interface Dependencies {
   authStubService: StubAuthService
   sessionCookies: SessionCookies
-  /**
-   * Same collaborator the real OAuth callback uses. The interactive stub
-   * login form is the only add-account entry point in local development, so it
-   * must run the identical park/coalesce
-   * sequence — otherwise `intent=add` silently overwrites the active session
-   * and the user can never hold two accounts.
-   */
   accountsService: AccountsService
-  /** Joins a signed-in user to their email domain's org workspace, as the real callback does. */
   workspaceService: ControlPlaneWorkspaceService
 }
 
@@ -75,9 +59,6 @@ export function createAuthStubHandlers({
       const { email, name, state } = parsed.data
       const result = await authStubService.devLogin({ email, name })
 
-      // Mirror the real OAuth callback (handlers.ts `callback`). The stub form
-      // is served and submitted same-origin, so the forwarded host is ignored
-      // and the redirect stays relative.
       const { isAdd, innerState } = parseCallbackState(state)
       let redirectPath = splitInnerState(innerState).redirectPath
 
@@ -90,12 +71,6 @@ export function createAuthStubHandlers({
           result.user.id
         )
         if (parked.ok) {
-          // A successful add makes the just-authenticated account active. The
-          // pre-add state path belongs to the previous (now parked) account;
-          // routing there 403s and bounces straight back via the workspace
-          // resolve→switchAccount path, silently undoing the add. Land on the
-          // workspace picker instead; ?accountAdded=1 lets the app drop its
-          // stale last-workspace pointer so it can't redirect into the old account.
           redirectPath = "/workspaces?accountAdded=1"
         } else {
           redirectPath += `${redirectPath.includes("?") ? "&" : "?"}accountError=${encodeURIComponent(parked.code)}`
@@ -135,7 +110,6 @@ export function createAuthStubHandlers({
       res.json({ user: result.user })
     },
 
-    /** No product path creates an org workspace yet; browser tests seed one here. */
     async handleDevEnsureOrgWorkspace(req: Request, res: Response) {
       const parsed = devOrgWorkspaceSchema.safeParse(req.body)
       if (!parsed.success) {

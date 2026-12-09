@@ -37,8 +37,6 @@ export function ConversationItem({
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggle}>
       <div className={cn("rounded-lg border bg-card transition-colors", className)}>
-        {/* Header row: the inline-expand trigger fills the row, the panel-open
-            button sits beside it (outside the trigger so it isn't a nested button). */}
         <div className="flex items-stretch">
           <CollapsibleTrigger asChild>
             <button
@@ -67,8 +65,6 @@ export function ConversationItem({
               </div>
             </button>
           </CollapsibleTrigger>
-          {/* Open the whole conversation in the side panel (Mechanism B) — peer to
-              the inline expand, but coherent and reply-able. */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -151,7 +147,6 @@ interface MessagePreviewProps {
 function MessagePreview({ message, workspaceId, getActorName }: MessagePreviewProps) {
   const preview = truncateInline(stripMarkdownToInline(message.contentMarkdown), 200)
 
-  // Use message's own streamId - thread messages belong to thread streams, not the parent channel
   const messageUrl = `/w/${workspaceId}/s/${message.streamId}?m=${message.id}`
   const authorName = getActorName(message.authorId, message.authorType)
   const { openAtMessage } = usePanel()

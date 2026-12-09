@@ -58,9 +58,6 @@ export class DelegationClient {
   }
 
   private async request<T>(url: string, init?: RequestInit & { claimToken?: string }): Promise<T> {
-    // One abort window over headers AND body, matching ThreaClient.request: a
-    // stalled body after headers must reject at FETCH_TIMEOUT_MS, not hang the
-    // channel forever.
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), this.opts.fetchTimeoutMs ?? FETCH_TIMEOUT_MS)
     try {

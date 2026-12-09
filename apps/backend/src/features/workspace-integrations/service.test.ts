@@ -27,7 +27,6 @@ const githubEnabled: GitHubAppConfig = {
   integrationSecret: "secret",
 }
 
-// A pool that throws if touched — the no-app paths must resolve before any query.
 const explodingPool = {
   query: () => {
     throw new Error("pool should not be queried when no GitHub app is configured")
@@ -38,8 +37,6 @@ function makeService(): WorkspaceIntegrationService {
   return new WorkspaceIntegrationService({ pool: explodingPool, github: githubDisabled, linear: linearDisabled })
 }
 
-// Build a service whose app is configured and whose integration lookup returns a
-// single canned row, so the rate-limit branch is reachable without a real DB.
 function makeServiceWithRow(row: Record<string, unknown>): WorkspaceIntegrationService {
   const pool = { query: async () => ({ rows: [row] }) } as unknown as Pool
   return new WorkspaceIntegrationService({ pool, github: githubEnabled, linear: linearDisabled })
@@ -53,9 +50,6 @@ describe("getGithubClient unauthenticated fallback", () => {
   })
 
   it("does NOT fall back to anonymous when an active integration is near its rate limit", async () => {
-    // A throttled installation is a back-off circuit-breaker, not a missing
-    // integration: it must keep returning null (surfaced as GITHUB_NOT_CONNECTED)
-    // rather than silently downgrade a heavy user onto the per-IP anonymous quota.
     const resetInFuture = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     const service = makeServiceWithRow({
       id: "wsi_1",
@@ -110,12 +104,7 @@ describe("GitHubClient captureRateLimit is best-effort", () => {
       linear: linearDisabled,
     })
 
-    // The rate-limit persist blows up (DB down). Without the best-effort wrapper
-    // this would propagate from the catch path and pre-empt the 401 branch.
     const updateSpy = spyOn(service, "updateGithubRateLimitMetadata").mockRejectedValue(new Error("DB down"))
-    // Refresh fails, so the flow rethrows the ORIGINAL GitHub 401 (proving the
-    // 401 branch was reached — the retry path executed — and the DB error was
-    // swallowed rather than surfaced).
     const refreshSpy = spyOn(service, "refreshGithubCredentialsForClient").mockResolvedValue(null)
 
     const client = new GitHubClient(service, "ws_1", record, credentials, metadata)
@@ -135,10 +124,6 @@ describe("GitHubClient captureRateLimit is best-effort", () => {
   })
 
   it("advances the cached version after a winning capture so a reused client's next capture CASes on the fresh generation", async () => {
-    // Regression: a memoized agent-turn client / multi-call preview reuses one
-    // GitHubClient across many requests. If a winning capture did not advance the
-    // cached version, request 2 would CAS on the stale frozen version, match 0
-    // rows, and drop every reading after the first — starving isNearGithubRateLimit.
     const service = new WorkspaceIntegrationService({
       pool: explodingPool,
       github: githubEnabled,
@@ -161,8 +146,6 @@ describe("GitHubClient captureRateLimit is best-effort", () => {
     remaining = 40
     await client.request("GET /b")
 
-    // expectedVersion is the 6th positional arg. First capture CASes on the
-    // initial version; second CASes on the version the first win returned.
     expect(captureSpy.mock.calls[0][5]).toBe(1)
     expect(captureSpy.mock.calls[1][5]).toBe(2)
   })
@@ -175,8 +158,6 @@ describe("GitHubClient requestConditional", () => {
       github: githubEnabled,
       linear: linearDisabled,
     })
-    // Anonymous client: no record/credentials, so captureRateLimit no-ops and
-    // the exploding pool proves nothing touches the DB.
     const client = GitHubClient.anonymous(service, "ws_1")
     ;(client as unknown as { octokit: { request: typeof requestImpl } }).octokit = { request: requestImpl }
     return client

@@ -7,44 +7,13 @@ import { cn } from "@/lib/utils"
 
 interface DictationChunkInspectorProps {
   chunks: ReadonlyMap<string, DictationChunkRecord>
-  /** Flip the session-wide toggle. The popover stays open after a flip so the user can read the swapped text. */
   onToggle: () => void
 }
 
-/**
- * How long the popover survives after the cursor leaves the chunk. The popover
- * is offset 8px from the chunk, so the cursor must cross a gap where it hovers
- * neither element; closing immediately on pointerout would make the popover
- * unreachable with a mouse.
- */
 export const HOVER_CLOSE_GRACE_MS = 200
 
-/**
- * Hover/tap inspector for the just-landed polished dictation chunk(s). The
- * editor decoration tags each chunk with a `[data-chunk-id]` attribute; this
- * component watches the document for hover/click on those elements and floats
- * a comparison popover anchored over the chunk showing both the polished and
- * raw versions, with a one-tap switch.
- *
- * Two interaction models, one component:
- *   - Mouse: hover opens; leaving both the chunk and the popover closes after
- *     a short grace period (the popover is offset from the chunk, so the
- *     cursor needs time to travel across the gap without dismissing it).
- *   - Touch / click: tap the chunk to open, tap outside (or Escape) to close.
- *
- * Positioning uses `@floating-ui/react` (same stack as the editor's other
- * floating UIs): `useFloating` + `offset` / `flip` / `shift` keep the popover
- * on-screen across narrow viewports, and `autoUpdate` re-positions if the
- * anchor moves (scroll, resize, editor reflow). The anchor is the live
- * `data-chunk-id` element, so we don't cache a stale DOMRect across edits.
- * Rendered via a portal so it can escape clipping ancestors in the composer
- * chrome.
- */
 export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInspectorProps) {
   const [anchor, setAnchor] = useState<{ chunkId: string; el: HTMLElement } | null>(null)
-  // Keep the live chunks map accessible inside listener callbacks without
-  // re-binding all the document listeners on every chunks-map identity change
-  // (the map gets a new identity on every polish swap).
   const chunksRef = useRef(chunks)
   chunksRef.current = chunks
 
@@ -55,16 +24,10 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
     open: anchor !== null,
   })
 
-  // Track the anchor element so floating-ui can recompute as it moves. When
-  // the anchor clears we drop the reference too so the floating element
-  // doesn't keep recomputing against a stale node.
   useEffect(() => {
     refs.setReference(anchor?.el ?? null)
   }, [anchor, refs])
 
-  // Drop the anchor when the underlying chunk goes away (got locked, or a new
-  // take cleared the map). Without this the popover would point at empty
-  // space until the user moved the mouse.
   useEffect(() => {
     if (!anchor) return
     const record = chunks.get(anchor.chunkId)
@@ -106,10 +69,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
     }
 
     function onPointerOver(e: PointerEvent) {
-      // Touch devices emulate hover-ish events on first tap; ignore them so
-      // the click handler is the sole source of truth on mobile.
       if (e.pointerType === "touch") return
-      // The cursor made it onto the popover: keep it open.
       if (isInsidePopover(e.target instanceof Node ? e.target : null)) {
         cancelScheduledClose()
         return
@@ -126,23 +86,12 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
 
     function onPointerOut(e: PointerEvent) {
       if (e.pointerType === "touch") return
-      // Only departures from a chunk or the popover can close it. Without
-      // this origin guard, every element boundary the cursor crosses
-      // elsewhere on the page would restart the grace timer below and keep
-      // the popover alive long past HOVER_CLOSE_GRACE_MS.
       const from = e.target instanceof Node ? e.target : null
       const fromChunk = from instanceof Element && from.closest("[data-chunk-id]") !== null
       if (!fromChunk && !isInsidePopover(from)) return
       const next = e.relatedTarget instanceof Node ? e.relatedTarget : null
-      // Don't dismiss when the cursor moves onto the popover itself (so the
-      // user can hover inside it to click Switch) or onto another chunk
-      // element (the next pointerover handles the re-anchor).
       if (next && isInsidePopover(next)) return
       if (next instanceof Element && next.closest("[data-chunk-id]")) return
-      // The popover floats with a gap from the chunk, so the cursor passes
-      // over neither on its way there. Defer the close so the traversal
-      // doesn't dismiss the popover before it can be reached; pointerover on
-      // the popover (or a chunk) cancels the pending close.
       scheduleClose()
     }
 
@@ -154,9 +103,6 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
         if (!chunkId) return
         const record = chunksRef.current.get(chunkId)
         if (!record || record.locked) return
-        // Tapping the same chunk toggles closed; tapping a different one
-        // re-anchors to it. A pending hover-close must not fire after the
-        // re-anchor, or it would dismiss the freshly opened popover.
         cancelScheduledClose()
         setAnchor((prev) => (prev?.chunkId === chunkId ? null : { chunkId, el }))
         return
@@ -240,8 +186,6 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
       <button
         type="button"
         onClick={(e) => {
-          // Don't bubble: the outer onClick listener would treat this as an
-          // outside-click (the popover isn't a child of the chunk) and dismiss.
           e.stopPropagation()
           onToggle()
         }}

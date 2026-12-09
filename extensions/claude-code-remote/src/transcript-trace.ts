@@ -3,35 +3,6 @@ import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import { redactAttachDirectives } from "@threahq/bot-runtime-client"
 
-/**
- * Trace steps for a Claude Code turn, sourced from the session transcript.
- *
- * Claude Code appends every event of a session — thinking blocks, tool calls,
- * tool results, assistant text — as one JSON line to
- * `~/.claude/projects/<encoded-cwd>/<session>.jsonl`. Tailing that file gives
- * a structured, terminal-free view of what the session is doing, which this
- * module maps to Threa trace steps and ships through the SDK's `recordSteps`
- * (over the /bot socket) while a turn is in flight.
- *
- * Privacy model (mirrors pi-remote's): in the default `headline` mode no tool
- * payload leaves the machine. Tool calls ship a category headline plus at most
- * a file basename; shell commands, file contents, tool outputs, and thinking
- * bodies are replaced with "omitted for safety" markers carrying only size
- * telemetry. The opt-in `commands` mode includes only the Bash command field;
- * all other inputs and every tool result stay redacted. Assistant narration
- * ships in full in every mode, exactly as Pi ships its narration. It is prose
- * the model writes for the stream's reader, and it is the only surviving record
- * of a turn's final message when the model ends without calling `reply` (Kris's
- * ruling: redacting it left such turns showing nothing but an "omitted" stub).
- * Thinking stays withheld outside full mode because it can quote file contents
- * wholesale. The `full` mode ships everything; the channel enables it per-turn
- * for sealed (E2EE) turns, whose steps are ciphertext to the server.
- */
-
-// Wire format shared with pi-remote and parsed by the frontend trace dialog
-// (`apps/frontend/src/components/trace/trace-step.tsx`; canonical constants in
-// `packages/types`). Duplicated here because @threahq/types is private and this
-// package is published.
 const TOOL_TRACE_FORMAT = "pi_tool_trace"
 const SECTION_LABELS = {
   ARGUMENTS: "Arguments",
@@ -48,13 +19,8 @@ const COMMAND_HEADLINE_MAX_CHARS = 180
 const DEFAULT_POLL_MS = 500
 const DEFAULT_BIND_TIMEOUT_MS = 60_000
 const DEFAULT_MAX_FRAMES_PER_TURN = 400
-// While unbound, appended text is buffered per candidate so the whole turn can
-// be replayed once the right file identifies itself. Turn prefixes are small;
-// the cap only guards against a runaway writer in a candidate we never bind.
 const MAX_UNBOUND_BUFFER_CHARS = 4_000_000
 const MAX_LINE_CHARS = 2_000_000
-// Only the most recently touched transcripts are worth watching — a project
-// dir accumulates every historical session, and dead files never append.
 const MAX_CANDIDATES = 12
 
 export type RedactionMode = "headline" | "commands" | "full"
@@ -122,11 +88,6 @@ function truncateForTrace(text: string, max = TRACE_CONTENT_MAX_CHARS): string {
   return `${text.slice(0, max).trimEnd()}\n\n…[truncated; ${omitted} more characters]`
 }
 
-/**
- * Serialize a structured tool trace under the content budget, trimming the
- * largest section first (ported from pi-remote so both runtimes emit the same
- * shape the trace dialog parses).
- */
 function formatStructuredToolTrace(params: { headline: string; sections: Section[] }): string {
   const sections = params.sections.map((section) => ({ ...section, originalBody: section.body }))
 
@@ -289,8 +250,6 @@ function toolUseStep(part: Record<string, unknown>, ctx: MapContext, timestamp?:
       lang: "json",
     }
   } else if (ctx.mode === "commands" && command) {
-    // Plaintext Arguments sections are hard-redacted by the API. Details is the
-    // bounded, regex-scrubbed lane for an explicitly enabled command trace.
     section = {
       label: SECTION_LABELS.DETAILS,
       body: truncateCommandForTrace(command),
@@ -388,9 +347,6 @@ export function mapTranscriptLine(raw: string, ctx: MapContext): MappedStep[] {
   for (const part of content) {
     if (!isObject(part)) continue
     if (type === "assistant" && part.type === "thinking" && typeof part.thinking === "string") {
-      // Current Claude Code persists thinking blocks with an empty body (only
-      // the opaque signature), so this usually skips — the branch matters for
-      // transcripts that do carry bodies.
       const text = part.thinking.trim()
       if (!text) continue
       steps.push({
@@ -401,7 +357,6 @@ export function mapTranscriptLine(raw: string, ctx: MapContext): MappedStep[] {
     } else if (type === "assistant" && part.type === "text" && typeof part.text === "string") {
       const text = part.text.trim()
       if (!text) continue
-      // Narration ships unredacted in both modes (see the privacy model above).
       steps.push({
         stepType: "thinking",
         content: truncateForTrace(redactAttachDirectives(text)),
@@ -421,9 +376,7 @@ export function mapTranscriptLine(raw: string, ctx: MapContext): MappedStep[] {
 interface Candidate {
   path: string
   offset: number
-  /** Partial trailing line carried between reads. */
   remainder: string
-  /** Appended text accumulated while unbound, replayed on bind. */
   buffered: string
 }
 
@@ -514,9 +467,6 @@ export class TranscriptTracer {
    */
   beginTurn(invocationId: string, mode?: RedactionMode): void {
     this.stopTimer()
-    // Orphaned tool_use ids (a call whose result never streamed before the
-    // turn ended) must not accumulate across a long-lived session; pairing is
-    // per-turn, so a fresh turn starts with an empty map.
     this.toolCalls.clear()
     this.turn = {
       invocationId,
@@ -531,7 +481,6 @@ export class TranscriptTracer {
       if (fresh) {
         this.bound = fresh
       } else {
-        // Bound file vanished (worktree cleanup, manual delete) — rebind.
         this.bound = undefined
       }
     }
@@ -588,12 +537,6 @@ export class TranscriptTracer {
   private async tryBind(): Promise<void> {
     const turn = this.turn
     if (!turn) return
-    // Rescan on every unbound poll: a fresh session's transcript is BORN at
-    // its first turn — i.e. mid-window — so it can never be in the beginTurn
-    // baseline. A file discovered after turn start reads from offset 0 (its
-    // entire content belongs to the window, including the echo that already
-    // landed); baseline files keep their turn-start snapshot so another
-    // session's history is never read.
     const known = new Set(this.candidates.map((candidate) => candidate.path))
     for (const found of this.scanCandidates()) {
       if (!known.has(found.path)) this.candidates.push({ ...found, offset: 0 })
@@ -607,8 +550,6 @@ export class TranscriptTracer {
         this.bound = candidate
         this.candidates = []
         this.log(`transcript bound: ${basename(candidate.path)}`)
-        // Replay the buffered prefix through the line splitter so the steps
-        // that landed before binding are not lost.
         const replay = candidate.buffered
         candidate.buffered = ""
         const lines = this.splitLines(candidate, replay)
@@ -640,9 +581,6 @@ export class TranscriptTracer {
       }
     }
     if (frames.length === 0) return
-    // Only finished frames count toward the cap. Past it, new starts are dropped,
-    // but the finish of an already emitted start always goes out so no row is left
-    // spinning, even if that overshoots the cap.
     let emitted = turn.emitted
     const kept: TraceFrame[] = []
     for (const frame of frames) {
@@ -676,7 +614,6 @@ export class TranscriptTracer {
     turn.emitted = emitted
     const open = await this.emit(turn.invocationId, frames, statusText)
     if (!open && this.turn?.invocationId === turn.invocationId) {
-      // Turn closed server-side (reply landed, timeout, or supersede).
       this.turn = undefined
     }
   }
@@ -688,8 +625,6 @@ export class TranscriptTracer {
     } catch {
       return []
     }
-    // Subagent transcripts (agent-*.jsonl) narrate delegated work, not this
-    // session's turn — the Task tool_use row already marks the delegation.
     const files = names.filter((name) => name.endsWith(".jsonl") && !name.startsWith("agent-"))
     const withMtime = files
       .map((name) => {
@@ -737,8 +672,6 @@ export class TranscriptTracer {
       const buffer = Buffer.alloc(length)
       const read = readSync(fd, buffer, 0, length, candidate.offset)
       candidate.offset += read
-      // A read can split a multibyte character at the boundary; the mangled
-      // character lands inside a line whose body is redacted to a size anyway.
       return buffer.toString("utf8", 0, read)
     } finally {
       closeSync(fd)

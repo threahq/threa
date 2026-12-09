@@ -103,7 +103,6 @@ describe("reflective capture: research sources", () => {
     return id
   }
 
-  /** A completed session in `stream` whose one research turn cited `cited` messages. */
   async function seedSession(
     stream: string,
     triggerMessageId: string,

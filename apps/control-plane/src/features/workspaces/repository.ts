@@ -7,7 +7,6 @@ export interface WorkspaceRegistryRow {
   slug: string
   region: string
   tier: WorkspaceTier
-  /** Null for an org workspace nobody has claimed yet. */
   created_by_workos_user_id: string | null
   workos_organization_id: string | null
   icon_key: string | null
@@ -25,10 +24,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * Batch counterpart to `findById` (INV-56). Returns rows in unspecified
-   * order; callers should index by id if order matters.
-   */
   async findByIds(db: Querier, ids: string[]): Promise<WorkspaceRegistryRow[]> {
     if (ids.length === 0) return []
     const result = await db.query<WorkspaceRegistryRow>(
@@ -39,7 +34,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows
   },
 
-  /** Backoffice: same as findById but also returns the member count in one round-trip. */
   async findByIdWithMemberCount(
     db: Querier,
     id: string
@@ -59,12 +53,6 @@ export const WorkspaceRegistryRepository = {
     return { ...row, member_count: Number(row.member_count) }
   },
 
-  /**
-   * Backoffice: list every workspace a given WorkOS user is a member of. Used
-   * when resolving "which workspace did this accepted invitation create?" —
-   * the invitee signs in, creates a workspace, and ends up here via their
-   * membership row.
-   */
   async listIdsByUser(db: Querier, workosUserIds: string[]): Promise<Map<string, string[]>> {
     if (workosUserIds.length === 0) return new Map()
     const result = await db.query<{ workos_user_id: string; workspace_id: string }>(
@@ -97,10 +85,6 @@ export const WorkspaceRegistryRepository = {
     )
   },
 
-  /**
-   * List every workspace with its member count. Backoffice-only — there is no
-   * workspace filter here, so callers must be in an admin-gated code path.
-   */
   async listAllWithMemberCounts(db: Querier): Promise<Array<WorkspaceRegistryRow & { member_count: number }>> {
     const result = await db.query<WorkspaceRegistryRow & { member_count: string }>(
       `SELECT wr.id, wr.name, wr.slug, wr.region, wr.tier, wr.created_by_workos_user_id, wr.workos_organization_id,
@@ -114,11 +98,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows.map((row) => ({ ...row, member_count: Number(row.member_count) }))
   },
 
-  /**
-   * Look up all workspaces registered against a WorkOS organization. The fan-out
-   * path uses this to translate a WorkOS membership event (keyed on
-   * organization id) into the set of regional backends that need a mirror update.
-   */
   async listByWorkosOrganizationId(
     db: Querier,
     workosOrganizationId: string
@@ -130,11 +109,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows
   },
 
-  /**
-   * Count claimed workspaces that have a non-null `workos_organization_id`. Used
-   * by the owner backfill to compute "already-owner" workspaces by subtraction
-   * without a second pass over all rows.
-   */
   async countClaimedWithWorkosOrganizationId(db: Querier): Promise<number> {
     const result = await db.query<{ count: string }>(
       `SELECT COUNT(*)::text AS count FROM workspace_registry
@@ -143,11 +117,6 @@ export const WorkspaceRegistryRepository = {
     return Number(result.rows[0]?.count ?? 0)
   },
 
-  /**
-   * List the distinct WorkOS organization ids registered for any workspace.
-   * Used by the WorkOS authz backfill to enumerate orgs without paying for
-   * the membership-count join in {@link listAllWithMemberCounts}.
-   */
   async listWorkosOrganizationIds(db: Querier): Promise<string[]> {
     const result = await db.query<{ workos_organization_id: string }>(
       `SELECT DISTINCT workos_organization_id
@@ -206,7 +175,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows[0]
   },
 
-  /** True when this call inserted the row; false when the org key already had one. */
   async insertForOrgIfAbsent(
     db: Querier,
     workspace: { id: string; name: string; slug: string; region: string; tier: WorkspaceTier; orgKey: string }
@@ -230,7 +198,6 @@ export const WorkspaceRegistryRepository = {
     return result.rows[0] ?? null
   },
 
-  /** True when this call made `workosUserId` the creator; false when someone already was. */
   async claimCreatorIfUnset(db: Querier, id: string, workosUserId: string): Promise<boolean> {
     const result = await db.query(
       `UPDATE workspace_registry SET created_by_workos_user_id = $1, updated_at = NOW()
@@ -241,10 +208,6 @@ export const WorkspaceRegistryRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Null when no workspace has the id; otherwise its WorkOS organization, if one exists yet, and
-   * whether the name or icon differed from what was stored.
-   */
   async updateIdentity(
     db: Querier,
     id: string,

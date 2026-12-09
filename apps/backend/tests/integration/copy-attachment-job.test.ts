@@ -54,7 +54,6 @@ import {
   workspaceId,
 } from "../../src/lib/id"
 
-/** Answers the partner's bridge calls from the host's export service in-process, parsing each answer as the wire does. */
 class DirectBridgeClient extends BridgeClient {
   readonly attachmentCalls: string[] = []
 
@@ -281,7 +280,6 @@ describe("Copying a shared channel's files", () => {
 
       const answer = await exporter.getAttachment({ ...world.hostAddress, attachmentId: file.id })
 
-      // 1 GiB at the 256 KB/s floor takes 4194 s, plus the 60 s floor and 60 s for the answer to travel.
       expect({
         status: answer.status,
         expiresSeconds: answer.status === "ready" ? new URL(answer.url).searchParams.get("X-Amz-Expires") : null,
@@ -442,7 +440,6 @@ describe("Copying a shared channel's files", () => {
       return { id, storagePath }
     }
 
-    /** A host message the partner has pulled, with a partner file bound to its copy. */
     async function fileOnCopiedMessage(world: World, bytes: Buffer) {
       const message = await sendWithFiles(world, world.channel.id, [])
       await world.pull()
@@ -741,8 +738,6 @@ describe("Copying a shared channel's files", () => {
         html: await servedAs("text/html"),
         emptyHtml: await servedAs("text/html", Buffer.alloc(0)),
         image: await servedAs("image/png"),
-        // The test storage answers a stored `application/octet-stream` with a type guessed from
-        // the `.txt` name, so the exact value is not S3's.
       }).toEqual({
         html: expect.not.stringContaining("html"),
         emptyHtml: expect.not.stringContaining("html"),

@@ -6,8 +6,6 @@ import {
 } from "../../../extensions/bot-runtime-client/src/large-upload"
 
 const FETCH_TIMEOUT_MS = 30_000
-// An upload's deadline grows with its size: the server stores and scans the file
-// before answering, so a flat deadline fails large files it has already kept.
 const UPLOAD_MIN_BYTES_PER_MS = 256
 const RETRY_DELAYS_MS = [2_000, 4_000, 8_000] as const
 
@@ -21,7 +19,6 @@ export const THREA_API: ApiProduct = { label: "Threa API", scopedKeys: true }
 export const MEMORY_API: ApiProduct = { label: "Memory API", scopedKeys: false }
 
 function deriveHint(status: number, code: string | undefined, scopedKeys: boolean): string | undefined {
-  // Object storage, not the Threa API, answered: neither hint applies.
   if (code === "STORAGE") return undefined
   if (status === 404 && scopedKeys) {
     return "A 404 can mean the resource does not exist OR that this API key lacks the scope required to see it."
@@ -143,12 +140,8 @@ export class ThreaApiClient {
     { raw = false, timeoutMs = this.timeoutMs }: { raw?: boolean; timeoutMs?: number } = {}
   ): Promise<T> {
     const url = this.workspacePath(path)
-    // 429 is safe to retry for any method: the request never executed server-side.
     for (let attempt = 0; ; attempt++) {
       const controller = new AbortController()
-      // The timer must stay armed across the body read: fetch resolves at headers,
-      // and response.json()/text() stream the body — clearing earlier would leave a
-      // stalled body with no timeout at all.
       const timeout = setTimeout(() => controller.abort(), timeoutMs)
       let retryAfter429 = false
       try {
@@ -223,7 +216,6 @@ export class ThreaApiClient {
   }
 }
 
-/** One `{ path, message }` validation issue as `path: message`, the shape the services list under `details`. */
 function fieldIssue(issue: unknown): string[] {
   if (!issue || typeof issue !== "object") return []
   const { path, message } = issue as { path?: unknown; message?: unknown }

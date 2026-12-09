@@ -1,8 +1,3 @@
-/**
- * A message's Slack permalink, in `chat.getPermalink`'s shape (/reference/methods/chat.getPermalink):
- * `<team url>archives/<channel>/p<ts without the dot>`, plus `?thread_ts=<parent ts>&cid=<channel>` for a reply.
- * Built rather than fetched, so a backfill costs no call per message.
- */
 export function slackPermalink(params: {
   teamUrl: string
   channelId: string

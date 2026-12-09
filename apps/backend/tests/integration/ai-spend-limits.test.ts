@@ -97,7 +97,6 @@ describe("AI spend limit endpoints", () => {
     const unset = await residency.isPinned(ws)
     const pinnedBudget = await budget({ aiResidencyPinned: true })
     const pinned = await residency.isPinned(ws)
-    // An unrelated update must not silently drop the pin.
     const afterUnrelated = await budget({ monthlyBudgetUsd: 20 })
     const unpinnedBudget = await budget({ aiResidencyPinned: false })
     const unpinned = await residency.isPinned(ws)

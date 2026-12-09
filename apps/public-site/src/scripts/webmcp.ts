@@ -1,14 +1,3 @@
-/*
- * WebMCP: expose the site's own reference material as tools, so an agent
- * browsing threa.io can answer a question about the API without crawling the
- * docs. Both tools are read-only and fetch the artifacts the site already
- * publishes — llms-full.txt and openapi.json — so there is nothing here that a
- * plain fetch could not do; the tools just save the agent the discovery step.
- *
- * The API is behind a flag in Chrome and absent everywhere else, hence the
- * capability check rather than a polyfill.
- */
-
 interface ToolResult {
   content: { type: "text"; text: string }[]
 }
@@ -27,7 +16,6 @@ interface ModelContext {
 
 const text = (value: string): ToolResult => ({ content: [{ type: "text", text: value }] })
 
-/* One fetch per artifact per page load; the tools are usually called in a row. */
 const cache = new Map<string, Promise<string>>()
 function load(path: string): Promise<string> {
   const hit = cache.get(path)
@@ -40,14 +28,6 @@ function load(path: string): Promise<string> {
   return pending
 }
 
-/* llms-full.txt is the docs pages concatenated, separated by `---` lines and
-   headed by a `*Source: …*` line, which is the unit worth returning.
-
-   Literal substring, not tokens: splitting a query on whitespace and ranking by
-   how many pieces appear is a relevance judgment made by a heuristic that only
-   holds for space-delimited languages (INV-54), and a static page has no model
-   to make it properly. A miss returns the page list so the caller can pick one
-   itself rather than being told nothing. */
 async function searchDocs(args: Record<string, unknown>): Promise<ToolResult> {
   const query = String(args.query ?? "").trim()
   if (!query) return text("Provide a query.")

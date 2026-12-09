@@ -89,21 +89,16 @@ export { ConversationSummaryRepository } from "./conversation-summary-repository
 
 export { ConversationSummaryService } from "./conversation-summary-service"
 
-// Actor name resolution (users + personas) — shared across companion,
-// researcher, and context-bag thread resolution.
 export { resolveActorNames } from "./actor-names"
 
 export { buildStreamContext } from "./context-builder"
 
-// Per-turn hydration policy (window budget + digest carry; the `Hydrate` seam)
 export {
   resolveContextWindowPolicy,
   CONTEXT_WINDOW_CANDIDATE_CEILING,
   DEFAULT_CONTEXT_WINDOW_CHARS,
 } from "./context-window-policy"
 
-// Enclave system-prompt assembly (shared builder + reduced toolset) so the
-// enclave runs Ariadne on the same prompt as the main app.
 export { buildEnclaveSystemPrompt } from "./enclave-system-prompt"
 
 export { WorkspaceAgent, PeopleResolver, StubPeopleResolver } from "./researcher"
@@ -113,7 +108,6 @@ export type { AgentAccessSpec } from "./researcher"
 
 export { GeneralResearcher } from "./general-researcher"
 
-// Config (exported for static-config-resolver)
 export { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "./companion/config"
 export { COMPANION_SUMMARY_MODEL_ID, COMPANION_SUMMARY_TEMPERATURE } from "./companion/config"
 export { EPISODE_SUMMARY_MODEL_ID, EPISODE_SUMMARY_TEMPERATURE, EPISODE_SUMMARY_MAX_TOKENS } from "./companion/config"

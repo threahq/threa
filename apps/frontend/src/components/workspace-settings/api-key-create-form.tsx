@@ -28,8 +28,6 @@ import { ApiKeyVersionControl } from "./api-key-version-control"
 import { ApiKeyPermissionPicker } from "./api-key-permission-picker"
 import { eligibleCount } from "./api-key-scopes"
 
-// Full catalog drives SCOPE_LABELS so previously-issued keys with scopes
-// outside the eligible picker subset still render a human-readable name.
 export const SCOPE_LABELS: Record<string, string> = Object.fromEntries(
   WORKSPACE_PERMISSIONS.map((p) => [p.slug, p.name])
 )
@@ -39,9 +37,7 @@ const COPY_SUFFIX = " (copy)"
 interface ApiKeyDraft {
   name: string
   scopes: ReadonlySet<WorkspacePermissionSlug>
-  /** Undefined leaves the pin to the server, which pins its current version. */
   apiVersion?: string | null
-  /** Source scopes a new key can no longer be granted. */
   droppedScopes: readonly WorkspacePermissionSlug[]
 }
 
@@ -56,12 +52,10 @@ export function draftFromKey(key: Pick<UserApiKey, "name" | "scopes" | "apiVersi
   }
 }
 
-/** Desktop: a flex column, so the header and footer stay put and only the body scrolls. */
 export const API_KEY_DIALOG_DESKTOP_CLASS = "max-w-xl sm:flex sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0"
 export const API_KEY_DIALOG_HEADER_CLASS = "sm:px-6 sm:pb-4 sm:pt-6"
 export const API_KEY_DIALOG_FOOTER_CLASS = "sm:items-center sm:px-6 sm:py-4"
 
-/** The scrolling part of a key dialog, shadowed at an edge its content continues past. */
 export function ApiKeyDialogBody({ children }: { children: ReactNode }) {
   const [body, setBody] = useState<HTMLDivElement | null>(null)
   const edges = useScrollEdges(body)
@@ -75,7 +69,6 @@ export function ApiKeyDialogBody({ children }: { children: ReactNode }) {
   )
 }
 
-/** How many of the key-eligible permissions are picked, announced as it changes. */
 export function PermissionCount({ scopes }: { scopes: ReadonlySet<string> }) {
   return (
     <p aria-live="polite" className="text-sm text-muted-foreground max-sm:text-center sm:mr-auto">
@@ -90,10 +83,6 @@ function createInputFromDraft(draft: ApiKeyDraft): CreateApiKeyInput | null {
   return { name, scopes: [...draft.scopes], apiVersion: draft.apiVersion }
 }
 
-/**
- * Open/close/create lifecycle for {@link ApiKeyCreateDialog}. A create can't be
- * aborted server-side, so the dialog stays open and locked until it settles.
- */
 export function useApiKeyCreateForm<TCreated extends { key: { name: string }; value: string }>({
   create,
   onCreated,
@@ -140,7 +129,6 @@ interface ApiKeyCreateFormState {
 }
 
 interface ApiKeyCreateDialogProps {
-  /** The open form, or `null` when the dialog is closed. */
   form: ApiKeyCreateFormState | null
   nameLabel: string
   namePlaceholder: string

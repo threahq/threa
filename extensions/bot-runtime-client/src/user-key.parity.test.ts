@@ -3,18 +3,12 @@ import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
 import { buildWrapAad, generateStreamKey, unwrapStreamKey } from "./crypto"
 import { DEFAULT_KDF_PARAMS, deriveKEK, unlockUserKey, unwrapPrivate } from "./user-key"
-// The browser is the writer of this format, so it is the only honest source for
-// a fixture. Imported by relative path: `@threahq/crypto`, which `keys.ts`
-// pulls in, resolves from the frontend workspace and not from this standalone
-// extension. This file is a dev/CI drift guard and never ships.
 import {
   DEFAULT_KDF_PARAMS as browserKdfParams,
   deriveKEK as browserDeriveKEK,
 } from "../../../apps/frontend/src/lib/crypto/passphrase"
 import { generateUIK, wrapPrivate } from "../../../apps/frontend/src/lib/crypto/keys"
 
-// Bun's WebCrypto throws on X25519 encap, so wrapping runs on the noble KEM.
-// Same RFC 9180 DHKEM(X25519) as the native suite, wire-interoperable.
 const nobleSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),
@@ -22,8 +16,6 @@ const nobleSuite = new CipherSuite({
 })
 
 const PASSPHRASE = "correct horse battery staple"
-// 64 MiB Argon2id takes roughly a quarter second per derivation, and several
-// cases here derive twice.
 const TIMEOUT_MS = 20_000
 
 function freshSalt(): Uint8Array {
@@ -43,8 +35,6 @@ describe("user key unlock stays byte-compatible with the browser", () => {
       const salt = freshSalt()
       const { uik, bundle } = await sealBrowserBundle(salt)
 
-      // Someone wraps a stream key to this user's public half, as the owner's
-      // client does when granting access.
       const ssk = generateStreamKey()
       const aad = buildWrapAad({ streamId: "stream_01HZX", keyGeneration: 3, recipientKeyId: "uik_01HZZ" })
       const recipient = await nobleSuite.kem.deserializePublicKey(
@@ -52,7 +42,6 @@ describe("user key unlock stays byte-compatible with the browser", () => {
       )
       const sealed = await nobleSuite.seal({ recipientPublicKey: recipient }, ssk, aad)
 
-      // The CLI holds the passphrase and the server's bundle, nothing else.
       const privateKey = await unlockUserKey({
         passphrase: PASSPHRASE,
         encryptedPrivateBundle: bundle,

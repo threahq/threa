@@ -30,8 +30,6 @@ describe("active-calls-store", () => {
   })
 
   it("participants_changed for an unknown call is a no-op — never fabricates a live entry", () => {
-    // A late roster event for a call the store isn't tracking (already ended /
-    // removed) must not resurrect it — the seed/upsert paths own creation.
     updateCallParticipants("ws_1", {
       callId: "call_ghost",
       streamId: "stream_1",
@@ -42,10 +40,6 @@ describe("active-calls-store", () => {
   })
 
   it("count-0 reads as not-live (no Join for a dead call) but keeps the entry so a grace rejoin revives it", () => {
-    // A live call empties: participants_changed carries count 0. The liveness read
-    // must go null (the affordance gate) WITHOUT deleting the entry — a rejoin
-    // during grace re-populates it, which updateCallParticipants can only do when
-    // the entry still exists.
     upsertActiveCall("ws_1", call({ participantCount: 2 }))
     updateCallParticipants("ws_1", {
       callId: "call_1",
@@ -55,7 +49,6 @@ describe("active-calls-store", () => {
     })
     expect(getActiveCall("ws_1", "call_1")).toBeNull()
 
-    // The entry survived: a count-1 rejoin during grace revives it.
     updateCallParticipants("ws_1", {
       callId: "call_1",
       streamId: "stream_1",
@@ -67,8 +60,6 @@ describe("active-calls-store", () => {
   })
 
   it("re-seed preserves a known roster the workspace seed does not carry", () => {
-    // The call is tracked (a `call_started` upsert) and then its roster is refined
-    // by a participants_changed, mirroring the live sequence.
     upsertActiveCall("ws_1", call({ participantCount: 1 }))
     updateCallParticipants("ws_1", {
       callId: "call_1",
@@ -76,7 +67,6 @@ describe("active-calls-store", () => {
       participantCount: 2,
       participantUserIds: ["usr_a", "usr_b"],
     })
-    // A workspace re-seed carries only the count, not the joined UserIds.
     seedActiveCalls("ws_1", [call({ participantCount: 2 })])
     expect(getActiveCall("ws_1", "call_1")?.participantUserIds).toEqual(["usr_a", "usr_b"])
   })

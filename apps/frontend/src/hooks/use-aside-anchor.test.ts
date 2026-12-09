@@ -52,8 +52,6 @@ describe("useAsideAnchor", () => {
 
     const { result } = renderHook(() => useAsideAnchor("ws_1", HOST, ANCHOR))
 
-    // The whole point of the hook: without this, the anchor line silently
-    // degrades to "Anchored in {stream}" forever and nothing fails (INV-11).
     await waitFor(() => expect(result.current).toEqual({ author: "Dana Whitfield", at: expect.any(String) }))
   })
 

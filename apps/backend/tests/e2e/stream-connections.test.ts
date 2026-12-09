@@ -151,7 +151,6 @@ describe("Stream connections E2E", () => {
     await owner.internalRequest("POST", "/internal/stream-connections", privateLink)
     await ownerGotPrivate
     await owner.internalRequest("POST", "/internal/stream-connections", publicLink)
-    // Events reach one socket in order, so this arriving rules out the private one.
     await outsiderGotPublic
 
     expect(seenByOutsider).toEqual([publicLink.id])

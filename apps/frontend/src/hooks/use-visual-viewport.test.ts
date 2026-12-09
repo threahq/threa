@@ -2,10 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { useVisualViewport } from "./use-visual-viewport"
 
-/**
- * Minimal EventTarget-based stand-in for VisualViewport. jsdom does not implement
- * the API, so tests drive it by dispatching synthetic resize events on this stub.
- */
 class FakeVisualViewport extends EventTarget {
   height: number
   width: number
@@ -76,14 +72,10 @@ describe("useVisualViewport", () => {
     const { result } = renderHook(() => useVisualViewport(true))
     expect(result.current).toBe(false)
 
-    // Focus an editable element first — the keyboard can only legitimately
-    // open if an input in this page has focus. Without focus the shrink is
-    // treated as a phantom (see "ignores phantom shrink…" test below).
     const input = document.createElement("input")
     document.body.appendChild(input)
     input.focus()
 
-    // Chrome/Safari: layout viewport stays at innerHeight, visual shrinks.
     act(() => {
       fakeVV.height = 500
       fakeVV.emitResize()
@@ -100,11 +92,6 @@ describe("useVisualViewport", () => {
   })
 
   it("ignores phantom visual-viewport shrink when no editable element is focused", () => {
-    // Repro for the PWA scroll-offset bug: Chrome on Android can briefly
-    // report vv.height < innerHeight when the PWA is foregrounded after
-    // another app had the OS keyboard up. No input in this document has
-    // focus, so no keyboard for this page can be open — the shrink must
-    // not propagate to `--viewport-height` (which AppShell sizes off).
     fakeVV.height = 800
     const { result } = renderHook(() => useVisualViewport(true))
     expect(document.documentElement.style.getPropertyValue("--viewport-height")).toBe("800px")
@@ -119,24 +106,14 @@ describe("useVisualViewport", () => {
   })
 
   it("debounces viewport growth into a single settled write (Chrome Android keyboard close)", () => {
-    // Chrome on Android steps visualViewport.height through several
-    // intermediate values while the keyboard closes — including a transient
-    // overshoot past the real screen height (753px captured on a 725px
-    // screen). Each chunk written into --viewport-height is a visible layout
-    // stutter, and the overshoot sizes the app taller than the screen,
-    // pushing the bottom-anchored composer below the fold. Growth must wait
-    // until the value holds still and land once, at the settled height.
     vi.useFakeTimers()
     const getVH = () => document.documentElement.style.getPropertyValue("--viewport-height")
 
-    // Keyboard-open steady state. interactive-widget=resizes-content resizes
-    // both viewports together, so innerHeight tracks vv.height throughout.
     setInnerHeight(436)
     fakeVV.height = 436
     renderHook(() => useVisualViewport(true))
     expect(getVH()).toBe("436px")
 
-    // First close chunk — must not reach layout.
     act(() => {
       setInnerHeight(521)
       fakeVV.height = 521
@@ -144,7 +121,6 @@ describe("useVisualViewport", () => {
     })
     expect(getVH()).toBe("436px")
 
-    // A later chunk (the overshoot) reschedules the settle window.
     act(() => vi.advanceTimersByTime(100))
     act(() => {
       setInnerHeight(753)
@@ -154,8 +130,6 @@ describe("useVisualViewport", () => {
     act(() => vi.advanceTimersByTime(100))
     expect(getVH()).toBe("436px")
 
-    // The viewport settles on the real height; the debounce re-measures at
-    // fire time, so the overshoot is never written — only the final value.
     act(() => {
       setInnerHeight(725)
       fakeVV.height = 725
@@ -174,7 +148,6 @@ describe("useVisualViewport", () => {
     renderHook(() => useVisualViewport(true))
     expect(getVH()).toBe("436px")
 
-    // Close starts (growth → debounced)…
     act(() => {
       setInnerHeight(725)
       fakeVV.height = 725
@@ -182,8 +155,6 @@ describe("useVisualViewport", () => {
     })
     expect(getVH()).toBe("436px")
 
-    // …but the user refocuses and the keyboard comes straight back: the
-    // shrink lands synchronously, never waiting out the growth debounce.
     act(() => {
       setInnerHeight(420)
       fakeVV.height = 420
@@ -196,12 +167,6 @@ describe("useVisualViewport", () => {
   })
 
   it("restores the full height immediately on blur and ignores stale keyboard-open reports", async () => {
-    // The keyboard close is certain the moment focus leaves the last editable.
-    // Waiting for the browser's chunked viewport reports (plus the growth
-    // debounce) made the composer trail the keyboard by several hundred ms —
-    // the height must be restored optimistically on focusout, and the
-    // keyboard-open-sized values the browser still reports during its close
-    // animation must not yank it back down.
     const getVH = () => document.documentElement.style.getPropertyValue("--viewport-height")
     const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
 
@@ -225,9 +190,6 @@ describe("useVisualViewport", () => {
     })
     expect(getVH()).toBe("800px")
 
-    // Mid-close the browser still reports keyboard-open heights (both
-    // viewports, resizes-content style, so the phantom clamp doesn't apply)
-    // — suppressed inside the optimistic window.
     act(() => {
       setInnerHeight(520)
       fakeVV.height = 520
@@ -235,7 +197,6 @@ describe("useVisualViewport", () => {
     })
     expect(getVH()).toBe("800px")
 
-    // The close settles on the value we already wrote — no further movement.
     act(() => {
       setInnerHeight(800)
       fakeVV.height = 800
@@ -263,10 +224,6 @@ describe("useVisualViewport", () => {
 })
 
 describe("useVisualViewport on iOS WebKit", () => {
-  // iOS overlays the keyboard instead of resizing the layout viewport and pans
-  // the visual viewport itself. The hook must stay passive there: report the
-  // open/closed boolean but never touch `--viewport-height` (driving it fought
-  // iOS's pan and threw the composer off-screen) and never scroll the page.
   const originalVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
   const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight")
   const originalPlatform = Object.getOwnPropertyDescriptor(navigator, "platform")
@@ -306,7 +263,6 @@ describe("useVisualViewport on iOS WebKit", () => {
     document.body.appendChild(editable)
     editable.focus()
 
-    // Keyboard overlays: innerHeight stays full, only the visual viewport shrinks.
     act(() => {
       fakeVV.height = 500
       fakeVV.emitResize()

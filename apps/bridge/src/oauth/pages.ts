@@ -6,7 +6,6 @@ interface Page {
   html: string
 }
 
-// No script, no external asset, no form.
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"
 
 function page(status: number, title: string, text: string): Page {
@@ -44,7 +43,6 @@ export const SIGN_IN_FAILED_PAGE = page(
   "Slack is connected, but memory could not finish the sign-in. Run memory connect again in your terminal to try again."
 )
 
-/** Every page the bridge serves: never cached, never framed, and with no referrer for the links it holds. */
 export function sendPage(res: Response, { status, html }: Page): void {
   res.setHeader("Cache-Control", "no-store")
   res.setHeader("Pragma", "no-cache")

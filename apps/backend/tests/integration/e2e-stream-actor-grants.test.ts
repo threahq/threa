@@ -84,8 +84,6 @@ describe("E2eStreamActorsRepository.listSealedRootsForBot", () => {
         })
       }
 
-      // The bot is an actor everywhere it could plausibly be listed; only the
-      // live, in-workspace root should come back.
       for (const [ws, stream] of [
         [wsId, sealedId],
         [wsId, sealedThreadId],

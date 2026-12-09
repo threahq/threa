@@ -1,14 +1,3 @@
-/**
- * Main evaluation runner.
- *
- * Orchestrates the evaluation process:
- * 1. Set up isolated database
- * 2. Create fixtures (workspace, users)
- * 3. Run each permutation
- * 4. Execute evaluators
- * 5. Clean up
- */
-
 import { APICallError, NoObjectGeneratedError } from "ai"
 import { assertNoHeldConnection } from "@threahq/backend-common"
 import { createWebSearchEngines } from "@threahq/agent-runtime"
@@ -41,9 +30,6 @@ import type { ComponentOverrides } from "./config-types"
 import { createStaticConfigResolver } from "../../src/lib/ai/static-config-resolver"
 import { createEvalConfigResolverFromYaml } from "./eval-config-resolver"
 
-/**
- * Console output colors for terminal.
- */
 const colors = {
   reset: "\x1b[0m",
   green: "\x1b[32m",
@@ -53,18 +39,12 @@ const colors = {
   dim: "\x1b[2m",
 }
 
-/**
- * Format duration in human-readable form.
- */
 function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms}ms`
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`
   return `${(ms / 60000).toFixed(1)}m`
 }
 
-/**
- * Format a value for display, with optional truncation.
- */
 function formatValue(value: unknown, maxLength = 300): string {
   if (value === undefined) return "undefined"
   if (value === null) return "null"
@@ -86,9 +66,6 @@ function formatValue(value: unknown, maxLength = 300): string {
   return str
 }
 
-/**
- * Indent each line of a string.
- */
 function indent(str: string, spaces: number): string {
   const pad = " ".repeat(spaces)
   return str
@@ -97,10 +74,6 @@ function indent(str: string, spaces: number): string {
     .join("\n")
 }
 
-/**
- * Create AI wrapper with eval configuration.
- */
-/** The AI wrapper every eval run generates and judges through. */
 export function createEvalAI(): AI {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) {
@@ -117,22 +90,7 @@ export function createEvalAI(): AI {
   })
 }
 
-/**
- * Wrap an AI instance to track usage in an accumulator.
- * Intercepts generateText and generateObject to record usage.
- */
-/**
- * A provider rejection for exhausted credit is indistinguishable, downstream,
- * from a model that chose not to answer: the agent catches it, the case records
- * "did not respond", and the report shows a quality failure. That silently
- * invalidated a whole comparison arm in August 2026 — 1428 rejections read as
- * 0.6s turns. Counted here at the only place that sees the raw provider error.
- */
 export function isCreditRejection(error: unknown): boolean {
-  // 402 is the provider's own answer, so it is checked first; the message match
-  // is the fallback for transports that flatten the status away. Relying on
-  // wording alone would let a reworded provider message silently disable the
-  // guard, which is the failure this guard exists to catch.
   if (APICallError.isInstance(error) && error.statusCode === 402) return true
   const parts = [
     error instanceof Error ? error.message : String(error),
@@ -143,13 +101,6 @@ export function isCreditRejection(error: unknown): boolean {
   )
 }
 
-/**
- * Wrap an AI so every call records its model and usage, and so provider credit
- * rejections are counted rather than swallowed. Pass `credit` wherever a
- * rejection must invalidate the run. With `spend`, calls refuse to start once
- * it has stopped, and a credit rejection stops it: every later call would be
- * rejected too.
- */
 export function createUsageTrackingAI(
   ai: AI,
   accumulator: UsageAccumulator,
@@ -185,12 +136,6 @@ export function createUsageTrackingAI(
     generateObject: <T extends import("zod").ZodType>(options: GenerateObjectOptions<T>) =>
       track(options.model, () => ai.generateObject(options)),
     generateDecisions: (options: GenerateDecisionsOptions) => track(options.model, () => ai.generateDecisions(options)),
-    // The agent loop's own call, and the ONLY one that runs the persona's
-    // model. Left unwrapped, an Ariadne model comparison reported neither the
-    // tokens nor the cost of the model under test — just its sub-agents and
-    // judges — and the "override never executed" guard fired on every run
-    // because the model genuinely never appeared. `modelString` is the
-    // provider:model id (`options.model` here is a resolved LanguageModel).
     generateTextWithTools: (options: GenerateTextWithToolsOptions) =>
       track(options.modelString, () => ai.generateTextWithTools(options)),
     embed: (options: EmbedOptions) => track(options.model, () => ai.embed(options)),
@@ -198,9 +143,6 @@ export function createUsageTrackingAI(
   }
 }
 
-/**
- * Run a single evaluation case.
- */
 async function runCase<TInput, TOutput, TExpected>(
   suite: EvalSuite<TInput, TOutput, TExpected>,
   caseItem: (typeof suite.cases)[number],
@@ -209,15 +151,12 @@ async function runCase<TInput, TOutput, TExpected>(
   const startTime = Date.now()
 
   try {
-    // Run case setup if provided
     if (caseItem.setup) {
       await caseItem.setup(ctx)
     }
 
-    // Execute the task
     const output = await suite.task(caseItem.input, ctx)
 
-    // Run evaluators
     const evaluations = await Promise.all(
       suite.evaluators.map(async (evaluator) => {
         try {
@@ -233,7 +172,6 @@ async function runCase<TInput, TOutput, TExpected>(
       })
     )
 
-    // Run case teardown if provided
     if (caseItem.teardown) {
       await caseItem.teardown(ctx)
     }
@@ -252,13 +190,10 @@ async function runCase<TInput, TOutput, TExpected>(
   } catch (error) {
     const durationMs = Date.now() - startTime
 
-    // Run teardown even on error
     if (caseItem.teardown) {
       try {
         await caseItem.teardown(ctx)
-      } catch {
-        // Ignore teardown errors
-      }
+      } catch {}
     }
 
     return {
@@ -274,11 +209,7 @@ async function runCase<TInput, TOutput, TExpected>(
   }
 }
 
-/**
- * Options for running a single permutation.
- */
 interface PermutationRunOptions extends RunnerOptions {
-  /** Component-specific overrides from config file */
   judgeModel?: string
   componentOverrides?: ComponentOverrides
 }
@@ -307,9 +238,6 @@ async function setupRunDatabase(
   }
 }
 
-/**
- * Run all cases for a single permutation.
- */
 async function runPermutation<TInput, TOutput, TExpected>(
   suite: EvalSuite<TInput, TOutput, TExpected>,
   permutation: EvalPermutation,
@@ -321,25 +249,16 @@ async function runPermutation<TInput, TOutput, TExpected>(
   const startTime = Date.now()
   const cases: CaseResult<TOutput, TExpected>[] = []
 
-  // Filter cases if specified
   const casesToRun = options.cases ? suite.cases.filter((c) => options.cases!.includes(c.id)) : suite.cases
 
-  // Create usage accumulator for cost tracking
   const usageAccumulator = createUsageAccumulator()
 
-  // Wrap AI to track usage
   const credit = { rejections: 0 }
   const spend = options.spend ?? createSpendGuard()
   const trackingAI = createUsageTrackingAI(ai, usageAccumulator, credit, spend)
 
-  // Create config resolver with eval overrides applied
-  // Base resolver has production defaults; eval resolver applies componentOverrides
   const baseResolver = createStaticConfigResolver()
   const yamlResolver = createEvalConfigResolverFromYaml(baseResolver, options.componentOverrides)
-  // A -m/-t permutation override must reach components that read their model
-  // from the co-located config via ConfigResolver (INV-44) — boundary
-  // extraction, memo classifier/memorizer. Without this wrap the CLI flag
-  // silently relabels the run while the production model still executes.
   const hasCliPermutation = Boolean(options.model)
   const configResolver: typeof yamlResolver = hasCliPermutation
     ? {
@@ -351,7 +270,6 @@ async function runPermutation<TInput, TOutput, TExpected>(
       }
     : yamlResolver
 
-  // Create context for this permutation
   const ctx: EvalContext = {
     pool: dbResult.pool,
     ai: trackingAI,
@@ -375,14 +293,10 @@ async function runPermutation<TInput, TOutput, TExpected>(
     clock: dbResult.clock,
   }
 
-  // Run suite setup if provided
   if (suite.setup) {
     await suite.setup(ctx)
   }
 
-  // Run each case sequentially; with --runs N the whole set repeats so
-  // per-case pass rates can be tallied (stochastic components flip borderline
-  // cases run-to-run — single-run green is not evidence).
   const runs = Math.max(1, options.runs ?? 1)
   const totalCases = casesToRun.length
   for (let run = 1; run <= runs; run++) {
@@ -394,20 +308,17 @@ async function runPermutation<TInput, TOutput, TExpected>(
       const caseItem = casesToRun[i]
       const caseNum = i + 1
 
-      // Always show progress
       process.stdout.write(`  ${colors.dim}[${caseNum}/${totalCases}]${colors.reset} ${caseItem.name}... `)
 
       const result = await runCase(suite, caseItem, ctx)
       cases.push(result)
 
-      // Show result status
       const passed = !result.error && result.evaluations.every((e) => e.passed)
       let status = `${colors.red}FAIL${colors.reset}`
       if (result.error) status = `${colors.red}ERROR${colors.reset}`
       else if (passed) status = `${colors.green}PASS${colors.reset}`
       console.log(`${status} ${colors.dim}(${formatDuration(result.durationMs)})${colors.reset}`)
 
-      // Show inline details for failures
       if (result.error) {
         console.log(`    ${colors.red}${result.error.message}${colors.reset}`)
         if (NoObjectGeneratedError.isInstance(result.error) && result.error.text) {
@@ -423,34 +334,23 @@ async function runPermutation<TInput, TOutput, TExpected>(
     }
   }
 
-  // Run suite teardown if provided
   if (suite.teardown) {
     await suite.teardown(ctx)
   }
 
-  // Run run-level evaluators
   const runEvaluations = suite.runEvaluators ? await Promise.all(suite.runEvaluators.map((e) => e.evaluate(cases))) : []
 
-  // Get accumulated usage
   const totalUsage = usageAccumulator.getTotal()
   const executedModels = usageAccumulator.getModels()
 
-  // A run that hit the provider's credit ceiling did not measure the models, it
-  // measured the ceiling — and the cheaper model survives it, so the result
-  // even looks plausible. Refuse to report it (INV-11).
   if (credit.rejections > 0) {
     throw new Error(
       `${credit.rejections} model call(s) were rejected for insufficient OpenRouter credit or a key spending limit. This run did not ` +
         `measure the models and its numbers must not be compared — top up the key's limit and re-run.`
     )
   }
-  // The guard can stop during the last case, which then scored refused calls rather than the model.
   spend.signal.throwIfAborted()
 
-  // A -m override that never executed is a silently-invalid comparison (the
-  // exact bug this guard exists for) — fail loudly (INV-11). Suites whose
-  // sub-components legitimately call other models still pass as long as the
-  // requested model executed at least once.
   if (
     (options.model || getPrimaryComponentOverride(suite.name, options.componentOverrides)?.model) &&
     !(permutation.model in executedModels)
@@ -477,9 +377,6 @@ async function runPermutation<TInput, TOutput, TExpected>(
   }
 }
 
-/**
- * Run a permutation with its own isolated database (for parallel execution).
- */
 async function runPermutationIsolated<TInput, TOutput, TExpected>(
   suite: EvalSuite<TInput, TOutput, TExpected>,
   permutation: EvalPermutation,
@@ -487,12 +384,10 @@ async function runPermutationIsolated<TInput, TOutput, TExpected>(
   ai: AI,
   options: PermutationRunOptions
 ): Promise<PermutationResult<TOutput, TExpected>> {
-  // Clone database from template
   const modelLabel = permutation.model.split("/").pop() || permutation.model
   const dbResult = await template.clone(modelLabel)
 
   try {
-    // Create fixture for this permutation
     const fixture = await createWorkspaceFixture(dbResult.pool)
 
     const permLabel = permutation.runTitle || permutation.model
@@ -504,9 +399,6 @@ async function runPermutationIsolated<TInput, TOutput, TExpected>(
   }
 }
 
-/**
- * Format cost in USD.
- */
 function formatCost(cost: number): string {
   if (cost === 0) return "-"
   if (cost < 0.001) return `$${cost.toFixed(6)}`
@@ -514,9 +406,6 @@ function formatCost(cost: number): string {
   return `$${cost.toFixed(3)}`
 }
 
-/**
- * Print comparison table for multiple permutations.
- */
 function printComparisonTable<TOutput, TExpected>(results: PermutationResult<TOutput, TExpected>[]): void {
   if (results.length < 2) return
 
@@ -524,13 +413,11 @@ function printComparisonTable<TOutput, TExpected>(results: PermutationResult<TOu
   console.log(`${colors.cyan}Model Comparison${colors.reset}`)
   console.log("=".repeat(90))
 
-  // Header
   console.log(
     `${"Model".padEnd(35)} ${"Pass".padStart(6)} ${"Fail".padStart(6)} ${"Rate".padStart(8)} ${"Time".padStart(10)} ${"Cost".padStart(12)}`
   )
   console.log("-".repeat(90))
 
-  // Sort by pass rate descending
   const sorted = [...results].sort((a, b) => {
     const aRate = a.cases.filter((c) => !c.error && c.evaluations.every((e) => e.passed)).length / a.cases.length
     const bRate = b.cases.filter((c) => !c.error && c.evaluations.every((e) => e.passed)).length / b.cases.length
@@ -556,10 +443,6 @@ function printComparisonTable<TOutput, TExpected>(results: PermutationResult<TOu
   console.log("=".repeat(90))
 }
 
-/**
- * Print summary of evaluation results.
- */
-/** Render one suite's per-case and run-level results to the terminal. */
 export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TExpected>): void {
   console.log("\n" + "=".repeat(60))
   console.log(`${colors.cyan}Suite: ${result.suiteName}${colors.reset}`)
@@ -594,8 +477,6 @@ export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TE
       )
     }
 
-    // With repeat runs, the per-case tally is the readable unit — one line per
-    // case with its pass rate — instead of N repeated lines.
     if (permResult.runs > 1) {
       console.log(`\n  Cases (pass rate over ${permResult.runs} runs):`)
       const byCase = new Map<string, { name: string; passes: number; total: number }>()
@@ -624,32 +505,26 @@ export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TE
       continue
     }
 
-    // Show all cases
     console.log("\n  Cases:")
     for (const caseResult of cases) {
       const passed = !caseResult.error && caseResult.evaluations.every((e) => e.passed)
 
       if (passed) {
-        // Passed case - compact output
         console.log(`    ${colors.green}✓${colors.reset} ${caseResult.caseName}`)
       } else {
-        // Failed case - detailed output
         console.log(`    ${colors.red}✗${colors.reset} ${caseResult.caseName}`)
 
         if (caseResult.error) {
           console.log(`      ${colors.red}Error: ${caseResult.error.message}${colors.reset}`)
 
-          // Show raw model response for parsing errors
           if (NoObjectGeneratedError.isInstance(caseResult.error) && caseResult.error.text) {
             console.log(`      ${colors.dim}Raw response:${colors.reset}`)
             console.log(`${colors.dim}${indent(formatValue(caseResult.error.text, 500), 8)}${colors.reset}`)
           }
 
-          // Show input that caused the error
           console.log(`      ${colors.dim}Input:${colors.reset}`)
           console.log(`${colors.dim}${indent(formatValue(caseResult.input), 8)}${colors.reset}`)
         } else {
-          // Evaluation failures (not errors) - show input, output, expected
           for (const evaluation of caseResult.evaluations.filter((e) => !e.passed)) {
             console.log(`      ${colors.yellow}${evaluation.name}: ${evaluation.score}${colors.reset}`)
             if (evaluation.details) {
@@ -669,7 +544,6 @@ export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TE
       }
     }
 
-    // Show run-level evaluations
     if (permResult.runEvaluations.length > 0) {
       console.log("\n  Run Evaluations:")
       for (const evaluation of permResult.runEvaluations) {
@@ -683,9 +557,6 @@ export function printSummary<TOutput, TExpected>(result: SuiteResult<TOutput, TE
   console.log("\n" + "=".repeat(60))
 }
 
-/**
- * Run a single evaluation suite.
- */
 export async function runSuite<TInput, TOutput, TExpected>(
   suite: EvalSuite<TInput, TOutput, TExpected>,
   options: RunnerOptions = {}
@@ -695,13 +566,10 @@ export async function runSuite<TInput, TOutput, TExpected>(
     console.log(`${colors.dim}${suite.description}${colors.reset}`)
   }
 
-  // Create AI wrapper
   const ai = createEvalAI()
 
-  // Determine permutations to run
   let permutations = suite.defaultPermutations
   if (options.model) {
-    // Support comma-separated models for comparison
     const models = options.model.split(",").map((m) => m.trim())
     permutations = models.map((model) => ({
       model,
@@ -711,7 +579,6 @@ export async function runSuite<TInput, TOutput, TExpected>(
 
   const permutationResults: PermutationResult<TOutput, TExpected>[] = []
 
-  // Use parallel execution with template DBs if multiple permutations
   const useParallel = permutations.length > 1 && (options.parallel ?? 1) > 1
 
   if (options.keepDatabase && permutations.length > 1) {
@@ -723,14 +590,12 @@ export async function runSuite<TInput, TOutput, TExpected>(
   }
 
   if (useParallel) {
-    // Create template DB once with migrations
     console.log(`\n${colors.dim}Setting up template database...${colors.reset}`)
     const template = await setupEvalTemplate(suite.name, { simClock: suite.simClock })
     const spend = options.spend ?? createSpendGuard()
     const permutationOptions = { ...options, spend }
 
     try {
-      // Run permutations in parallel (limited concurrency)
       const concurrency = Math.min(options.parallel ?? 4, permutations.length)
       console.log(
         `${colors.dim}Running ${permutations.length} permutations with ${concurrency} parallel workers${colors.reset}`
@@ -742,7 +607,6 @@ export async function runSuite<TInput, TOutput, TExpected>(
       }
 
       for (const chunk of chunks) {
-        // The first failure stops its siblings, and every one settles so each drops its cloned database.
         const settled = await Promise.allSettled(
           chunk.map((permutation) =>
             runPermutationIsolated(suite, permutation, template, ai, permutationOptions).catch((error: unknown) => {
@@ -759,7 +623,6 @@ export async function runSuite<TInput, TOutput, TExpected>(
       await template.cleanup()
     }
   } else {
-    // Sequential execution with single database
     const { dbResult, fixture } = await setupRunDatabase(suite, suite.name, options)
 
     try {
@@ -780,23 +643,17 @@ export async function runSuite<TInput, TOutput, TExpected>(
     permutations: permutationResults,
   }
 
-  // Print summary
   printSummary(result)
 
-  // Print comparison table if multiple permutations
   printComparisonTable(permutationResults)
 
   return result
 }
 
-/**
- * Run multiple evaluation suites.
- */
 export async function runSuites(
   suites: EvalSuite<unknown, unknown, unknown>[],
   options: RunnerOptions = {}
 ): Promise<SuiteResult<unknown, unknown>[]> {
-  // Filter suites if specified
   const suitesToRun = options.suite ? suites.filter((s) => s.name === options.suite) : suites
 
   if (suitesToRun.length === 0) {
@@ -816,7 +673,6 @@ export async function runSuites(
     results.push(result)
   }
 
-  // Print overall summary
   console.log("\n" + "=".repeat(60))
   console.log(`${colors.cyan}Overall Summary${colors.reset}`)
   console.log("=".repeat(60))
@@ -843,12 +699,6 @@ export async function runSuites(
   return results
 }
 
-/**
- * Run evaluation suites from a config file.
- *
- * Config files allow detailed per-component overrides for complex suites
- * like the companion agent.
- */
 const companionBackedSuites = new Set(["persona-style", "brief-correction", "doc-edit", "multimodal-vision"])
 export function getPrimaryComponentOverride(suiteName: string, components?: ComponentOverrides) {
   return components?.[suiteName] ?? (companionBackedSuites.has(suiteName) ? components?.companion : undefined)
@@ -861,12 +711,7 @@ export async function runFromConfigFile(
 ): Promise<SuiteResult<unknown, unknown>[]> {
   console.log(`\n${colors.cyan}Loading config file: ${configPath}${colors.reset}`)
 
-  // Load and validate config
   const config = loadConfigFile(configPath)
-  // `-s` narrows a multi-suite config to one suite's runs. A comparison config
-  // pairs suites with different prerequisites (the companion half needs a
-  // web search key, the style half does not), so running one half has to be
-  // possible without editing the file that documents the comparison.
   const suiteRuns = baseOptions.suite ? config.suites.filter((s) => s.name === baseOptions.suite) : config.suites
   if (baseOptions.suite && suiteRuns.length === 0) {
     throw new Error(
@@ -875,13 +720,11 @@ export async function runFromConfigFile(
   }
   console.log(`${colors.dim}Found ${suiteRuns.length} suite run(s) in config${colors.reset}`)
 
-  // Create AI wrapper
   const ai = createEvalAI()
 
   const results: SuiteResult<unknown, unknown>[] = []
 
   for (const runConfig of suiteRuns) {
-    // Find the suite
     const suite = allSuites.find((s) => s.name === runConfig.name)
     if (!suite) {
       console.log(`${colors.red}Unknown suite: ${runConfig.name}${colors.reset}`)
@@ -895,12 +738,8 @@ export async function runFromConfigFile(
       console.log(`${colors.dim}${suite.description}${colors.reset}`)
     }
 
-    // Create permutation from config
     const basePermutation = suite.defaultPermutations[0] || { model: "openrouter:anthropic/claude-haiku-4.5" }
 
-    // A suite's same-named component is its primary model (including the
-    // established companion/companion convention). Object insertion order
-    // must not decide comparison attribution.
     const primaryOverride = getPrimaryComponentOverride(suite.name, runConfig.components)
     const mainModel = primaryOverride?.model ?? basePermutation.model
     const mainTemperature = primaryOverride?.temperature ?? basePermutation.temperature
@@ -912,14 +751,12 @@ export async function runFromConfigFile(
       runTitle: runConfig.title,
     }
 
-    // Build options with component overrides
     const runOptions: PermutationRunOptions = {
       ...baseOptions,
       cases: runConfig.cases,
       componentOverrides: runConfig.components,
     }
 
-    // Set up database and run
     const { dbResult, fixture } = await setupRunDatabase(
       suite,
       `${suite.name}-${runConfig.title.replace(/\s+/g, "-")}`,
@@ -937,21 +774,14 @@ export async function runFromConfigFile(
         permutations: [permResult],
       }
 
-      // Print summary
       printSummary(result)
       results.push(result)
-      // Flush after every completed arm. A long comparison is a sequence of
-      // independent arms, and serializing only at the very end means an
-      // interruption — a SIGTERM, a killed shell — throws away every arm that
-      // already finished and paid for itself. With this, an interrupted run
-      // keeps what it completed and `--rescore` can still read it.
       await baseOptions.onSuiteResult?.(results)
     } finally {
       await dbResult.cleanup()
     }
   }
 
-  // Print overall summary
   console.log("\n" + "=".repeat(60))
   console.log(`${colors.cyan}Overall Summary (Config File)${colors.reset}`)
   console.log("=".repeat(60))

@@ -34,17 +34,11 @@ describe("ErrorBoundary chunk-load recovery gating", () => {
     renderWithChunkError()
 
     await waitFor(() => expect(recover).toHaveBeenCalled())
-    // No `force`: the automatic path is a capped plain reload. Passing force
-    // here is what unregistered the worker and deleted every cache.
     expect(recover).toHaveBeenCalledWith()
-    // Reload in flight — the lightweight status, never the scary card.
     expect(screen.getByText("Reloading Threa")).toBeTruthy()
   })
 
   it("should not reload when the version probe can't confirm a newer deploy (slow network, same message)", async () => {
-    // A slow-network dynamic-import failure carries the SAME browser message as
-    // a stale-deploy 404, and a reload can't fix a connection. Fall through to
-    // the error card, whose Try Again serves from the intact cache.
     vi.spyOn(appBuildModule, "currentAppVersion").mockReturnValue("build-1")
     vi.spyOn(appUpdateModule, "fetchLatestVersion").mockResolvedValue("build-1")
     const recover = vi.spyOn(swRecoveryModule, "runSwRecovery").mockResolvedValue(true)

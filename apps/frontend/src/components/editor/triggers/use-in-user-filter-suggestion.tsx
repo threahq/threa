@@ -4,10 +4,6 @@ import { MentionList } from "./mention-list"
 import { filterUsersOnly, useMentionables } from "@/hooks/use-mentionables"
 import { useSuggestion } from "./use-suggestion"
 
-/**
- * Hook for `in:` and `in:@` filter suggestions in search context. Users only,
- * not personas, since you can only DM with users.
- */
 export function useInUserFilterSuggestion() {
   const { mentionables } = useMentionables()
 

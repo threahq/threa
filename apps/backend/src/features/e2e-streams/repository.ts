@@ -8,7 +8,6 @@ interface E2eStreamRow {
   owner_user_id: string
   owner_user_key_id: string
   current_key_generation: number
-  /** Computed in getByStreamId only; absent (→ false) on RETURNING rows. */
   has_sealed_name?: boolean
 }
 
@@ -18,13 +17,7 @@ export interface E2eStream {
   enabledAt: Date
   ownerUserId: string
   ownerUserKeyId: string
-  /** SSK generation new messages currently seal under (0 for owner-only). */
   currentKeyGeneration: number
-  /**
-   * Whether a sealed display name is already stored. Lets the enclave dispatch
-   * decide whether to ask the enclave to auto-title this scratchpad (only when
-   * it has no name yet). Populated by `getByStreamId`; false elsewhere.
-   */
   hasSealedName: boolean
 }
 
@@ -38,12 +31,6 @@ export interface MarkStreamE2eParams {
   workspaceId: string
   ownerUserId: string
   ownerUserKeyId: string
-  /**
-   * SSK generation the stream starts at. Defaults to 0 (a fresh owner-only
-   * stream). A thread that inherits its root's key passes the root's current
-   * generation so new thread messages seal under the same generation the
-   * copied wraps cover.
-   */
   currentKeyGeneration?: number
 }
 
@@ -72,12 +59,6 @@ export const E2eStreamsRepository = {
     return result.rows[0]?.exists ?? false
   },
 
-  /**
-   * Return the subset of `streamIds` that are E2E in this workspace.
-   * Used by the search service to partition a user's accessible streams
-   * into plaintext (server-searchable) vs E2E (skip + count for the
-   * "X encrypted streams excluded" indicator).
-   */
   async filterE2eStreamIds(db: Querier, workspaceId: string, streamIds: string[]): Promise<string[]> {
     if (streamIds.length === 0) return []
     const result = await db.query<{ stream_id: string }>(sql`
@@ -88,15 +69,6 @@ export const E2eStreamsRepository = {
     return result.rows.map((row) => row.stream_id)
   },
 
-  /**
-   * Return the subset of `refs` whose EFFECTIVE ROOT is not E2E.
-   * Threads created before #793 carry no `e2e_streams` row of their own, so
-   * they match nothing in {@link filterE2eStreamIds} — this resolves
-   * `COALESCE(root_stream_id, id)` first (INV-62) so threads are excluded
-   * alongside their root. Refs with no `streams` row in the paired workspace,
-   * or whose root row is missing from it, drop out: an unknown root has no
-   * known encryption policy.
-   */
   async excludeE2eRootedStreamIds(db: Querier, refs: StreamRef[]): Promise<string[]> {
     if (refs.length === 0) return []
     const result = await db.query<{ id: string }>(sql`
@@ -112,17 +84,6 @@ export const E2eStreamsRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Store (or clear) the sealed display name for an E2E stream. The authoritative
-   * title exists only as opaque bytes + framing the server cannot read;
-   * `streams.display_name` remains null while its metadata revision/source is
-   * updated separately. Passing `null` clears both sealed columns.
-   *
-   * Returns whether a row was updated (false for a plaintext stream id — the
-   * WHERE matches nothing). `Buffer.from(_, "base64")` is permissive, so we
-   * round-trip-check the ciphertext and reject anything that isn't canonical
-   * base64 rather than silently persisting a corrupt blob.
-   */
   async updateSealedName(
     db: Querier,
     workspaceId: string,
@@ -173,14 +134,6 @@ export const E2eStreamsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Roll the stream's SSK generation forward to `toGeneration`. Race-safe
-   * (INV-20): the `WHERE current_key_generation = toGeneration - 1` guard means
-   * exactly one of two concurrent rolls wins — the loser sees `null` and must
-   * not have stored its wrap batch (callers bump inside the same transaction as
-   * the wrap insert, so a lost bump rolls back its orphan wraps). Never a blind
-   * `+ 1`: the caller asserts the generation it wrapped under.
-   */
   async bumpKeyGeneration(
     db: Querier,
     params: { workspaceId: string; streamId: string; toGeneration: number }

@@ -23,9 +23,7 @@ const VirtuosoPadding = () => <div className="h-2" />
 const EMPTY_RECENT: EmojiEntry[] = []
 
 export interface EmojiGridProps {
-  /** Recently used emojis (weight > 0), already filtered by the current query. Capped upstream. */
   recent: EmojiEntry[]
-  /** All emojis in default order, already filtered by the current query. */
   all: EmojiEntry[]
   clientRect: (() => DOMRect | null) | null
   command: (item: EmojiEntry) => void
@@ -59,14 +57,6 @@ const EmojiButton = memo(function EmojiButton({ item, isSelected, onClick, onMou
   )
 })
 
-/**
- * Virtualized two-section emoji picker for the : trigger.
- * - Recently used (max 2 rows, non-virtualized)
- * - Emojis (virtualized, default order)
- *
- * Arrow keys navigate a combined flat index; crossing the section boundary
- * preserves the column.
- */
 function EmojiGridInner(
   { recent, all, clientRect, command }: EmojiGridProps,
   ref: React.ForwardedRef<SuggestionListRef>
@@ -74,9 +64,6 @@ function EmojiGridInner(
   const [selectedIndex, setSelectedIndex] = useState(0)
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const addEmojiHref = useAddCustomEmojiHref(workspaceId ?? "")
-  // Horizontal keys (Left/Right/Home/End) keep moving the caret until a vertical
-  // one commits to the grid. Grid mode is pinned to the result set it was entered
-  // on, so every suggestion update (typing or a caret move) hands them back.
   const [gridFor, setGridFor] = useState<EmojiEntry[] | null>(null)
   const inGrid = gridFor === all
   const virtuosoRef = useRef<VirtuosoHandle>(null)
@@ -85,8 +72,6 @@ function EmojiGridInner(
   const [availableHeight, setAvailableHeight] = useState<number | null>(null)
   const { recentRef, footerRef, listHeight, showRecent } = useEmojiListFit(availableHeight, recent.length > 0)
 
-  // Selection indices span what is on screen: a hidden recents section must not
-  // hold indices, or arrow keys land on emoji nobody can see.
   const visibleRecent = showRecent ? recent : EMPTY_RECENT
 
   const geometry: GridGeometry = useMemo(
@@ -135,18 +120,12 @@ function EmojiGridInner(
       size({
         padding: 8,
         apply({ availableHeight: available, elements }) {
-          // Negative space (anchor past the viewport edge) is an invalid
-          // max-height and would drop the clamp silently.
           const next = Math.max(0, Math.round(available))
-          // Written here as well as through state so the clamp lands in the same
-          // positioning pass flip() reads, not a render later.
           elements.floating.style.maxHeight = `${next}px`
           setAvailableHeight((prev) => (prev === next ? prev : next))
         },
       }),
     ],
-    // The mobile keyboard closing moves the composer after the resize event
-    // (see components/ui/popover.tsx) — per-frame tracking is what catches it.
     whileElementsMounted: (reference, floating, update) =>
       autoUpdate(reference, floating, update, { animationFrame: true }),
   })
@@ -170,7 +149,6 @@ function EmojiGridInner(
         case "ArrowRight": {
           const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight"
           if (horizontal && !inGrid) return false
-          // Left off the first cell is the caret asking to leave the `:`.
           if (event.key === "ArrowLeft" && selectedIndex === 0) return false
           setGridFor(all)
           event.preventDefault()
@@ -254,9 +232,6 @@ function EmojiGridInner(
       style={{
         ...floatingStyles,
         maxHeight: availableHeight ?? undefined,
-        // computePosition resolves a frame after mount; without this the first
-        // paint is the unclamped popup this component exists to prevent. Opacity
-        // rather than visibility so the popup stays in the accessibility tree.
         opacity: isPositioned ? undefined : 0,
       }}
       className="z-50 flex flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md pointer-events-auto w-[280px]"

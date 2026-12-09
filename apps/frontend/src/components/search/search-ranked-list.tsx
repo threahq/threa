@@ -12,18 +12,14 @@ interface SearchRankedListProps {
   memos: MemoExplorerResult[]
   terms: string[]
   activeResultId: string | null
-  /** `/w/<ws>/memory?q=<text>`; a memory chip opens `&memo=<id>` on it. */
   exploreHref: string
   onResultSelect: (result: SearchResultItem) => void
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
-  /** Absent while refining is unavailable; the row menus then omit More like this / Drop. */
   onRefine?: (refine: SearchRefinement) => void
-  /** Phone widths fold every row's hits behind a count so the list fits on screen. */
   foldHits?: boolean
 }
 
-/** The Ranked view: every conversation row in rank order, each naming its stream. */
 export function SearchRankedList({
   workspaceId,
   clusters,

@@ -38,7 +38,6 @@ describe("StepBatcher", () => {
       onError: (id, error) => errors.push(`${id}: ${(error as Error).message}`),
     })
     batcher.begin("binv_1", stuck)
-    // The first 50 go out in the one stuck send; 570 more arrive, the cap keeps 500 of them.
     for (let i = 0; i < 620; i++) batcher.push("binv_1", `line ${i}`)
     expect(batcher.dropped.get("binv_1")).toBe(70)
     const started = Date.now()

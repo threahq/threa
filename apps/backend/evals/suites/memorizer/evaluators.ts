@@ -1,7 +1,3 @@
-/**
- * Memorizer Evaluators
- */
-
 import { EVAL_JUDGE_MODEL } from "../../framework/judge-config"
 import { z } from "zod"
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult, EvalContext } from "../../framework/types"
@@ -108,12 +104,6 @@ export interface ConclusionExpectation {
   conclusionMustNotState?: string
 }
 
-/**
- * Semantic direction check (LLM-judged). A decision memo can mention both sides
- * of a choice, so keyword checks cannot tell "chose X over Y" from the inverted
- * "chose Y over X" — the observed prod failure. The judge reads the memos and
- * answers whether any memo asserts the required / forbidden conclusion.
- */
 export async function judgeConclusion(
   memos: JudgedMemo[],
   expected: ConclusionExpectation,
@@ -123,7 +113,6 @@ export async function judgeConclusion(
     return { name: "conclusion-direction", score: 1, passed: true, details: "No conclusion requirements" }
   }
   if (memos.length === 0) {
-    // No memos: a required conclusion is missing; a forbidden one is trivially absent.
     const passed = !expected.conclusionMustState
     return {
       name: "conclusion-direction",
@@ -178,7 +167,6 @@ export const conclusionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> 
   },
 }
 
-/** A reversal must retire exactly the memo it contradicts via supersedesMemoIds; anything else retires nothing. */
 export const supersessionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
   name: "supersession",
   evaluate: (output, expected): EvaluatorResult => {
@@ -204,7 +192,6 @@ export const supersessionEvaluator: Evaluator<MemorizerOutput, MemorizerExpected
   },
 }
 
-/** Finished work must retire exactly its action item memo via retiresMemoIds; anything else retires nothing that way. */
 export const retirementEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
   name: "retirement",
   evaluate: (output, expected): EvaluatorResult => {
@@ -230,7 +217,6 @@ export const retirementEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> 
   },
 }
 
-/** Retiring a memo drops every claim it holds, so a claim the conversation left standing must reappear in a memo. */
 export const survivingClaimEvaluator: Evaluator<MemorizerOutput, MemorizerExpected> = {
   name: "surviving-claim",
   evaluate: async (output, expected, ctx): Promise<EvaluatorResult> => {
@@ -275,10 +261,6 @@ export const knowledgeTypeEvaluator: Evaluator<MemorizerOutput, MemorizerExpecte
   },
 }
 
-/**
- * Scores one action-item field: a value means some action item must carry it, null means none may carry
- * any, undefined skips. `read` maps an action item to the comparable value.
- */
 function actionItemFieldEvaluator(
   name: string,
   pick: (expected: MemorizerExpected) => string | null | undefined,
@@ -329,7 +311,6 @@ export const accuracyEvaluator: RunEvaluator<MemorizerOutput, MemorizerExpected>
   },
 }
 
-/** Run-level: memos emitted on cases expecting none — the re-capture/noise metric. */
 export const overCaptureRateEvaluator: RunEvaluator<MemorizerOutput, MemorizerExpected> = {
   name: "over-capture-rate",
   evaluate: (cases: CaseResult<MemorizerOutput, MemorizerExpected>[]): EvaluatorResult => {

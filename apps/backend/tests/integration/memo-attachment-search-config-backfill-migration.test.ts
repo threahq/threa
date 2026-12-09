@@ -8,7 +8,6 @@ const MIGRATION_PATH = resolve(
   "../../src/db/migrations/20260905193100_backfill_memo_attachment_search_config.sql"
 )
 
-/** A registered backfill is inert until a migration enqueues its plan jobs (INV-67). */
 describe("enqueue memo/attachment-extraction search-config backfill migration", () => {
   let pool: Pool
   let migrationSql: string

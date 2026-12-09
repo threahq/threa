@@ -59,7 +59,6 @@ interface Dependencies {
   featureFlagService: FeatureFlagService
 }
 
-/** A connection seen from its partner end, with the fields a pull needs filled. */
 interface ActivePartnerConnection {
   workspaceId: string
   connectionId: string
@@ -70,14 +69,6 @@ interface ActivePartnerConnection {
   acceptedBy: string
 }
 
-/**
- * Copies a shared channel into a partner workspace: the channel and its
- * threads under the host's ids, then each stream's changes page by page. A
- * page and the cursor past it commit together, so a pull that dies resumes
- * where it stopped and a page applied twice writes nothing new. Bridge calls
- * run outside any transaction (INV-41); each write locks the connection row,
- * so it sees the connection still active and runs alone against it.
- */
 export class StreamConnectionPullService {
   private readonly pool: Pool
   private readonly bridgeClient: BridgeClient
@@ -89,12 +80,6 @@ export class StreamConnectionPullService {
     this.featureFlagService = deps.featureFlagService
   }
 
-  /**
-   * Syncs the whole shared tree, or only `options.streamId` of it. Returns
-   * whether every stream it set out to sync reached the manifest head: false
-   * when it stopped early because the connection is no longer active or
-   * another pull moved a cursor first, or when the stream is not in the tree.
-   */
   async pull(ref: ConnectionRef, options: { streamId?: string } = {}): Promise<boolean> {
     const flag = await this.featureFlagService.getWorkspaceFlag(ref.workspaceId, "streamConnections")
     if (flag !== "on") {
@@ -117,8 +102,6 @@ export class StreamConnectionPullService {
       throw new Error(`Manifest of connection ${connection.connectionId} does not start at its shared channel`)
     }
 
-    // The manifest lists every parent before its threads, so a thread's parent
-    // copy and the message it hangs off are in place by the time it is reached.
     const streams = options.streamId
       ? manifest.streams.filter((stream) => stream.id === options.streamId)
       : manifest.streams
@@ -150,12 +133,6 @@ export class StreamConnectionPullService {
     return (await this.syncConversations(connection, address)) && this.syncMemos(connection, address)
   }
 
-  /**
-   * Copies the conversations the host found in the channel that are new or
-   * moved since this workspace's copy. A conversation in a thread this pull
-   * has no copy of yet waits for the next pull. The host never withdraws one:
-   * a copy stays as last sent.
-   */
   private async syncConversations(connection: ActivePartnerConnection, address: ConnectionAddress): Promise<boolean> {
     const { workspaceId, hostWorkspaceId, rootStreamId } = connection
     const held = await ConversationRepository.listCopyVersions(this.pool, workspaceId, hostWorkspaceId, rootStreamId)
@@ -179,12 +156,6 @@ export class StreamConnectionPullService {
     return true
   }
 
-  /**
-   * Brings this workspace's copies of the memos the host shares from the
-   * channel to the host's index: deletes the ones the host no longer shares,
-   * then copies the new and edited ones. A memo from a thread this pull has no
-   * copy of yet waits for the next pull.
-   */
   private async syncMemos(connection: ActivePartnerConnection, address: ConnectionAddress): Promise<boolean> {
     const { workspaceId, hostWorkspaceId, rootStreamId } = connection
     const held = await MemoRepository.listCopyVersions(this.pool, workspaceId, hostWorkspaceId, rootStreamId)
@@ -211,10 +182,6 @@ export class StreamConnectionPullService {
     return true
   }
 
-  /**
-   * Runs one write with the connection locked, or returns null when the
-   * connection stopped being active since the pull started.
-   */
   private locked<T>(connection: ActivePartnerConnection, write: (client: PoolClient) => Promise<T>): Promise<T | null> {
     return withTransaction(this.pool, async (client) => {
       const current = await StreamConnectionRepository.findByIdForUpdate(
@@ -259,12 +226,6 @@ export function bridgeAddress(connection: ActivePartnerConnection): ConnectionAd
   }
 }
 
-/**
- * Creates the copy of a host stream, or brings an existing copy's name,
- * description and archive state to the host's. Returns the cursor its changes
- * resume from. A stream id taken by anything other than this tree's copy is
- * refused.
- */
 async function ensureCopyStream(
   client: PoolClient,
   connection: ActivePartnerConnection,
@@ -337,11 +298,6 @@ async function insertCopyStream(
   return stream
 }
 
-/**
- * The "in this stream" row a thread puts on its parent, as a local thread
- * does. A deleted anchor gets none: deleting a message drops the rows it
- * sources, on the host and on the copy alike.
- */
 async function insertThreadLandmark(client: PoolClient, parent: Stream, thread: Stream): Promise<void> {
   const anchor = await MessageRepository.findById(client, parent.workspaceId, thread.parentAnchorId!)
   if (!anchor || anchor.streamId !== parent.id || anchor.deletedAt) return
@@ -365,11 +321,6 @@ async function insertThreadLandmark(client: PoolClient, parent: Stream, thread: 
   ])
 }
 
-/**
- * A copy takes the first free form of the host's slug, suffixed while a local
- * stream holds the plain one. Its own slug never counts as taken, so it keeps
- * its slug until the host renames or a freed form ranks ahead of it.
- */
 function copySlug(client: PoolClient, workspaceId: string, hostSlug: string, copyId: string | null): Promise<string> {
   return generateUniqueSlug(hostSlug, (candidate) =>
     StreamRepository.slugExistsInWorkspace(client, workspaceId, candidate, copyId)
@@ -409,20 +360,17 @@ async function syncCopyMetadata(client: PoolClient, copy: Stream, host: BridgeSt
   if ((copy.archivedAt !== null) !== (archivedAt !== null)) await setCopyArchived(client, copy, archivedAt)
 }
 
-/** A copy's name is the host's, never one this workspace generates. */
 const COPY_NAME_SOURCE = TitleSources.EXPLICIT
 
 function hostDisplayName(host: BridgeStream): Pick<InsertStreamParams, "displayName" | "displayNameSource"> {
   return host.displayName === null ? {} : { displayName: host.displayName, displayNameSource: COPY_NAME_SOURCE }
 }
 
-/** The description as this workspace stores it: the markdown is derived here from the JSON, never taken from the host (INV-58). */
 function hostDescription(host: BridgeStream): NormalizedStreamDescription {
   if (!host.descriptionJson) return { description: null, descriptionJson: null }
   return normalizeStreamDescription({ descriptionJson: host.descriptionJson })!
 }
 
-/** Mirrors the host's archive flip, as the system: the partner does not know who archived it. */
 async function setCopyArchived(client: PoolClient, copy: Stream, archivedAt: Date | null): Promise<void> {
   const stream = await StreamRepository.update(client, copy.workspaceId, copy.id, { archivedAt })
   if (!stream) throw new Error(`Copy ${copy.id} vanished while archiving`)
@@ -444,11 +392,6 @@ async function setCopyArchived(client: PoolClient, copy: Stream, archivedAt: Dat
   if (stream.type === StreamTypes.THREAD) await publishThreadUpdated(client, stream, { includeReplyCount: false })
 }
 
-/**
- * Applies one page of a stream's changes and moves the cursor past it.
- * Returns false, writing nothing, when another pull already moved the cursor
- * since this page was asked for (INV-20).
- */
 async function applyPage(
   client: PoolClient,
   connection: ActivePartnerConnection,
@@ -488,12 +431,6 @@ async function applyPage(
   return true
 }
 
-/**
- * Writes the host's conversations into the copies of the streams they live in
- * and tells the partner's board about each one. A conversation naming a stream
- * that exists here but is not a copy in this tree, or whose id this workspace
- * holds as anything but this channel's copy, is refused.
- */
 async function applyConversations(
   client: PoolClient,
   connection: ActivePartnerConnection,
@@ -549,13 +486,6 @@ async function applyConversations(
   ])
 }
 
-/**
- * Writes the host's memos into the copies of the streams they were captured
- * in, and shows each first copy in its stream the way a capture shows there
- * (INV-69). A memo naming a stream that exists here but is not a copy in this
- * tree, or whose id this workspace holds as anything but this channel's copy,
- * is refused.
- */
 async function applyMemos(client: PoolClient, connection: ActivePartnerConnection, memos: BridgeMemo[]): Promise<void> {
   const { workspaceId, hostWorkspaceId, rootStreamId } = connection
   const streams = await StreamRepository.findByIds(client, workspaceId, [
@@ -620,15 +550,6 @@ async function applyMemos(client: PoolClient, connection: ActivePartnerConnectio
   )
 }
 
-/**
- * A user a page names as author or reactor must be a copy from the host or one
- * of this workspace's own users, never a copy from another workspace. An own
- * user wrote through the bridge, so the host holds a copy of them under the
- * same id and the page names them with no profile to copy. One with no row here
- * is a user the host no longer has, so the page names it with no profile to
- * copy, as the host shows it. A user id only ever authors as a user, so one
- * typed as a persona or bot is refused rather than passed on as that actor.
- */
 async function assertUsersAreCopies(
   client: PoolClient,
   connection: ActivePartnerConnection,
@@ -649,14 +570,6 @@ async function assertUsersAreCopies(
   }
 }
 
-/**
- * A persona or bot a page names as author, reactor or listed actor must be
- * unknown here or a copy from this host, never one of this workspace's own or
- * another host's copy. A built-in persona has a global id both sides resolve,
- * so it may author or react but is never listed as an actor to copy. Runs
- * after the copy upsert, so a listed actor another host's pull copied at the
- * same time is seen here rather than skipped by the upsert.
- */
 async function assertActorsAreCopies(
   client: PoolClient,
   connection: ActivePartnerConnection,

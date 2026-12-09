@@ -31,18 +31,9 @@ describe("Emoji Library", () => {
   })
 
   describe("dataset integrity", () => {
-    // The shortcode regex used everywhere a shortcode crosses the wire
-    // (composer input rule, toShortcode/toEmoji APIs). If a shortcode in
-    // the JSON doesn't satisfy this, it cannot round-trip through the
-    // system — catch it here rather than at runtime.
     const SHORTCODE_BODY = /^[a-z0-9_+-]+$/
 
     test("no shortcode collisions across emojis", () => {
-      // Every shortcode (primary or alias) must map to exactly one emoji.
-      // Without this, toEmoji() becomes ambiguous and which mapping wins
-      // depends on JSON insertion order — a silent footgun when expanding
-      // aliases. If this fails, the failure message lists every offending
-      // shortcode and the emojis fighting over it.
       const owners = new Map<string, string[]>()
       for (const { emoji, shortcodes } of emojiData.emojis) {
         for (const shortcode of shortcodes) {
@@ -76,10 +67,6 @@ describe("Emoji Library", () => {
     })
 
     test("primary shortcode is canonical for toShortcode()", () => {
-      // shortcodes[0] is the wire-format primary that toShortcode() returns
-      // and is what gets persisted, displayed in tooltips, and rendered into
-      // markdown. Reordering aliases (e.g. swapping a synonym to first) would
-      // silently rewrite normalized output and break message-history parity.
       const mismatches = emojiData.emojis
         .map(({ emoji, shortcodes }) => ({
           emoji,
@@ -93,11 +80,6 @@ describe("Emoji Library", () => {
   })
 
   describe("plain-language search coverage", () => {
-    // The dataset used to carry 1.13 shortcodes per emoji and nothing else, so
-    // searching the word a person actually thinks of ("sad", "cheers") returned
-    // nothing at all. These are the words, not the shortcode spellings — each
-    // must be an exact match on some emoji's shortcode or keyword, and the
-    // obvious emoji must be among the matches.
     const expectations: Array<{ query: string; expected: string[] }> = [
       { query: "sad", expected: ["😢", "😭", "😔", "☹️"] },
       { query: "cheers", expected: ["🍻"] },

@@ -75,12 +75,10 @@ describe("editor custom formatting shortcuts", () => {
 
     editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size })
 
-    // Before: empty bindings → nothing handles mod+f
     let handled = pressKey(editor, "f", { metaKey: true })
     expect(handled).toBe(false)
     expect(editor.isActive("bold")).toBe(false)
 
-    // Mutate ref AFTER construction (simulates preferences loading async)
     keyBindingsRef.current = { formatBold: "mod+f" }
 
     handled = pressKey(editor, "f", { metaKey: true })

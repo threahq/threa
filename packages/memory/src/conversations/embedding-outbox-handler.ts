@@ -10,12 +10,6 @@ import {
 import type { StreamGate } from "../host"
 import { isConversationEmbeddable } from "./embedding-text"
 
-/**
- * Enqueues `CONVERSATION_EMBEDDING_GENERATE` when a conversation is created or
- * updated with a topic summary or summary. Pure status fades from the
- * staleness sweep carry no new text and are skipped; the worker's source hash
- * dedupes everything else.
- */
 export class ConversationEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: MemoryJobSender
   private readonly streams: StreamGate

@@ -13,13 +13,10 @@ import * as dbModule from "../../db"
 const WORKSPACE_ID = "ws_1"
 const ACTOR_ID = "usr_1"
 
-// `chan_1` is the root; `thr_1` hangs off `msg_open`; `thr_2` is a deeper
-// sub-topic under `thr_1` (a descendant thread whose members move with it).
 const STREAMS: Record<string, unknown> = {
   chan_1: { id: "chan_1", type: "channel", parentStreamId: null, parentAnchorId: null, rootStreamId: null },
   thr_1: { id: "thr_1", type: "thread", parentStreamId: "chan_1", parentAnchorId: "msg_open", rootStreamId: "chan_1" },
   thr_2: { id: "thr_2", type: "thread", parentStreamId: "thr_1", parentAnchorId: "msg_t1", rootStreamId: "chan_1" },
-  // A thread under a DIFFERENT root — the same-root guard's negative case.
   thr_foreign: {
     id: "thr_foreign",
     type: "thread",
@@ -153,8 +150,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
 
     const result = await split()
 
-    // Minted anchored to the thread, following the fresh-mint precedent — no
-    // copied parent title (adjustment F), status active, confidence 1.
     expect(spies.insert).toHaveBeenCalledTimes(1)
     expect(spies.insert.mock.calls[0][1]).toMatchObject({
       streamId: "thr_1",
@@ -165,7 +160,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
     expect(spies.insert.mock.calls[0][1].topicSummary).toBeUndefined()
 
     const newId = spies.insert.mock.calls[0][1].id as string
-    // The move set is the thread's own messages plus the descendant thread's.
     expect(spies.addPrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
       WORKSPACE_ID,
@@ -173,7 +167,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
       ["msg_t1", "msg_t2", "msg_t2sub"],
       ["usr_1", "usr_2"]
     )
-    // Source loses exactly the moved ids; participants recomputed from the rest.
     expect(spies.removePrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
       WORKSPACE_ID,
@@ -184,7 +177,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
     expect(spies.bumpActivityForIds).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, ["conv_src", newId])
 
     expect(result.conversation.streamId).toBe("thr_1")
-    // Source keeps its opener (stays a real card, still active).
     expect(result.sourceConversation.messageIds).toEqual(["msg_open", "msg_root2"])
     expect(result.sourceConversation.status).toBe("active")
   })
@@ -203,7 +195,6 @@ describe("ConversationService.splitThreadIntoConversation", () => {
     expect(created?.payload.conversation.streamId).toBe("thr_1")
     const updated = events.find((e: Event) => e.type === "conversation:updated")
     expect(updated?.payload.conversationId).toBe("conv_src")
-    // One move event per moved message, routed to the message's own stream.
     const reassigned = events.filter((e: Event) => e.type === "conversation:message_reassigned")
     expect(reassigned.map((e: Event) => e.payload.messageId).sort()).toEqual(["msg_t1", "msg_t2", "msg_t2sub"])
     expect(

@@ -77,7 +77,6 @@ function withEvent(payload: Record<string, unknown>, changes: Record<string, unk
   return { ...payload, event: { ...(payload.event as Record<string, unknown>), ...changes } }
 }
 
-/** The plan's ops, each valid for the ingest contract. */
 function opsOf(result: PlanResult): IngestOp[] {
   if (result.kind !== "deliver") throw new Error(`Expected ops, got skip: ${result.reason}`)
   for (const op of result.plan.ops) ingestOpSchema.parse(op)
@@ -232,7 +231,6 @@ describe("Slack event normalizer", () => {
     const edited = opsOf(await planEvent(await fixture("message_changed")))
     await db.pool.query(sql`TRUNCATE slack_users, slack_channels, slack_installation`)
 
-    // conversations.replies items: no channel, event_ts or channel_type (/reference/methods/conversations.replies).
     const historyReply: SlackMessage = {
       type: "message",
       user: "U0SYNTHA2",

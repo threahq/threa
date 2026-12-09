@@ -26,8 +26,6 @@ export function createSyncHandlers({ syncService }: Dependencies) {
     async catchUp(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
-      // Role-derived to stay congruent with the socket join's rooms, so catch-up
-      // admits exactly the permission-scoped entries live delivery reached.
       const permissionGroups = permissionGroupsForRole(req.user!.role)
 
       const parsed = catchUpQuerySchema.safeParse(req.query)

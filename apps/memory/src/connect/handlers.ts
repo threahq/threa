@@ -18,8 +18,6 @@ import type { ConnectService } from "./service"
 
 const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-// The page CSP allows no script and no external asset. `form-action 'self'` is enough because the confirm form posts
-// here and the hop to the sign-in page is a fresh navigation (see `continuePage`).
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
 
 const clientIdSchema = z.string().trim().min(1).max(100)
@@ -45,12 +43,6 @@ const vouchSchema = z.object({
   externalTeamId: z.string().min(1).max(200),
 })
 
-/**
- * `__Host-` cookies must be Secure, which a plain-http localhost origin cannot set, so the prefix and the Secure flag
- * follow the public origin's scheme. The CSRF cookie is Strict (it only ever rides a same-origin form post); the
- * binding cookies are Lax because they must ride the top-level redirect back from the identity integration. Each
- * confirmed grant gets its own binding cookie, named by the grant id, so one browser can hold several sign-ins at once.
- */
 export function connectCookies(publicUrl: string) {
   const secure = new URL(publicUrl).protocol === "https:"
   const prefix = secure ? "__Host-" : ""
@@ -61,7 +53,6 @@ export function connectCookies(publicUrl: string) {
   }
 }
 
-/** RFC 6749 §5.1: responses carrying codes or tokens are never cached. */
 function noStore(res: Response): void {
   res.setHeader("Cache-Control", "no-store")
   res.setHeader("Pragma", "no-cache")
@@ -89,7 +80,6 @@ function notConfigured(): never {
 
 const CSRF_COOKIE_VALUE = /^[A-Za-z0-9_-]{43}$/
 
-/** With no service, sign-in is not configured and every route answers 404 `CONNECT_NOT_CONFIGURED`. */
 export function createConnectHandlers(deps: { connectService: ConnectService | null }) {
   const cookies = deps.connectService ? connectCookies(deps.connectService.publicUrl) : null
   const configured = () => {
@@ -110,8 +100,6 @@ export function createConnectHandlers(deps: { connectService: ConnectService | n
       res.json(await service.authorize({ clientId: parsed.data.client_id, requestedHost: parsed.data.host ?? null }))
     },
 
-    // RFC 8628 §3.5: errors are 400 with `{ error }`, so they are written here rather than thrown through the
-    // `{ error, code }` HttpError formatter.
     async token(req: Request, res: Response) {
       const { service } = configured()
       noStore(res)

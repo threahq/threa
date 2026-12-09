@@ -5,10 +5,6 @@ import { SearchableSelect } from "@/components/ui/searchable-select"
 import { deviceTimezone } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
-/**
- * Get all IANA timezone identifiers.
- * Falls back to a minimal list if Intl.supportedValuesOf is unavailable.
- */
 export function getAvailableTimezones(): string[] {
   if (typeof Intl !== "undefined" && "supportedValuesOf" in Intl) {
     return (Intl as { supportedValuesOf: (key: string) => string[] }).supportedValuesOf("timeZone")
@@ -16,9 +12,6 @@ export function getAvailableTimezones(): string[] {
   return ["UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Stockholm", "Asia/Tokyo"]
 }
 
-/**
- * Get the UTC offset string for a timezone (e.g., "UTC+1", "UTC-5").
- */
 export function getUtcOffset(timezone: string): string {
   try {
     // eslint-disable-next-line threa/dates-via-lib-dates -- the UTC offset label of another zone, which lib/dates does not format
@@ -32,15 +25,10 @@ export function getUtcOffset(timezone: string): string {
       const offset = offsetPart.value.replace("GMT", "UTC")
       return offset === "UTC" ? "UTC+0" : offset
     }
-  } catch {
-    // Invalid timezone
-  }
+  } catch {}
   return "UTC+0"
 }
 
-/**
- * Format timezone for display: "Europe/Stockholm (UTC+1)"
- */
 export function formatTimezoneLabel(timezone: string): string {
   const offset = getUtcOffset(timezone)
   const displayName = timezone.replace(/_/g, " ")
@@ -60,9 +48,6 @@ interface TimezonePickerProps {
 export function TimezonePicker({ value, onChange, disabled, ...triggerProps }: TimezonePickerProps) {
   const detectedTimezone = useMemo(() => deviceTimezone(), [])
   const timezones = useMemo(() => getAvailableTimezones(), [])
-  // Precompute the formatted label for every timezone once. formatTimezoneLabel
-  // spins up a fresh Intl.DateTimeFormat per call, and this list has 400+
-  // entries — caching keeps every keystroke during search cheap.
   const labelByTz = useMemo(() => {
     const map = new Map<string, string>()
     for (const tz of timezones) map.set(tz, formatTimezoneLabel(tz))

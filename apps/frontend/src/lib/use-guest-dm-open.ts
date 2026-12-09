@@ -11,12 +11,6 @@ import { useWorkspaceUsers } from "@/stores/workspace-store"
 
 const NOT_A_GUEST: DmParty = { guest: false, admin: false }
 
-/**
- * Whether the guest DM policy leaves a DM between the viewer and `peerUserIds` open, the same rule
- * the backend enforces on creating and posting to a DM. Ids that are no workspace user (bots,
- * personas) and a viewer who has not resolved yet are neither guest nor admin, so a guest peer
- * still closes the pair under `admins`. Until the bootstrap lands the policy is the closed default.
- */
 export function useGuestDmOpen(workspaceId: string): (peerUserIds: readonly string[]) => boolean {
   const policy = useCachedWorkspaceBootstrap(
     workspaceId,

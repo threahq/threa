@@ -1,9 +1,3 @@
-// Proves a T3 Code release works with this connector before it joins TESTED_T3_VERSIONS: downloads the release, boots
-// it on an empty T3 home, and drives the connector's own client through every T3 tool it calls except answering a
-// pending question, which needs a provider to ask one. Runs short agent turns on the machine's provider credentials,
-// so it is a local check, not a CI one.
-//
-// Usage (from extensions/t3code-remote): bun run compat <version> [--model instance::model]
 import { spawn, type ChildProcess } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -18,7 +12,6 @@ import { TESTED_T3_VERSIONS, T3Client, T3ToolError, type ModelSelection } from "
 const RELEASES = "https://github.com/pingdotgg/t3code/releases/download"
 const TURN_TIMEOUT_MS = 180_000
 const UNSETTLED = new Set(["preparing", "queued", "starting", "running"])
-// A 1x1 transparent PNG.
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64"
@@ -57,7 +50,6 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = process.e
   })
 }
 
-/** The release's `t3` binary, downloaded once per version and checked against the release's SHA256SUMS. */
 async function installRelease(version: string): Promise<string> {
   const target = `${process.platform}-${process.arch}`
   const dir = join(homedir(), ".cache", "threa-t3code-compat", version)
@@ -74,7 +66,6 @@ async function installRelease(version: string): Promise<string> {
   const archive = await download(`${RELEASES}/v${version}/${asset}`)
   const actual = createHash("sha256").update(archive).digest("hex")
   if (actual !== expected) fail(`${asset} checksum mismatch: expected ${expected}, got ${actual}`)
-  // Extract beside the cache and rename into place, so an interrupted run never leaves a partial binary to reuse.
   const parent = join(dir, "..")
   mkdirSync(parent, { recursive: true })
   const staging = mkdtempSync(join(parent, `.${version}-`))
@@ -254,7 +245,6 @@ try {
       assert(Date.now() < deadline, "the turn never started running")
       await Bun.sleep(250)
     }
-    // The connector falls back to queueing on thread_not_sendable, so that refusal passes too.
     const steer = await client.call("t3_thread_send", { threadId, message: "Keep counting.", mode: "steer" }).then(
       (sent) => sent.delivery,
       (error) => (error instanceof T3ToolError ? error.code : String(error))
@@ -271,7 +261,6 @@ try {
   })
   await check("lists pending questions", async () => {
     assert(threadId, "no thread to read")
-    // Widened on purpose: an untested release may answer in another shape.
     const pending = (await client.call("t3_pending_request", { action: "list", threadId })) as { requestIds: unknown }
     assert(Array.isArray(pending.requestIds), `unexpected answer ${JSON.stringify(pending)}`)
   })
@@ -292,7 +281,6 @@ try {
     await client.call("t3_thread_organize", { threadId, action: "archive" })
   })
 } finally {
-  // Signal the group even when T3 itself exited: its provider subprocesses may outlive it.
   try {
     if (server.pid) process.kill(-server.pid, "SIGTERM")
   } catch {}

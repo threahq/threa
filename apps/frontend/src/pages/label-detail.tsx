@@ -39,13 +39,6 @@ import {
 } from "@/stores/workspace-store"
 import type { LabeledMessage, StreamType } from "@threahq/types"
 
-/**
- * Route is `/w/:workspaceId/labels/:labelId` — a label's landing page. Opens
- * from the catalog (and anywhere a label is shown) into a view of everything the
- * label gathers. Streams are the only labelable resource today (threads are
- * streams, so they list here too); the page is laid out as resource sections so
- * messages/people/files can each get their own block later without reshaping it.
- */
 export function LabelDetailPage() {
   const { workspaceId, labelId } = useParams<{ workspaceId: string; labelId: string }>()
 
@@ -69,16 +62,11 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
   const [editOpen, setEditOpen] = useState(false)
   const canEdit = !!label && label.creatorUserId === currentUserId
 
-  // Resolve each stream's viewer-specific name once, here, rather than a hook
-  // per row — DM names live in the peer caches, not on the stream object.
   const namedStreams = useMemo(
     () => streams.map((stream) => ({ stream, name: resolveStreamName(stream.id, { streams, users, dmPeers }) })),
     [streams, users, dmPeers]
   )
 
-  // Labeled messages span streams, so each row names its origin. Resolve against
-  // the full workspace streams (not the label's own), since a labeled message
-  // can live in a stream the label doesn't otherwise gather.
   const resolveMessageStream = useCallback(
     (messageStreamId: string): { name: string; type: StreamType } => {
       const stream = workspaceStreams.find((s) => s.id === messageStreamId)
@@ -91,10 +79,6 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
     [workspaceStreams, users, dmPeers]
   )
 
-  // A cold deep-link to this URL lands before bootstrap fills the cache, so an
-  // empty `labels` array means "still settling", not "no such label" — wait for
-  // the first fetch to settle before deciding it's genuinely missing, or the
-  // page flashes a not-found state on every hard refresh.
   let body: React.ReactNode
   if (!label && !labelsQuery.isFetched) {
     body = <LoadingState />
@@ -133,8 +117,6 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
             </ResponsiveDialogContent>
           </ResponsiveDialog>
         )}
-        {/* Streams and messages sit side by side where both fit and stack
-            otherwise — two resource sections of the same label. */}
         <div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc((100%_-_1.5rem)/2))),1fr))] gap-6">
           <section>
             <SectionHeading>Streams</SectionHeading>
@@ -183,10 +165,6 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
         title={label?.name ?? "Label"}
       />
 
-      {/* Force the Radix viewport's display:table wrapper to block/full-width so
-          descendant `truncate` clips at the viewport instead of letting a long
-          preview line push the page wider than the screen on mobile. Matches the
-          saved/activity pages. */}
       <ScrollArea className="flex-1 [&>div>div]:!block [&>div>div]:!w-full">
         <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">{body}</main>
       </ScrollArea>
@@ -212,7 +190,6 @@ function LabelHero({
 }: {
   label: CachedLabel
   streamCount: number
-  /** `null` until the messages query settles, so the hero doesn't flash "0 messages". */
   messageCount: number | null
   canEdit: boolean
   onEdit: () => void
@@ -222,8 +199,6 @@ function LabelHero({
   return (
     <div
       className="relative overflow-hidden rounded-xl border p-5 sm:p-6"
-      // A faint wash in the label's own color so the page reads as *its* place,
-      // with the same 3px left rail the catalog cards use.
       style={{ backgroundColor: hexToRgba(label.color, 0.05), borderLeft: `3px solid ${label.color}` }}
     >
       <div className="flex items-start gap-4">
@@ -273,7 +248,6 @@ function StreamRow({
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      // Subtle staggered reveal on load — capped so a long list doesn't ripple.
       className="group flex animate-in fade-in items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40"
       style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
     >
@@ -291,7 +265,6 @@ function StreamRow({
           <p className="mt-0.5 truncate text-sm text-muted-foreground">{truncateContent(preview.content, 120)}</p>
         )}
       </div>
-      {/* Always present (no layout shift, INV-21) — only its color fades in on hover. */}
       <ChevronRight
         className="h-4 w-4 shrink-0 text-transparent transition-colors group-hover:text-muted-foreground/60"
         aria-hidden
@@ -359,10 +332,6 @@ function MessagesSection({
   return (
     <div className="divide-y overflow-hidden rounded-xl border bg-card">
       {messages.map((message) => (
-        // Each labeled message is standalone, so zero the row's internal
-        // vertical padding (which spaces stacked messages in a board card /
-        // timeline) via `surfaceClassName` and let the cell's own `py-3` own the
-        // rhythm. The origin stream rides in the item's header.
         <div key={message.id} className="px-4 py-3">
           <MessageItem
             workspaceId={workspaceId}

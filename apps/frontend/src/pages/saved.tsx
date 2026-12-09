@@ -14,8 +14,6 @@ import { SuggestedTab } from "@/components/saved/suggested-tab"
 import { PageHeaderTabs } from "@/components/layout"
 import type { SavedStatus } from "@threahq/types"
 
-// "suggested" is a view, not a saved status — it reads from a separate data
-// source (suggestions from action item memos) but lives as a fourth tab on this page.
 type SavedTab = SavedStatus | "suggested"
 
 const TABS: { value: SavedTab; label: string }[] = [
@@ -27,21 +25,12 @@ const TABS: { value: SavedTab; label: string }[] = [
 
 const VALID_TABS = new Set<string>([...SAVED_STATUSES, "suggested"])
 
-/**
- * Route is `/w/:workspaceId/saved/:tab?` — bare `/saved` renders the default
- * Saved tab; `/saved/suggested`, `/saved/done`, `/saved/archived` render the
- * others. Refreshes, back/forward, and shared links all land on the same view
- * (INV-59). Unknown tab segments redirect to the default so typos don't render
- * a blank page.
- */
 export function SavedPage() {
   const { workspaceId, tab: tabParam } = useParams<{ workspaceId: string; tab?: string }>()
 
   if (!workspaceId) return null
 
   if (tabParam === "saved") {
-    // The default tab uses the unsegmented URL — canonicalise so we don't
-    // have two URLs for the same view.
     return <Navigate to={`/w/${workspaceId}/saved`} replace />
   }
   if (tabParam !== undefined && !VALID_TABS.has(tabParam)) {
@@ -61,8 +50,6 @@ interface InnerProps {
 function SavedPageInner({ workspaceId, tab }: InnerProps) {
   const suggestedCount = useSuggestedCount(workspaceId)
 
-  // Tabs are navigation — rendered as <a> so cmd-click / context menu work
-  // (INV-40). The Tabs primitive keeps the active-state styling via `value`.
   const tabHref = (next: SavedTab) => (next === "saved" ? `/w/${workspaceId}/saved` : `/w/${workspaceId}/saved/${next}`)
 
   return (
@@ -101,7 +88,6 @@ function SavedPageInner({ workspaceId, tab }: InnerProps) {
   )
 }
 
-/** The saved/done/archived list — split out so the suggested view doesn't run the saved query. */
 function SavedList({ workspaceId, tab }: { workspaceId: string; tab: SavedStatus }) {
   const { items, isLoading } = useSavedList(workspaceId, tab)
   const updateMutation = useUpdateSaved(workspaceId)

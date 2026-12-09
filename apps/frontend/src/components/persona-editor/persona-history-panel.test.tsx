@@ -56,8 +56,6 @@ beforeEach(() => {
   )) as unknown as typeof editorModule.EditorActionBar
   spyOnExport(editorModule, "EditorActionBar").mockReturnValue(MockEditorActionBar)
 
-  // Resolve revision authors to a stable name so the row's "who" is asserted
-  // without seeding the dexie-backed workspace store.
   const actorLookup = {
     getActorName: (id: string | null) => (id === "usr_alice" ? "Alice" : "Someone"),
     getActorInitials: () => "A",
@@ -97,9 +95,6 @@ function defaults(): PersonaResolvedConfig {
   }
 }
 
-// A workspace already customized to v2 (tone + model), so the panel's OCC token
-// (overrideUpdatedAt) is non-null and a restore asserts against it. Only editable
-// built-in fields appear in the patch (identity/prompt are locked).
 function config(): PersonaConfigResponse {
   const d = defaults()
   const overridePatch = { tonePreset: "warm" as const, model: "openrouter:anthropic/claude-opus-4.8" }
@@ -143,8 +138,6 @@ function makeClient() {
   return queryClient
 }
 
-/** Drives the form off the config cache exactly like the page, so a restore's
- *  cache write re-seeds the form (the real reconcile path). */
 function Harness() {
   const { data } = usePersonaConfig(WS, PERSONA)
   if (!data) return null
@@ -187,7 +180,6 @@ describe("PersonaHistoryPanel", () => {
     const user = userEvent.setup()
     renderEditor(makeClient())
 
-    // v2's model is Opus.
     expect(within(screen.getByRole("combobox", { name: "Model" })).getByText("Claude Opus 4.8")).toBeInTheDocument()
 
     const dialog = await openHistory(user)
@@ -198,7 +190,6 @@ describe("PersonaHistoryPanel", () => {
     await waitFor(() =>
       expect(restore).toHaveBeenCalledWith(WS, PERSONA, "acrev_1", { expectedUpdatedAt: "2026-07-11T02:00:00Z" })
     )
-    // Cache write → harness re-render → form reconciles to v1 (model back to default).
     await waitFor(() => expect(screen.getByText("Claude Sonnet 4.6")).toBeInTheDocument())
   })
 
@@ -213,8 +204,6 @@ describe("PersonaHistoryPanel", () => {
     const user = userEvent.setup()
     renderEditor(makeClient())
 
-    // Local edits present: a restore 409 keeps them and surfaces the banner,
-    // exactly like Save's conflict path (a pristine form silently adopts).
     await user.click(screen.getByRole("checkbox", { name: "Web search" }))
 
     const dialog = await openHistory(user)

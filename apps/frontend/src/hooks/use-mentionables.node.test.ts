@@ -2,14 +2,6 @@ import { describe, it, expect } from "vitest"
 import { filterMentionables, filterBroadcastMentions } from "./use-mentionables"
 import type { Mentionable } from "@/components/editor/triggers/types"
 
-/**
- * Note: useMentionables hook tests require full ServicesProvider context
- * which is complex to set up. The hook combines data from useWorkspaceBootstrap
- * with broadcast mentions. The core logic is tested via filterMentionables below.
- *
- * Integration testing of useMentionables is covered by E2E tests.
- */
-
 describe("filterMentionables", () => {
   const mentionables: Mentionable[] = [
     { id: "usr_1", slug: "alice", name: "Alice Smith", type: "user" },
@@ -33,7 +25,6 @@ describe("filterMentionables", () => {
 
   it("should rank prefix matches above mid-word substring matches", () => {
     const withMidWordMatch: Mentionable[] = [
-      // Defined first and matches "ali" only mid-word; the prefix match must win.
       { id: "usr_9", slug: "natalie", name: "Natalie Doe", type: "user" },
       { id: "usr_1", slug: "alice", name: "Alice Smith", type: "user" },
     ]

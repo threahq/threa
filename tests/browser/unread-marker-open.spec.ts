@@ -9,15 +9,6 @@ import {
   expandCollapsedSidebarSections,
 } from "./helpers"
 
-/**
- * Open-at-unread-marker (unreadOpenPosition: "marker"): a stream with unreads
- * opens WITH the first painted frame already at the unread divider — never a
- * tail flash followed by a visible jump up to the divider. Same settle-
- * takeover contract as the anchor restore; this was the "flicker on every
- * unread stream" report once PUSH switches stopped consuming the marker
- * decision via the restore.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 function extractIds(page: Page): { workspaceId: string; streamId: string } {
@@ -51,7 +42,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
   await createChannel(ownerPage, `marker-${testId}`)
   const { workspaceId, streamId } = extractIds(ownerPage)
 
-  // The viewer opens at the unread marker.
   await expectApiOk(
     await ownerPage.request.patch(`/api/workspaces/${workspaceId}/preferences`, {
       data: { unreadOpenPosition: "marker" },
@@ -59,7 +49,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
     "Set marker preference"
   )
 
-  // Owner seeds some history they have READ (they are viewing the channel).
   await seedFrom(ownerPage, workspaceId, streamId, 10, prefix)
   await expect(
     ownerPage
@@ -68,11 +57,9 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
       .filter({ hasText: `${prefix} msg-010` })
   ).toBeVisible({ timeout: 20000 })
 
-  // Navigate away so the unreads below arrive while not viewing.
   await ownerPage.goto(`/w/${workspaceId}/drafts`)
   await expect(ownerPage).toHaveURL(new RegExp(`/w/${workspaceId}/drafts`))
 
-  // A second user joins and posts the unread run.
   const other = await loginInNewContext(browser, `marker-b-${testId}@example.com`, `Marker B ${testId}`)
   await expectApiOk(
     await other.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
@@ -84,8 +71,6 @@ async function setUpUnreadChannel(browser: Browser, ownerPage: Page, unreadCount
     await other.page.request.post(`/api/workspaces/${workspaceId}/streams/${streamId}/join`, { data: {} }),
     "Second user joins the channel"
   )
-  // The join's write authority can lag the join response by a beat under
-  // parallel load — poll the first unread post until it lands, then seed.
   await expect
     .poll(
       async () =>
@@ -198,11 +183,8 @@ test.describe("Unread marker open", () => {
     const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page)
     await page.setViewportSize({ width: 1024, height: 500 })
 
-    // The switch under test: from /drafts into the unread channel.
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
 
-    // The unread divider ("New" marker) must end up near the viewport top,
-    // with the first unread message visible right below it — and hold there.
     const divider = page.getByText("New", { exact: true }).first()
     const firstUnread = page
       .getByRole("main")
@@ -210,8 +192,6 @@ test.describe("Unread marker open", () => {
       .filter({ hasText: `${prefix}-unread msg-001` })
       .first()
     await expect(firstUnread).toBeVisible({ timeout: 20000 })
-    // Visible behind the settle mask while the landing positions it (INV-70); the hold below is about the
-    // revealed frame.
     await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
 
     const scroller = page.locator("[data-suppress-pull-refresh]")
@@ -228,8 +208,6 @@ test.describe("Unread marker open", () => {
       )
       .toBeLessThan(200)
 
-    // The tail must NOT be on screen (we are parked at the divider, 25
-    // messages above the newest).
     const lastMsg = page
       .getByRole("main")
       .locator(".message-item")
@@ -242,8 +220,6 @@ test.describe("Unread marker open", () => {
       )
     }
 
-    // And it holds: the divider position is stable over the next second (the
-    // detached viewport guard owns it; late reflows must not slide the view).
     const posA = await firstUnread.boundingBox()
     await page.waitForTimeout(1000)
     const posB = await firstUnread.boundingBox()
@@ -256,8 +232,6 @@ test.describe("Unread marker open", () => {
   })
 
   test("should paint at the divider when the open waited for the conversation list", async ({ page, browser }) => {
-    // The rows are in before the scroller mounts: the open is held for a
-    // conversation list this device never saved and the server answers late.
     const conversationList = /\/api\/workspaces\/[^/]+\/streams\/[^/]+\/conversations(\?|$)/
     await page.route(conversationList, (route) => route.abort())
     const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page)
@@ -318,10 +292,6 @@ test.describe("Unread marker open", () => {
     page,
     browser,
   }) => {
-    // INV-70's fallthrough: a persisted reading anchor whose row is no longer
-    // in the loaded window must not consume the landing — the resolver falls
-    // through to the marker in the SAME decision. A bogus anchor id makes the
-    // staleness deterministic.
     const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page)
     await page.setViewportSize({ width: 1024, height: 500 })
 

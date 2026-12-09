@@ -68,12 +68,6 @@ describe("computeTimelineLoadState", () => {
   })
 
   it("keeps a skeleton (never 'No messages yet') when IDB is empty and the socket-gated bootstrap has not answered", () => {
-    // The reported bug: open a stream from a push notification on a cold PWA.
-    // The bootstrap query is `enabled: false` until the socket connects, so it
-    // reports not-loading. The old contract read that as "bootstrap not
-    // loading => stream confirmed empty" and rendered "No messages yet" for a
-    // stream with thousands of messages, stuck until a hard refresh.
-    // bootstrapSettled stays false until the bootstrap actually answers.
     expect(
       computeTimelineLoadState({
         idbResolved: true,
@@ -98,12 +92,6 @@ describe("computeTimelineLoadState", () => {
 
 describe("getRenderableEvents", () => {
   it("renders the full cached set rather than nothing when the floor would hide every event", () => {
-    // Offline-first invariant: IDB has the stream's events and useLiveQuery
-    // delivered them, but a freshly-fetched bootstrap floor landed above the
-    // entire stale cached window before useLiveQuery re-emitted the bootstrap
-    // writes. filterEventsForDisplay alone strips everything and the timeline
-    // commits to a permanent blank scroll area. getRenderableEvents must keep
-    // the cached events visible until the background refresh widens the window.
     const cached = [{ sequence: "10" }, { sequence: "20" }, { sequence: "30" }]
     expect(getRenderableEvents(cached, 100n)).toBe(cached)
   })
@@ -219,7 +207,6 @@ describe("useEvents live-tail jump bridge", () => {
     }
   }
 
-  // Rows exist only under this describe's workspace; any other workspace reads an empty cache.
   function cachedRowsFor(rowsByStream: Record<string, CachedEvent[]>) {
     return (requestedWorkspaceId: string, requestedStreamId: string | undefined) =>
       requestedWorkspaceId === workspaceId && requestedStreamId ? (rowsByStream[requestedStreamId] ?? []) : []
@@ -482,7 +469,6 @@ describe("bounded timeline read from the events hook's window", () => {
     await seed(400)
     const tailFloor = 301
 
-    // The window floor drops one 50-event page: only the prefix range moves.
     const prefixBefore = await loadStreamPrefix("ws_1", STREAM, 200, tailFloor)
     const tailBefore = await loadStreamTail("ws_1", STREAM, tailFloor, null)
     const prefixAfter = await loadStreamPrefix("ws_1", STREAM, 150, tailFloor)

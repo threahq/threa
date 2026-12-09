@@ -3,17 +3,10 @@ import type { GalleryItem } from "@/components/image-gallery"
 import { buildPendingGalleryItem, uploadGalleryType } from "./upload-preview"
 import { isPendingGalleryId } from "./pending-gallery-id"
 
-// One representative uploaded file per gallery type — keyed on GalleryItem["type"]
-// so adding a new gallery type is a COMPILE error here until someone decides
-// whether an uploaded file previews as it (a fixture) or can never be one (null).
-// This is the drift guard: the composer's previewable set can't fall behind the
-// gallery's renderable set without failing this file.
 const FIXTURE_BY_TYPE: Record<GalleryItem["type"], { mimeType: string; filename: string } | null> = {
   image: { mimeType: "image/png", filename: "shot.png" },
   video: { mimeType: "video/mp4", filename: "clip.mp4" },
-  // Link-preview iframe — no attachment bytes, so it can never come from an upload.
   "video-embed": null,
-  // Opens in the gallery only from a sent message; an upload keeps its plain chip.
   audio: null,
   pdf: { mimeType: "application/pdf", filename: "report.pdf" },
   markdown: { mimeType: "text/markdown", filename: "notes.md" },

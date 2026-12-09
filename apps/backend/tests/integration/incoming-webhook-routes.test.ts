@@ -30,7 +30,6 @@ describe("bot webhook management routes", () => {
   let admin: User
   let member: User
 
-  /** Runs the same middleware/handler chain the route registers. */
   async function call(
     handler: (req: Request, res: Response) => Promise<void>,
     user: User,

@@ -1,5 +1,3 @@
--- Per-device session tracking for push notification suppression.
--- A "session" represents an active socket connection with periodic heartbeats.
 CREATE TABLE IF NOT EXISTS user_sessions (
   id             TEXT PRIMARY KEY,
   workspace_id   TEXT NOT NULL,

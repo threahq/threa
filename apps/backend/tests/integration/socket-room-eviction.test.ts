@@ -31,7 +31,6 @@ import {
 const testRunId = Math.random().toString(36).slice(2, 8)
 const roomOf = (workspaceId: string, streamId: string) => `ws:${workspaceId}:stream:${streamId}`
 
-/** Resolves once the server has written every frame it sent this socket before the ping. */
 function serverHasProcessed(socket: Socket): Promise<void> {
   return new Promise((resolve) => socket.emit("health:ping", () => resolve()))
 }
@@ -56,7 +55,6 @@ async function setup(label: string) {
   const ownerSocket = createSocket(owner)
   const otherSocket = createSocket(other)
   await Promise.all([connectSocket(ownerSocket), connectSocket(otherSocket)])
-  // As the app does on open: the workspace room seats each socket in its user room too.
   expect({
     owner: await joinAck(ownerSocket, `ws:${ws.id}`),
     other: await joinAck(otherSocket, `ws:${ws.id}`),
@@ -64,11 +62,6 @@ async function setup(label: string) {
   return { owner, other, otherUser, workspaceId: ws.id, ownerSocket, otherSocket }
 }
 
-/**
- * Sends a message after the revocation. Outbox events broadcast in order and each
- * eviction finishes before the next event, so once the owner holds the message, a socket
- * still seated in the room would hold it too.
- */
 async function ownerSends(ownerSocket: Socket, otherSocket: Socket, send: () => Promise<unknown>, eventType: string) {
   const ownerSaw = nextEvent(ownerSocket, eventType)
   await send()
@@ -174,7 +167,6 @@ describe("socket room eviction on lost access", () => {
         other: await joinAck(otherSocket, roomOf(workspaceId, channel.id)),
       }).toEqual({ owner: { ok: true }, other: { ok: true } })
 
-      // The HTTP route removes through the control plane, which the test server has none of.
       await new WorkspaceService(pool, {} as AvatarService, {} as ThreaQueueManager).removeUser(
         workspaceId,
         otherUser.id
@@ -219,7 +211,6 @@ describe("socket room eviction on lost access", () => {
       }).toEqual({ channel: { ok: true }, owner: { ok: true }, other: { ok: true } })
 
       expect((await removeStreamMember(owner, workspaceId, channel.id, otherUser.id)).status).toBe(204)
-      // The removal's own broadcast reaches the member; once it has, its eviction has run.
       await ownerSends(
         ownerSocket,
         otherSocket,

@@ -48,7 +48,6 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
     queryKey: ["bots", workspaceId, botId],
     queryFn: () => botsApi.get(workspaceId, botId),
   })
-  // The prefix covers this bot's own query and every bot list.
   const invalidateBots = () => void queryClient.invalidateQueries({ queryKey: ["bots", workspaceId] })
 
   const [editing, setEditing] = useState(false)

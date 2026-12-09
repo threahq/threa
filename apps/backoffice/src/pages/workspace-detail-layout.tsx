@@ -9,12 +9,6 @@ import { ApiError } from "@/api/client"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { cn } from "@/lib/utils"
 
-/**
- * Shell for `/workspaces/:id/*`. Fetches the workspace once at the layout level so
- * every tab can read it from the cache, and renders the header + tab nav. Per
- * INV-59 the active tab is derived from the URL path segment, not from local
- * state — refresh and shared links land users on the same tab.
- */
 export function WorkspaceDetailLayout() {
   const { id } = useParams<{ id: string }>()
   const query = useQuery({
@@ -26,8 +20,6 @@ export function WorkspaceDetailLayout() {
     enabled: !!id,
   })
 
-  // Backoffice config is loaded here so the overview tab can render external-id
-  // links without re-fetching. Cached forever — config rarely changes.
   const configQ = useQuery({
     queryKey: backofficeKeys.config,
     queryFn: getBackofficeConfig,

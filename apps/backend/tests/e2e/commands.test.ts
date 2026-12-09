@@ -1,10 +1,3 @@
-/**
- * E2E tests for slash command visibility.
- *
- * Verifies that command events (dispatched, completed, failed) are only
- * visible to the user who dispatched them, not other channel members.
- */
-
 import { describe, test, expect } from "bun:test"
 import { BotInvocationCapabilities, BotTraits, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import {
@@ -29,37 +22,29 @@ const testEmail = (name: string) => `${name}-${testRunId}@test.com`
 
 describe("Command Visibility E2E", () => {
   test("command events are only visible to the command author via bootstrap", async () => {
-    // Setup: Create two users in the same workspace and channel
     const clientA = new TestClient()
     const clientB = new TestClient()
 
     const userA = await loginAs(clientA, testEmail("cmd-vis-a"), "User A")
     await loginAs(clientB, testEmail("cmd-vis-b"), "User B")
 
-    // User A creates workspace and channel
     const workspace = await createWorkspace(clientA, `Cmd Vis WS ${testRunId}`)
     const channel = await createChannel(clientA, workspace.id, `cmd-vis-${testRunId}`, "public")
 
-    // User B joins workspace and channel
     await joinWorkspace(clientB, workspace.id)
     await joinStream(clientB, workspace.id, channel.id)
 
-    // User A dispatches a command. Args resolve to nothing, so execution will
-    // emit command_failed — these tests assert on the dispatch event only.
     const cmdResult = await dispatchCommand(clientA, workspace.id, channel.id, "/invite @ghost")
     expect(cmdResult).toMatchObject({ success: true, command: "invite", args: "@ghost" })
 
-    // User A fetches bootstrap - should see command_dispatched event
     const bootstrapA = await getBootstrap(clientA, workspace.id, channel.id)
     const eventTypesA = bootstrapA.events.map((e) => e.eventType)
     expect(eventTypesA).toContain("command_dispatched")
 
-    // Verify the command event has correct actor (workspace user ID)
     const userIdA = await getUserId(clientA, workspace.id, userA.id)
     const cmdEventA = bootstrapA.events.find((e) => e.eventType === "command_dispatched")
     expect(cmdEventA?.actorId).toBe(userIdA)
 
-    // User B fetches bootstrap - should NOT see command events
     const bootstrapB = await getBootstrap(clientB, workspace.id, channel.id)
     const eventTypesB = bootstrapB.events.map((e) => e.eventType)
     expect(eventTypesB).not.toContain("command_dispatched")
@@ -80,22 +65,18 @@ describe("Command Visibility E2E", () => {
     await joinWorkspace(clientB, workspace.id)
     await joinStream(clientB, workspace.id, channel.id)
 
-    // Both users dispatch commands
     const cmdA = await dispatchCommand(clientA, workspace.id, channel.id, "/invite @ghost-a")
     const cmdB = await dispatchCommand(clientB, workspace.id, channel.id, "/invite @ghost-b")
 
-    // Resolve workspace user IDs for comparison
     const userIdA = await getUserId(clientA, workspace.id, userA.id)
     const userIdB = await getUserId(clientB, workspace.id, userB.id)
 
-    // User A's bootstrap should only show their command
     const bootstrapA = await getBootstrap(clientA, workspace.id, channel.id)
     const cmdEventsA = bootstrapA.events.filter((e) => e.eventType === "command_dispatched")
     expect(cmdEventsA.length).toBe(1)
     expect(cmdEventsA[0].actorId).toBe(userIdA)
     expect((cmdEventsA[0].payload as { commandId: string }).commandId).toBe(cmdA.commandId)
 
-    // User B's bootstrap should only show their command
     const bootstrapB = await getBootstrap(clientB, workspace.id, channel.id)
     const cmdEventsB = bootstrapB.events.filter((e) => e.eventType === "command_dispatched")
     expect(cmdEventsB.length).toBe(1)
@@ -146,9 +127,6 @@ async function createLinkedPiSession(
     throw new Error(`Create runtime session failed: ${JSON.stringify(session.data)}`)
   }
 
-  // Advertise session-control capabilities. /bot-runtime/sessions does not set
-  // capabilities on its own, so the availability service won't surface
-  // session-control commands until presence has been heartbeated.
   const presence = await botApiPost(client, workspaceId, "/bot-runtime/presence", apiKey, {
     runtimeKind: "pi-local",
     instanceId,
@@ -228,17 +206,14 @@ describe("Stream-scoped Pi session-control commands", () => {
       retired: [],
     })
 
-    // /thinking suggestions reflect the runtime's advertised levels, not a backend-hardcoded list.
     const thinkingCommand = linkedCommands.find((c) => c.name === "thinking")
     const thinkingSuggestions = thinkingCommand?.args?.find((a) => a.name === "level")?.suggestions
     expect(thinkingSuggestions?.map((s) => s.value)).toEqual(["off", "minimal", "low", "medium", "high"])
 
-    // /model suggestions reflect the runtime's advertised model list.
     const modelCommand = linkedCommands.find((c) => c.name === "model")
     const modelSuggestions = modelCommand?.args?.find((a) => a.name === "model")?.suggestions
     expect(modelSuggestions?.map((s) => s.value)).toEqual(["anthropic/claude-sonnet-4-6", "openai/gpt-5-high"])
 
-    // /spawn suggestions reflect the runtime's advertised spawn runtimes.
     const spawnCommand = linkedCommands.find((c) => c.name === "spawn")
     const spawnSuggestions = spawnCommand?.args?.find((a) => a.name === "runtime")?.suggestions
     expect(spawnSuggestions).toEqual([
@@ -262,8 +237,6 @@ describe("Stream-scoped Pi session-control commands", () => {
       },
     ])
 
-    // A /spawn naming no runtime lands on the desk's own, so its overrides open
-    // with that runtime's lists — Pi's here, not the Claude row's.
     expect(spawnCommand?.args?.find((a) => a.name === "/model")?.suggestions).toEqual([
       { value: "openai-codex/gpt-5.6-luna", label: "GPT-5.6 Luna" },
     ])
@@ -272,9 +245,6 @@ describe("Stream-scoped Pi session-control commands", () => {
       { value: "medium" },
     ])
 
-    // Claim polling doubles as a lightweight heartbeat with only runtimeSessionId.
-    // It must not erase the richer session-control capability advertisement from
-    // the explicit presence heartbeat, or slash commands disappear between polls.
     const claim = await botApiPost(client, workspace.id, "/bot-invocations/claim", linked.apiKey, {
       runtimeKind: "pi-local",
       instanceId: linked.instanceId,
@@ -304,15 +274,12 @@ describe("Stream-scoped Pi session-control commands", () => {
     const afterDowngradeNames = afterDowngradeBootstrap.commands?.map((c) => c.name) ?? []
     expect(afterDowngradeNames).not.toContain("model")
 
-    // A separate scratchpad with no active Pi runtime should not expose
-    // session-control commands.
     const scratchpad = await createScratchpad(client, workspace.id, "off")
     const unlinkedBootstrap = await getBootstrap(client, workspace.id, scratchpad.id)
     const unlinkedNames = unlinkedBootstrap.commands?.map((c) => c.name) ?? []
     expect(unlinkedNames).not.toContain("compact")
     expect(unlinkedNames).not.toContain("thinking")
 
-    // Channels keep /invite but never offer session-control commands.
     const channel = await createChannel(client, workspace.id, `pi-cmd-${testRunId}`, "public")
     const channelBootstrap = await getBootstrap(client, workspace.id, channel.id)
     const channelNames = channelBootstrap.commands?.map((c) => c.name) ?? []

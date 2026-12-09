@@ -55,7 +55,6 @@ describe("AccessLogService round-trip", () => {
     })
     expect(byActor[0].id).toMatch(/^acc_/)
 
-    // Different workspace must not see the row.
     const otherWs = await service.listByActor({ workspaceId: "ws_other", actorId: actor })
     expect(otherWs).toHaveLength(0)
   })
@@ -102,7 +101,6 @@ describe("AccessLogService round-trip", () => {
     })
     expect(touchedMemo).toHaveLength(1)
 
-    // Wrong workspace scope returns nothing even though the subject matches.
     const wrongWs = await service.listBySubject({
       workspaceId: "ws_other",
       subjectType: "message",
@@ -147,8 +145,6 @@ describe("access_log partition lifecycle", () => {
   }
 
   test("dropExpiredMonthlyPartitions removes only expired matching-pattern partitions", async () => {
-    // An old partition (2 years back) that must be dropped, and a look-alike
-    // non-partition table that must survive the strict name-pattern guard.
     const oldMonth = new Date()
     oldMonth.setUTCFullYear(oldMonth.getUTCFullYear() - 2)
     const oldName = monthlyPartitionName("access_log", oldMonth)
@@ -175,9 +171,6 @@ describe("access_log partition lifecycle", () => {
   })
 
   test("an inserted row routes into the correct monthly partition", async () => {
-    // One controlled timestamp for both the insert and the expected partition
-    // name — mid-current-UTC-month so the row lands in a seeded partition and
-    // the assertion can't straddle a month boundary (PG now() vs JS new Date()).
     const nowUtc = new Date()
     const occurredAt = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 15, 12))
     await pool.query(

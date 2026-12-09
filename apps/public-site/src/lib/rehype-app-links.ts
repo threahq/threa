@@ -7,13 +7,6 @@ interface HastNode {
   children?: HastNode[]
 }
 
-/**
- * Turns the guide's `app:` hrefs into chips that open the Threa app. The site
- * holds no workspace id, so every chip points at the app's `/go/<place>` route,
- * which opens the place in the reader's own workspace.
- * An href the app would not recognise fails the build instead of shipping a
- * dead link.
- */
 export function rehypeAppLinks({ appUrl }: { appUrl: string }) {
   const visit = (node: HastNode): void => {
     const href = node.type === "element" && node.tagName === "a" ? node.properties?.href : undefined

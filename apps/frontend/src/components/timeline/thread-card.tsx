@@ -14,17 +14,10 @@ import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 
 export interface ThreadCardDraft {
-  /** One-line plain text of the viewer's unsent reply. "" when there is nothing
-   *  renderable (attachment-only, or a sealed body this device can't read). */
   preview: string
-  /** Files on the draft. With no body text they name the row ("1 attachment"),
-   *  so an attachment-only reply reads the same here as in every other draft
-   *  list; only a row with neither drops the snippet entirely. */
   attachmentCount: number
 }
 
-/** The card's header label. Zero replies is a real state: the thread stream
- *  exists — a `/spawn` session is attached to it — and nothing is posted yet. */
 function replyCountLabel(replyCount: number): ReactNode {
   if (replyCount === 0) return "No replies yet"
   return (
@@ -34,8 +27,6 @@ function replyCountLabel(replyCount: number): ReactNode {
   )
 }
 
-/** What the draft-only card shows under its header: the body text, else the file
- *  count, else nothing (a sealed body this device can't read). */
 function draftSnippet(draft: ThreadCardDraft): string {
   if (draft.preview) return draft.preview
   return draft.attachmentCount > 0 ? draftEmptyBodyLabel(draft.attachmentCount) : ""
@@ -43,49 +34,16 @@ function draftSnippet(draft: ThreadCardDraft): string {
 
 interface ThreadCardProps {
   replyCount: number
-  /** The panel the card opens: the thread, or the draft reply panel before one exists. */
   panelId: string
   workspaceId: string
   summary?: ThreadSummary
-  /**
-   * The viewer's unsent reply draft in this thread. With replies it appends a
-   * muted "Draft" token after the timestamp; at `replyCount === 0` it is the
-   * whole card (there is nothing else to show) and `panelId` is the draft
-   * reply panel.
-   */
   draft?: ThreadCardDraft | null
-  /**
-   * Render a pulsing gold dot next to the reply count when a session is
-   * actively producing content in this thread. Lets the card stay mounted
-   * across the session lifecycle instead of being swapped in and out with a
-   * separate activity pill (which caused layout shift when a thread was
-   * created mid-session).
-   */
   isActive?: boolean
-  /**
-   * When rendered inside `ThreadSlot`, the slot owns the gold left-line so
-   * that it can persist across pill→card transitions and animate growth.
-   * The card suppresses its own `before:` line in that case.
-   */
   ownsLeftLine?: boolean
-  /**
-   * The timeline this card sits in is archived (itself or through an
-   * ancestor), so the thread is sealed even when its own row is live.
-   */
   hostArchived?: boolean
   className?: string
 }
 
-/**
- * Compact thread preview card with a gold "Ariadne's thread" left-line,
- * participant avatar stack, and latest-reply snippet. Acts as the thread
- * entry tap target on both desktop and mobile.
- *
- * Preview text routes through `truncateContent()` (→ `stripMarkdownToInline`)
- * so raw markdown from `contentMarkdown` never ships as literal syntax to
- * users (INV-60). The draft snippet needs no stripping — it is projected from
- * the composer's `contentJson`, never markdown.
- */
 export function ThreadCard({
   replyCount,
   panelId,
@@ -104,8 +62,6 @@ export function ThreadCard({
   const draftSnippetText = draft ? draftSnippet(draft) : ""
   const replyLabel = replyCountLabel(replyCount)
   const participants = summary?.participants ?? []
-  // Sealed threads stay in the timeline, greyed and still openable: the thread
-  // is read-only, not gone.
   const { getPanelUrl } = usePanel()
   const archived = hostArchived || !!summary?.archivedAt
   const labelTone = archived ? "text-muted-foreground" : "text-primary"
@@ -117,8 +73,6 @@ export function ThreadCard({
       className={cn(
         "group/thread relative flex flex-col gap-1 rounded-md py-1.5 pl-3 pr-2",
         ownsLeftLine && "mt-2",
-        // 2px gold thread line that extends up into the message gap — Ariadne's literal thread.
-        // Suppressed when ThreadSlot owns the line so there's no double-draw.
         ownsLeftLine &&
           "before:content-[''] before:absolute before:left-0 before:top-[-4px] before:bottom-1 before:w-[2px] before:rounded-full",
         ownsLeftLine && (archived ? "before:bg-muted-foreground/40" : "before:bg-primary/70 hover:before:bg-primary"),

@@ -32,12 +32,6 @@ function parseRangeAttribute(raw: string | null): ContentRange | null {
   return to > from ? { from, to } : null
 }
 
-/**
- * The reference pin both pointer nodes carry: which revision of the source the
- * node points at (`version`), and which span of that revision (`range`). Shared
- * between `quoteReply` and `sharedMessage` so a copy-paste round-trip through
- * HTML reads the pin the same way for both.
- */
 export const referencePinAttributes = {
   version: {
     default: null,

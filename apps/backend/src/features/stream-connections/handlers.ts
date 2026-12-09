@@ -26,7 +26,6 @@ import type { StreamConnectionWriteService } from "./write"
 declare global {
   namespace Express {
     interface Request {
-      /** Set on another region's bridge call once it names its workspace. */
       bridgeCaller?: { workspaceId: string; connectionId: string }
     }
   }
@@ -87,7 +86,6 @@ export function createStreamConnectionHandlers({ streamConnectionService }: Depe
       res.json({ connection })
     },
 
-    /** The invite page's workspace picker: answers with the same refusals accept would. */
     async canAccept(req: Request, res: Response) {
       await streamConnectionService.assertCanAccept({ workspaceId: req.workspaceId!, userId: req.user!.id })
       res.status(204).send()
@@ -108,7 +106,6 @@ export function createStreamConnectionHandlers({ streamConnectionService }: Depe
       res.json(await streamConnectionService.describeChannel(query))
     },
 
-    /** Control-plane fan-out: the full current state, so replays are idempotent. */
     async sync(req: Request, res: Response) {
       const snapshot = validateRequest(streamConnectionSnapshotSchema, req.body)
       await streamConnectionService.applySnapshot(snapshot)
@@ -136,7 +133,6 @@ interface BridgeDependencies {
   streamConnectionWriteService: StreamConnectionWriteService
 }
 
-/** Another region's calls about a shared channel: the partner's reads and writes on a channel this workspace hosts, the host's pokes, and either end's profile reads and pokes. */
 export function createStreamConnectionBridgeHandlers({
   streamConnectionExportService,
   streamConnectionImportService,
@@ -335,7 +331,6 @@ export function createStreamConnectionBridgeHandlers({
         ...params,
         callerWorkspaceId: identifyCaller(req, params.connectionId),
       })
-      // Every shared-channel change sends one and it carries no data, so only a refusal earns a row.
       res.locals.auditSkip = true
       res.status(204).end()
     },
@@ -346,14 +341,12 @@ export function createStreamConnectionBridgeHandlers({
         ...params,
         callerWorkspaceId: identifyCaller(req, params.connectionId),
       })
-      // Like a pull poke, it carries no data, so only a refusal earns a row.
       res.locals.auditSkip = true
       res.status(204).end()
     },
   }
 }
 
-/** The workspace the request names itself as, recorded as the access log's actor. */
 function identifyCaller(req: Request, connectionId: string): string {
   const workspaceId = req.get(BRIDGE_WORKSPACE_HEADER)
   if (!workspaceId) throw connectionNotFound()

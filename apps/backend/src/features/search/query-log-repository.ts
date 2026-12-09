@@ -84,11 +84,6 @@ export const SearchQueryLogRepository = {
     `)
   },
 
-  /**
-   * Last click wins. The row must belong to the same workspace and user (INV-8)
-   * and the target must be one of the row's own results, so a click can never
-   * attribute an id the search did not return.
-   */
   async recordClick(
     db: Querier,
     params: { workspaceId: string; userId: string; id: string; kind: SearchClickKind; targetId: string }
@@ -104,7 +99,6 @@ export const SearchQueryLogRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Exists solely for INV-68 integration readback of the real statements; no route exposes it. */
   async listForUser(db: Querier, workspaceId: string, userId: string, limit: number): Promise<SearchQueryLogRow[]> {
     const result = await db.query<SearchQueryLogDbRow>(sql`
       SELECT id, workspace_id, user_id, query, params, mode, ranking, result_ids,

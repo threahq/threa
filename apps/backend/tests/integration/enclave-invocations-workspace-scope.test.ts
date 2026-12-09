@@ -94,7 +94,6 @@ describe("Enclave invocations workspace scope (INV-8)", () => {
     wrapCt: Buffer.from("ct").toString("base64"),
   })
 
-  // A wrap row stamped with one workspace under a stream id another workspace's invocation points at.
   async function insertForeignWrap(wrapWorkspaceId: string, targetStreamId: string, gen: number, keyId: string) {
     await StreamE2eKeyWrapsRepository.insertMany(pool, [wrapRow(wrapWorkspaceId, targetStreamId, gen, keyId)])
   }

@@ -4,22 +4,6 @@ import type { Persona } from "../../persona-repository"
 import type { StreamContext } from "../../context-builder"
 import { buildSystemPrompt, SYSTEM_PROMPT_INPUT_STABILITY, type SystemPromptInputs } from "./system-prompt"
 
-/**
- * The structural guard for the prompt's cache split.
- *
- * Per-turn content leaking into the cached half has shipped four times, and
- * every time it was invisible: the prompt is still correct, every test still
- * passes, and the only symptom is a cache hit rate that never materialises.
- * Each previous fix added an assertion for the specific section that leaked,
- * which is why the next one was missed too.
- *
- * This test is driven by `SYSTEM_PROMPT_INPUT_STABILITY` instead. Because that
- * table is `Record<keyof SystemPromptInputs, …>`, a new input cannot be added
- * without classifying it, and every input classified `turn` is proven here to
- * stay out of the cached half. The failure mode is a build error or a failing
- * test, not a silent cost regression.
- */
-
 const SENTINEL = "__PER_TURN_SENTINEL__"
 
 const persona: Persona = {
@@ -76,11 +60,6 @@ const BASE: SystemPromptInputs = {
   selfKnowledge: { sealed: false, access: "user_full_access", memoryCapture: "on", subagentModel: null },
 }
 
-/**
- * A value carrying the sentinel, shaped for each per-turn input. Keyed by input
- * name so a newly-classified `turn` input fails here until it is given one —
- * the table alone cannot know what a valid value looks like.
- */
 const PER_TURN_SENTINEL_VALUES: Record<string, Partial<SystemPromptInputs>> = {
   purpose: { purpose: { kind: "mention" }, mentionerName: SENTINEL },
   mentionerName: { purpose: { kind: "mention" }, mentionerName: SENTINEL },
@@ -98,7 +77,6 @@ const PER_TURN_SENTINEL_VALUES: Record<string, Partial<SystemPromptInputs>> = {
       updatedAt: "2026-01-01T00:00:00.000Z",
     } satisfies UserPreferences,
   },
-  // Layout is the one free-text slot in the rendered line, so it carries the sentinel.
   deviceContext: { deviceContext: { layout: SENTINEL as never, os: "android", installed: true, openDocIds: [] } },
   followUp: {
     purpose: { kind: "follow_up", followUpId: "fup_1" },
@@ -126,16 +104,11 @@ describe("system prompt cache stability", () => {
 
       const built = buildSystemPrompt({ ...BASE, ...overrides })
 
-      // Present somewhere — otherwise the assertion below passes vacuously and
-      // the guard silently stops guarding.
       expect(built.stable + built.volatile).toContain(SENTINEL)
       expect(built.stable).not.toContain(SENTINEL)
     })
   }
 
-  // `context` is the one `mixed` input: stream metadata is conversation-scoped,
-  // `context.temporal` is per-turn. Asserted directly since the table cannot
-  // express a per-field split.
   test("temporal grounding inside `context` never reaches the cached half", () => {
     const built = buildSystemPrompt(BASE)
 
@@ -143,8 +116,6 @@ describe("system prompt cache stability", () => {
     expect(built.volatile).toContain("## Current Time")
   })
 
-  // The property every per-turn classification exists to protect: two turns of
-  // the same conversation must produce a byte-identical cached half.
   test("the cached half is byte-identical across two fully-different turns", () => {
     const turnOne = buildSystemPrompt({
       ...BASE,

@@ -1,10 +1,7 @@
--- Generic uniqueness key for stream-level uniqueness semantics.
--- DMs use keys shaped as: dm:<member_a_id>:<member_b_id>
 
 ALTER TABLE streams
 ADD COLUMN IF NOT EXISTS uniqueness_key TEXT;
 
--- Backfill DM uniqueness keys for existing valid one-to-one DMs.
 WITH dm_members AS (
   SELECT
     s.id AS stream_id,

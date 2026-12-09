@@ -1,24 +1,3 @@
-/**
- * Memo Classifier Evaluation Suite
- *
- * Tests the knowledge-worthiness gate: does a settled conversation deserve
- * memos at all, and should existing memos be revised? Runs the production
- * MemoClassifier (INV-45) with production config (INV-44).
- *
- * ## Usage
- *
- *   bun run eval -- -s memo-classifier
- *   bun run eval -- -s memo-classifier -c news-hot-takes-001
- *   bun run eval -- -s memo-classifier -m openrouter:typesafe/jev-1.13,openrouter:openai/gpt-5.6-luna
- *
- * ## Key Evaluators
- *
- * - worthiness: Correct isKnowledgeWorthy decision?
- * - revision: Correct shouldReviseExisting decision (revision cases)?
- * - settles: Correct settlesOpenActionItem decision (cases listing open action items)?
- * - garbage-leak-rate (run-level): share of chatter classified as knowledge
- */
-
 import { isDecisionsModel } from "@threahq/agent-runtime"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { memoClassifierCases } from "./cases"
@@ -94,8 +73,6 @@ export const memoClassifierSuite: EvalSuite<MemoClassifierInput, MemoClassifierO
 
   runEvaluators: [accuracyEvaluator, garbageLeakRateEvaluator],
 
-  // The decision model first: it is what every unpinned workspace runs, which
-  // is every workspace today. The inference model is the residency-pinned path.
   defaultPermutations: [
     { model: DECISIONS_MODEL_ID },
     { model: MEMO_CLASSIFIER_MODEL_ID, temperature: MEMO_TEMPERATURES.classification },

@@ -35,10 +35,6 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
   let pool: Pool
   let nextSequence = 1n
 
-  /**
-   * A service whose memorizer captures "Price is $12" from every conversation
-   * it sees, citing `supersedes`, running `duringInference` before it answers.
-   */
   function capturing({
     supersedes = [],
     embedding,
@@ -123,7 +119,6 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     return id
   }
 
-  /** An active memo whose only source is a message posted now. */
   async function seedMemo(
     ws: string,
     author: string,
@@ -147,7 +142,6 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     return id
   }
 
-  /** A conversation whose messages are posted now, queued for capture. */
   async function queueConversation(
     ws: string,
     author: string,

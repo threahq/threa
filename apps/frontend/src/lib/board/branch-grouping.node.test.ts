@@ -175,7 +175,6 @@ describe("groupBranches", () => {
       msg("r2", "R", 4),
     ]
     const grouping = groupBranches(messages, { streams, conversation: { streamId: "R" } })
-    // Deep node T3 (relative depth 3) is capped at displayDepth 2 and flagged overflow.
     const t1 = grouping.roots[0].children[0]
     const t2 = t1.children[0]
     const t3 = t2.children[0]
@@ -188,7 +187,6 @@ describe("groupBranches", () => {
       messages: [messages[3]],
       children: [],
     })
-    // The overflow node collapses to a single continue-thread row carrying its subtree count.
     const rows = buildBranchedBoardRows(grouping, [], new Map())
     const overflow = rows.find((r) => r.kind === "continue-thread")
     expect(overflow).toEqual({

@@ -24,10 +24,6 @@ import { CallLaunchProvider, useCallLaunch } from "./call-launch-context"
 
 const WORKSPACE_ID = "workspace_1"
 
-// jsdom lays nothing out, so the ring stack's rect is emulated the way the browser
-// resolves its CSS anchor: 320px wide, 16px from the bottom-right corner, one 72px
-// card per ring with an 8px gap — plus whatever translation the component applied,
-// exactly as a real getBoundingClientRect would report it.
 const CARD_HEIGHT = 72
 const CARD_GAP = 8
 const RING_WIDTH = 320
@@ -47,15 +43,6 @@ function appliedTranslate(el: HTMLElement): { x: number; y: number } {
   return match ? { x: Number(match[1]), y: Number(match[2]) } : { x: 0, y: 0 }
 }
 
-// jsdom lays nothing out, so both surfaces are emulated where the browser would
-// resolve their CSS — the square from its committed left/top, its marked groups
-// where its flex layout puts them (the header band across the top, the controls
-// row centred along the bottom, PreJoinGate actions centred in the body). Without
-// this the measured rects are all-zero and the avoidance policy is never exercised
-// on anything but the fallback. Each group is identified by what it *is* — the
-// header's test id, the presence of the Leave control — never by a utility class
-// or a button count, so restyling the surface can't silently re-map the emulation
-// onto the wrong region.
 const HEADER_HEIGHT = 45
 
 function squareBox(square: HTMLElement) {
@@ -65,7 +52,6 @@ function squareBox(square: HTMLElement) {
 
 function protectedGroupRect(el: HTMLElement, square: HTMLElement): DOMRect {
   const box = squareBox(square)
-  // The minimized bar is its own protected root.
   if (el === square) return domRect(box.x, box.y, box.width, box.height)
   if (el.dataset.testid === "floating-call-square-header") {
     return domRect(box.x, box.y, box.width, HEADER_HEIGHT)
@@ -316,9 +302,6 @@ describe("incoming ring ↔ floating call square", () => {
 
   it("re-avoids when only the phase body changes — the joining gate's controls sit mid-surface", async () => {
     setViewport(800, 700)
-    // Never settles: the launch parks in `requesting`, so the PreJoinGate swap is
-    // purely a child's state change — FloatingCallSquare itself does not rerender,
-    // and only the observed republish can move the ring.
     renderBothSurfaces(makeManager({ startCall: vi.fn(() => new Promise<void>(() => {})) }))
     dragSquareTo(206, 224)
     act(() => {
@@ -327,9 +310,6 @@ describe("incoming ring ↔ floating call square", () => {
       }
     })
 
-    // Launch idle: the body is a "Connecting…" label with nothing to hit, so only
-    // the header is protected — and the ring settles across where the gate is
-    // about to appear.
     expect(screen.getByText("Connecting…")).toBeInTheDocument()
     expect(protectedRects()).toHaveLength(1)
     const settled = ringRect()
@@ -339,13 +319,9 @@ describe("incoming ring ↔ floating call square", () => {
     })
     expect(screen.getByText("Joining…")).toBeInTheDocument()
 
-    // One microtask turn — the observer's own scheduling, not an incidental rerender.
     await act(async () => {})
     expect(protectedRects()).toHaveLength(2)
-    // The gate's arrival alone moved the ring; nothing rerendered the square.
     expect(ringRect()).not.toEqual(settled)
-    // Every measured group, the header included — not just the gate that
-    // triggered the republish.
     for (const region of protectedRects()) expect(overlapsRect(region)).toBe(false)
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     expect(fullyOnScreen()).toBe(true)
@@ -378,10 +354,6 @@ describe("incoming ring ↔ floating call square", () => {
   })
 
   it("yields stacking to the floating surface when no placement can clear its controls", () => {
-    // 400x400 with the expanded square in its clamped home and four stacked ring
-    // cards: every on-screen placement lies across the header's drag surface, so
-    // geometry has run out. The ring drops below the z-50 surface rather than
-    // taking its clicks.
     setViewport(400, 400)
     renderBothSurfaces()
     enterConnected()

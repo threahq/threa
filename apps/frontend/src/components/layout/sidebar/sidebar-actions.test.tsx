@@ -100,7 +100,6 @@ describe("sidebar-actions", () => {
 
     it("leaves focus where the selected action put it", async () => {
       const user = userEvent.setup()
-      // Deferred like the real thing: the composer focuses once the action's navigation has rendered it.
       const actions: SidebarActionItem[] = [
         { id: "new", label: "New", icon: Settings, onSelect: () => void setTimeout(() => composer().focus(), 0) },
       ]

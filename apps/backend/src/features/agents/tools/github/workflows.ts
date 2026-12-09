@@ -19,7 +19,6 @@ const WorkflowsSchema = z
       ),
     owner: z.string().min(1).describe("Repository owner"),
     repo: z.string().min(1).describe("Repository name"),
-    // list_runs filters
     status: z
       .enum([
         "completed",
@@ -46,7 +45,6 @@ const WorkflowsSchema = z
       .describe("list_runs: filter to a single workflow by file name (e.g. ci.yml) or numeric ID"),
     perPage: z.number().int().min(1).max(100).optional().default(20).describe("list_runs: runs per page (max 100)"),
     page: z.number().int().min(1).optional().default(1).describe("list_runs: 1-indexed page number"),
-    // get_run params
     runId: z.number().int().min(1).optional().describe("get_run: workflow run ID. Required for get_run."),
     includeFailedJobLogs: z
       .boolean()
@@ -54,8 +52,6 @@ const WorkflowsSchema = z
       .default(true)
       .describe("get_run: when true and the run failed, fetch the tail of each failed job's logs (truncated per job)"),
   })
-  // runId identifies the single run for get_run; list_runs enumerates instead,
-  // so it's optional at the schema level and required for get_run here.
   .superRefine((value, ctx) => {
     if (value.mode === "get_run" && value.runId === undefined) {
       ctx.addIssue({ code: "custom", path: ["runId"], message: "runId is required when mode=get_run" })
@@ -173,8 +169,6 @@ async function getWorkflowRun(deps: GitHubToolDeps, input: WorkflowsInput): Prom
           const buf = Buffer.from(logs, "utf8")
           const totalBytes = buf.length
           let tailStart = Math.max(0, totalBytes - MAX_JOB_LOG_BYTES)
-          // Walk forward past any UTF-8 continuation bytes (10xxxxxx) so we
-          // don't slice mid-character and emit U+FFFD at the tail's head.
           while (tailStart < totalBytes && (buf[tailStart] & 0xc0) === 0x80) tailStart += 1
           const tail = buf.subarray(tailStart).toString("utf8")
           base.logs = { tail, truncated: tailStart > 0, totalBytes }

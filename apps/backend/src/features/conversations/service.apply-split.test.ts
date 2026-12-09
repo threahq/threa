@@ -13,7 +13,6 @@ import * as dbModule from "../../db"
 const WORKSPACE_ID = "ws_1"
 const ACTOR_ID = "usr_1"
 
-// The conversation under split lives in chan_1; `m_foreign` is the cross-stream case.
 const MESSAGES: Record<string, { streamId: string; authorId: string; sequence: number; deletedAt?: Date }> = {
   m1: { streamId: "chan_1", authorId: "usr_1", sequence: 1 },
   m2: { streamId: "chan_1", authorId: "usr_2", sequence: 2 },
@@ -67,10 +66,6 @@ interface Spies {
   outboxInsert: ReturnType<typeof spyOn>
 }
 
-/**
- * @param source The conversation being split (its `messageIds` are the members).
- * @param primaries messageId → current primary conversation id (authoritative membership).
- */
 function setup(options: { source: Conversation; primaries: Record<string, string> }): Spies {
   const created: Record<string, Conversation> = { [options.source.id]: options.source }
   const fakeClient = { query: mock(async () => ({ rows: [] })) } as unknown as PoolClient
@@ -163,7 +158,6 @@ describe("ConversationService.applySplit", () => {
       { title: "Fable på svenska", summary: "Om Fable och svenska", messageIds: ["m3", "m4"] },
     ])
 
-    // Source re-titled to the kept (first) group; only the moved ids are stripped.
     expect(spies.updateTopicSummary).toHaveBeenCalledWith(expect.anything(), {
       workspaceId: WORKSPACE_ID,
       conversationId: "conv_a",
@@ -184,7 +178,6 @@ describe("ConversationService.applySplit", () => {
       ["usr_1", "usr_2"]
     )
 
-    // One mint, titled, carrying the second group's messages.
     expect(spies.insert).toHaveBeenCalledTimes(1)
     expect(spies.insert.mock.calls[0][1]).toMatchObject({
       streamId: "chan_1",
@@ -205,9 +198,6 @@ describe("ConversationService.applySplit", () => {
   })
 
   test("leaves the source title untouched when un-analyzed messages remain", async () => {
-    // m4 stays in the source but isn't in any proposed group (older than the split
-    // window / arrived after the proposal) — the kept group's title would misdescribe
-    // it, so the source keeps its existing title.
     const spies = setup({
       source: makeConversation({ messageIds: ["m1", "m2", "m3", "m4"] }),
       primaries: { m1: "conv_a", m2: "conv_a", m3: "conv_a", m4: "conv_a" },
@@ -218,7 +208,6 @@ describe("ConversationService.applySplit", () => {
       { title: "Moved", messageIds: ["m3"] },
     ])
 
-    // m3 still moves out into a new conversation…
     expect(spies.insert).toHaveBeenCalledTimes(1)
     expect(spies.addPrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
@@ -227,14 +216,12 @@ describe("ConversationService.applySplit", () => {
       ["m3"],
       ["usr_1"]
     )
-    // …but the source is NOT re-titled (m4 was never analyzed).
     expect(spies.update).not.toHaveBeenCalled()
   })
 
   test("skips a message that raced out of the source between propose and apply", async () => {
     const spies = setup({
       source: makeConversation({ messageIds: ["m1", "m2", "m3"] }),
-      // m4 was proposed to move but now lives elsewhere; m3 is still in the source.
       primaries: { m1: "conv_a", m2: "conv_a", m3: "conv_a", m4: "conv_raced" },
     })
 
@@ -243,7 +230,6 @@ describe("ConversationService.applySplit", () => {
       { title: "Moved", messageIds: ["m3", "m4"] },
     ])
 
-    // Only m3 actually moves; m4 is left where it now lives.
     expect(spies.addPrimaryMessages.mock.calls[0][3]).toEqual(["m3"])
     expect(spies.removePrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),

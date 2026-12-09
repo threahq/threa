@@ -7,13 +7,11 @@ import { isTombstone, messageDeleteOp } from "./message"
 import { slackTsToMicros } from "./ops"
 import type { IngestPlanner, PlanResult } from "./plan"
 
-/** The callback fields the worker reads (/apis/events-api, "Callback field overview"). */
 const envelopeSchema = z.looseObject({
   authorizations: z.array(z.looseObject({ user_id: z.string().nullable().optional() })).optional(),
   event: z.looseObject({ type: z.string() }),
 })
 
-/** /reference/events/message and its subtypes message_changed, message_deleted, thread_broadcast, channel_convert_to_*. */
 const messageEventSchema = z.looseObject({
   type: z.literal("message"),
   subtype: z.string().optional(),
@@ -32,20 +30,15 @@ const messageDeletedSchema = z.looseObject({
   ts: z.string(),
   event_ts: z.string().optional(),
 })
-/** /reference/events/member_joined_channel, member_left_channel, channel_left, group_left. */
 const membershipEventSchema = z.looseObject({ channel: z.string() })
-/** /reference/events/user_change. */
 const userChangeSchema = z.looseObject({ user: slackUserSchema })
 
 const MEMBERSHIP_EVENTS = new Set(["member_joined_channel", "member_left_channel", "channel_left", "group_left"])
-/** /reference/events/message/channel_convert_to_private and channel_convert_to_public. */
 const CONTAINER_CHANGE_SUBTYPES = new Set(["channel_convert_to_private", "channel_convert_to_public"])
-/** A message event's `channel_type` for a conversation that is not a channel: the bridge reads channels only. */
 const NOT_A_CHANNEL_TYPES = new Set(["im", "mpim", "app_home"])
 
 const skip = (reason: string): PlanResult => ({ kind: "skip", reason })
 
-/** A delete Slack announced, at the version of the event that announced it. */
 function deletePlan(channelId: string, messageTs: string, deletedTs: string): PlanResult {
   return {
     kind: "deliver",
@@ -56,19 +49,12 @@ function deletePlan(channelId: string, messageTs: string, deletedTs: string): Pl
   }
 }
 
-/** The users the event says can see it, whose tokens are tried first for its lookups. */
 export function authorizedUserIds(envelope: Record<string, unknown>): string[] {
   const parsed = envelopeSchema.safeParse(envelope)
   if (!parsed.success) return []
   return (parsed.data.authorizations ?? []).flatMap((entry) => (entry.user_id ? [entry.user_id] : []))
 }
 
-/**
- * Maps one stored Events API envelope to ingest ops, or to the reason it carries none. Skips are deliberate and
- * recorded: bot posts, system subtypes, files without text, reactions and other unsubscribed types, messages from a DM
- * or group DM, `channel_id_changed`, which would split a container (R7-6), and an event stored before its conversation
- * left the allowlist.
- */
 export class SlackEventNormalizer {
   constructor(private readonly deps: { planner: IngestPlanner; channelAllowlist: ChannelAllowlist }) {}
 

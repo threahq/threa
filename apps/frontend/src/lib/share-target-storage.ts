@@ -1,19 +1,3 @@
-/**
- * Transport for a Web Share Target POST: the service worker stashes the shared
- * text and files in the Cache API, the app reads them back after the redirect.
- *
- * The cache is keyed by URL only, so on a browser signed in to several accounts
- * nothing about a stash said whose share it was — whoever opened `/share` next
- * consumed it, and its files were uploaded into that account's workspace. Every
- * stash therefore names the account whose credential the worker verified when
- * the share arrived, and every read states the account it expects; a stash owned
- * by anyone else (or by nobody, as pre-marker stashes are) reads as absent.
- *
- * A share that arrives with no verifiable account keeps no content at all — only
- * the marker `/share` renders its "dropped" state from. Storing the content and
- * naming an owner later would be a guess at the owner, which is the leak itself.
- */
-
 import { SHARE_TARGET_CACHE } from "./sw-messages"
 
 const META_KEY = "/_share/meta"
@@ -27,19 +11,15 @@ function fileKey(stashId: string, index: number): string {
   return `/_share/file/${stashId}/${index}`
 }
 
-/** One stashed share, bound to the account the worker verified at stash time. */
 export interface ShareStashMeta {
   title: string | null
   text: string | null
   url: string | null
   fileCount: number
-  /** WorkOS user id of the account whose session cookie the worker resolved. */
   owner: string
-  /** Identifies this stash, so a file read spanning a replacing share detects it. */
   stashId: string
 }
 
-/** Lightweight metadata, safe to pass via `history.state` — no binary blobs. */
 export interface ShareMeta {
   title: string | null
   text: string | null
@@ -47,11 +27,6 @@ export interface ShareMeta {
   hasFiles: boolean
 }
 
-/**
- * What `/share` found: `shared` for this account's stash, `unclaimed` when the
- * worker could not name an owner and dropped the content, `none` for no stash,
- * another account's stash, or a pre-marker one whose owner is unknowable.
- */
 export type ShareTargetRead = { kind: "none" } | { kind: "unclaimed" } | { kind: "shared"; meta: ShareMeta }
 
 export interface StashShareTargetInput {
@@ -59,14 +34,9 @@ export interface StashShareTargetInput {
   text: string | null
   url: string | null
   files: File[]
-  /** The verified WorkOS user id, or null when the worker could not establish one. */
   owner: string | null
 }
 
-/**
- * Replace the stash with this share. Writes the metadata last, so a concurrent
- * read never sees a `fileCount` whose files are still being stored.
- */
 export async function stashShareTarget(input: StashShareTargetInput): Promise<void> {
   if (!input.owner) {
     const cache = await caches.open(SHARE_TARGET_CACHE)
@@ -106,7 +76,6 @@ function asText(value: unknown): string | null {
   return typeof value === "string" ? value : null
 }
 
-/** The stash's own record of itself, or null when it names no owner. */
 async function matchMeta(cache: Cache): Promise<ShareStashMeta | null> {
   const response = await cache.match(META_KEY)
   if (!response) return null
@@ -123,7 +92,6 @@ async function matchMeta(cache: Cache): Promise<ShareStashMeta | null> {
   }
 }
 
-/** Read the stash's text metadata, for `expectedOwner` and nobody else. */
 export async function readShareStash(expectedOwner: string | null): Promise<ShareTargetRead> {
   try {
     if (!expectedOwner) return { kind: "none" }
@@ -143,14 +111,6 @@ export async function readShareStash(expectedOwner: string | null): Promise<Shar
   }
 }
 
-/**
- * Read the stashed file blobs, for `expectedOwner` and nobody else. Separate
- * from {@link readShareStash} because files must NOT go through `history.state`
- * — browsers enforce serialization size limits (~640 KB in Firefox).
- *
- * The stash is checked again after the blobs load so a newer share from the
- * same account cannot pair its metadata with the previous share's files.
- */
 export async function readShareStashFiles(expectedOwner: string | null): Promise<File[]> {
   try {
     if (!expectedOwner) return []
@@ -175,12 +135,9 @@ export async function readShareStashFiles(expectedOwner: string | null): Promise
   }
 }
 
-/** Remove the stash after it has been consumed. */
 export async function clearShareStash(expectedOwner: string | null): Promise<void> {
   if (!expectedOwner) return
   try {
     await caches.delete(ownedCacheName(expectedOwner))
-  } catch {
-    // Best-effort cleanup.
-  }
+  } catch {}
 }

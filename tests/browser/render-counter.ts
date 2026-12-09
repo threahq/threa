@@ -1,19 +1,11 @@
 import { errors, type Page } from "@playwright/test"
 
-/**
- * Counts React component renders by posing as the DevTools global hook, which
- * React (dev and prod builds alike) calls on every commit. A render is a
- * function/class/forwardRef/memo fiber flagged PerformedWork in that commit;
- * subtrees whose child pointer did not change were bailed out and are skipped.
- */
-
 export interface RenderSample {
   renders: number
   byComponent: Record<string, number>
 }
 
 export interface MeasuredSample extends RenderSample {
-  /** What was rendered before a pane glide's first frame; null when no pane glided. */
   beforeGlide: RenderSample | null
 }
 
@@ -28,16 +20,12 @@ interface CounterState {
 
 type CounterWindow = Window & { __renderCounter?: CounterState }
 
-// The window closes once no commit has landed for QUIET_MS. It has to outlast
-// the app's debounced follow-ups (the read-state commit waits 500ms), or they
-// are cut from this action and counted toward the next one.
 const QUIET_MS = 1_000
 const QUIET_CAP_MS = 20_000
 
 function installHook(): void {
   const COMPONENT_TAGS = new Set([0, 1, 11, 14, 15])
   const PERFORMED_WORK = 1
-  // The id the app gives every pane glide animation.
   const GLIDE = "pane-glide"
   const state: CounterState = {
     counting: false,
@@ -93,8 +81,6 @@ function installHook(): void {
       if (!state.counting) return
       walk(root.current, root.current.alternate)
       if (state.glideSeen || !document.getAnimations().some((animation) => animation.id === GLIDE)) return
-      // The commit that starts a glide is followed by its effects' re-renders, all before the frame that first
-      // paints the glide; that frame's animation callbacks run after them.
       state.glideSeen = true
       requestAnimationFrame(() => {
         state.beforeGlide = { renders: state.renders, byComponent: { ...state.byComponent } }
@@ -103,7 +89,6 @@ function installHook(): void {
   }
 }
 
-/** Must run before the first navigation: React looks for the hook once, at load. */
 export async function installRenderCounter(page: Page): Promise<void> {
   await page.addInitScript(installHook)
 }
@@ -121,11 +106,6 @@ async function waitForQuiet(page: Page, label: string): Promise<void> {
     })
 }
 
-/**
- * Renders committed from the start of `action` until React has been quiet for
- * QUIET_MS. `action` must await its own visible effect, so the window can never
- * close before the action happened.
- */
 export async function measureRenders(page: Page, label: string, action: () => Promise<void>): Promise<MeasuredSample> {
   await waitForQuiet(page, `${label} (before)`)
   await page.evaluate(() => {
@@ -143,10 +123,6 @@ export async function measureRenders(page: Page, label: string, action: () => Pr
     state.counting = false
     return { renders: state.renders, byComponent: state.byComponent, beforeGlide: state.beforeGlide }
   })
-  // Every gated action renders something, so zero means the counter is broken
-  // (React no longer reports commits to the stand-in hook, or its fiber flags
-  // changed). Reported as an improvement, it would talk a reader into setting
-  // the baseline to 0, which disables the gate.
   if (sample.renders === 0) {
     throw new Error(
       `${label}: the render counter saw no component renders. React did not report commits to the stand-in DevTools hook, or the fiber tags/flags render-counter.ts reads have changed.`

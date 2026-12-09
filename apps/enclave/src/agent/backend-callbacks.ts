@@ -15,44 +15,16 @@ import {
 } from "@threahq/types"
 import type { EnclaveConfig } from "../config"
 
-/**
- * The enclave's calls back to the regional backend while it owns an assigned
- * session: liveness refresh and the completion ack (sealed replies). Same shared
- * internal-api-key the enclave uses for register/heartbeat/revoke. Bodies are
- * ciphertext only — the backend never receives plaintext.
- */
-
 export interface BackendCallbacks {
-  /**
-   * Refresh the session's heartbeat so orphan-cleanup doesn't reclaim it
-   * mid-turn. The response carries the abort flag (§2.7: a user's "Stop
-   * research" rides the pull channel — there is no inbound cancel route).
-   */
   heartbeat(sessionId: string): Promise<EnclaveSessionHeartbeatResponse>
-  /** Stream one sealed reply back the moment the loop sends it (written + broadcast now). */
   message(sessionId: string, reply: SealedReply): Promise<void>
-  /**
-   * Pull the sealed messages that landed since `afterSequence` (the interjection
-   * poll, UX-12). The loop calls this at its reconsider boundaries so a message
-   * arriving mid-turn reaches the turn in flight, not only via post-completion
-   * catch-up. The backend clamps the floor to the trigger, so a `0` cursor is
-   * safe; the rows come back sealed and the enclave opens them with the SSK it
-   * already holds.
-   */
   pollMessages(sessionId: string, afterSequence: bigint): Promise<EnclaveMidTurnMessage[]>
-  /** Open one in-flight sealed trace step the moment the loop starts it (persisted + broadcast now). */
   stepStarted(sessionId: string, step: SealedStepStart): Promise<void>
-  /** Finalize one sealed trace step in place the moment it completes (persisted + broadcast now). */
   step(sessionId: string, step: SealedStep): Promise<void>
-  /** Stream one sealed substep — ephemeral mid-run phase text (broadcast only, not persisted). */
   substep(sessionId: string, substep: EnclaveSealedSubstep): Promise<void>
-  /** Mark the session complete once the loop finishes (replies already streamed). */
   complete(sessionId: string, result: EnclaveSessionResult): Promise<void>
-  /** Terminate the session promptly when the loop throws — scrubbed error metadata only, never plaintext. */
   fail(sessionId: string, failure: EnclaveSessionFailure): Promise<void>
-  /** Apply a revision-fenced sealed dynamic naming decision. */
   namingDecision(sessionId: string, decision: EnclaveNamingDecision): Promise<void>
-  /** Persist the sealed rolling conversation summary (best-effort; C-2). */
   sealedSummary(sessionId: string, sealed: EnclaveSealedSummary): Promise<void>
 }
 
@@ -66,8 +38,6 @@ export function createBackendCallbacks(config: EnclaveConfig, callbackToken?: st
   const headers = {
     "Content-Type": "application/json",
     [INTERNAL_API_KEY_HEADER]: config.internalApiKey,
-    // Per-session binding (Phase 2.4b, E2EE-21): echo the assignment's token
-    // so the backend can verify these callbacks come from the assigned runner.
     ...(callbackToken ? { [ENCLAVE_CALLBACK_TOKEN_HEADER]: callbackToken } : {}),
   }
 
@@ -79,9 +49,6 @@ export function createBackendCallbacks(config: EnclaveConfig, callbackToken?: st
         signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS),
       })
       if (!res.ok) throw new Error(`session heartbeat failed: ${res.status}`)
-      // A malformed/empty body is a heartbeat protocol failure, not "no abort":
-      // throwing surfaces it (logged by the runner) and the next beat re-reads
-      // the (sticky) abort flag, rather than silently masking a pending abort.
       const body = (await res.json()) as EnclaveSessionHeartbeatResponse
       if (typeof body?.abort !== "boolean") throw new Error("session heartbeat returned an invalid body")
       return { abort: body.abort }

@@ -106,16 +106,9 @@ interface SyncEngineDeps {
     delete: (workspaceId: string, id: string) => Promise<void>
     sendNow: (workspaceId: string, id: string) => Promise<import("@threahq/types").ScheduledMessageView>
   }
-  /** Centralized drafts (Stage 3). `list` seeds the bootstrap reconcile on
-   *  connect/reconnect (INV-53); `upsert`/`delete` replay the offline draft
-   *  push queue. Absent (test deps) → drafts stay local-only. */
   draftsService?: DraftsServiceLike & {
     list: (workspaceId: string) => Promise<{ drafts: import("@threahq/types").Draft[] }>
   }
-  /** When provided, the engine runs the sync-log cursor: it pages catch-up on
-   *  every connect/resume/heartbeat and applies entries through the live
-   *  handlers via the event gate. Absent (degenerate test deps) → no cursor,
-   *  no gate, full reconnect bootstrap. */
   syncService?: {
     catchUp: (
       workspaceId: string,
@@ -125,12 +118,9 @@ interface SyncEngineDeps {
   }
 }
 
-/** Safety valve for catch-up paging (20 pages × 500 entries). */
 const MAX_CATCHUP_PAGES = 20
 const CATCHUP_PAGE_LIMIT = 500
 
-/** Max in-flight board card stream catch-ups. Bounds the bootstrap-fetch burst
- *  when the board opens onto many unsynced thread/public streams at once. */
 const BOARD_SYNC_CONCURRENCY = 6
 
 async function mapBounded<T, R>(items: T[], map: (item: T) => Promise<R>): Promise<R[]> {
@@ -147,32 +137,8 @@ async function mapBounded<T, R>(items: T[], map: (item: T) => Promise<R>): Promi
   return results
 }
 
-/**
- * Above this many missed entries on the first catch-up page, heal the whole
- * workspace with one atomic snapshot instead of replaying the gap entry by
- * entry. Replay drives the live handlers per entry — each missed stream, draft,
- * membership and read advances its own cache + IDB write and re-renders the
- * sidebar/badges alone — so a long offline window (a laptop asleep for days)
- * visibly trickles streams in, archives them, flips unread counts and flies
- * drafts in and out one at a time over many seconds. The forced full bootstrap
- * applies the entire workspace in a single settle (one IDB transaction + one
- * `setQueryData`), so a large gap lands at its final state at once.
- *
- * Tuned to separate a brief blip (a handful of entries — cheap to replay, no
- * extra full-snapshot fetch) from a real catch-up. A page at or below
- * `CATCHUP_PAGE_LIMIT` keeps the existing per-entry replay (with counters and
- * previews still coalesced by the catch-up batch).
- */
 export const CATCHUP_COLLAPSE_THRESHOLD = 200
 
-/**
- * How long a heartbeat-detected lag must persist before it triggers catch-up.
- * The server reads the head from the log and sequence-before-emit means the
- * matching emits can still be in flight when the heartbeat lands — during
- * live traffic nearly every tick would otherwise pause the gate for a gap
- * that closes itself. The re-check after this window only fetches if the
- * client is still behind.
- */
 const HEARTBEAT_GRACE_MS = 2_000
 
 export function replayHealedQueryKeys(workspaceId: string): QueryKey[] {
@@ -185,17 +151,6 @@ export function replayHealedQueryKeys(workspaceId: string): QueryKey[] {
   ]
 }
 
-/**
- * Owns the full sync lifecycle for a workspace:
- * - Workspace bootstrap (subscribe-then-fetch, INV-53)
- * - Stream subscriptions (subscribe-then-fetch per stream)
- * - Socket handler registration (workspace + stream level)
- * - Reconnection (re-bootstrap everything)
- * - Sync status tracking
- *
- * Constructed once per workspace and provided via context.
- * Testable without React (plain class, no hooks).
- */
 export class SyncEngine {
   private socket: Socket | null = null
   private subscribedStreams = new Set<string>()
@@ -203,89 +158,36 @@ export class SyncEngine {
   private workspaceHandlerCleanup: (() => void) | null = null
   private activeBootstrap: Promise<BootstrapOutcome> | null = null
   private queuedReconnectBootstrap: Promise<BootstrapOutcome> | null = null
-  /** Whether the queued reconnect bootstrap must run as a full snapshot. A
-   *  below-floor `forceFull` request arriving while a slim reconnect is already
-   *  queued upgrades the queued run rather than being collapsed away. */
   private queuedReconnectForceFull = false
   private activeStreamRefreshes = new Map<string, StreamRefresh>()
   private fullSweep: FullSweep | null = null
-  /** Single-flighted display-only HTTP warm fetches (see warmStreamOverHttp).
-   *  Kept separate from activeStreamRefreshes: a warm fetch performs no room
-   *  join, so it must never satisfy a reconnect-path refresh that needs one. */
   private activeWarmFetches = new Map<string, Promise<void>>()
   private activeGapBackfills = new Map<string, { cursor: string; promise: Promise<void> }>()
-  /** Lowest gap cursor reported per stream while a backfill was in flight —
-   *  drained into one follow-up backfill when the active one settles. */
   private queuedGapCursors = new Map<string, string>()
   private hasEverConnected = false
   private connectionGeneration = 0
-  /**
-   * Per-stream bootstraps the first-connect sweep hands to the query layer
-   * (`claimStreamBootstrap`). Created on demand by the claimant, resolved by the
-   * sweep with the bootstrap it applied, or with null once the sweep is over
-   * for streams it did not cover. `coldSweepSettled` flips when the first
-   * non-reconnect bootstrap finishes; from then on the query layer fetches for
-   * itself.
-   */
   private coldSweepClaims = new Map<string, BootstrapClaim<CachedStreamBootstrap>>()
-  /** The workspace snapshot's equivalent (`claimWorkspaceBootstrap`), settled with the stream claims. */
   private coldWorkspaceClaim: BootstrapClaim<WorkspaceBootstrap> | null = null
   private coldSweepSettled = false
-  /** The streams the running first-connect sweep fetches; null until it starts. */
   private coldSweepStreamIds: ReadonlySet<string> | null = null
-  /** Navigation refreshes the sweep suppressed; replayed for the streams it did not cover. */
   private refreshesDeferredBySweep = new Set<string>()
-  /**
-   * False until this session's cold-boot workspace snapshot has been applied
-   * (or definitively failed). While it is false a snapshot is still pending
-   * that will stamp the sync cursor from its own `syncHead`, so nothing may
-   * seed the cursor from a separately-read network head — `advance` is a
-   * monotonic max, so the higher network head would win and silently mask the
-   * snapshot's, stranding every entry between the two. The service worker can
-   * answer that bootstrap with a copy captured when the tab last hid, which is
-   * exactly when the two heads diverge.
-   */
   private coldSnapshotSettled = false
-  /** The log entry the last catch-up run stopped on, so a repeat failure is recognised. */
   private failedEntrySyncId: string | null = null
-  /** Whether the engine has been destroyed. Public for ref-check re-creation. */
   isDestroyed = false
 
-  // Sync-engine cursor: one lastSyncId per workspace. Catch-up entries are
-  // applied through the live handlers via the event gate, while live events
-  // buffer-and-splice around each catch-up window. Present iff syncService is
-  // wired. See sync-log-cursor.ts.
   private readonly eventGate: SocketEventGate | null
   private syncLogCursor: SyncLogCursor | null = null
   private activeCatchUp: Promise<void> | null = null
   private catchUpAbort: AbortController | null = null
-  /** Bumped on every gate pause (connect/resume trigger). A catch-up run
-   *  belongs to the cycle it started in; a stale run must not reopen the
-   *  gate for a newer cycle's bootstrap window. */
   private catchUpCycle = 0
   private activeCatchUpCycle = 0
   private queuedCatchUp: Promise<void> | null = null
-  /** Set for the duration of a catch-up replay so the counter/preview handlers
-   *  fold into it instead of writing per-entry; flushed once when the window
-   *  closes (see performActiveCatchUp). Null → live, write-immediately. */
   private activeCatchUpBatch: CatchUpBatch | null = null
-  /** Coalesces one task's live counter/preview writes into one transaction and
-   *  one cache publication (feature-gated in the handler seams). Flushed before
-   *  a catch-up window opens so a live fold never interleaves into a replay
-   *  fold, and destroyed with the engine so a scheduled flush can't write
-   *  against a torn-down workspace. */
   private readonly liveCommitBatch: LiveCommitBatch
-  /** The `batchedLiveWrites` flag, pushed from React (see setBatchedLiveWrites). */
   private batchedLiveWrites = defaultFeatureFlagValue("batchedLiveWrites") === "on"
 
-  // Heartbeat (active mode): the highest workspace head observed in catch-up
-  // responses. The cursor is per-user filtered and can sit permanently below
-  // the workspace-global head, so heartbeat comparisons run against
-  // max(cursor, lastSeenHead) — an empty catch-up page proves nothing visible
-  // exists in (cursor, head], without ever moving the cursor toward head.
   private lastSeenHead: bigint | null = null
   private heartbeatGraceTimer: ReturnType<typeof setTimeout> | null = null
-  /** Max behind-head among heartbeats received while the grace timer is armed. */
   private pendingHeartbeatHead: bigint | null = null
   private heartbeatCleanup: (() => void) | null = null
   private operationQueueRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -297,35 +199,18 @@ export class SyncEngine {
   private readonly accountGeneration = getAccountGeneration()
   private readonly accountDatabase = getActiveDb()
 
-  // Ref-like state updated by the React layer
   private currentStreamId: string | undefined = undefined
-  /** URL-visible stream surfaces: the route stream plus bare-stream panels. */
   private visibleStreamIds: string[] = []
-  /** Streams whose board cards are on screen — declared by the board page, kept
-   *  separate from `visibleStreamIds` (which is replaced wholesale). Their
-   *  bodies ride `db.events`, so the board joins + catches them up like any opened
-   *  stream and re-asserts them across reconnects (see setBoardStreamIds). */
   private boardStreamIds = new Set<string>()
-  /** Streams an open conversation panel (Mechanism B) reads — its conversation's
-   *  root + threads. Kept in its own slot, NOT folded into boardStreamIds, so the
-   *  panel and the board feed each own their declaration: a panel open over the
-   *  board page mustn't clobber the feed's larger set (both would otherwise race
-   *  the single board slot). Same lifecycle as board streams — caught up + joined
-   *  here, re-asserted across reconnects, never torn down per-card. */
   private panelStreamIds = new Set<string>()
   private warmStreamDeclarations = new Set<ReadonlySet<string>>()
   private recoveryGeneration = 0
   private previewDrain: Promise<void> | null = null
   private boardDrain: Promise<unknown> = Promise.resolve()
   private recoveryAbort = new AbortController()
-  /** Refreshed (or in flight) since the last connect; a refresh that doesn't land
-   *  leaves the set so the next declaration or connect retries it. */
   private refreshedWarmStreamIds = new Set<string>()
-  /** Set once the first connect's bootstrap has run; a refresh before it would be
-   *  deferred by the cold sweep. */
   private warmStreamsOpen = false
   private currentUser: { id: string } | null = null
-  /** Last workspace bootstrap error, if any. Consumers can check this for 404/403 handling. */
   lastWorkspaceError: unknown = null
 
   readonly workspaceId: string
@@ -336,9 +221,6 @@ export class SyncEngine {
       deps.queryClient,
       deps.workspaceId,
       () => {
-        // Same recovery the catch-up flush failure takes: a dropped fold can hold
-        // an `activity:created` held-set insert, which no later message re-adds,
-        // and a slim reconnect does NOT re-fetch the workspace counters.
         if (!this.isDestroyed) void this.runBootstrap(true, { forceFull: true })
       },
       (streamId) => this.defersLiveWrite(streamId)
@@ -358,7 +240,6 @@ export class SyncEngine {
       : null
   }
 
-  /** Update the current stream ID (called from React when route changes). */
   setCurrentStreamId(id: string | undefined): void {
     if (this.currentStreamId === id) return
     this.currentStreamId = id
@@ -369,28 +250,16 @@ export class SyncEngine {
     }
   }
 
-  /** Apply the `batchedLiveWrites` flag (called from React as it resolves and on
-   *  every flip). Turning it off commits anything still waiting, so the
-   *  immediate path takes over from an empty buffer. */
   setBatchedLiveWrites(enabled: boolean): void {
     if (this.batchedLiveWrites === enabled) return
     this.batchedLiveWrites = enabled
     if (!enabled) void this.liveCommitBatch.flush().catch(() => {})
   }
 
-  /** The stream-scoped durable writes for this engine's handlers: deferred into
-   *  one transaction per window for background streams, immediate otherwise. */
   getLiveWrites(): LiveCommitBatch {
     return this.liveCommitBatch
   }
 
-  /**
-   * Whether a live write for `streamId` may wait for the batch window. Never
-   * for a stream on screen (route, panels, board and conversation-panel
-   * streams), and never while the gate is paused: catch-up and the resume
-   * splice await each apply in turn, so a deferred write would stall the
-   * replay by a window per entry.
-   */
   private defersLiveWrite(streamId: string): boolean {
     return (
       this.batchedLiveWrites &&
@@ -400,11 +269,6 @@ export class SyncEngine {
     )
   }
 
-  /**
-   * Refresh newly visible route/panel streams. A cached bootstrap has infinite
-   * stale time, so the query observer alone will not close events missed while
-   * a panel was hidden; the engine-owned delta does (INV-53).
-   */
   setVisibleStreamIds(ids: string[]): void {
     const previous = new Set(this.visibleStreamIds)
     this.visibleStreamIds = ids
@@ -417,29 +281,6 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Declare the streams whose board cards are currently on screen. The board
-   * renders message bodies OFFLINE-FIRST off the `db.events` rail, so a card is
-   * only fully live + reactive once its stream's history is in IDB and its room
-   * is joined — which is exactly what opening the stream does. This drives that
-   * for every board card, including threads and public channels the viewer never
-   * joined (member streams are already subscribed at bootstrap).
-   *
-   * It is additive and must NEVER route through setVisibleStreamIds — that set is
-   * URL-derived and replaced wholesale (clobbering it would drop the open
-   * route/panel reconnect catch-up). Newly-declared streams are caught up +
-   * bootstrapped here unless their history is already local (syncBoardStreams'
-   * persisted-window skip), concurrency-capped so opening the board doesn't fire
-   * a fetch burst across dozens of unsynced streams. Board streams join the
-   * reconnect / connectivity-resume re-sync set (getVisibleServerStreamIds) so
-   * they stay live across drops while the board is open.
-   *
-   * Subscriptions are NOT torn down per card: clearing on unmount only shrinks the
-   * reconnect set (so a closed board doesn't re-fetch on reconnect), while the
-   * persisted-window skip means reopening the board costs one IDB probe per
-   * stream and no network. We never unsubscribe a board stream — that would race
-   * a card click that navigates into the very stream being torn down.
-   */
   setBoardStreamIds(ids: string[]): void {
     const next = new Set(ids)
     const toSync: string[] = []
@@ -450,19 +291,9 @@ export class SyncEngine {
     }
     this.boardStreamIds = next
     this.retireFullSweepRoots()
-    // Newly-declared streams INCLUDING already-subscribed ones: a bootstrap room
-    // join is not history, so `syncBoardStreams` decides per stream whether a
-    // fetch is actually needed (see its persisted-window skip).
     if (toSync.length > 0) void this.syncBoardStreams(toSync)
   }
 
-  /**
-   * Declare the streams an open conversation panel reads (its conversation's root
-   * + threads). Same mechanics as {@link setBoardStreamIds} but on its own slot,
-   * so it composes with the board feed instead of clobbering it. Newly-declared
-   * unsubscribed streams are caught up + joined; the set is re-asserted across
-   * reconnects via getVisibleServerStreamIds.
-   */
   setPanelStreamIds(ids: string[]): void {
     const next = new Set(ids)
     const toSync: string[] = []
@@ -512,7 +343,6 @@ export class SyncEngine {
 
   private async drainPreviewHistories(generation: number): Promise<void> {
     const signal = this.recoveryAbort.signal
-    // Coalesce this effect flush's declarations before selecting the first batch.
     await Promise.resolve()
     const attempted = new Set<string>()
     while (this.canRecoverPreview(generation)) {
@@ -560,9 +390,7 @@ export class SyncEngine {
           if (result.status !== 200)
             this.applyReconnectStreamError(result.streamId, new ApiError(result.status, result.code, result.code))
         }
-      } catch {
-        // A whole-request error says nothing about any individual stream's access.
-      }
+      } catch {}
     }
   }
 
@@ -589,8 +417,6 @@ export class SyncEngine {
     this.retireFullSweepRoots()
     this.recoveryAbort.abort()
     this.recoveryAbort = new AbortController()
-    // Retained timeline requests are foreground demand, not cold queue permits.
-    // Exclusive cold transports are aborted before another generation can launch.
     this.boardDrain = Promise.resolve()
     for (const [streamId, refresh] of this.activeStreamRefreshes) {
       if (refresh.generation === undefined) continue
@@ -606,28 +432,16 @@ export class SyncEngine {
     this.refreshedWarmStreamIds.clear()
   }
 
-  /** Update the current auth user (called from React when auth state settles). */
   setCurrentUser(user: { id: string } | null): void {
     this.currentUser = user
   }
 
-  /**
-   * Called when the socket connects or reconnects.
-   * Triggers full bootstrap cycle: workspace → member streams.
-   */
   async onConnect(socket: Socket): Promise<void> {
     if (this.isDestroyed) return
     const isReconnect = this.hasEverConnected
     this.hasEverConnected = true
     const connectionGeneration = ++this.connectionGeneration
     this.socket = socket
-    // Synchronously, before any await: events arriving right after the
-    // connect ack must already flow through the gate's forwarders — and be
-    // buffered, not applied. Pausing here (not at catch-up start) is what
-    // keeps the catch-up position honest: an applied live event advances the
-    // cursor optimistically, and a cursor that jumps during the bootstrap
-    // window would make catch-up skip the very disconnect gap it heals.
-    // This cycle's catch-up run reopens live flow when it completes.
     this.eventGate?.attach(socket)
     this.replaceRecoveryGeneration()
     const generation = this.recoveryGeneration
@@ -642,29 +456,14 @@ export class SyncEngine {
 
       if (this.eventGate) {
         this.trackHeartbeat(socket)
-        // Read-before-stamp: the cursor must never end up above the snapshot the
-        // bootstrap applies, so any race falls on the duplicate side (entry also
-        // present in the snapshot — idempotent) rather than the gap side (entry
-        // stamped below the position — permanent loss).
-        //
-        // A reconnect satisfies that by reading head here, before the fetch. A
-        // cold boot cannot: the service worker may answer its bootstrap with a
-        // snapshot captured before this device went away, so a head read here
-        // would sit above it. It takes the guarantee from the snapshot's own
-        // server-read `syncHead` instead — the one party that can pair a head
-        // with the snapshot it hands back — and this call leaves the position
-        // unset until then (see `coldSnapshotSettled`).
         await this.initializeActiveCursor()
         if (!this.isAccountCurrent() || connectionGeneration !== this.connectionGeneration) return
       }
 
-      // Resume persisted background uploads for this workspace (reload/PWA
-      // reopen). Fire-and-forget and idempotent per session — reconnects no-op.
       void import("@/lib/uploads/upload-manager").then(({ resumeWorkspaceUploads }) =>
         resumeWorkspaceUploads(this.deps.workspaceId)
       )
 
-      // Register workspace-level socket handlers (stream:created, stream:updated, etc.)
       this.workspaceHandlerCleanup = registerWorkspaceSocketHandlers(
         this.liveEventSource(socket),
         this.deps.workspaceId,
@@ -684,56 +483,25 @@ export class SyncEngine {
       await this.runBootstrap(isReconnect)
       if (!this.isAccountCurrent() || connectionGeneration !== this.connectionGeneration) return
 
-      // A reconnect catches up the visible + board streams inside runBootstrap (via
-      // getVisibleServerStreamIds); a first connect deliberately does not. But the
-      // board may already be mounted from cache (a deep-link or warm-but-offline
-      // open that just came online), so sync any declared board streams whose rooms
-      // the fresh bootstrap didn't join — otherwise their cards wouldn't go live
-      // until the next reconnect.
       if (!isReconnect && (this.boardStreamIds.size > 0 || this.panelStreamIds.size > 0)) {
-        // Subscribed streams stay in the set: bootstrap just joined every member
-        // stream's room (subscribeMemberStreams), but a fresh device has no
-        // history for them — syncBoardStreams' persisted-window skip separates
-        // the two, so warm streams cost one IDB probe and cold ones backfill.
         const pending = [...this.boardStreamIds, ...this.panelStreamIds].filter(isServerStreamId)
         if (pending.length > 0) void this.syncBoardStreams([...new Set(pending)])
       }
       this.warmStreamsOpen = true
       this.schedulePreviewDrain()
 
-      // Process pending offline operations (edits, deletes, reactions, drafts)
       this.kickOperationQueue()
 
-      // Pull + reconcile the author's drafts (INV-53), paired with the user-room
-      // subscription and re-run on reconnect. Fire-and-forget so the network pull
-      // never blocks the connect path — drafts are local-first.
       void this.syncDrafts()
     } finally {
-      // Only this generation can end its bootstrap window. A retired connect
-      // must not start catch-up while a newer connect's required streams are pending.
       if (generation === this.recoveryGeneration) void this.runCatchUp(isReconnect ? "reconnect" : "connect")
     }
   }
 
-  /**
-   * Rehydrate visible streams after a connectivity gap even if Socket.IO did
-   * not emit a full reconnect cycle (for example, brief offline gaps where the
-   * transport survives but the client missed stream updates).
-   */
   async refreshAfterConnectivityResume(): Promise<void> {
     if (this.isDestroyed) return
-    // Same pause-before-bootstrap rule as onConnect: the catch-up position
-    // must not move between this trigger and the catch-up fetch.
     this.replaceRecoveryGeneration()
     this.beginCatchUpCycle()
-    // Resume is a reconnect-shaped trigger: when the cursor is active the slim
-    // path (per-stream deltas for visible streams) plus the catch-up replay
-    // below re-seeds every workspace-scoped projection, so a full snapshot
-    // refetch would only duplicate what catch-up already heals. No-syncService
-    // deps and the first connect fall through to
-    // the full snapshot inside runBootstrap; the below-floor catch-up fallback
-    // re-forces full when the cursor has dropped beneath the retained
-    // sync-log floor.
     let generation = this.recoveryGeneration
     let connectionGeneration = this.connectionGeneration
     while (true) {
@@ -741,7 +509,6 @@ export class SyncEngine {
       if (!this.isAccountCurrent()) return
       if (generation === this.recoveryGeneration) break
       const connectionChanges = this.connectionGeneration - connectionGeneration
-      // Connection churn retires history work, not this user-triggered HTTP recovery.
       if (
         this.socket?.connected ||
         !navigator.onLine ||
@@ -757,15 +524,6 @@ export class SyncEngine {
     void this.runCatchUp("resume")
   }
 
-  /**
-   * A soft pull-to-refresh. Runs the sweep a first connect runs: a fresh
-   * workspace snapshot (the service worker copy bypassed) and the visible
-   * streams' deltas commit and publish inside one apply window, then the sync
-   * log replays from the cursor before this resolves, so the pull indicator
-   * stays up until the last write has landed. The slim resume path would land
-   * each visible stream on its own render and never refetch the snapshot; a
-   * pull is the user asking for the whole picture at once.
-   */
   async refreshAfterPull(): Promise<void> {
     if (this.isDestroyed) return
     this.replaceRecoveryGeneration()
@@ -785,38 +543,17 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Called when the page resumes from a long hidden period (e.g. phone
-   * unlocked after app-switch). Probes the socket for liveness; if the
-   * probe fails, forces a reconnect to short-circuit socket.io's 20–25s
-   * native zombie detection. If the probe succeeds, refreshes state since
-   * events may have been missed while the page was backgrounded.
-   */
   async handlePageResume(): Promise<void> {
     if (this.isDestroyed) return
-    // A service worker can write the pushed message into IDB while Android has
-    // frozen the page, so Dexie's live query misses the cross-context wake-up.
-    // Re-read mounted event windows even when the HTTP delta below is empty
-    // because its cursor already sees that service-worker write.
     void this.refreshVisibleEventReads()
     if (!this.socket || !this.hasEverConnected) return
-    // Warm the open stream over plain HTTP before anything socket-shaped runs.
-    // The socket is the slowest thing on a phone resume — a zombie transport
-    // takes a ping timeout to detect and seconds more to reconnect and rejoin
-    // rooms — while an HTTP delta needs one round trip. This is what puts the
-    // message the user is coming back for on screen; the socket paths below
-    // remain the correctness authority and re-refresh behind it.
     if (this.currentStreamId) void this.warmStreamOverHttp(this.currentStreamId)
-    // If the transport is already down, socket.io is handling the reconnect;
-    // don't layer another probe on top of it.
     if (!this.socket.connected) return
 
     const healthy = await pingSocket(this.socket)
     if (this.isDestroyed) return
 
     if (!healthy) {
-      // Manual disconnect disables socket.io's auto-reconnect, so connect explicitly.
-      // onConnect(isReconnect=true) will drive the fresh bootstrap cycle.
       this.socket.disconnect()
       this.socket.connect()
       return
@@ -825,29 +562,17 @@ export class SyncEngine {
     await this.refreshAfterConnectivityResume()
   }
 
-  /**
-   * Called when the socket disconnects.
-   */
   onDisconnect(): void {
     this.connectionGeneration += 1
     this.replaceRecoveryGeneration()
     this.deps.syncStatus.setAllStale()
   }
 
-  /**
-   * Subscribe to a stream: join room, register handlers, fetch bootstrap.
-   * Called by stream view components when they mount.
-   * Idempotent — no-op if already subscribed.
-   */
   async subscribeStream(streamId: string): Promise<void> {
     if (this.isDestroyed || !this.socket) return
     await this.ensureStreamSubscription(streamId)
   }
 
-  /**
-   * Unsubscribe from a stream. Called when stream view unmounts.
-   * Cleans up the stream's socket handlers to prevent accumulation.
-   */
   unsubscribeStream(streamId: string): void {
     this.subscribedStreams.delete(streamId)
     const cleanup = this.streamHandlerCleanups.get(streamId)
@@ -858,10 +583,6 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Kick the offline operation queue (edits, deletes, reactions).
-   * Called on connect and can be called after enqueueOperation.
-   */
   kickOperationQueue(): void {
     if (!this.deps.messageService) return
     if (this.operationQueueRetryTimer) {
@@ -886,13 +607,6 @@ export class SyncEngine {
     })
   }
 
-  /**
-   * Bootstrap-and-reconcile the author's drafts against the server (INV-53):
-   * paired with the existing `user:{userId}` socket subscription and re-run on
-   * every (re)connect to close the disconnect gap. Reconcile may enqueue pushes
-   * for never-synced local drafts, so we kick the queue afterwards. Failures are
-   * swallowed — drafts are local-first, so a failed pull never blocks the app.
-   */
   private async syncDrafts(): Promise<void> {
     const draftsService = this.deps.draftsService
     if (!draftsService) return
@@ -901,42 +615,17 @@ export class SyncEngine {
       if (this.isDestroyed) return
       await applyDraftsBootstrap(this.deps.workspaceId, drafts)
       this.kickOperationQueue()
-    } catch {
-      // Local copy stands; the next (re)connect retries the pull.
-    }
+    } catch {}
   }
 
-  /** Current sync-log cursor (v2), or null when none is tracked yet. */
   getSyncCursor(): string | null {
     return this.syncLogCursor?.get() ?? null
   }
 
-  /**
-   * Registration surface for live stream handlers mounted outside the engine
-   * (useStreamSocket). In active mode this is the event gate, so hook-mounted
-   * handlers participate in catch-up dispatch and buffer-and-splice exactly
-   * like engine-owned ones; otherwise callers fall back to the raw socket.
-   */
   getLiveEventSource(): SyncEventSource | null {
     return this.eventGate
   }
 
-  /**
-   * Close a detected sequence gap: a live socket event arrived whose sequence
-   * leaves a hole behind the previously-latest persisted event, meaning events
-   * were missed while this client wasn't receiving (zombie socket, server
-   * bounce, a reconnect catch-up that raced live delivery). Fetches events
-   * after the PRE-GAP cursor — the current latest would skip the very hole
-   * this is meant to fill — and applies them append-style (INV-53).
-   *
-   * Single-flighted per stream: duplicate reports of the SAME gap (the engine
-   * and the stream-view hook both register handlers, so each gap fires twice)
-   * collapse onto the in-flight fetch. A report with a DIFFERENT cursor while
-   * one is in flight is a distinct gap whose events may have committed after
-   * the active fetch's server read — it is queued (lowest cursor wins) and
-   * drained into one follow-up backfill when the active one settles, instead
-   * of being silently dropped.
-   */
   backfillStreamGap(streamId: string, afterSequence: string): Promise<void> {
     if (this.isDestroyed) return Promise.resolve()
     const active = this.activeGapBackfills.get(streamId)
@@ -964,14 +653,9 @@ export class SyncEngine {
               })
             : current
         )
-        // Clear any stale marker a prior failed backfill (or a degraded
-        // reconnect) left behind — the gap is closed and the stream is current.
         this.deps.syncStatus.setError(`stream:${streamId}`, null)
         this.deps.syncStatus.set(`stream:${streamId}`, "synced")
       } catch (error) {
-        // Best-effort: the gap stays in the local cache and the next
-        // reconnect/navigation bootstrap closes it. Mark the stream stale so
-        // the sync indicator reflects the known divergence.
         this.deps.syncStatus.set(`stream:${streamId}`, "stale")
         console.error("Sequence-gap backfill failed", { streamId, afterSequence, error })
       }
@@ -989,18 +673,6 @@ export class SyncEngine {
     return promise
   }
 
-  /**
-   * Hand a visible stream's first bootstrap to the query layer from the
-   * first-connect sweep instead of a separate fetch, so the stream window,
-   * the workspace snapshot and every other visible stream land in one IDB
-   * commit and one apply window. Null once the sweep has run (or before any
-   * connect is pending): the caller fetches for itself. The promise resolves
-   * to null when the sweep did not cover the stream, and rejects with the
-   * stream's fetch error when it did and failed, so terminal 403/404 handling
-   * in the query layer is unchanged. A stream navigated to after the sweep
-   * chose its set gets null at once rather than a promise that waits out the
-   * sweep only to resolve to null.
-   */
   claimStreamBootstrap(streamId: string): Promise<CachedStreamBootstrap | null> | null {
     if (this.coldSweepSettled || this.isDestroyed || !this.socket || !isServerStreamId(streamId)) return null
     if (this.coldSweepStreamIds !== null && !this.coldSweepStreamIds.has(streamId)) return null
@@ -1012,13 +684,6 @@ export class SyncEngine {
     return claim.promise
   }
 
-  /**
-   * Hand the workspace snapshot to the query layer from the first connect
-   * instead of a second fetch. That fetch would apply outside the sweep's apply
-   * window, so the sidebar would land in its own renders ahead of the timelines.
-   * Null once the first connect has settled: the caller fetches for itself. The
-   * promise resolves to null when that connect landed no snapshot.
-   */
   claimWorkspaceBootstrap(): Promise<WorkspaceBootstrap | null> | null {
     if (this.coldSweepSettled || this.isDestroyed) return null
     this.coldWorkspaceClaim ??= createBootstrapClaim<WorkspaceBootstrap>()
@@ -1034,27 +699,17 @@ export class SyncEngine {
     this.coldSweepClaims.clear()
     this.coldWorkspaceClaim?.resolve(workspaceBootstrap)
     this.coldWorkspaceClaim = null
-    // A stream navigated to during the sweep that the sweep did not cover has a
-    // cached window the query layer will not refetch (infinite stale time), so
-    // its deferred navigation refresh runs now.
     const stillVisible = new Set(this.getVisibleServerStreamIds())
     const deferred = [...this.refreshesDeferredBySweep].filter((id) => !sweptStreamIds.has(id) && stillVisible.has(id))
     this.refreshesDeferredBySweep.clear()
     for (const streamId of deferred) void this.refreshStreamAfterNavigation(streamId)
   }
 
-  /**
-   * Re-trigger workspace bootstrap (e.g., user clicks "Retry" in sidebar error).
-   */
   retryWorkspace(): void {
     if (!this.socket) return
     void this.runBootstrap(false)
   }
 
-  /**
-   * Tear down all subscriptions and handlers.
-   * Called when the workspace layout unmounts.
-   */
   destroy(): void {
     this.connectionGeneration += 1
     this.isDestroyed = true
@@ -1071,9 +726,6 @@ export class SyncEngine {
     this.snapshotRecoveryRequired = false
     this.snapshotRecoveryBackoffRequired = false
     this.socket = null
-    // Dispose without flushing or splicing — destroy can be an account switch
-    // that repoints the shared db proxy, and neither the cursor nor buffered
-    // events may leak across accounts. See SyncLogCursor / SocketEventGate.
     this.catchUpAbort?.abort()
     this.catchUpAbort = null
     this.eventGate?.dispose()
@@ -1081,20 +733,8 @@ export class SyncEngine {
     this.syncLogCursor = null
   }
 
-  // =========================================================================
-  // Internal
-  // =========================================================================
-
   private async bootstrapWorkspace(_isReconnect: boolean, forceFull = false): Promise<BootstrapOutcome> {
     if (!this.isAccountCurrent()) return { status: "cancelled" }
-    // Reconnect slimming: catch-up replay (which runs right after this)
-    // re-seeds every workspace-scoped projection through the gate-registered
-    // handlers, so re-fetching the full workspace snapshot on every reconnect
-    // is redundant. Skip it and instead do only what catch-up can't: the
-    // per-stream message deltas (the per-stream cursor mechanism, unchanged).
-    // `forceFull` (below-floor fallback) and the first connect / no-syncService
-    // cases keep the full snapshot. `eventGate` is present iff a sync service is
-    // wired, so it stands in for "catch-up will run".
     if (_isReconnect && !forceFull && this.eventGate) {
       return this.slimReconnectBootstrap()
     }
@@ -1103,10 +743,6 @@ export class SyncEngine {
 
     syncStatus.set(`workspace:${workspaceId}`, "syncing")
 
-    // A first connect sweeps the visible streams together with the workspace
-    // snapshot (plus any the query layer has already claimed), so the sidebar
-    // and the open timelines land in one commit. A reconnect sweeps the same
-    // set; a retry with nothing open takes the single-fetch branch.
     const visibleStreamIds = Array.from(
       new Set([...this.getVisibleServerStreamIds(), ...(_isReconnect ? [] : this.coldSweepClaims.keys())])
     )
@@ -1116,8 +752,6 @@ export class SyncEngine {
       controllers: new Map(visibleStreamIds.map((streamId) => [streamId, new AbortController()])),
     }
     this.fullSweep = sweep
-    // Only the streams whose window actually landed count as swept; a stream
-    // whose fetch failed keeps its deferred refresh so settle retries it.
     let sweptStreamIds: ReadonlySet<string> = new Set()
     let landedBootstrap: WorkspaceBootstrap | null = null
     for (const streamId of visibleStreamIds) {
@@ -1126,23 +760,12 @@ export class SyncEngine {
     }
 
     try {
-      // Subscribe-then-fetch (INV-53). Soft refresh can run while the socket
-      // client is still reconnecting; in that case we still fetch fresh
-      // bootstrap data and skip the room-join step.
       if (this.socket) {
         const stopJoin = getPerfCapture().time("bootstrap.wsJoin")
         await joinRoomBestEffort(this.socket, `ws:${workspaceId}`, "SyncEngine")
         stopJoin()
       }
 
-      // The service worker's lock-time snapshot may only answer when nothing
-      // local can be newer than it: no sync cursor and no cached workspace.
-      // Applied over local state it replays entries this device already saw,
-      // and since the cursor only ever advances, a head stamped from it can
-      // never be repaired. forceFull runs from the catch-up fallbacks, which
-      // stamp the cursor at a head they read themselves, so it is fresh too.
-      // A reconnect always has local state on screen, so only forceFull (the
-      // below-floor fallback) needs the cache bypass there.
       const stopWorkspaceRead = _isReconnect ? null : getPerfCapture().time("bootstrap.workspaceRead")
       const cachedWorkspace = _isReconnect ? undefined : await db.workspaces.get(workspaceId)
       stopWorkspaceRead?.()
@@ -1153,8 +776,6 @@ export class SyncEngine {
       let bootstrap: WorkspaceBootstrap
 
       if (visibleStreamIds.length > 0) {
-        // Cursor-before-join per stream is owned by joinStreamForCatchUp —
-        // see its doc for why the order is load-bearing (INV-53).
         const catchupCursors = new Map<string, string | null>()
         const stopStreamJoins = getPerfCapture().time("bootstrap.streamJoins")
         await Promise.all(
@@ -1177,9 +798,6 @@ export class SyncEngine {
             const controller = sweep.controllers.get(streamId)!
             if (!this.fullSweepRootNeeded(streamId, sweep)) return { streamId, cancelled: true }
             try {
-              // A reconnect appends from the cursor. A first connect without a
-              // cached bootstrap is a fresh open, not a catch-up: fetch the
-              // full latest window instead (same rule as performStreamRefresh).
               const cursor = catchupCursors.get(streamId) ?? null
               const after =
                 _isReconnect || queryClient.getQueryData(streamKeys.bootstrap(workspaceId, streamId)) ? cursor : null
@@ -1224,15 +842,8 @@ export class SyncEngine {
         const workspaceStreamIds = new Set(workspaceBootstrap.streams.map((stream) => stream.id))
         for (const streamId of visibleStreamIds) {
           if (successfulStreamBootstraps.has(streamId) || workspaceStreamIds.has(streamId)) continue
-          // A fetch that failed for a reason other than 403/404 says nothing
-          // about whether the stream exists; only a stream the server answered
-          // for, or left out of a fresh snapshot, is gone.
           if (staleStreamIds.has(streamId)) continue
           terminalStreamIds.add(streamId)
-          // Only synthesize a 404 if no precise error was recorded in the first
-          // pass — otherwise a 403 from a stream the server omitted from the
-          // fresh workspace bootstrap would get overwritten to "not found" and
-          // surface the wrong error message to the user.
           if (!this.deps.syncStatus.getError(`stream:${streamId}`)) {
             this.deps.syncStatus.setError(`stream:${streamId}`, {
               status: 404,
@@ -1241,11 +852,6 @@ export class SyncEngine {
           }
         }
 
-        // One apply window around the IDB commit and both cache publications,
-        // held until the timeline's re-reads of the written windows have
-        // landed, so the sidebar and every open timeline release on the same
-        // render. The per-stream cache write is what moves the timeline floor,
-        // so it has to happen inside the window too.
         beginApplyWindow()
         try {
           const { workspaceBootstrap: appliedWorkspaceBootstrap, streamBootstraps: appliedStreamBootstraps } =
@@ -1263,9 +869,6 @@ export class SyncEngine {
           sweptStreamIds = new Set([...appliedStreamBootstraps.keys(), ...terminalStreamIds])
 
           queryClient.setQueryData(workspaceKeys.bootstrap(workspaceId), bootstrap)
-          // Seed the per-stream TanStack cache from the bootstraps we just
-          // applied. E2E payloads stay as ciphertext + envelope here — the
-          // render layer decrypts in memory via `useDecryptedMessageContent`.
           for (const [streamId, streamBootstrap] of appliedStreamBootstraps) {
             const cached = toCachedStreamBootstrap(
               streamBootstrap,
@@ -1300,11 +903,6 @@ export class SyncEngine {
         if (!_isReconnect) await this.holdWriteForCachedReveal(cachedWorkspace)
         if (!this.isAccountCurrent()) return { status: "cancelled" }
 
-        // Write to IDB (source of truth); the returned bootstrap carries the
-        // per-stream-merged counter fields so the cache write below matches IDB.
-        // One apply window around the IDB commit and the cache publication, so
-        // the store hooks re-read the snapshot once, on close, instead of once
-        // per table the transaction touched.
         beginApplyWindow()
         try {
           const applied = await applyWorkspaceBootstrap(workspaceId, bootstrap, fetchStartedAt, {
@@ -1314,11 +912,6 @@ export class SyncEngine {
           if (!this.isAccountCurrent()) return { status: "cancelled" }
           bootstrap = applied.bootstrap
 
-          // Write to TanStack cache (bridge for coordinated-loading, sidebar loading/error).
-          // Functional updater: when the apply wrote no row and every field the row
-          // diff can't speak for is unchanged, keep the cached object. Returning
-          // `prev` makes TanStack's replaceEqualDeep an identity hit instead of a
-          // ~1,000-row walk, and leaves other writers' cache patches intact.
           const stopPublish = getPerfCapture().time("bootstrap.publish")
           const next = bootstrap
           let replaced = false
@@ -1334,39 +927,24 @@ export class SyncEngine {
         }
       }
 
-      // Cold-boot bootstrap: this first-connect snapshot is the authority for
-      // everything <= its sync head (read-before-stamp on the backend). Jump
-      // the cursor there so the catch-up that runs next sees no gap —
-      // otherwise a stale cursor persisted from a prior session makes catch-up
-      // collapse the gap into a SECOND full bootstrap. Reconnects are excluded:
-      // their cursor marks the disconnect window catch-up must heal.
       if (!_isReconnect && this.eventGate && bootstrap.syncHead && !this.snapshotRecoveryRequired) {
         this.syncLogCursor?.advance(bootstrap.syncHead)
         this.noteSeenHead(bootstrap.syncHead)
       }
-      // Snapshot applied: no pending cold snapshot can be masked any more, so
-      // catch-up's fallback seed may read head again from here on.
       if (!_isReconnect) this.coldSnapshotSettled = true
       landedBootstrap = bootstrap
 
       this.lastWorkspaceError = null
       syncStatus.set(`workspace:${workspaceId}`, "synced")
 
-      // Subscribe all member streams: join rooms + register socket handlers.
-      // On reconnect, cleanupStreamHandlers() already cleared the old handlers,
-      // so these are fresh registrations.
       await this.subscribeMemberStreams(bootstrap.streamMemberships.map((sm) => sm.streamId))
       if (!this.isAccountCurrent()) return { status: "cancelled" }
       return { status: "success" }
     } catch (error) {
-      // A rejected snapshot can leave Promise.all's sibling fetches running.
       for (const controller of sweep.controllers.values()) controller.abort()
       if (!this.isAccountCurrent()) return { status: "cancelled" }
       this.lastWorkspaceError = error
       console.error("Workspace bootstrap failed", { workspaceId, isReconnect: _isReconnect, forceFull, error })
-      // No snapshot landed, so none can be masked: release the seed guard or a
-      // failed cold bootstrap would leave the cursor unseedable for the whole
-      // session and catch-up would never gain a position.
       if (!_isReconnect) this.coldSnapshotSettled = true
       try {
         const hasCachedData = (await this.accountDatabase.workspaces.get(workspaceId)) !== undefined
@@ -1390,7 +968,6 @@ export class SyncEngine {
       return !this.isAccountCurrent() ? { status: "cancelled" } : { status: "error", error }
     } finally {
       if (this.fullSweep === sweep) this.fullSweep = null
-      // Whatever the sweep did not hand over, the query layer now fetches itself.
       if (!_isReconnect) this.settleColdSweep(sweptStreamIds, landedBootstrap)
     }
   }
@@ -1410,23 +987,6 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * On the very first connect of a warm start, hold the IndexedDB write until
-   * the cached reveal has painted. The bootstrap apply writes the same stores
-   * the reveal reads, and IndexedDB serializes readwrite against readonly, so
-   * an un-gated write here queues the reveal's reads behind it — the reason an
-   * online start lagged an offline one. The fetch already ran in parallel with
-   * the reveal, so this only delays the write by the (bounded) time the paint
-   * needs. Reconnects skip it (content already on screen). See reveal-gate.ts.
-   *
-   * Only defers when the cache is complete enough for the gate to reveal
-   * WITHOUT this write: the coordinated-loading gate holds its reveal until the
-   * workspace row plus the unread / metadata / sidebar singletons are all
-   * present (`workspaceDataReady` in coordinated-loading-context.tsx). If any
-   * are missing — a cold start, or a partial cache from an interrupted/upgraded
-   * prior session — the gate can only become ready once THIS write lands, so
-   * waiting on the reveal would deadlock until the timeout.
-   */
   private async holdWriteForCachedReveal(cachedWorkspace: unknown): Promise<void> {
     const { workspaceId } = this.deps
     const [unreadState, metadata, sidebarConfig] = await Promise.all([
@@ -1438,23 +998,6 @@ export class SyncEngine {
     if (canRevealFromCache) await waitForInitialReveal(workspaceId)
   }
 
-  /**
-   * The active-mode reconnect bootstrap, minus the full workspace-snapshot
-   * fetch + reconcile. Everything here is what workspace catch-up replay can't
-   * cover on its own:
-   *
-   * - Per-stream message deltas for the visible streams. Timeline events ride a
-   *   per-stream sequence (INV-61), not the workspace sync-log, so they heal
-   *   through `bootstrap?after=` (cursor-before-join), never catch-up. Applying
-   *   those events also reconciles the sidebar's agent-session projection.
-   * - Re-subscribing member rooms from the cached membership list, so
-   *   `stream:activity` keeps flowing onto the sidebar. Membership added/removed
-   *   while offline is replayed by catch-up (`stream:member_*` → subscribe).
-   *
-   * The workspace gate is paused (begun in `onConnect`) for the whole window,
-   * so the IDB writes here land before catch-up applies its delta and before
-   * buffered live events splice in on top — newest state wins, no regression.
-   */
   private async slimReconnectBootstrap(): Promise<BootstrapOutcome> {
     const generation = this.recoveryGeneration
     const signal = this.recoveryAbort.signal
@@ -1462,13 +1005,6 @@ export class SyncEngine {
     const { workspaceId, syncStatus } = this.deps
     syncStatus.set(`workspace:${workspaceId}`, "syncing")
 
-    // Mirror the full path's swallow-everything discipline. This runs inside
-    // the awaited `runBootstrap` in onConnect; if it rejected, the await would
-    // throw and `runCatchUp` — the only path that resumes the paused gate —
-    // would never run, stranding every buffered live event. So an unexpected
-    // failure (e.g. an IDB read in cachedMemberStreamIds) sets the workspace
-    // stale (cached data is already on screen on a reconnect) and returns;
-    // catch-up still runs and the next reconnect bootstrap closes the gap.
     try {
       if (this.socket?.connected) {
         await awaitRecovery(joinRoomBestEffort(this.socket, `ws:${workspaceId}`, "SyncEngine"), signal)
@@ -1501,29 +1037,10 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * @param forceFull Run the full workspace-snapshot bootstrap even on an
-   *   active-mode reconnect (where it would otherwise be slimmed to per-stream
-   *   deltas). The below-floor catch-up fallback sets this:
-   *   a cursor below the retained sync-log floor has no log to replay, so only
-   *   the full snapshot is authoritative for everything `<= head`.
-   */
   private runBootstrap(isReconnect: boolean, opts?: { forceFull?: boolean }): Promise<BootstrapOutcome> {
     const forceFull = opts?.forceFull ?? false
     if (this.activeBootstrap) {
-      // If a reconnect arrives while a non-reconnect bootstrap (e.g.
-      // retryWorkspace) is in flight, we can't mutate the in-flight request
-      // to upgrade its semantics — it already chose visibleStreamIds=[] and
-      // won't do the per-stream delta fetch. Chain a follow-up reconnect
-      // bootstrap so the visible streams get their delta fetch once the
-      // current bootstrap finishes. Repeat reconnect triggers collapse onto
-      // the same queued promise.
       if (isReconnect) {
-        // forceFull is a strictly stronger request than a slim reconnect, so it
-        // must survive collapsing onto an already-queued reconnect: the chain
-        // reads this flag at execution time rather than capturing `forceFull`,
-        // so a below-floor forceFull arriving after a slim reconnect is queued
-        // upgrades the single queued run to a full snapshot.
         if (forceFull) this.queuedReconnectForceFull = true
         if (!this.queuedReconnectBootstrap) {
           const chained = this.activeBootstrap.then(() => {
@@ -1535,8 +1052,6 @@ export class SyncEngine {
           this.queuedReconnectBootstrap = chained
         }
       } else if (!this.coldSweepSettled) {
-        // A first connect absorbed by an in-flight resume runs no sweep of its
-        // own, so nothing would ever settle its claimants.
         return this.activeBootstrap.finally(() => this.settleColdSweep())
       }
       return this.queuedReconnectBootstrap ?? this.activeBootstrap
@@ -1566,22 +1081,10 @@ export class SyncEngine {
     return Array.from(new Set(streamIds.filter(isServerStreamId)))
   }
 
-  /** Member rooms must join before catch-up can advance past events they would miss. */
   private async subscribeMemberStreams(streamIds: string[]): Promise<void> {
     await Promise.all(streamIds.map((streamId) => this.ensureStreamSubscription(streamId, { awaitJoin: true })))
   }
 
-  /**
-   * Full catch-up + bootstrap for board card streams, in feed order (the viewer
-   * sees the top first) and bounded to BOARD_SYNC_CONCURRENCY in-flight so a
-   * board open across dozens of unsynced streams doesn't saturate the network on
-   * a spotty connection. Reuses refreshStreamAfterNavigation — the same
-   * cursor-before-join → bootstrap → applyStreamBootstrap path opening a stream
-   * runs — which dedupes in-flight refreshes. Queued work stops when its
-   * connection generation ends; direct timeline refreshes retain HTTP recovery.
-   * Resolves to the streams whose
-   * refresh didn't land.
-   */
   private syncBoardStreams(streamIds: string[], options?: { refreshPersisted?: boolean }): Promise<string[]> {
     const generation = this.recoveryGeneration
     const signal = this.recoveryAbort.signal
@@ -1607,16 +1110,6 @@ export class SyncEngine {
     const missed: string[] = []
     await mapBounded(streamIds, async (streamId) => {
       if (!current() || !declared(streamId)) return
-      // "Subscribed" means the room is joined, not that history is local:
-      // subscribeMemberStreams joins every member stream at bootstrap, so on
-      // a fresh device a member stream is subscribed with an EMPTY events
-      // store — skipping it here left board branch groups bodiless ("N more
-      // replies") until the stream was opened. Skip only when a persisted
-      // window exists; the room join plus the workspace catch-up cursor keep
-      // that window current, so re-fetching it would be redundant network.
-      // Reading the sequence as an emptiness probe is safe outside
-      // joinStreamForCatchUp's cursor-before-join rule: nothing is ordered
-      // against a join, and the refresh below re-derives its own cursor.
       if (
         !options?.refreshPersisted &&
         this.subscribedStreams.has(streamId) &&
@@ -1629,32 +1122,12 @@ export class SyncEngine {
     return missed
   }
 
-  /** Member stream ids from the offline cache, for the bootstrap-failure path. */
   private async cachedMemberStreamIds(): Promise<string[]> {
     const memberships = await db.streamMemberships.where("workspaceId").equals(this.deps.workspaceId).toArray()
     return memberships.map((membership) => membership.streamId)
   }
 
-  /**
-   * The single owner of catch-up-cursor derivation (INV-53, INV-61): read
-   * the stream's latest persisted sequence, THEN join its room — in that
-   * order. Once subscribed, live events land in IndexedDB immediately, and a
-   * message landing before the cursor read would advance the cursor past the
-   * disconnect gap, making the subsequent `bootstrap?after=` fetch
-   * permanently skip everything missed while offline (the "older message
-   * never appears while newer ones do" bug). Overlap is safe (writes dedupe
-   * by event id); gaps are not.
-   *
-   * Callers must never read `getLatestPersistedSequence` and order it
-   * against a room join themselves. The two other sanctioned readers are
-   * `backfillStreamGap`, which intentionally uses an explicit PRE-GAP cursor
-   * (the current latest would skip the very hole it fills), and
-   * `performHttpWarmFetch`, which pairs the read with NO join at all — a
-   * display-only fetch outside the subscribe→fetch window this rule guards.
-   */
   private async joinStreamForCatchUp(streamId: string): Promise<string | null> {
-    // Deferred live writes are rows this client already received: the cursor
-    // must count them.
     const capture = getPerfCapture()
     const stopSettle = capture.time("stream.catchupSettle")
     await this.liveCommitBatch.settle(streamId)
@@ -1697,21 +1170,13 @@ export class SyncEngine {
     joinRoomFireAndForget(this.socket, room, new AbortController().signal, "SyncEngine")
   }
 
-  /** Resolves true only when a socket-backed refresh landed. */
   private refreshStreamAfterNavigation(streamId: string, recoveryGeneration?: number): Promise<boolean> {
     if (this.isDestroyed || !isServerStreamId(streamId)) return Promise.resolve(false)
-    // Until the first-connect sweep has run it owns the first window of every
-    // stream it fetches; a refresh here would apply a second, separate state.
-    // Before the sweep starts every visible stream is in its set.
     if (!this.coldSweepSettled && (this.coldSweepStreamIds === null || this.coldSweepStreamIds.has(streamId))) {
       this.refreshesDeferredBySweep.add(streamId)
       return Promise.resolve(false)
     }
 
-    // Socket down (backgrounded transport, reconnect in flight): don't skip
-    // freshness entirely — HTTP can succeed while the socket can't. Warm the
-    // window now; the reconnect's slim bootstrap re-runs the cursor-owned
-    // refresh (with the room join) once the socket is back.
     if (!this.socket || !this.socket.connected) {
       return this.warmStreamOverHttp(streamId).then(() => false)
     }
@@ -1719,7 +1184,6 @@ export class SyncEngine {
     const existing = this.activeStreamRefreshes.get(streamId)
     if (existing) {
       if (existing.startedGeneration !== this.recoveryGeneration) {
-        // The follow-up must read its cursor before joining for this recovery.
         return existing.promise.then(() => {
           if (
             !this.isAccountCurrent() ||
@@ -1772,8 +1236,6 @@ export class SyncEngine {
           !this.getVisibleServerStreamIds().includes(streamId))
       )
         return false
-      // Without a cached bootstrap this is a fresh open, not a catch-up —
-      // fetch the full latest window instead of an append from the cursor.
       const after = previousBootstrap ? cursor : null
 
       const fetchStartedAt = Date.now()
@@ -1807,20 +1269,6 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Display-only warm fetch: pull the stream's bootstrap delta (`after` = the
-   * latest persisted sequence) over plain HTTP and merge it into IDB, without
-   * waiting for the socket. No-op for streams with no persisted window.
-   *
-   * This deliberately performs NO room join and therefore sits outside the
-   * cursor-before-join discipline of joinStreamForCatchUp: nothing here
-   * advances a catch-up cursor or opens a live subscription, so a gap between
-   * this fetch and the eventual join is impossible — the socket-gated refresh
-   * that follows re-derives its own cursor and covers everything after this
-   * fetch's window. Overlap is safe (applyStreamBootstrap merges and dedupes
-   * by event id). It also stays out of SyncStatusStore: it is a speculative
-   * warm-up, not the sync authority, and must not flash loading chrome.
-   */
   private warmStreamOverHttp(streamId: string): Promise<void> {
     if (!this.isAccountCurrent() || !isServerStreamId(streamId)) {
       return Promise.resolve()
@@ -1842,10 +1290,6 @@ export class SyncEngine {
     const { workspaceId, streamService, queryClient } = this.deps
 
     try {
-      // Delta-only: no persisted window means a fresh open, and fresh opens
-      // belong to the bootstrap query layer (useStreamBootstrap / the
-      // coordinated stream queries) — warming here too would double-fetch the
-      // full window on every cold open.
       const after = await getLatestPersistedSequence(this.workspaceId, streamId, this.accountDatabase)
       if (after === null || !this.isAccountCurrent()) return
 
@@ -1855,11 +1299,6 @@ export class SyncEngine {
       await applyStreamBootstrap(workspaceId, streamId, bootstrap, { fetchStartedAt, queryClient })
       if (!this.isAccountCurrent()) return
 
-      // Merge into the query-cache bridge ONLY when an entry already exists —
-      // same guard as backfillStreamGap. Seeding an append-mode delta as the
-      // entry would freeze it as the stream's bootstrap (staleTime: Infinity,
-      // no refetch triggers), truncating the display floor to the delta and
-      // suppressing the query layer's full-window fetch for the session.
       const queryKey = streamKeys.bootstrap(workspaceId, streamId)
       queryClient.setQueryData<CachedStreamBootstrap>(queryKey, (currentBootstrap) =>
         currentBootstrap
@@ -1868,10 +1307,7 @@ export class SyncEngine {
             })
           : currentBootstrap
       )
-    } catch {
-      // Speculative warm-up only — the socket-gated refresh path owns errors,
-      // retries, and terminal 403/404 handling.
-    }
+    } catch {}
   }
 
   private applyReconnectStreamError(streamId: string, error: unknown): void {
@@ -1884,21 +1320,10 @@ export class SyncEngine {
     this.deps.syncStatus.setError(key, null)
   }
 
-  /** Handler registration target: the gate when the cursor is active, else the
-   *  raw socket (degenerate no-syncService deps). */
   private liveEventSource(socket: Socket): SyncEventSource {
     return this.eventGate ?? socket
   }
 
-  /**
-   * Active-mode heartbeat listener, on the RAW socket — the payload carries
-   * no syncId, is not an applied event, and must keep flowing while the gate
-   * is paused. The server broadcasts each workspace's sync-log head every
-   * SYNC_HEARTBEAT_INTERVAL_MS (see SyncHeartbeatWorker); a head beyond
-   * max(cursor, lastSeenHead) means events exist that this client neither
-   * applied live nor saw in a catch-up — a dropped emit, caught without
-   * waiting for a reconnect/resume trigger.
-   */
   private trackHeartbeat(socket: Socket): void {
     this.cleanupHeartbeatTracking()
     const listener = (payload: { workspaceId?: unknown; head?: unknown } | undefined) => {
@@ -1913,33 +1338,24 @@ export class SyncEngine {
     if (!payload || payload.workspaceId !== this.workspaceId || typeof payload.head !== "string") return
     const head = parseHeartbeatHead(payload.head)
     if (head === null) return
-    // No cursor yet: the connect-time seed/catch-up owns this window.
     const position = this.heartbeatPosition()
     if (position === null || head <= position) return
 
     if (this.pendingHeartbeatHead === null || head > this.pendingHeartbeatHead) {
       this.pendingHeartbeatHead = head
     }
-    // One grace window at a time; repeat heartbeats coalesce onto it via the
-    // pending max above.
     this.heartbeatGraceTimer ??= setTimeout(() => {
       this.heartbeatGraceTimer = null
       const pending = this.pendingHeartbeatHead
       this.pendingHeartbeatHead = null
       if (pending === null || this.isDestroyed) return
       const current = this.heartbeatPosition()
-      // The gap closed during the grace window — in-flight delivery, not a
-      // dropped emit.
       if (current !== null && pending <= current) return
-      // Same pause-before-catch-up rule as connect/resume: catch-up applies
-      // through the gate, and live events must buffer (then splice) so an
-      // older log entry can never regress a newer live LWW payload.
       this.beginCatchUpCycle()
       void this.runCatchUp("heartbeat")
     }, HEARTBEAT_GRACE_MS)
   }
 
-  /** Comparison baseline for heartbeats; null until the cursor is seeded. */
   private heartbeatPosition(): bigint | null {
     const cursor = this.syncLogCursor?.get()
     if (cursor == null) return null
@@ -1947,7 +1363,6 @@ export class SyncEngine {
     return this.lastSeenHead !== null && this.lastSeenHead > cursorValue ? this.lastSeenHead : cursorValue
   }
 
-  /** Max-merge a catch-up response's head into the heartbeat baseline. */
   private noteSeenHead(head: string): void {
     const value = parseHeartbeatHead(head)
     if (value === null) return
@@ -1975,10 +1390,6 @@ export class SyncEngine {
     return false
   }
 
-  /** Active mode: pause the gate and open a new catch-up cycle. Each
-   *  connect/resume trigger gets its own cycle so a catch-up run that was
-   *  already in flight cannot reopen live delivery inside the new trigger's
-   *  bootstrap window (its finally checks the cycle before resuming). */
   private beginCatchUpCycle(): void {
     if (!this.eventGate) return
     this.eventGate.pause()
@@ -2003,30 +1414,11 @@ export class SyncEngine {
     }, retryDelay)
   }
 
-  /**
-   * Active mode, on connect: load the persisted cursor and, when it is unset
-   * and no cold snapshot is pending, seed it from head. Errors are non-fatal:
-   * catch-up retries seeding later, and the bootstrap healing this phase keeps
-   * (INV-53) covers the rare first-run-plus-network-failure gap.
-   *
-   * While `coldSnapshotSettled` is false this loads the cursor but leaves an
-   * unset one unset, because the pending bootstrap stamps it from the
-   * snapshot's own `syncHead`. Client-read head and server-stamped snapshot
-   * head are only interchangeable while the snapshot is guaranteed to come off
-   * the network; the service worker's lock-time bootstrap copy breaks that, and
-   * `advance` is a monotonic max, so a head seeded here would win and mask the
-   * real one.
-   */
   private async initializeActiveCursor(): Promise<void> {
     const cursorStore = (this.syncLogCursor ??= new SyncLogCursor(this.workspaceId))
     try {
       await cursorStore.load()
       if (cursorStore.get() !== null || this.isDestroyed) return
-      // A cold snapshot is still pending: leave the position unset so that
-      // bootstrap stamps it from the snapshot it actually applied. Every caller
-      // funnels through this one guard, so a resume that fires before the first
-      // connect, or a reconnect racing the cold bootstrap, cannot seed a head
-      // the pending snapshot may predate. See `coldSnapshotSettled`.
       if (!this.coldSnapshotSettled) return
       const abort = (this.catchUpAbort ??= new AbortController())
       const { head } = await this.deps.syncService!.catchUp(this.workspaceId, { after: "0", limit: 1 }, abort.signal)
@@ -2040,27 +1432,12 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Catch-up after connect/reconnect/resume: pages the sync endpoint from the
-   * cursor and applies entries through the gate. Entries fetched here are
-   * events the live path never advanced past — after a disconnect that is the
-   * healing the cursor owns; on a healthy resume it should be ~zero.
-   * Single-flighted; never throws into callers.
-   */
   private runCatchUp(trigger: string): Promise<void> {
     if (!this.eventGate || this.isDestroyed) return Promise.resolve()
     if (this.activeCatchUp) {
-      // Same cycle: share the in-flight run. An OLDER cycle's run, though,
-      // started from a position read before this trigger's gap — its applies
-      // are still valid, but it must not stand in for this cycle's healing.
-      // Its finally leaves the gate paused (cycle mismatch) and we chain ONE
-      // fresh run after it settles, mirroring runBootstrap's queued
-      // reconnect chaining (INV-53).
       if (this.activeCatchUpCycle === this.catchUpCycle) return this.activeCatchUp
       this.queuedCatchUp ??= this.activeCatchUp
-        .catch(() => {
-          // Swallow — the follow-up run retries whatever failed.
-        })
+        .catch(() => {})
         .then(() => {
           this.queuedCatchUp = null
           return this.runCatchUp(trigger)
@@ -2074,7 +1451,6 @@ export class SyncEngine {
     this.catchUpAbort = abort
     const promise = this.performActiveCatchUp(trigger, abort.signal, cycle)
       .catch((error) => {
-        // A destroy-triggered abort is expected teardown, not a failure.
         if (this.isDestroyed) return
         if (this.snapshotRecoveryRequired && cycle === this.catchUpCycle) {
           this.snapshotRecoveryBackoffRequired = true
@@ -2101,22 +1477,6 @@ export class SyncEngine {
     return promise
   }
 
-  /**
-   * Refresh the surfaces a full-bootstrap collapse does NOT re-derive on its
-   * own. Saved and scheduled lists aren't carried by the workspace bootstrap and
-   * gate off `refetchOnReconnect` in sync mode (use-saved / use-scheduled), so
-   * they are healed only by catch-up replaying their sync-log entries; the
-   * activity feed list is likewise handler-invalidated, not bootstrapped; the
-   * board's workspace conversation list is seeded by its own query, not the
-   * workspace bootstrap. When a
-   * large gap (or the below-floor case) collapses to a bootstrap, replay is
-   * skipped — without this an already-open Saved / Scheduled / Activity view
-   * would sit stale until it remounts (and the board feed would keep last
-   * session's cards). Invalidation is a no-op for unmounted
-   * queries (they refetch on next mount); the returned promise settles once
-   * the mounted ones have refetched, so the caller can land them together
-   * with the snapshot.
-   */
   private async refetchReplayHealedQueries(): Promise<void> {
     const { queryClient } = this.deps
     const keys = replayHealedQueryKeys(this.workspaceId)
@@ -2157,21 +1517,6 @@ export class SyncEngine {
     if (!this.isAccountCurrent()) throw new Error("Account changed during recovery query refresh")
   }
 
-  /**
-   * Heals a gap the log cannot replay (below the retention floor, or too
-   * large to trickle) with one full workspace snapshot. `head` was read
-   * BEFORE the snapshot is fetched, so the snapshot covers everything at or
-   * below it (read-before-stamp; the race falls on the duplicate side).
-   *
-   * The cursor moves to `head` only after the snapshot and list reads land.
-   * Stamping first would leave the cursor above state the app never received.
-   * On failure the cursor stays at the last applied entry and the engine rearms
-   * its bounded retry after the active catch-up releases ownership.
-   *
-   * Runs outside the caller's apply window: the snapshot's own apply opens one
-   * around its commit and publication, and a hold spanning this fetch would
-   * stall every render behind a network round trip.
-   */
   private async healGapWithSnapshot(head: string, cycle: number): Promise<bigint | null> {
     this.snapshotRecoveryRequired = true
     const [outcome] = await Promise.all([
@@ -2194,49 +1539,15 @@ export class SyncEngine {
     return BigInt(head)
   }
 
-  /**
-   * Active catch-up: applies log entries through the SAME registered handlers
-   * live socket events use (the protocol guarantees `entry.payload` is the
-   * exact payload the socket emits — see the sync service doc), in syncId
-   * order, awaiting each entry so applies cannot interleave. Duplicates are
-   * by design (sweep + dispatcher can both emit; snapshot/log overlap is the
-   * safe side of read-before-stamp) and are absorbed by the handlers'
-   * idempotency — including the unread counter family, whose absolute
-   * payloads max-merge/LWW-set (phase 2c).
-   *
-   * While catch-up pages, the gate buffers live syncId-bearing events; the
-   * finally-splice applies buffered events above the catch-up position and
-   * reopens live flow. A buffered ABSOLUTE counter event at or below the
-   * position must NOT re-apply: its log copy already applied, and activity
-   * counts are LWW — re-applying it after a newer log entry would regress
-   * them. The cursor advances only past entries that were handed to handlers,
-   * never by jumping to head.
-   */
   private async performActiveCatchUp(trigger: string, signal: AbortSignal, cycle: number): Promise<void> {
     const syncService = this.deps.syncService!
     const gate = this.eventGate!
     const cursorStore = (this.syncLogCursor ??= new SyncLogCursor(this.workspaceId))
-    // The position everything at or below which this run applied from the
-    // log (starting from the cursor, whose coverage the bootstrap snapshot
-    // owns). Buffered live events above it splice in after catch-up; null
-    // means no position is known and the splice applies everything buffered
-    // — live behavior.
     let appliedThrough: bigint | null = null
 
-    // Counter and preview updates replayed below fold into this batch (via the
-    // handlers' getCatchUpBatch) instead of writing per-entry, so the
-    // unread/activity badges and the activity-sorted sidebar paint the final
-    // state once at flush rather than flickering through every replayed entry.
-    // runCatchUp single-flights, so at most one batch is active at a time.
-    // Drain buffered live commits BEFORE the window opens: a live fold left
-    // buffered here would flush inside the replay and land on top of it.
     try {
       await this.liveCommitBatch.flush()
     } catch (error) {
-      // Same rule as the catch-up batch flush below: this runs OUTSIDE the try
-      // whose finally owns gate.resume, so an escaping rejection would leave the
-      // gate paused forever — live delivery stops until a reload. The batch has
-      // already logged and reseeded; carry on into the replay.
       console.error("Live commit batch pre-catch-up flush failed", { workspaceId: this.workspaceId, error })
     }
 
@@ -2247,16 +1558,6 @@ export class SyncEngine {
     const stopReplay = capture.time("catchup.replay")
     let fetched = 0
 
-    // Holds the reactive read layer steady from the first write of this run
-    // (see beginApplyWindow) so the sidebar, badges, memberships and drafts
-    // paint the run's FINAL state once when it closes, whether that state came
-    // from replayed entries or the buffered live events spliced at the end.
-    // Opened lazily, never around a fetch: a hold that spans a network round
-    // trip stalls every render behind it (the user's own just-sent message
-    // included) while most connects find nothing to apply. A snapshot heal
-    // therefore runs with the window released; the snapshot apply opens its
-    // own. Closed in the finally when it was opened, so a throw or early
-    // return can never strand it open.
     let holdingApplyWindow = false
     const holdApplyWindow = () => {
       if (holdingApplyWindow) return
@@ -2282,13 +1583,6 @@ export class SyncEngine {
           appliedThrough = await this.healGapWithSnapshot(response.head, cycle)
           return
         }
-        // Normally seeded in initializeActiveCursor before bootstrap;
-        // reaching here means that failed (offline first run). Retry the
-        // seed so future cycles have a position — but this head is read
-        // AFTER the bootstrap snapshot, so it must NOT bound the splice: a
-        // buffered live event at or below it is not guaranteed to be in the
-        // snapshot (read-before-stamp). appliedThrough stays null and the
-        // splice applies everything buffered.
         await this.initializeActiveCursor()
         return
       }
@@ -2312,13 +1606,6 @@ export class SyncEngine {
           return
         }
         if (response.requiresBootstrap) {
-          // The cursor is below the workspace's retained sync-log floor:
-          // retention pruned the entries this run would replay, so only the
-          // full workspace snapshot can heal the gap (the slim reconnect path
-          // re-fetches per-stream deltas only). Awaited so the snapshot lands
-          // BEFORE the finally's gate.resume splices buffered live events
-          // (syncId > head) on top; the splice drops buffered events <= head,
-          // which the snapshot already covers.
           console.info("Sync catch-up below retention floor; re-bootstrapping", {
             workspaceId: this.workspaceId,
             trigger,
@@ -2329,22 +1616,10 @@ export class SyncEngine {
           return
         }
         if (response.entries.length === 0) {
-          // ONLY an empty page proves nothing visible exists in (cursor, head]
-          // — record the head so the next heartbeat at or below it is
-          // known-clean. Recording on a non-empty page would be premature: if
-          // a later page's fetch fails mid-drain, an inflated lastSeenHead
-          // suppresses the very heartbeat re-trigger that would finish the
-          // drain (truncation by MAX_CATCHUP_PAGES is healed the same way).
           this.noteSeenHead(response.head)
           break
         }
 
-        // A large gap heals faster and without the trickle by collapsing to one
-        // atomic snapshot rather than replaying every missed entry through the
-        // live handlers (see CATCHUP_COLLAPSE_THRESHOLD). Only the FIRST page
-        // decides (pages === 0) — once entries have been applied, finish the
-        // replay rather than re-fetch and re-apply. Same mechanics as the
-        // below-floor branch above.
         if (pages === 0 && response.entries.length >= CATCHUP_COLLAPSE_THRESHOLD) {
           capture.mark("catchup.collapse", response.entries.length)
           console.info("Sync catch-up gap large; collapsing to a full bootstrap", {
@@ -2365,8 +1640,6 @@ export class SyncEngine {
         for (const entry of response.entries) {
           if (this.isDestroyed) return
           byEventType[entry.eventType] = (byEventType[entry.eventType] ?? 0) + 1
-          // Mirror the live wire shape exactly: emits carry the syncId
-          // spread onto the outbox payload (see emitToGroups).
           const payload =
             typeof entry.payload === "object" && entry.payload !== null
               ? { ...entry.payload, syncId: entry.syncId }
@@ -2375,11 +1648,6 @@ export class SyncEngine {
           try {
             await gate.dispatch(entry.eventType, payload)
           } catch (error) {
-            // A first failure stops the run at this entry so the next heartbeat
-            // retries it. The same entry failing again is not a blip but an
-            // entry the handlers cannot apply; replaying it forever would hold
-            // the cursor (and every entry behind it) here for the session, so
-            // the run heals past it with a snapshot, which covers `head`.
             if (this.failedEntrySyncId !== entry.syncId) {
               this.failedEntrySyncId = entry.syncId
               throw error
@@ -2402,11 +1670,6 @@ export class SyncEngine {
           appliedThrough = BigInt(entry.syncId)
           cursor = entry.syncId
         }
-        // A short page ends the run without a further fetch inside the held
-        // window. It does not record the head as seen: the backend filters
-        // entries per user after paging, so a short page is not proof that
-        // nothing sits between its last entry and `head`. The next heartbeat
-        // above the cursor fetches the empty page that proves it, unheld.
         if (response.entries.length < CATCHUP_PAGE_LIMIT) break
       }
 
@@ -2424,42 +1687,19 @@ export class SyncEngine {
         })
       }
     } catch (error) {
-      // Required snapshot recovery rearms after this run settles. Ordinary
-      // replay waits for the next trigger with its cursor at the last applied entry.
       capture.mark("catchup.abandoned", fetched)
       throw error
     } finally {
-      // Commit the coalesced counters + previews once, BEFORE the resume splice,
-      // so the badges and sidebar jump straight to the catch-up's final state
-      // and the buffered live events spliced next apply on top of it. Skipped on
-      // destroy (an account switch repoints the shared db — a post-destroy write
-      // could land in the wrong account's IDB). The cursor already advanced per
-      // entry, so a crash between the last apply and this flush self-heals from
-      // the next bootstrap snapshot (this state is derived, never authoritative).
       if (this.activeCatchUpBatch === catchUpBatch) this.activeCatchUpBatch = null
       if (this.isAccountCurrent()) {
         try {
           await catchUpBatch.flush()
         } catch (error) {
-          // A flush failure (e.g. an IDB error) must never strand the gate: the
-          // resume below is the only path that reopens live delivery and drains
-          // the buffer. Log, then force a full snapshot reseed — a slim reconnect
-          // does NOT re-fetch the workspace counters, so without this the dropped
-          // counter/preview state could stay stale until a full bootstrap happens
-          // to run. forceFull re-fetches the authoritative snapshot. Fire-and-
-          // forget; it owns its own error handling.
           console.error("Sync catch-up batch flush failed", { workspaceId: this.workspaceId, error })
           void this.runBootstrap(true, { forceFull: true })
         }
       }
 
-      // Reopen live flow, even on a failed fetch or early return (the buffer
-      // must never strand) — but only when this run still belongs to the
-      // CURRENT pause cycle. If a newer connect/resume paused the gate while
-      // this run was in flight, its bootstrap window is still open; leave the
-      // gate paused and let that cycle's own run (chained by runCatchUp) do
-      // the splice. Buffered events at or below the applied position were
-      // already applied from the log.
       try {
         if (!this.snapshotRecoveryRequired && !this.isDestroyed && this.catchUpCycle === cycle) {
           if (gate.hasBuffered()) holdApplyWindow()
@@ -2467,11 +1707,6 @@ export class SyncEngine {
           await gate.resume((_eventType, syncId) => through === null || syncId > through)
         }
       } finally {
-        // Release the held read layer last — after the batch flush AND the resume
-        // splice have written — so the one re-read every batched hook does on close
-        // reflects the replay's final state plus the spliced live events together.
-        // Inside its own finally: a rejected resume must still release, or every
-        // batched hook holds its stale value until a reload.
         if (holdingApplyWindow) {
           await whenReadsSettled()
           endApplyWindow()
@@ -2502,9 +1737,6 @@ export class SyncEngine {
   }
 }
 
-/** Wire heads are server-stamped, but tolerate malformed input like the
- *  cursor does (see SyncLogCursor) — a rogue payload must not throw in a
- *  socket listener. */
 function parseHeartbeatHead(value: string): bigint | null {
   try {
     return BigInt(value)
@@ -2527,8 +1759,6 @@ function createBootstrapClaim<T>(): BootstrapClaim<T> {
     resolve = res
     reject = rej
   })
-  // A rejected claim is awaited by its claimant; this keeps a claimant that
-  // went away first from surfacing as an unhandled rejection.
   promise.catch(() => {})
   return { promise, resolve, reject }
 }

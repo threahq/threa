@@ -1,12 +1,3 @@
-/**
- * getBoardMessages projection — the conversation panel's server backfill path.
- *
- * `MessageRepository.findByIds` returns soft-deleted rows (other callers depend
- * on that) and `softDelete` retains `content_markdown`, so the projection is the
- * only place a deleted body can be dropped. Verified against the real schema
- * (INV-68): seed rows, run the real projection, assert on what comes back.
- */
-
 import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, testMessageContent, withTransaction, addTestMember } from "./setup"

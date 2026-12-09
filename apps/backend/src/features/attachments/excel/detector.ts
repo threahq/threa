@@ -2,10 +2,6 @@ import { EXCEL_MAGIC_BYTES } from "./config"
 
 export type ExcelFormat = "xlsx" | "xls"
 
-/**
- * Detect Excel document format from a file buffer using magic bytes.
- * Returns null if the buffer is not a recognized Excel document.
- */
 export function detectExcelFormat(buffer: Buffer): ExcelFormat | null {
   if (buffer.length < 4) {
     return null
@@ -31,9 +27,6 @@ function matchesMagicBytes(buffer: Buffer, magicBytes: readonly number[]): boole
   return true
 }
 
-/**
- * Detect Excel format, throwing if the buffer is not a recognized Excel document.
- */
 export function validateExcelFormat(buffer: Buffer): ExcelFormat {
   const format = detectExcelFormat(buffer)
   if (!format) {

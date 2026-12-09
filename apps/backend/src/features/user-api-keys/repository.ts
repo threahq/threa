@@ -96,7 +96,6 @@ export const UserApiKeyRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Ownership-checked update — all guards in the WHERE clause, no select-then-update (INV-20). */
   async updateScopesOwned(
     db: Querier,
     workspaceId: string,
@@ -135,7 +134,6 @@ export const UserApiKeyRepository = {
     userId: string,
     id: string
   ): Promise<"ok" | "not_found" | "already_revoked"> {
-    // Try the strict UPDATE first (all conditions including revoked_at IS NULL)
     const result = await db.query(sql`
       UPDATE user_api_keys
       SET revoked_at = NOW()
@@ -143,7 +141,6 @@ export const UserApiKeyRepository = {
     `)
     if ((result.rowCount ?? 0) > 0) return "ok"
 
-    // No rows matched — distinguish "not found / wrong owner" from "already revoked"
     const exists = await db.query(sql`
       SELECT 1 FROM user_api_keys WHERE id = ${id} AND workspace_id = ${workspaceId} AND user_id = ${userId}
     `)

@@ -1,5 +1,3 @@
--- Doc-to-doc embeds, one row per (referencing block, target), reconciled on
--- every doc write alongside doc_sections. ref_type is always 'doc' for now.
 CREATE TABLE IF NOT EXISTS doc_references (
   workspace_id TEXT NOT NULL,
   doc_id TEXT NOT NULL,

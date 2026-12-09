@@ -47,28 +47,14 @@ import {
 import { capturePane, createWindow, ensureTmuxSession, pickTmuxWindow, tmuxSession } from "./tmux"
 import type { ManagedAgent, ThreaChannelConfig } from "./types"
 
-/**
- * Bring a Claude channel session harnessd never launched under management.
- *
- * A hand-started session can have a perfectly valid deterministic identity, a
- * live scratchpad and a full transcript, and still be invisible to harnessd:
- * `reconnect` needs a live pane, `up` needs an inventory row, and a session
- * with neither falls between them the moment its process exits. Adoption is the
- * explicit, one-target bridge — never a sweep. Nothing here adopts by scanning
- * for local Claude directories, because a directory has never been evidence
- * that a session should run (see `up`'s 2026-07-20 incident note).
- */
-
 export interface AdoptOptions {
   runtimeSessionId: string
   rootStreamId: string
   cwd?: string
   name?: string
   tmux?: string
-  /** Pin the native conversation instead of taking the newest transcript in the cwd. */
   claudeSessionId?: string
   dryRun?: boolean
-  /** Take over even though a Claude process is still running in the cwd without a pane. */
   force?: boolean
   noYolo?: boolean
   yolo?: boolean
@@ -167,7 +153,6 @@ export function defaultAdoptDeps(): AdoptDeps {
 
 const STREAM_RE = /^stream_[A-Za-z0-9]+$/
 
-/** Serialized against `up`/`reap` for the same reason they serialize against each other. */
 export async function adoptClaudeSession(
   options: AdoptOptions,
   deps: AdoptDeps = defaultAdoptDeps()
@@ -193,10 +178,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
   }
   const baseUrl = configuredThreaBaseUrl(config)
 
-  // Inventory rows are immutable per launch, so several can legitimately record
-  // one session. The newest is the row `latestAgents` and `findAgentOrUndefined`
-  // would act on, and reusing its id is what keeps re-running adopt from adding
-  // a row every time.
   const inventory = deps.inventory()
   const existing = inventory
     .filter((agent) => agent.runtimeSessionId === options.runtimeSessionId)
@@ -208,9 +189,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     }
   }
 
-  // One snapshot for both the guard and the pane lookup: a record written
-  // between two reads would attest a pane whose kind and root the guard never
-  // checked.
   const links = deps.links()
   const identities = deps.identities()
   const link = links.find((candidate) => candidate.runtimeSessionId === options.runtimeSessionId)
@@ -245,12 +223,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     return { status: "refused missing cwd", detail: `${cwd} (${resolvedCwd.source}) is not an existing directory` }
   }
 
-  // A session whose launch carried no THREA_* environment is only findable by
-  // deriving from cwd, so the pane lookup above missed it whenever the derived
-  // id is not the one being adopted (a hostname change is enough). The
-  // directory's sole channel occupant is that pane — but only once something
-  // else already attests this cwd belongs to the target session, which is
-  // exactly what a link record or inventory row is.
   if (!pane && (link || existing)) {
     const occupants = deps
       .panes()
@@ -275,25 +247,14 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     pane = occupied
   }
 
-  // Identity has to be attested by something local. The cwd derivation is the
-  // usual attestation, but it is not the only one: a session started under a
-  // different hostname keeps its original id for life, and the link record the
-  // runtime wrote is the stronger evidence in that case. What is refused is a
-  // target NOTHING on this machine binds to this directory.
   const derived = resolveRuntimeIdentity(cwd, {}, config)
   const launch = pane ? parseClaudeChannelLaunch(pane.startCommand) : undefined
-  // Claude namespace only: a coexisting Pi's record binds the directory for
-  // pi-local, which says nothing about which Claude session may adopt it.
   const recorded = identityRecordsFor(
     cwd,
     identities,
     (path) => canonicalOrRaw(path, deps.disk.canonical),
     "claude-code-channel"
   )
-  // Filtering to the requested id BEFORE looking makes a record that binds this
-  // directory to a DIFFERENT session invisible, and a link record is then enough
-  // to take over: the takeover resumes the newest transcript in a directory the
-  // store says belongs to someone else, under this scratchpad.
   const opposing = recorded.filter((record) => record.runtimeSessionId !== options.runtimeSessionId)
   if (opposing.length > 0) {
     return {
@@ -343,8 +304,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
         detail: "recorded scratchpad origin differs from configured base URL",
       }
     }
-    // Preserving a URL whose workspace is not the one being preflighted would
-    // mint a row `up` then refuses forever as workspace-mismatched.
     if (recorded.workspaceId && recorded.workspaceId !== workspaceId) {
       return {
         status: "refused identity mismatch",
@@ -372,8 +331,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     }
   }
 
-  // Read-only: nothing on the server has been touched at this point, and
-  // nothing will be if this refuses.
   const scratchpad = await deps.scratchpadStatus({ baseUrl, workspaceId, apiKey, streamId: options.rootStreamId })
   if (scratchpad !== "active") return { status: `refused ${scratchpad}`, detail: options.rootStreamId }
 
@@ -381,9 +338,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
   const identity = { instanceId, runtimeSessionId: options.runtimeSessionId }
   const observed = paneSkipsPermissions(pane)
   const resolved = resolveAdoptBypass({ yolo: options.yolo, noYolo: options.noYolo, observed, existing })
-  // A live pane is adopted in place, never relaunched, so the mode that applies
-  // to it is the one it is already running under. Reporting or recording this
-  // invocation's resolution there would describe a restart that never happened.
   const bypass: AdoptBypassDecision =
     pane && observed !== undefined ? { noYolo: !observed, source: "live launch" } : resolved
   const noYolo = bypass.noYolo
@@ -432,10 +386,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     }
   }
 
-  // An explicit --claude-session-id is the operator naming a conversation, so
-  // it is taken as given. Without one, a transcript a surviving process still
-  // holds must never be picked: --force waives the refusal to launch, not the
-  // rule that two Claudes never share one conversation.
   let transcript
   if (options.claudeSessionId) {
     try {
@@ -453,8 +403,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     }
   }
 
-  // Dry-run stops before the preflight for the same reason `up --dry-run` does:
-  // that POST registers the session server-side.
   if (options.dryRun) {
     return { status: "would take over", detail: `${cwd} resuming ${transcript.sessionId}, ${bypassDetail}` }
   }
@@ -479,9 +427,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     updatedAt: now(),
   }
 
-  // Announced where it takes effect, and nowhere else: a refusal or a dry run
-  // that claimed a session had started degraded would be the same unfalsifiable
-  // report this announcement exists to replace.
   if (bypass.source === "default" && noYolo) {
     deps.warn(
       `harnessd: could not observe how ${options.runtimeSessionId} was originally launched; starting it WITHOUT --dangerously-skip-permissions. Pass --yolo to state the opposite.`
@@ -507,8 +452,6 @@ export async function adoptClaudeSessionUnlocked(options: AdoptOptions, deps: Ad
     }
   }
 
-  // Same archive-during-launch TOCTOU `up` guards: a window whose scratchpad
-  // went away mid-launch wedges and reads as "already running" forever.
   const recheck = await deps.scratchpadStatus({ baseUrl, workspaceId, apiKey, streamId: options.rootStreamId })
   if (recheck === "archived" || recheck === "inaccessible") {
     deps.killWindow(launched.tmuxWindowId)
@@ -550,12 +493,6 @@ export interface AdoptBypassDecision {
   source: AdoptBypassSource
 }
 
-/**
- * Bypass follows the session being adopted, not harnessd's spawn default: the
- * operator's stated intent first, then the live pane's own launch, then what the
- * row recorded. Nothing to follow means nothing is known about how the original
- * ran, and a takeover is not the place to assume it had its guardrails off.
- */
 export function resolveAdoptBypass(params: {
   yolo?: boolean
   noYolo?: boolean
@@ -589,13 +526,8 @@ function adoptCommand(
     "--name",
     resolved.name,
   ]
-  // The pin is part of the target, not a preference: without it a re-run of the
-  // recorded command adopts the newest transcript instead of the named one.
   if (options.claudeSessionId) command.push("--claude-session-id", options.claudeSessionId)
   if (resolved.bypass.noYolo) command.push("--no-yolo")
-  // Only a stated intent is recorded as one. Deriving this from `options.yolo`
-  // instead would emit both flags for a caller that passed both, and would
-  // launder an inference into a decision on a re-run.
   else if (resolved.bypass.source === "--yolo") command.push("--yolo")
   return command
 }
@@ -637,11 +569,6 @@ function preflightRefusal(result: Exclude<RuntimePreflightResult, { status: "lin
   return { status: `refused ${result.status}`, detail: result.reason }
 }
 
-/**
- * Every source that claims to know the session's directory has to agree.
- * Disagreement is the shape of a mistyped `--cwd` or a stale link record, and
- * picking a winner silently would take over the wrong conversation.
- */
 function resolveCwd(
   options: AdoptOptions,
   found: { pane?: LocalTmuxPane; link?: HarnessLink; existing?: ManagedAgent },
@@ -669,10 +596,6 @@ function resolveCwd(
   return { cwd: distinct[0]!, source: resolved[0]!.source }
 }
 
-/**
- * The real takeover launch: harnessd's supported Claude command and MCP wiring,
- * in a new window, resuming the recovered native conversation.
- */
 async function launchTakeover(params: {
   name: string
   cwd: string

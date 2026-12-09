@@ -43,8 +43,6 @@ function traceResult(steps: AgentSessionStep[]): ReturnType<typeof agentTraceMod
 beforeEach(() => {
   vi.restoreAllMocks()
   resetAgentActivityStore()
-  // A running card mounts the live effect grid, which subscribes to the session
-  // room; these cases are about the card's own meta line, not the trace rail.
   vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(traceResult([]))
   vi.spyOn(contextsModule, "useTrace").mockReturnValue({
     getTraceUrl: (sessionId: string) => `/trace/${sessionId}`,
@@ -67,7 +65,6 @@ function createSessionEvent(eventType: StreamEvent["eventType"], payload: unknow
   }
 }
 
-// A running card subscribes through `useAgentTrace`, which needs a query client.
 function renderEvent(ui: React.ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -251,8 +248,6 @@ describe("AgentSessionEvent", () => {
         </div>
       )
 
-      // jsdom reports empty client rects; mock the editor as visible so
-      // focusVisibleZoneEditor picks it.
       const zoneEditor = screen.getByTestId("zone-editor")
       const rects = {
         length: 1,
@@ -321,8 +316,6 @@ describe("AgentSessionEvent effects", () => {
     })
   }
 
-  // The memo row mounts a `MemoPreviewDialog`, which reads the memo cache, and
-  // a running card subscribes through `useAgentTrace` — both need a client.
   function renderInWorkspace(events: StreamEvent[]) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
@@ -387,10 +380,6 @@ describe("AgentSessionEvent effects", () => {
     expect(screen.queryByText("Denied memo")).not.toBeInTheDocument()
   })
 
-  // `retrying` is started + interrupted with no terminal event — an attempt is
-  // running RIGHT NOW, so it has to stream too. The earlier attempt's writes only
-  // survive on the interrupted payload (the retry's `upsertStep` resets the step's
-  // effects), so they seed the grid and the new attempt appends to them.
   it("keeps an interrupted attempt's writes and streams the retry's onto the end", async () => {
     const interrupted = createSessionEvent("agent_session:interrupted", {
       sessionId: "session_fx",
@@ -401,8 +390,6 @@ describe("AgentSessionEvent effects", () => {
       interruptedAt: "2026-02-19T18:00:05.000Z",
       effects: [{ kind: "memo", label: "Memo A", target: "memo_1" }],
     })
-    // The retry re-runs the same tool (same descriptor, so it must NOT double) and
-    // then writes something new.
     vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(
       traceResult([
         toolStep(1, { effects: [{ kind: "memo", label: "Memo A", target: "memo_1" }] }),
@@ -416,8 +403,6 @@ describe("AgentSessionEvent effects", () => {
     expect(rows.map((r) => r.textContent)).toEqual(["Memo A›", "Memo B›"])
   })
 
-  // The live path is for the in-flight turn only: once the session is terminal
-  // the lifecycle payloads take over, and the row must not appear twice.
   it("hands over to the payload union on completion without duplicating a row", async () => {
     vi.spyOn(agentTraceModule, "useAgentTrace").mockReturnValue(
       traceResult([toolStep(1, { effects: [{ kind: "memo", label: "Saved a memo", target: "memo_1" }] })])

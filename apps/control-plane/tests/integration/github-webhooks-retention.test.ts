@@ -44,8 +44,6 @@ describe("GithubWebhookRetentionSweeper.sweep", () => {
     }
     await insertDelivery(pool, "keep", 1)
 
-    // batchSize < backlog forces the loop to iterate; a single-batch delete would
-    // leave (expired - batchSize) rows behind.
     const sweeper = new GithubWebhookRetentionSweeper({ pool, retentionDays: 30, batchSize: 5 })
     const deleted = await sweeper.sweep()
 

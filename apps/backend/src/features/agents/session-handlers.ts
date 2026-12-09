@@ -7,12 +7,6 @@ interface Dependencies {
 
 export function createAgentSessionHandlers({ agentSessionViewService }: Dependencies) {
   return {
-    /**
-     * GET /api/workspaces/:workspaceId/agent-sessions/:sessionId
-     *
-     * Returns the agent session with its steps and persona info.
-     * User must have access to the session's stream.
-     */
     async getSession(req: Request, res: Response) {
       const result = await agentSessionViewService.getSession({
         workspaceId: req.workspaceId!,

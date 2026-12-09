@@ -17,27 +17,11 @@ interface ReminderPickerSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   workspaceId: string
-  /** Null for standalone saved items — those always carry a `saved` row, so the save-new path never runs. */
   messageId: string | null
-  /**
-   * Conversation origin passed to the save-new path so a message first saved via
-   * "Set reminder…" from a conversation surface remembers where it came from.
-   * Omitted on stream/label surfaces.
-   */
   conversationId?: string
-  /** Current saved state (null if not yet saved). Controls save-vs-update behaviour. */
   saved: SavedMessageView | null
 }
 
-/**
- * Mobile bottom-sheet for picking a reminder time. "Pick a time…" swaps the
- * preset list for an inline date/time picker so the action row stays near the
- * bottom of the screen — no thumb-jump to a centered dialog.
- *
- * Date and time are kept as separate native inputs so each segment opens its
- * own platform picker on tap — Android's `datetime-local` only reacts to the
- * trailing calendar icon, which meant users couldn't edit just the time.
- */
 export function ReminderPickerSheet({
   open,
   onOpenChange,
@@ -46,8 +30,6 @@ export function ReminderPickerSheet({
   conversationId,
   saved,
 }: ReminderPickerSheetProps) {
-  // Browser-local timezone — never use `preferences.timezone` in the UI
-  // because native pickers always operate in device-local.
   const timezone = deviceTimezone()
   const workSchedule = useEffectiveWorkSchedule(workspaceId)
   const saveMutation = useSaveMessage(workspaceId)
@@ -57,15 +39,10 @@ export function ReminderPickerSheet({
   const [customDate, setCustomDate] = useState("")
   const [customTime, setCustomTime] = useState("")
 
-  // Date's `min` is today — the time input can't express a past-today clamp
-  // without extra logic, so we let the server-side clamp catch "today at 9am
-  // when it's already noon".
   const minDate = useMemo(() => toDateInputValue(new Date()), [open, mode])
 
   const openCustom = () => {
     setDurationOpen(false)
-    // If a reminder is already set, pre-populate with that; otherwise default
-    // to now + 15 minutes so the picker opens on a sensible seed.
     const baseline = saved?.remindAt ? new Date(saved.remindAt) : new Date(Date.now() + 15 * 60_000)
     setCustomDate(toDateInputValue(baseline))
     setCustomTime(toTimeInputValue(baseline))
@@ -116,7 +93,6 @@ export function ReminderPickerSheet({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      // Reset mode when drawer closes so the next open starts on the preset list.
       setMode("presets")
       setDurationOpen(false)
       setCustomDate("")
@@ -186,9 +162,6 @@ export function ReminderPickerSheet({
               )}
             </div>
           ) : (
-            // Keep the inputs + Set button grouped at the bottom of the sheet
-            // so the tap target is close to the thumb that just opened the
-            // drawer.
             <div className="flex flex-col gap-4">
               <DateTimeField
                 date={customDate}

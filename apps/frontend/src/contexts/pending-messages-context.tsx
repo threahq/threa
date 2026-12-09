@@ -8,7 +8,6 @@ import { revokeOptimisticRailEvent } from "@/hooks/use-board-card-messages"
 import { createSelectorContext } from "@/lib/selector-context"
 
 type MessageStatus = "pending" | "failed" | "editing"
-/** Status the message had before the user entered editing mode */
 type PreEditStatus = "pending" | "failed"
 
 interface EditSession {
@@ -18,45 +17,19 @@ interface EditSession {
 
 interface PendingMessagesContextValue {
   markPending: (id: string) => void
-  /**
-   * Show a just-sent row on its stream's timeline in the sending tick. The
-   * durable write reaches the timeline a write commit plus a live-query re-read
-   * later, after the composer has already cleared. The timeline revokes the row
-   * once its own events carry the id: the send settling does not prove the
-   * timeline has re-read, so settling never drops it.
-   */
   publishOptimisticEvent: (event: CachedEvent) => void
-  /**
-   * Swap a published row's content where it sits. A row no longer published
-   * stays gone: its timeline may have unmounted while the caller was sealing.
-   */
   replaceOptimisticEvent: (event: CachedEvent) => void
-  /** Take a published row back: its write failed, or the timeline carries it. */
   revokeOptimisticEvent: (id: string) => void
-  /** Drop a stream's published rows when its timeline goes away. */
   clearOptimisticEvents: (streamId: string) => void
   markFailed: (id: string) => void
   markSent: (id: string) => void
-  /** Put a pending/failed message into editing mode so the queue skips it */
   markEditing: (id: string) => Promise<void>
-  /** Whether the message being edited was queued with `/enqueue`. */
   isEditingEnqueued: (id: string) => boolean
-  /** Save edits to an unsent message, return it to pending, and kick the queue */
   saveEditedMessage: (id: string, contentJson: JSONContent, options: { enqueue: boolean }) => Promise<void>
-  /** Cancel editing and return message to its previous queue state */
   cancelEditing: (id: string) => Promise<void>
-  /**
-   * Reset a failed message's retry count and re-enqueue it for sending.
-   * Optionally patches additional fields onto the pending row first — used
-   * by the share-privacy toast to set `confirmedPrivacyWarning: true` and
-   * clear the `blocked-privacy` status in one atomic resume.
-   */
   retryMessage: (id: string, patch?: Record<string, unknown>) => Promise<void>
-  /** Permanently delete a failed/pending message from the outbox and timeline */
   deleteMessage: (workspaceId: string, id: string) => Promise<void>
-  /** Kick the background message queue to process the next pending message */
   notifyQueue: () => void
-  /** Register the queue's notify callback (called by useMessageQueue). Pass null to unregister. */
   registerQueueNotify: (fn: (() => void) | null) => void
 }
 
@@ -90,12 +63,6 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
   const [optimisticEvents, setOptimisticEvents] = useState<OptimisticEventsByStream>(new Map())
   const queueNotifyRef = useRef<(() => void) | null>(null)
 
-  // Hydrate pending/failed state from IDB on mount so it survives page reload.
-  // Editing is intentionally NOT restored across reloads: if the app refreshes
-  // or hot-reloads while an unsent-message edit drawer is open, reopening that
-  // transient UI on startup hides the main composer again on mobile. Instead we
-  // normalize persisted "editing" rows back to their pre-edit queue status and
-  // let the user explicitly re-enter edit mode if needed.
   useEffect(() => {
     void (async () => {
       try {
@@ -132,14 +99,10 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
           setFailedIds((prev) => new Set([...prev, ...restoredFailedIds]))
           setEditingIds(new Map())
           if (restoredPendingIds.size > 0) {
-            // Defer until after descendants mount so useMessageQueue has time
-            // to register its notify callback during the same startup commit.
             setTimeout(() => queueNotifyRef.current?.(), 0)
           }
         }
-      } catch {
-        // Best-effort — works in browser, may fail in test environment mocks
-      }
+      } catch {}
     })()
   }, [])
 
@@ -245,11 +208,8 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
     const existing = await db.pendingMessages.get(id)
     if (!existing) return
 
-    // Already being edited (e.g. double-click race)
     if (existing.status === "editing") return
 
-    // Read pre-edit status inside the transaction so the queue can't change it
-    // between the read and the write
     const preEditStatus = await db.transaction("rw", db.pendingMessages, db.events, async () => {
       const event = await db.events.get([existing.workspaceId, id])
       const status: PreEditStatus = event?._status === "failed" ? "failed" : "pending"
@@ -287,20 +247,18 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
         await (db.pendingMessages.update as unknown as UpdateFn)(id, {
           content: contentMarkdown,
           contentJson,
-          status: undefined, // clear editing hold
+          status: undefined,
           preEditStatus: undefined,
           retryCount: 0,
           retryAfter: 0,
           terminalFailure: undefined,
           enqueue: enqueue || undefined,
-          // Consent covered the body it was given for; new content must ask again.
           ...(unstampedMarkdown(contentJson) !==
             (existing.contentJson ? unstampedMarkdown(existing.contentJson) : existing.content.trim()) && {
             confirmedPrivacyWarning: undefined,
           }),
         })
 
-        // Update the optimistic event's payload so the timeline reflects the edit
         const event = await db.events.get([existing.workspaceId, id])
         if (event) {
           const payload = event.payload as Record<string, unknown>
@@ -359,15 +317,9 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
 
   const retryMessage = useCallback(
     async (id: string, patch?: Record<string, unknown>) => {
-      // Verify the message still exists — the user may have deleted it
-      // while the retry button was visible. Without this guard, markPending
-      // would lock the UI in "pending" with no queue record to resolve it.
       const existing = await db.pendingMessages.get(id)
       if (!existing) return
 
-      // Reset retry count AND backoff so the queue picks it up immediately.
-      // Dexie's deep KeyPaths inference hits a circular type on JSONContent.
-      // Cast through unknown to bypass the broken type inference.
       type UpdateFn = (key: string, changes: Record<string, unknown>) => Promise<number>
       await (db.pendingMessages.update as unknown as UpdateFn)(id, {
         retryCount: 0,
@@ -384,9 +336,6 @@ export function PendingMessagesProvider({ children }: PendingMessagesProviderPro
   )
 
   const deleteMessage = useCallback(async (workspaceId: string, id: string) => {
-    // Read the directive before deleting: a cancelled new-scratchpad board post
-    // also drops its composer-clear optimistic card (keyed by the client-minted
-    // conversation id) so it doesn't linger as a phantom that never reconciles.
     const pending = await db.pendingMessages.get(id)
     await db.transaction("rw", db.pendingMessages, db.events, async () => {
       await db.pendingMessages.delete(id)
@@ -469,12 +418,10 @@ export function usePendingMessages(): PendingMessagesContextValue {
   return context
 }
 
-/** One message's unsent status; re-renders only when that message's status changes. */
 export function usePendingMessageStatus(id: string): MessageStatus | null {
   return PendingStatusContext.useSelector((getStatus) => getStatus(id))
 }
 
-/** Rows published at send time for one stream; see `publishOptimisticEvent`. */
 export function useOptimisticEvents(streamId: string): readonly CachedEvent[] {
   return OptimisticEventsContext.useSelector((byStream) => byStream.get(streamId) ?? NO_OPTIMISTIC_EVENTS)
 }

@@ -1,11 +1,6 @@
 import { ASIDE_COMMAND, CommandKinds, ENQUEUE_COMMAND, CommandScopes, type CommandInfo } from "@threahq/types"
 import type { CommandRegistry } from "./registry"
 
-// Canonical session-control command names, shared across runtimes that drive a
-// long-lived linked session (Pi, the Claude Code channel). Each runtime sees only
-// the subset it advertises in `capabilities.sessionControlCommands`, so a command
-// it doesn't advertise never surfaces for it (e.g. `skill` is Pi-only; `run` is
-// Claude-channel-only; `compact`/`reload`/`kick` are advertised by both).
 export const SESSION_CONTROL_COMMAND_NAMES = [
   "compact",
   "model",
@@ -26,9 +21,6 @@ export const SESSION_CONTROL_COMMAND_NAMES = [
   "done",
 ] as const
 
-// `/spawn` overrides, spelled the way the composer offers them. The runtime
-// parser also takes `--model`/`--thinking`; these are the names the argument
-// picker matches, and each runtime suggestion carries its own list under them.
 export const SPAWN_MODEL_ARG = "/model"
 export const SPAWN_THINKING_ARG = "/thinking"
 
@@ -82,8 +74,6 @@ export function listSessionControlCommandInfos(): CommandInfo[] {
       description: "Set the linked session's thinking effort",
       kind: CommandKinds.BOT_RUNTIME,
       scope: CommandScopes.STREAM,
-      // Level suggestions are model-specific; the resolver fills them in from the
-      // runtime's advertised `thinkingLevels` capability at listing time.
       args: [{ name: "level", required: true, description: "Thinking effort" }],
     },
     {

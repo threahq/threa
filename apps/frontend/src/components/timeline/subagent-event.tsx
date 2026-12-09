@@ -49,7 +49,6 @@ import {
   useTimelineCardActionSurface,
 } from "./timeline-card-actions"
 
-/** Healed thread stats ride alongside the created payload on the card event. */
 type SubagentCardPayload = SubagentCreatedEventPayload & {
   threadId?: string
   replyCount?: number
@@ -59,19 +58,8 @@ type SubagentCardPayload = SubagentCreatedEventPayload & {
 interface SubagentEventProps {
   event: StreamEvent
   workspaceId: string
-  /**
-   * The latest `subagent:status_changed` EVENT for this run within the loaded
-   * window — the whole event, not just its payload, because the card reports who
-   * ended the run and when, which only the event row carries.
-   */
   statusPatch?: StreamEvent
-  /**
-   * The authoritative run, used ONLY when no patch is in reach — the card pinned
-   * atop its own thread, opened by deep link. It carries no actor, so a
-   * transition read from it names the state without naming who drove it.
-   */
   runFallback?: SubagentSummary
-  /** True when this card is pinned atop its OWN thread panel — the link would loop back. */
   isThreadParent?: boolean
 }
 
@@ -85,15 +73,6 @@ const STATE_ICON = {
   expired: Clock,
 } as const satisfies Record<SubagentCardState, typeof Check>
 
-/**
- * Timeline card for `subagent:created`: one geometry for all five states — a
- * 28px tile, two truncating text lines, one pill — so the row can never resize
- * as the run moves (INV-21 by construction, held by the equal-height test in
- * `subagent-event.test.tsx`). Only the colors, the glyph and the words change.
- *
- * The whole card is a link to the subagent's thread (INV-40); every action lives
- * in the hover toolbar / long-press drawer, never in the flow.
- */
 export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, isThreadParent }: SubagentEventProps) {
   const { getActorName } = useActors(workspaceId)
   const anchoredSessions = useAgentActivityForAnchor(workspaceId, event.id)
@@ -106,8 +85,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
   const [requeueing, setRequeueing] = useState(false)
   const actionSurface = useTimelineCardActionSurface()
 
-  // A newer patch than the one the requeue raced supersedes the local flip: the
-  // server's word is always the one on screen.
   useEffect(() => {
     if (optimisticallyRequeued && statusPatch?.id !== requeuePatchIdRef.current) setOptimisticallyRequeued(false)
   }, [optimisticallyRequeued, statusPatch?.id])
@@ -123,12 +100,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
   else if (optimisticallyRequeued) status = SubagentStatuses.ACTIVE
   const optimisticFlip = optimisticallyCancelled || optimisticallyRequeued
 
-  // This run's session lives in the card's THREAD, so a session anchored here
-  // but running in the card's own stream is another row's. Persona has to match
-  // too: an @mention of another persona in the thread anchors here as well, and
-  // the card must not spin for someone else's turn. An unresolved actor name
-  // mismatches, which degrades toward "starting" — under-claiming motion, never
-  // claiming work that isn't the subagent's.
   const personaName = getActorName(payload.personaId, AuthorTypes.PERSONA)
   const runActivity = anchoredSessions.find(
     (session) => session.streamId !== event.streamId && session.personaName === personaName
@@ -156,8 +127,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
       )
       break
     case "starting":
-      // Nothing is running: say when the subagent last spoke, or that it has yet
-      // to. Never a phase — there is no session to have one.
       metaParts.push(
         modelLabel,
         patchPayload?.lastAgentMessageAt
@@ -185,10 +154,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
       metaParts.push(modelLabel, subagentFailureLabel(settled?.statusNote))
       break
     case "cancelled":
-      // The model leads like every other state, so the line is never empty —
-      // an empty line has no line box and the card would lose a row (INV-21).
-      // The fallback fetch carries no actor, so the by-line only appears when
-      // the patch does — "Cancelled by Unknown" would be worse than "Cancelled".
       metaParts.push(
         modelLabel,
         statusPatch ? `Cancelled by ${getActorName(statusPatch.actorId ?? null, statusPatch.actorType ?? null)}` : null,
@@ -208,8 +173,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
     setCancelling(true)
     try {
       const { cancelled } = await subagentsApi.cancel(workspaceId, payload.subagentId)
-      // Lost the race (reported back, failed, expired elsewhere) — don't flip;
-      // the authoritative patch lands with whatever actually happened.
       if (cancelled) setOptimisticallyCancelled(true)
       else toast.info("This subagent already finished")
       await queryClient.invalidateQueries({ queryKey: agentOutcomeKeys.all })
@@ -233,7 +196,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
       }
       await queryClient.invalidateQueries({ queryKey: agentOutcomeKeys.all })
     } catch (error) {
-      // The stream's one live slot was taken while this card sat on screen.
       const conflict = (error as { code?: string })?.code === "SUBAGENT_ALREADY_ACTIVE"
       if (conflict) toast.info("Another subagent is already running in this stream")
       else toast.error("Couldn't restart the subagent")
@@ -280,8 +242,6 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
   const Icon = STATE_ICON[state]
   const pillLabel = SUBAGENT_STATE_LABEL[state]
 
-  // One layout for every state: tile, two lines, pill. No conditional rows —
-  // a card that can't grow can't shift the timeline under the reader.
   const body = (
     <>
       <span

@@ -33,8 +33,6 @@ describe("aside-store", () => {
   })
 
   it("should hold the open draft for the aside, not for whichever surface is showing it", () => {
-    // The pane and the phone sheet are different components: anything a
-    // surface owned outright would be destroyed crossing between them.
     openAside(open)
     setAsideOpenDraft(open.asideId, "aside:stream_aside:draft_1")
 
@@ -50,8 +48,6 @@ describe("aside-store", () => {
     queueAsideAgentBlock(open.asideId, block)
     expect(asidePendingAgentBlocksForTest(open.asideId)).toEqual([block])
 
-    // Reopening hours later must not append a block queued for a draft the
-    // editor never got around to hydrating.
     closeAside()
     openAside(open)
     expect(asidePendingAgentBlocksForTest(open.asideId)).toEqual([])

@@ -7,7 +7,6 @@ function Harness() {
   return null
 }
 
-/** Zones + editors are page furniture here; the hook only reads the DOM. */
 function buildDom(html: string) {
   document.body.innerHTML = html
 }
@@ -16,10 +15,6 @@ function press(key: string, init: KeyboardEventInit = {}) {
   document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }))
 }
 
-/**
- * jsdom reports no client rects and an all-zero bounding box for everything;
- * opt elements in explicitly, with a box inside the viewport.
- */
 function setVisible(el: Element, visible: boolean) {
   Object.defineProperty(el, "getClientRects", {
     configurable: true,
@@ -124,8 +119,6 @@ describe("useTypeToFocus", () => {
     press("a")
     expect(document.activeElement).toBe(panel)
 
-    // The whole panel goes away (the conversation closed), not just its editor —
-    // a rendered panel without an editor deliberately keeps the keystroke.
     document.querySelector("aside")!.remove()
     main.blur()
     press("a")
@@ -134,7 +127,6 @@ describe("useTypeToFocus", () => {
 })
 
 describe("useTypeToFocus card scopes", () => {
-  /** Runs the hook's bounded rAF poll to completion. */
   function runFrames(count = 25) {
     for (let i = 0; i < count; i += 1) vi.advanceTimersByTime(16)
   }
@@ -206,7 +198,6 @@ describe("useTypeToFocus card scopes", () => {
     const cardA = document.getElementById("cardA") as HTMLElement
     const opener = document.getElementById("opener") as HTMLButtonElement
     setVisible(opener, true)
-    // The real composer mounts on the opener's click, a frame or more later.
     opener.addEventListener("click", () => {
       opener.remove()
       const editor = document.createElement("div")
@@ -236,7 +227,6 @@ describe("useTypeToFocus card scopes", () => {
     const cardA = document.getElementById("cardA") as HTMLElement
     const opener = document.getElementById("opener") as HTMLButtonElement
     setVisible(opener, true)
-    // Mounts only after a couple of frames, leaving a real typing window.
     let framesUntilMount = 3
     opener.addEventListener("click", () => {
       const mount = () => {

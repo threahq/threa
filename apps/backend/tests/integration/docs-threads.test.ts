@@ -1,10 +1,3 @@
-/**
- * Section threads on doc blocks against the real schema (INV-68): a `blk_`
- * anchor validated against `doc_sections`, the thread gate that lets a doc's
- * members discuss what the doc refuses as messages, and the doc's thread list
- * and section reads.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
@@ -57,7 +50,6 @@ function createChannel(visibility: "public" | "private"): Promise<Stream> {
   })
 }
 
-/** A doc under a fresh channel holding one paragraph, projected into `doc_sections`. */
 async function seedDoc(visibility: "public" | "private" = "public") {
   const channel = await createChannel(visibility)
   const doc = await streamService.create({

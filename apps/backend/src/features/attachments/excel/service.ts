@@ -202,9 +202,6 @@ function buildSampleDataPreview(sheets: ExtractedSheet[]): string {
     .join("\n\n")
 }
 
-/**
- * For medium workbooks, sheets >100 rows are sampled rather than included in full.
- */
 function buildFullMarkdown(sheets: ExtractedSheet[], sizeTier: TextSizeTier): string {
   const parts: string[] = []
 

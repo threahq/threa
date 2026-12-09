@@ -11,7 +11,6 @@ interface LabelServiceDeps {
   pool: Pool
 }
 
-/** Fallback swatch for labels created via the name-based API without a color. */
 export const DEFAULT_LABEL_COLOR = "#64748b"
 
 export interface CreateLabelParams {
@@ -42,13 +41,6 @@ export interface UpdateLabelParams {
   description?: string | null
 }
 
-/**
- * Label lifecycle: creation, edits, soft-archive. Every label is private to its
- * creating actor, so all writes route through the outbox to the owner's user
- * room only (INV-4). The label's text is its external identity — `upsertByName`
- * resolves a name to the actor's single matching label (find-or-create), so
- * callers never juggle ids.
- */
 export class LabelService {
   private readonly pool: Pool
 
@@ -89,12 +81,6 @@ export class LabelService {
     })
   }
 
-  /**
-   * Find-or-create the actor's label for `name` (slug-matched). Appearance
-   * fields overwrite the existing row only when explicitly provided, so a bare
-   * assign-by-name reuses the label untouched. Emits `label:created` when a new
-   * row is born, `label:updated` otherwise — both owner-scoped.
-   */
   async upsertByName(params: UpsertLabelByNameParams): Promise<Label> {
     return withTransaction(this.pool, async (client) => {
       const { label } = await this.upsertByNameWithin(client, params)
@@ -102,11 +88,6 @@ export class LabelService {
     })
   }
 
-  /**
-   * The transactional core of {@link upsertByName}, reusable by the assign-by-
-   * name flow so the upsert and the assignment commit together. Emits the right
-   * label event and returns whether the row was created.
-   */
   async upsertByNameWithin(
     client: PoolClient,
     params: UpsertLabelByNameParams
@@ -153,9 +134,6 @@ export class LabelService {
           throw new HttpError("Label name is required", { status: 400, code: "VALIDATION_ERROR" })
         }
         const baseSlug = generateSlug(trimmedName) || "label"
-        // Recompute only when the slug base changes, and exclude this row so it
-        // never collides with its own (possibly suffixed) slug — otherwise a
-        // no-op name edit on a suffixed slug would silently bump the suffix.
         if (baseSlug !== existing.slug) {
           nextSlug = await generateUniqueSlug(baseSlug, (candidate) =>
             LabelRepository.slugExists(client, existing.workspaceId, existing.creatorUserId, candidate, existing.id)
@@ -192,9 +170,6 @@ export class LabelService {
       const archived = await LabelRepository.archive(client, existing.workspaceId, existing.id)
       if (!archived) return
 
-      // Tear down assignments in the same transaction so no chip outlives its
-      // label. No per-row unassign events — `label:deleted` already tells the
-      // owner's client the label is gone and it drops orphaned assignments.
       await LabelAssignmentRepository.deleteAllForLabel(client, existing.workspaceId, existing.id)
 
       await OutboxRepository.insert(client, "label:deleted", {

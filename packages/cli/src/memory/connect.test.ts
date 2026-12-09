@@ -14,7 +14,6 @@ let sleeps: number[]
 let io: MemoryIo
 
 beforeAll(() => {
-  // Earlier files in the same run leave a reset spy on global fetch; these tests talk to a real server.
   mock.restore()
 })
 

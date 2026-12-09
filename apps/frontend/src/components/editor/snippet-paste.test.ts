@@ -12,8 +12,6 @@ describe("shouldConvertPasteToSnippet", () => {
     expect(shouldConvertPasteToSnippet("")).toBe(false)
     expect(shouldConvertPasteToSnippet("just a normal sentence")).toBe(false)
     expect(shouldConvertPasteToSnippet("line one\nline two\nline three")).toBe(false)
-    // A 36-line VCS log — the shape that used to convert far too eagerly — now
-    // stays inline; only truly oversized pastes are diverted.
     const log = Array.from({ length: 36 }, (_, i) => `commit ${i}: did a thing`).join("\n")
     expect(shouldConvertPasteToSnippet(log)).toBe(false)
   })
@@ -24,8 +22,6 @@ describe("shouldConvertPasteToSnippet", () => {
   })
 
   it("measures UTF-8 bytes, not character count", () => {
-    // U+1D356 is 4 UTF-8 bytes but 2 UTF-16 code units, so a blob that clears
-    // the byte threshold is well under it by `.length` — proving we size bytes.
     const fourByteChar = "𝍖"
     expect(shouldConvertPasteToSnippet(fourByteChar.repeat(SNIPPET_PASTE_BYTE_THRESHOLD / 4))).toBe(true)
   })
@@ -44,7 +40,6 @@ describe("detectSnippetFormat", () => {
   it("detects CSV only when delimiter counts are consistent", () => {
     expect(detectSnippetFormat("a,b,c\n1,2,3\n4,5,6").key).toBe("csv")
     expect(detectSnippetFormat("name\temail\tage\nAda\ta@x\t30\nBob\tb@y\t41").key).toBe("csv")
-    // Prose lines with stray, uneven commas are not CSV.
     expect(detectSnippetFormat("Hello, there.\nThis line, however, has more.\nAnd this one none").key).toBe("text")
   })
 
@@ -53,7 +48,6 @@ describe("detectSnippetFormat", () => {
     expect(detectSnippetFormat(md).key).toBe("markdown")
     const fenced = "## Setup\n\n```bash\nbun install\nbun run dev\n```\n"
     expect(detectSnippetFormat(fenced).key).toBe("markdown")
-    // A single `#`-commented script line is one signal, not markdown.
     const script = "# build script\nset -e\nfor f in *.ts; do\n  echo $f\ndone\n"
     expect(detectSnippetFormat(script).key).not.toBe("markdown")
   })

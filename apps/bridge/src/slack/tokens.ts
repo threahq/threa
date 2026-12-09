@@ -4,10 +4,6 @@ import { isDeadTokenError, SlackApiError } from "./client"
 
 const SLACK_TOKEN_KEY_LABEL = "slack-user-token"
 
-/**
- * Errors meaning this token's user cannot see what was asked for, or lacks a scope for it; another installed user's
- * token may (/reference/methods/conversations.info, /reference/methods/conversations.members, /reference/methods/users.info).
- */
 const NOT_VISIBLE_CODES = new Set([
   "channel_not_found",
   "not_in_channel",
@@ -21,7 +17,6 @@ const NOT_VISIBLE_CODES = new Set([
   "user_not_visible",
 ])
 
-/** A user token sealed to its owner: it opens only for the same tenant and Slack user. */
 export function sealSlackToken(params: {
   tokenSecret: string
   tenantId: string
@@ -46,7 +41,6 @@ function openSlackToken(params: {
   )
 }
 
-/** One install of a user's token: a reinstall is a new version. */
 export interface TokenGeneration {
   slackUserId: string
   version: number
@@ -86,7 +80,6 @@ export const SlackTokenRepository = {
     return result.rows[0] ? mapTokenRow(result.rows[0]) : null
   },
 
-  /** A reinstall replaces the user's token and scopes under a new version. */
   async upsert(
     db: Querier,
     params: { tenantId: string; slackUserId: string; teamId: string; tokenSealed: SealedJson; scopes: string }
@@ -106,7 +99,6 @@ export const SlackTokenRepository = {
     `)
   },
 
-  /** Deletes each token only while it is still the version given: a reinstall since then keeps its new token. */
   async deleteMany(db: Querier, tenantId: string, tokens: TokenGeneration[]): Promise<void> {
     if (tokens.length === 0) return
     await db.query(sql`
@@ -124,13 +116,6 @@ export interface SlackCredential extends TokenGeneration {
   token: string
 }
 
-/**
- * The installed users' tokens for one unit of work, tried in order: the users the work names first (an event's
- * `authorizations`), then every other installed user. A token that cannot see the thing asked for is skipped. One Slack
- * reports dead is checked against the stored row: when its user installed again since this session read it, the call is
- * retried once with the new token; when the stored row is still the version that failed, it is reported through
- * `takeDeadTokens`, so the caller can revoke its user's keys and delete that version once memory has acknowledged that.
- */
 export class SlackTokenSession {
   private credentials: SlackCredential[] | null = null
   private readonly dead = new Map<string, number>()
@@ -141,12 +126,10 @@ export class SlackTokenSession {
     private readonly preferredUserIds: string[] = []
   ) {}
 
-  /** `call`'s answer with the first token that can see it, or null when none can. */
   async withToken<T>(call: (credential: SlackCredential) => Promise<T>): Promise<T | null> {
     return this.attempt(await this.load(), call)
   }
 
-  /** `call`'s answer with `slackUserId`'s own token only, for what is that user's alone, such as their conversations. */
   async withUserToken<T>(slackUserId: string, call: (credential: SlackCredential) => Promise<T>): Promise<T | null> {
     return this.attempt(
       (await this.load()).filter((credential) => credential.slackUserId === slackUserId),
@@ -154,7 +137,6 @@ export class SlackTokenSession {
     )
   }
 
-  /** Every installed user, in the order their tokens are tried. */
   async userIds(): Promise<string[]> {
     return (await this.load()).map((credential) => credential.slackUserId)
   }
@@ -185,11 +167,6 @@ export class SlackTokenSession {
     return null
   }
 
-  /**
-   * Slack refused `failed` as dead; the stored row says why. A newer version means its user installed again since this
-   * session read the token: the new one replaces it and is answered. The same version is dead. No row means other work
-   * already retired it.
-   */
   private async renew(failed: SlackCredential): Promise<SlackCredential | null> {
     const row = await SlackTokenRepository.find(this.deps.pool, this.deps.tenantId, failed.slackUserId)
     if (row?.version === failed.version) {
@@ -204,7 +181,6 @@ export class SlackTokenSession {
     return current
   }
 
-  /** Tokens Slack reported dead since the previous call, each at the version that failed. */
   takeDeadTokens(): TokenGeneration[] {
     const fresh = [...this.dead.entries()].filter(([slackUserId]) => !this.taken.has(slackUserId))
     for (const [slackUserId] of fresh) this.taken.add(slackUserId)

@@ -1,4 +1,3 @@
--- Users table
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
@@ -10,7 +9,6 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Socket.io attachments (for postgres adapter)
 CREATE TABLE IF NOT EXISTS socket_io_attachments (
     id BIGSERIAL UNIQUE,
     created_at TIMESTAMPTZ DEFAULT NOW(),

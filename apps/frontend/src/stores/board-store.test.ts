@@ -138,8 +138,6 @@ describe("mergeBoardConversation", () => {
     expect(merged).toBe(true)
     const board = await readBoard()
     expect(board.map((p) => p.id)).toEqual(["conv_1", "conv_2"])
-    // The event carries the aggregate, not message bodies — a member's cached
-    // preview is preserved.
     expect(board[0]?.recentMessages.map((m) => m.id)).toEqual(["r1"])
   })
 
@@ -147,8 +145,6 @@ describe("mergeBoardConversation", () => {
     await seedBoardPosts(WORKSPACE_ID, [
       makePost("conv_1", "2026-06-20T12:00:00.000Z", [makeMessage("r1"), makeMessage("r2")]),
     ])
-    // r2 moved to another conversation (reassignMessage): the aggregate lists
-    // m1 + r1 only, so the stale preview row must leave with it.
     const conversation = {
       ...makeConversation("conv_1", "2026-06-22T12:00:00.000Z"),
       messageIds: ["m1", "r1"],
@@ -160,15 +156,12 @@ describe("mergeBoardConversation", () => {
 
   it("reports unhandled when the opening itself moved away, so the caller refetches", async () => {
     await seedBoardPosts(WORKSPACE_ID, [makePost("conv_1", "2026-06-20T12:00:00.000Z", [makeMessage("r1")])])
-    // The opening (m1) re-filed elsewhere; its replacement's body isn't in the
-    // event, so the merge lands what it knows and signals a board-head refetch.
     const conversation = {
       ...makeConversation("conv_1", "2026-06-22T12:00:00.000Z"),
       messageIds: ["r1"],
     }
     const merged = await mergeBoardConversation(WORKSPACE_ID, "conv_1", conversation)
     expect(merged).toBe(false)
-    // The row stays put (no vanish-and-return) with the aggregate applied.
     expect((await db.conversations.get([WORKSPACE_ID, "conv_1"]))?.conversation.messageIds).toEqual(["r1"])
   })
 
@@ -227,15 +220,11 @@ describe("putOptimisticBoardPost", () => {
     await putOptimisticBoardPost(WORKSPACE_ID, input)
     const row = await db.conversations.get([WORKSPACE_ID, "conv_new"])
     expect(row?._status).toBeUndefined()
-    // The existing row's opening (msg m1 from makePost) is untouched, not clobbered
-    // with the seed's msg_1.
     expect(row?.openingMessage?.id).toBe("m1")
   })
 })
 
 describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
-  // The composer-clear stub: keyed by the client-minted id, under the DRAFT stream
-  // id, with a client temp message id and client-serialized markdown.
   const stub = {
     conversationId: "conv_new",
     messageId: "temp_scratch",
@@ -246,7 +235,6 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
     rootStreamType: "scratchpad" as const,
     createdAt: "2026-06-22T12:00:00.000Z",
   }
-  // The drain's post-promotion refine: real stream + message ids, server markdown.
   const real = {
     ...stub,
     messageId: "msg_real",
@@ -268,9 +256,6 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
 
   it("echo won first: patches the real opening/stream onto the reconciled aggregate without a duplicate", async () => {
     await putOptimisticBoardPost(WORKSPACE_ID, stub)
-    // The `conversation:created` echo reconciles the aggregate (real messageIds,
-    // clears `_status`) but keeps the stub's stale opening (mergeBoardConversation
-    // carries no message bodies).
     await mergeBoardConversation(WORKSPACE_ID, "conv_new", {
       ...makeConversation("conv_new", "2026-06-22T12:00:05.000Z"),
       streamId: "stream_real",
@@ -278,13 +263,12 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
     })
     const afterEcho = await db.conversations.get([WORKSPACE_ID, "conv_new"])
     expect(afterEcho?._status).toBeUndefined()
-    expect(afterEcho?.openingMessage?.id).toBe("temp_scratch") // stale, mismatched → would render twice
+    expect(afterEcho?.openingMessage?.id).toBe("temp_scratch")
     expect(afterEcho?.openingMessage?.id).not.toBe(afterEcho?.conversation.messageIds[0])
 
-    // The drain's later refine patches the real opening onto the reconciled row.
     await reconcileOptimisticBoardPost(WORKSPACE_ID, real)
     const row = await db.conversations.get([WORKSPACE_ID, "conv_new"])
-    expect(row?._status).toBeUndefined() // not regressed back to pending
+    expect(row?._status).toBeUndefined()
     expect(row).toMatchObject({
       openingMessage: { id: "msg_real", contentMarkdown: "server markdown" },
       conversation: { streamId: "stream_real", messageIds: ["msg_real"] },
@@ -315,7 +299,6 @@ describe("reconcileOptimisticBoardPost (new-scratchpad drain refine)", () => {
   })
 
   it("cancelled mid-send (no row): does NOT resurrect the card", async () => {
-    // The user deleted the post while the send was in flight — its card is gone.
     await reconcileOptimisticBoardPost(WORKSPACE_ID, real)
     expect(await db.conversations.get([WORKSPACE_ID, "conv_new"])).toBeUndefined()
   })
@@ -346,7 +329,6 @@ describe("deleteOptimisticBoardPost", () => {
   })
 })
 
-/** A post anchored in `streamId` whose effective root is `rootStreamId`. */
 function scopedPost(id: string, streamId: string, rootStreamId: string): BoardPost {
   const base = makePost(id, "2026-06-22T12:00:00.000Z")
   return { ...base, conversation: { ...base.conversation, streamId }, rootStreamId }

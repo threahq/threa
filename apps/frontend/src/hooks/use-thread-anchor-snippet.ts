@@ -6,18 +6,11 @@ import { getStreamName } from "@/lib/streams"
 import { stripMarkdownToInline } from "@/lib/markdown"
 
 const pickUnnamedThreadAnchor = (row: CachedStream) => ({
-  // An E2E thread's name may be sealed (null here, resolved by `useStreamName`) and its anchor holds no plaintext.
   unnamedThread: row.type === StreamTypes.THREAD && !row.e2eEnabled && getStreamName(row) === null,
   parentStreamId: row.parentStreamId,
   anchorId: row.parentAnchorId ?? row.parentMessageId ?? null,
 })
 
-/**
- * The text of the message an unnamed thread hangs off, so threads still waiting
- * on their auto-name can be told apart. Local-only (the anchor sits in the
- * parent's cached timeline); `null` for a named stream, an uncached or deleted
- * anchor, or content with no plaintext (E2E).
- */
 export function useThreadAnchorSnippet(workspaceId: string, streamId: string): string | null {
   const thread = useStreamFromStore(workspaceId, streamId, pickUnnamedThreadAnchor)
   const lookup = thread?.unnamedThread ? thread : null

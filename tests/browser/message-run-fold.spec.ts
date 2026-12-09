@@ -23,7 +23,6 @@ async function send(page: Page, workspaceId: string, streamId: string, content: 
   )
 }
 
-/** One author, three tall messages in one conversation: a run that can fold. */
 async function seedTallRun(page: Page) {
   await loginAndCreateWorkspace(page, "run-fold")
   await createChannel(page, `run-fold-${Date.now().toString(36)}`)
@@ -46,14 +45,11 @@ test("a tall same-author run stays open until collapsed, then reopens folded as 
   await expect(collapse).toHaveCount(1)
   await expect(timeline.getByRole("button", { name: /more messages/ })).toHaveCount(0)
 
-  // The pressed control unmounts on each toggle; focus moves to what replaced it.
   await collapse.click()
   const expand = timeline.getByRole("button", { name: "Show 2 more messages" })
   await expect(expand).toBeFocused()
   await expect(timeline.getByText("Charlie point 1")).toHaveCount(0)
 
-  // Sample every frame of the reopen: the hidden members must never reach a
-  // painted frame, so the persisted fold applies before the first paint.
   await page.addInitScript(() => {
     const frames: number[] = []
     ;(window as unknown as { __runFoldFrames: number[] }).__runFoldFrames = frames

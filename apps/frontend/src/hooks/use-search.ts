@@ -11,7 +11,6 @@ import {
 
 interface UseSearchOptions {
   workspaceId: string
-  /** Max results per request (backend default is 20, max 100). */
   limit?: number
 }
 
@@ -19,9 +18,7 @@ interface UseSearchReturn {
   results: SearchResultItem[]
   clusters: SearchCluster[]
   memos: MemoExplorerResult[]
-  /** Non-null only when the backend logged this search (opt-in `searchQueryLog` flag). */
   queryLogId: string | null
-  /** Outcome of the last request's refine; null when it carried none. */
   refine: SearchRefineOutcome | null
   isLoading: boolean
   error: Error | null
@@ -37,8 +34,6 @@ export function useSearch({ workspaceId, limit }: UseSearchOptions): UseSearchRe
   const [refine, setRefine] = useState<SearchRefineOutcome | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
-  // Monotonic request counter so a slow earlier response can't clobber the
-  // results of a later query (searches race as the user types).
   const requestIdRef = useRef(0)
 
   const search = useCallback(
@@ -51,9 +46,6 @@ export function useSearch({ workspaceId, limit }: UseSearchOptions): UseSearchRe
         const request = { query, filters, phrases, refine, limit }
         let response = await searchMessages(workspaceId, request)
         if (requestId !== requestIdRef.current) return
-        // A refine the backend failed open on (`applied: false`) is usually a
-        // model timeout that a second attempt clears. `isLoading` stays true
-        // across the retry, so the two attempts read as one search.
         if (refine && refine.length > 0 && response.refine?.applied === false) {
           response = await searchMessages(workspaceId, request)
           if (requestId !== requestIdRef.current) return
@@ -81,7 +73,6 @@ export function useSearch({ workspaceId, limit }: UseSearchOptions): UseSearchRe
   )
 
   const clear = useCallback(() => {
-    // Invalidate any in-flight request so it can't repopulate after the clear
     requestIdRef.current++
     setResults([])
     setClusters([])

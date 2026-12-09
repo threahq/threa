@@ -14,7 +14,7 @@ interface AIUsageRecordRow {
   cached_prompt_tokens: number
   completion_tokens: number
   total_tokens: number
-  cost_usd: string // NUMERIC comes as string from pg
+  cost_usd: string
   origin: AIUsageOrigin
   metadata: Record<string, unknown> | null
   created_at: Date
@@ -29,7 +29,6 @@ export interface AIUsageRecord {
   model: string
   provider: string
   promptTokens: number
-  /** Prompt tokens the provider served from its cache — a subset of promptTokens. */
   cachedPromptTokens: number
   completionTokens: number
   totalTokens: number

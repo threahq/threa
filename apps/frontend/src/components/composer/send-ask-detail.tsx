@@ -18,11 +18,9 @@ interface SendAskDetailProps {
   compact: boolean
   onPrimary: () => void
   onAlternative?: () => void
-  /** The question line; tapping it opens the detail. */
   children: ReactNode
 }
 
-/** Who the question is about and what they'd get, with the same two answers. Popover on desktop, sheet on phones. */
 export function SendAskDetail({
   workspaceId,
   tone,
@@ -50,11 +48,7 @@ export function SendAskDetail({
       {children}
     </button>
   )
-  // Radix sees Escape on the document before React does; stopping it there keeps the
-  // composer's Escape (drop the question) for the next press.
   const closeOnlyDetail = (event: KeyboardEvent) => event.stopPropagation()
-  // The portal bubbles through React to the composer, whose mousedown guard keeps the editor focused;
-  // presses in here need their own focus and text selection.
   const keepPress = (event: MouseEvent) => event.stopPropagation()
   const body = (
     <DetailBody
@@ -124,7 +118,6 @@ function DetailBody({
     tone === "reveal" ? `They see the shared message, nothing else from ${source}.` : unreachableExplanation
 
   const Title = compact ? DrawerTitle : "h4"
-  // DrawerTitle labels the sheet with its own id; even `id={undefined}` would override it.
   const titleProps = compact ? {} : { id: titleId }
   return (
     <div data-testid="send-ask-detail" className={cn("flex flex-col gap-3", compact ? "p-4 pt-3" : "p-3")}>

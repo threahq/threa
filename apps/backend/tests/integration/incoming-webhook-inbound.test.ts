@@ -1,12 +1,3 @@
-/**
- * Inbound webhook delivery over real HTTP against the booted server, so the
- * global body parsers, the route's own parser, the rate limiters, route
- * ordering (no Bearer chain in front of these paths) and the access log are all
- * exercised rather than stubbed.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/incoming-webhook-inbound.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
@@ -80,8 +71,6 @@ describe("incoming webhook inbound delivery", () => {
 
   async function pollAccessLog(where: string, params: unknown[]): Promise<AccessLogDbRow[]> {
     for (let attempt = 0; attempt < 40; attempt++) {
-      // The whole row, not a column list: a redaction regression that moved the
-      // secret into another column would pass a narrower select.
       const { rows } = await pool.query<AccessLogDbRow>(
         `SELECT to_jsonb(access_log) AS row FROM access_log WHERE ${where} ORDER BY occurred_at DESC`,
         params

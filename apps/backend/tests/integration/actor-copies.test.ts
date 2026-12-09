@@ -32,10 +32,8 @@ import {
 } from "../../src/features/stream-connections"
 import { eventId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-/** Returns the page as the wire carries it, where a host that predates actor copies sends no `actors`. */
 type Tamper = (page: BridgeEvents) => Omit<BridgeEvents, "actors"> & Partial<Pick<BridgeEvents, "actors">>
 
-/** Answers the partner's bridge calls from the host's export service in-process, so a test can alter a page on the way. */
 class DirectBridgeClient extends BridgeClient {
   constructor(
     private readonly exporter: StreamConnectionExportService,
@@ -135,7 +133,6 @@ describe("Actor copies", () => {
     })
   }
 
-  /** A host with a shared channel, an active partner, and a host persona and bot with names of their own. */
   async function seedWorld() {
     const host = await seedWorkspace("Actors host")
     const partner = await seedWorkspace("Actors partner")

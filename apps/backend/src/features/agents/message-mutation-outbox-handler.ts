@@ -95,16 +95,6 @@ function parseMessageDeletedPayload(payload: unknown): NormalizedMessageDeletedP
   }
 }
 
-/**
- * Handles message edits/deletions that affect existing agent sessions.
- *
- * Rules:
- * - Invoking message deleted (any time): mark related sessions as deleted and delete their sent messages.
- * - Invoking message edited after a terminal run: mark latest session for that trigger as superseded and enqueue rerun.
- * - Referenced message edited after a terminal run: supersede latest stream session and rerun using its trigger message.
- *   The rerun reconciles prior sent messages (edit/delete) on completion.
- * - In-flight edit/delete reconsideration is handled by runtime context polling (no extra dispatch here).
- */
 export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: ThreaQueueManager
   private readonly eventService: EventService
@@ -124,9 +114,6 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
     if (event.eventType === "message:edited") {
       const payload = parseMessageEditedPayload(event.payload)
       if (payload) {
-        // E2E streams: Phase 1 doesn't allow agent recipients, so there
-        // are no sessions to rerun. Ciphertext edits are also invisible
-        // to the backend, so skip without inspecting the message.
         if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
           return
         }
@@ -135,9 +122,6 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
     } else if (event.eventType === "message:deleted") {
       const payload = parseMessageDeletedPayload(event.payload)
       if (payload) {
-        // E2E streams: no agent sessions exist for E2E streams in Phase 1
-        // (agents not allowed), so the session lookup is a natural no-op.
-        // We still call through; the repository returns no rows.
         await this.handleInvokingMessageDeleted(payload)
       }
     }
@@ -231,10 +215,6 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
       return
     }
 
-    // Skip if the edited message was never in the agent's context window.
-    // contextMessageIds tracks exactly which messages the agent saw.
-    // For pre-migration sessions without context IDs, fall back to the
-    // sequence-based heuristic as a coarse upper-bound guard.
     if (latestSession.contextMessageIds.length > 0) {
       if (!latestSession.contextMessageIds.includes(payload.messageId)) {
         return
@@ -442,7 +422,6 @@ export class AgentMessageMutationHandler extends DebouncedOutboxHandler<OutboxEv
 
     for (const sentMessageId of messageIds) {
       try {
-        // Unguarded on purpose: a session's own sent messages stay retractable on session delete even if the stream has since become read-only.
         await this.eventService.deleteMessageInternal({
           workspaceId,
           streamId: session.streamId,

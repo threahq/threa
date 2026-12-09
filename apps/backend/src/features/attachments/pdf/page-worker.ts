@@ -7,7 +7,6 @@ export interface PdfPageWorkerDeps {
   pdfProcessingService: PdfProcessingServiceLike
 }
 
-/** Phase 2: process a single page based on its classification. */
 export function createPdfPageWorker(deps: PdfPageWorkerDeps): JobHandler<PdfProcessPageJobData> {
   const { pdfProcessingService } = deps
 

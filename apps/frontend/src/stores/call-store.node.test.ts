@@ -15,7 +15,6 @@ describe("call-store", () => {
     const order: string[] = []
     setCallSession({ callId: "call_1", workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
     const unregister = registerCallHangup(() => {
-      // The hangup runs while state is still live (call not yet cleared).
       order.push(`hangup:${getCallState().callId ?? "cleared"}`)
     })
 
@@ -35,7 +34,6 @@ describe("call-store", () => {
     const stamped = getCallState().connectedAt
     expect(typeof stamped).toBe("number")
 
-    // A reconnect blip must not reset the clock.
     setCallPhase("reconnecting")
     setCallPhase("connected")
     expect(getCallState().connectedAt).toBe(stamped)

@@ -18,9 +18,7 @@ export interface Workspace {
   name: string
   slug: string
   tier: WorkspaceTier
-  /** Null for an org workspace nobody has claimed yet. */
   createdBy: string | null
-  /** S3 key base of the processed icon files (avatars/{workspaceId}/workspace/{timestamp}). */
   iconKey: string | null
   createdAt: Date
   updatedAt: Date
@@ -106,7 +104,6 @@ export const WorkspaceRepository = {
     return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
   },
 
-  /** True when this call made `userId` the creator; false when the workspace already had one. */
   async claimCreatorIfUnset(db: Querier, id: string, userId: string): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE workspaces SET created_by = ${userId}, updated_at = NOW()

@@ -1,11 +1,3 @@
-/**
- * Slack `mrkdwn` to our markdown. Syntax only — every rule keys off a delimiter or an
- * angle-bracket control sequence, never off the words between them (INV-54).
- *
- * Code spans, fenced blocks and control sequences are rendered once and then held out of the
- * emphasis pass behind a sentinel, so a `_` inside a URL and a `*` inside a link label survive
- * while emphasis spanning a link still works.
- */
 const PROTECTED = /(```[\s\S]*?```|`[^`\n]*`|<[^<>]*>)/g
 const SENTINEL = /\u0000(\d+)\u0000/g
 
@@ -19,7 +11,6 @@ const BROADCASTS: Record<string, string> = {
   everyone: "@everyone",
 }
 
-/** How a user or channel reference renders; `label` is the display text Slack sent with it, if any. */
 export interface SlackMarkdownRefs {
   userRef: (id: string, label: string | null) => string
   channelRef: (id: string, label: string | null) => string
@@ -36,7 +27,6 @@ function unescapeEntities(text: string): string {
 
 const WEB_TARGET = /^(?:https?:\/\/|mailto:)/i
 
-/** A markdown link label with its whitespace collapsed and its brackets escaped. */
 export function escapeLinkLabel(label: string): string {
   return label.replace(/\s+/g, " ").replace(/([\\[\]])/g, "\\$1")
 }
@@ -59,7 +49,6 @@ function translateControlSequence(inner: string, refs: SlackMarkdownRefs): strin
   if (target.startsWith("#")) {
     return refs.channelRef(target.slice(1), label || null)
   }
-  // Any other scheme would reach the markdown parser as one of Threa's own pointer links.
   if (!WEB_TARGET.test(target)) {
     return label ?? target
   }
@@ -116,16 +105,13 @@ function link(label: string | null, target: string | null): string | null {
   return `[${escapeLinkLabel(label)}](${escapeLinkTarget(target)})`
 }
 
-// Wide enough to nest under both "- " and "1. " markers.
 const LIST_INDENT_WIDTH = 4
-// Slack's own ceiling. Unbounded, a one-line payload pads each item with gigabytes of spaces.
 const MAX_LIST_INDENT = 8
 
 function nonNegativeInt(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0
 }
 
-/** Renders one payload with one set of reference renderers. */
 class PayloadRenderer {
   constructor(private readonly refs: SlackMarkdownRefs) {}
 
@@ -318,12 +304,6 @@ class PayloadRenderer {
 
 export type SlackPayloadResult = { markdown: string } | { error: "invalid_payload" | "no_text" }
 
-/**
- * The markdown a Slack-shaped payload carries: top-level `text`, top-level `blocks`, then each
- * attachment, joined by a blank line. Rendered top-level blocks suppress `text`, which Slack
- * treats as the notification fallback for them. User and channel references render through
- * `refs`, as `@label`/`#label` (else the id) by default.
- */
 export function slackPayloadToMarkdown(payload: unknown, refs: Partial<SlackMarkdownRefs> = {}): SlackPayloadResult {
   const body = asRecord(payload)
   if (body === null) return { error: "invalid_payload" }

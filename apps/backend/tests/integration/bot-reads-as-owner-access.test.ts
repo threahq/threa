@@ -1,19 +1,3 @@
-/**
- * Read-as-owner widens a personal bot's READ access to its owner's reach
- * (INV-62 via the canonical predicate), and nothing else:
- *
- * - threads inherit through the root, so a non-granted thread inside an
- *   owner-member channel is readable (the INV-62 footgun case)
- * - live delegation: the owner losing access revokes the bot's on the very
- *   next call — no snapshot
- * - E2E-rooted streams (and their threads) stay excluded: grant + key-wrap
- *   requirements are the only E2E path
- * - archiving blocks writes, never reads: archived streams (and threads sealed
- *   under them) stay readable through every arm; the actionable tier stays
- *   active-only
- * - shared bots and flag-off personal bots behave exactly as before
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
@@ -199,7 +183,6 @@ describe("read-as-owner access", () => {
     expect(ids).not.toContain(e2eRootId)
     expect(ids).not.toContain(e2eThreadId)
 
-    // The existing grant + key-wrap path is untouched by the owner arm.
     await BotChannelAccessRepository.grantAccess(pool, {
       id: botChannelAccessId(),
       workspaceId: testWorkspaceId,
@@ -269,7 +252,6 @@ describe("read-as-owner access", () => {
     })
   })
 
-  // Destructive: removes the owner's user row. Keep this last.
   test("should lose every owner-derived read the moment the owner leaves the workspace", async () => {
     expect(await service.isStreamAccessibleForBot(testWorkspaceId, readerBotId, privateChannelId)).toBe(true)
     await pool.query(`DELETE FROM users WHERE workspace_id = $1 AND id = $2`, [testWorkspaceId, ownerId])

@@ -24,11 +24,6 @@ export const SPLIT_LABELS: Record<SplitDirection, string> = { right: "Split righ
 
 const FOCUSABLE = "a[href], button"
 
-/**
- * Right-click (long-press on touch) menu over a tab, a tab row or a button that
- * stands for tabs. Focus returns to the trigger, or the first link or button in
- * it, unless a tab handoff is pending: then the tab left on show takes it.
- */
 export function PanelTabMenu({ items, children }: { items: readonly PanelTabMenuItem[]; children: ReactElement }) {
   const focusHandoff = usePanelTabFocusHandoff()
   const holdGuard = useContextMenuHoldGuard()
@@ -67,11 +62,6 @@ export function PanelTabMenu({ items, children }: { items: readonly PanelTabMenu
   )
 }
 
-/**
- * Close, Close others, Close to either side and Close all, over `id` among
- * `ids`. A list read top to bottom closes above and below instead. An entry
- * with nothing it can close is disabled.
- */
 export function closeTabItems({
   ids,
   id,
@@ -99,7 +89,6 @@ export function closeTabItems({
   ]
 }
 
-/** Split right and Split down for a pane's own actions menu: the split-off tab's row takes focus in its new section. */
 export function usePaneSplitActions(): SidebarActionItem[] {
   const { panelId, splits, splitTab } = usePanel()
   const focusHandoff = usePanelTabFocusHandoff()

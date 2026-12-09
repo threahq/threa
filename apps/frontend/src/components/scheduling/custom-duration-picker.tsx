@@ -106,8 +106,6 @@ export function CustomDurationPicker({
           {submitLabel}
         </Button>
       )}
-      {/* Own full-width line (basis-full) so the message swapping preview<->error
-          as the user types never reflows the control row above it (INV-21). */}
       <span className={cn("basis-full text-xs", validDuration ? "text-muted-foreground" : "text-destructive")}>
         {validDuration ? previewContent : "Enter a positive duration"}
       </span>

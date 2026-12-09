@@ -10,14 +10,6 @@ export interface PartitionMaintenanceWorkerConfig {
   intervalMs: number
 }
 
-/**
- * Keeps a monthly range-partitioned table healthy: creates the current +
- * `aheadMonths` future partitions and drops any older than `retainMonths`.
- *
- * Runs on every pod without leader election — every operation is idempotent
- * and set-based, so a partition another pod already created/dropped is a no-op
- * here (same posture as the outbox/sync retention sweeps).
- */
 export class PartitionMaintenanceWorker {
   private readonly ticker: Ticker
 
@@ -43,10 +35,6 @@ export class PartitionMaintenanceWorker {
   }
 
   start(): void {
-    // Eager first run: Ticker's first fire is intervalMs away, and a pod
-    // booting into a DB whose seeded partitions have lapsed (restored backup,
-    // parked environment) would otherwise drop every insert until then —
-    // shrinking audit coverage in the direction the design forbids.
     void this.maintain()
     this.ticker.start(() => this.maintain())
     logger.info(

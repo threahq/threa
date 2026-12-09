@@ -134,10 +134,6 @@ function tableOf(key: string): string {
   return key.slice(0, key.indexOf("."))
 }
 
-/**
- * Each memory table's columns, indexes, constraints and triggers, plus every function the standalone schema defines
- * or a memory-table trigger calls, keyed so the two schemas compare entry by entry.
- */
 async function memorySchemaOf(
   pool: Pool
 ): Promise<{ entries: Map<string, string>; definedFunctions: string[]; triggerFunctions: string[] }> {

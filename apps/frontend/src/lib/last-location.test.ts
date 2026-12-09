@@ -18,9 +18,6 @@ beforeEach(() => localStorage.clear())
 
 describe("sanitizeBoardSearch", () => {
   it("keeps the lens, the board filter axes, and archived", () => {
-    // Comma-separated id lists round-trip through URLSearchParams (which
-    // percent-encodes the comma, matching savedViewHref's own output), so
-    // compare by parsed params rather than raw string.
     const search =
       "?lens=mine&in=stream_a,stream_b&not-in=stream_c&is=dm&not-is=channel&label=lbl_1&not-label=lbl_2&archived=true"
     const out = new URLSearchParams(sanitizeBoardSearch(search))

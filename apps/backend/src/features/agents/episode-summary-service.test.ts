@@ -105,7 +105,6 @@ describe("EpisodeSummaryService", () => {
 
     expect(result).toEqual({ written: true })
     expect(generateText).toHaveBeenCalledTimes(1)
-    // INV-19: every AI wrapper call carries telemetry.
     const opts = generateText.mock.calls[0][0] as { telemetry?: { functionId?: string }; context?: unknown }
     expect(opts.telemetry?.functionId).toBe("agent.episode-summary")
     expect(opts.context).toMatchObject({ workspaceId: "ws_1", sessionId: "session_1", origin: "system" })

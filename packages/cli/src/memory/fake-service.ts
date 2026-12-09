@@ -142,7 +142,6 @@ const FAKE_CHANNEL_HIT = {
   rootStream: null as typeof GENERAL | null,
 }
 
-/** A thread reply: the thread has no name, the channel it hangs under does; the source gave it no link. */
 const FAKE_THREAD_HIT = {
   ...FAKE_CHANNEL_HIT,
   id: "msg_3",
@@ -216,7 +215,6 @@ const FAKE_CONVERSATION = {
   createdAt: "2026-03-02T09:00:00.000Z",
 }
 
-/** A conversation in a thread, with no summary yet. */
 const FAKE_THREAD_CONVERSATION = {
   ...FAKE_CONVERSATION,
   id: "conv_2",

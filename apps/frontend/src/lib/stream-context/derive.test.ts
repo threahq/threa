@@ -9,7 +9,6 @@ beforeEach(() => {
   seq = 0
 })
 
-/** A one-paragraph doc whose text nodes carry `link` marks for each URL. */
 function linkDoc(...urls: string[]): JSONContent {
   return {
     type: "doc",
@@ -98,7 +97,6 @@ describe("deriveStreamContext", () => {
       refCount: 1,
     })
 
-    // The plain-text URL in the body with no preview still surfaces.
     const bare = items.find((i): i is LinkContextItem => i.category === "link" && i.url.includes("example.com"))
     expect(bare?.title).toBeNull()
     expect(bare?.badge).toBeNull()
@@ -117,7 +115,6 @@ describe("deriveStreamContext", () => {
     const links = deriveStreamContext(events).items.filter((i): i is LinkContextItem => i.category === "link")
     expect(links).toHaveLength(1)
     expect(links[0].refCount).toBe(2)
-    // Trailing-slash difference collapses; the newest message wins the origin.
     expect(links[0].sourceMessageId).toBe("msg_2")
   })
 

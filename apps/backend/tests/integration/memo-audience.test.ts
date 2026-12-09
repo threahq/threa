@@ -1,13 +1,3 @@
-/**
- * `memoAudienceVisibleSql` — the provenance gate between an agent-authored memo and the people it
- * is shown to. An agent memo is written from streams its location does not reveal, so each
- * audience must be able to read every stream in `source_stream_ids`. Every case seeds real rows
- * and reads back what the statement returns (INV-68).
- *
- * Streams: `gp` (guest_public) with a thread, `pub` (public), `priv` (member-only). `roomGuest`
- * holds a guest, `roomAll` only members. Memos are labelled by their provenance.
- */
-
 import { audienceBrowses, MemoRepository, type MemoAudience, type MemoSearchFilters } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"

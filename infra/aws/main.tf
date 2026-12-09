@@ -17,21 +17,13 @@ terraform {
   }
 }
 
-# --- Providers: one per region ---
-# To add a region, add a provider alias and a module call below.
 
 provider "aws" {
   region  = "eu-north-1"
   profile = "threa"
 }
 
-# provider "aws" {
-#   alias   = "us_east_1"
-#   region  = "us-east-1"
-#   profile = "threa"
-# }
 
-# --- Regional infrastructure ---
 
 module "eu_north_1" {
   source = "./modules/region"
@@ -42,18 +34,7 @@ module "eu_north_1" {
   upload_allowed_origins = var.app_origins
 }
 
-# module "us_east_1" {
-#   source    = "./modules/region"
-#   providers = { aws = aws.us_east_1 }
-#
-#   aws_region             = "us-east-1"
-#   account_suffix         = var.account_suffix
-#   environment            = var.environment
-#   upload_allowed_origins = var.app_origins
-# }
 
-# --- IAM User for Backend Access (global) ---
-# Policy uses a wildcard pattern so it automatically covers new regional buckets.
 
 resource "aws_iam_user" "backend" {
   name = "threa-backend-${var.environment}"
@@ -91,8 +72,6 @@ resource "aws_iam_user_policy" "backend_s3" {
   })
 }
 
-# --- MediaConvert ---
-# IAM role that MediaConvert assumes to read source files and write transcoded output to S3.
 
 resource "aws_iam_role" "mediaconvert" {
   name = "threa-mediaconvert-${var.environment}"
@@ -129,7 +108,6 @@ resource "aws_iam_role_policy" "mediaconvert_s3" {
   })
 }
 
-# Backend user permissions for MediaConvert API calls.
 
 resource "aws_iam_user_policy" "backend_mediaconvert" {
   name = "threa-mediaconvert-access"

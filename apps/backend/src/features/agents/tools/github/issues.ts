@@ -20,7 +20,6 @@ const IssuesSchema = z
       ),
     owner: z.string().min(1).describe("Repository owner"),
     repo: z.string().min(1).describe("Repository name"),
-    // search params
     query: z
       .string()
       .min(1)
@@ -36,7 +35,6 @@ const IssuesSchema = z
     order: z.enum(["asc", "desc"]).optional().default("desc").describe("search: sort direction"),
     perPage: z.number().int().min(1).max(100).optional().default(20).describe("search: results per page (max 100)"),
     page: z.number().int().min(1).optional().default(1).describe("search: 1-indexed page number"),
-    // get params
     number: z.number().int().min(1).optional().describe("get: issue or pull request number. Required for get."),
     includeComments: z
       .boolean()
@@ -44,8 +42,6 @@ const IssuesSchema = z
       .default(true)
       .describe("get: include the most recent comments on the issue"),
   })
-  // query and number each back a different mode, so both are optional at the
-  // schema level and required for their respective mode here.
   .superRefine((value, ctx) => {
     if (value.mode === "search" && !value.query) {
       ctx.addIssue({ code: "custom", path: ["query"], message: "query is required when mode=search" })
@@ -127,9 +123,6 @@ async function getIssue(deps: GitHubToolDeps, input: IssuesInput): Promise<Agent
       htmlUrl: string | null
     }> = []
     if (input.includeComments && (issue.comments ?? 0) > 0) {
-      // Request newest-first and take the first N so issues with >100 comments
-      // still surface the latest activity (default ascending order would give us
-      // the oldest N from page 1).
       const commentsResponse = await client.request<any[]>("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", {
         owner: input.owner,
         repo: input.repo,

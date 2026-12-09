@@ -1,15 +1,3 @@
-/**
- * Cross-surface stitch integration tests (agent-runtimes §2.8 Q8 follow-up).
- *
- * `loadCrossSurfaceStitch` surfaces the channel discussion a thread was spawned
- * from, so a persona pulled from a channel into a thread keeps what it was
- * pulled from. Verifies the anchoring (prefer the spawning message's own
- * conversation, fall back to the most recently active overlapping one), the
- * membership-only stitch depth (the segmenter's primary members, spawning
- * message excluded), eligibility (unresolved + has members), and the
- * priority-fill budget (trim newest-first; non-positive budget → nothing).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
@@ -25,7 +13,6 @@ import type { PoolClient } from "pg"
 
 const BIG_BUDGET = 80_000
 
-/** Seed a workspace + user + channel and return their ids. */
 async function seedChannel(client: PoolClient) {
   const wsId = workspaceId()
   const channelId = streamId()
@@ -52,7 +39,6 @@ async function seedChannel(client: PoolClient) {
   return { wsId, channelId, ownerId }
 }
 
-/** Insert a channel message and return its id. */
 async function seedMessage(
   client: PoolClient,
   wsId: string,
@@ -74,7 +60,6 @@ async function seedMessage(
   return id
 }
 
-/** Spawn a thread from a channel message. */
 async function seedThread(
   client: PoolClient,
   wsId: string,
@@ -131,7 +116,6 @@ describe("loadCrossSurfaceStitch", () => {
 
       expect(stitch).not.toBeNull()
       expect(stitch!.topic).toBe("Choosing a deploy window")
-      // The spawning message is the thread's anchor already — excluded here.
       expect(stitch!.messages.map((m) => m.id)).toEqual([before, after])
     })
   })
@@ -140,13 +124,10 @@ describe("loadCrossSurfaceStitch", () => {
     await withTestTransaction(pool, async (client) => {
       const { wsId, channelId, ownerId } = await seedChannel(client)
 
-      // The spawning @-mention is not (yet) classified into any conversation.
       const spawning = await seedMessage(client, wsId, channelId, ownerId, 1, "@ariadne can you help?")
       const liveA = await seedMessage(client, wsId, channelId, ownerId, 2, "The migration keeps timing out")
       const liveB = await seedMessage(client, wsId, channelId, ownerId, 3, "It's the index rebuild")
 
-      // A stale topic and a live topic both overlap the recent channel window;
-      // the more recently active one must win the fallback.
       const stale = conversationId()
       await ConversationRepository.insert(client, {
         id: stale,

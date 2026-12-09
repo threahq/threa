@@ -158,9 +158,6 @@ const MAX_ROWS = 2000
 const MAX_BYTES = 1024 * 1024
 const MAX_MEMORY_ROWS = 100
 const MAX_MEMORY_BYTES = 64 * 1024
-// Eviction bound. Bursts (a boot fanning out dozens of room joins in one task)
-// legitimately exceed the drain target before persistence can run, so rows are
-// dropped only past this hard cap, never merely for exceeding MAX_MEMORY_ROWS.
 const MAX_MEMORY_HARD_ROWS = 1000
 const MAX_MEMORY_HARD_BYTES = 512 * 1024
 const MAX_DROP_ROWS = 50
@@ -493,9 +490,6 @@ function takeEligibleRevocation(now: number): RevocationRequest | null {
   return null
 }
 
-// A recorder can sit inside another database's single-operation Dexie zone (a
-// SQLite read recording its summary); a transaction opened there breaks Dexie's
-// zone switching, so storage work starts outside the caller's zone.
 function pumpStorage(): void {
   Dexie.ignoreTransaction(pumpStorageOutsideCallerZone)
 }
@@ -565,8 +559,6 @@ async function initializeRuntime(target: Runtime): Promise<void> {
       const sameGrant = prior?.active === 1 && prior.consentId === target.config.consentId
       const epoch = sameGrant ? prior.epoch : (prior?.epoch ?? -1) + 1
       if (!sameGrant) {
-        // Accounting rows have no user content: keep them across the consent
-        // generation so their reports still ship, and count only real rows.
         const deleted = await database.events
           .where("scope")
           .equals(target.scope)
@@ -671,9 +663,6 @@ async function persistPending(): Promise<void> {
           .map((consent) => [consent.scope, consent] as const)
       )
       for (const item of ready) {
-        // Accounting rows are internal bookkeeping with no user content: they
-        // survive tombstones and consent mismatches so drop reports reach
-        // PostHog even mid-revocation.
         if (item.row.event === "diagnostics_dropped") {
           accepted.push(item.row)
           continue
@@ -878,13 +867,7 @@ interface DropCounter {
   dropped: number
 }
 
-// Counters keep the scope and consent of the dropped rows: attributing them to
-// whatever runtime happens to be active would misreport drops after account
-// switches, and discarding them without a runtime would lose reports.
 const dropCounts = new Map<string, DropCounter>()
-// Counts produced inside a Dexie transaction are accumulated locally and merged
-// only after the transaction commits — a rolled-back transaction must not
-// report drops whose rows are still persisted.
 const dropTransactionStack: Array<Map<string, DropCounter>> = []
 
 function countDropped(scope: string, consentId: string, reason: DropReason, count: number): void {
@@ -916,8 +899,6 @@ function abortDropTransaction(): void {
   dropTransactionStack.pop()
 }
 
-// Drop accounting rows are built only at persist time so counting inside a
-// persist cycle can't recurse into another enqueue.
 function flushDropCounters(): void {
   for (const [key, counter] of dropCounts) {
     dropCounts.delete(key)
@@ -957,9 +938,7 @@ function recordForRuntime(captured: Runtime, event: ConnectivityEvent, fields: D
     const row = buildRow(captured.scope, captured.epoch ?? -1, event, fields)
     enqueuePending({ row, consentId: captured.config.consentId })
     requestPersistence()
-  } catch {
-    // Observation cannot affect product work.
-  }
+  } catch {}
 }
 
 export function recordConnectivityEvent(event: ConnectivityEvent, fields: DiagnosticFields = {}): void {
@@ -970,9 +949,6 @@ export function recordConnectivityEvent(event: ConnectivityEvent, fields: Diagno
 async function trimPersistedRows(database: DiagnosticsDb): Promise<void> {
   await deleteExpiredRows(database)
   const rows = await database.events.orderBy("createdAt").toArray()
-  // The row cap bounds real captured events. Accounting rows are bookkeeping:
-  // they don't displace real rows, or each report would evict another event and
-  // report itself forever.
   const real = rows.filter((row) => row.event !== "diagnostics_dropped")
   const accounting = rows.length - real.length
   let bytes = real.reduce((sum, row) => sum + row.byteSize, 0)

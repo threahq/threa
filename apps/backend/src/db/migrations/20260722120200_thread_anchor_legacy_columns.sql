@@ -1,15 +1,7 @@
--- The canonical anchor and thread-row reply stats are authoritative after the
--- cleanup reconciler and concurrent legacy-index drop. IF EXISTS also lets an
--- environment that applied the original combined cleanup migrate safely.
 ALTER TABLE streams DROP COLUMN IF EXISTS parent_message_id;
 
--- Reply stats now live on the thread stream row (streams.reply_count); the
--- message wire `replyCount` derives via join on parent_anchor_id.
 ALTER TABLE messages DROP COLUMN IF EXISTS reply_count;
 
--- The scheduled-message parent is semantically a thread anchor id (msg_…), not a
--- distinct "parent message" concept. PostgreSQL has no RENAME COLUMN IF EXISTS,
--- so guard the compatibility rename explicitly.
 DO $$
 BEGIN
   IF EXISTS (

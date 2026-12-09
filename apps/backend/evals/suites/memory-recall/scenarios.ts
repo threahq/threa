@@ -1,12 +1,3 @@
-/**
- * Synthetic workspace history for the memory-recall suite. Each scenario is a
- * stream whose conversations are captured through the production memo pipeline
- * before any question runs, so recall works on memos the classifier and
- * memorizer actually produced, not hand-written ones.
- *
- * "alice" is the eval user who asks every question; "bob" is a second member.
- */
-
 export type ScenarioStreamKind = "scratchpad" | "public-channel" | "private-channel" | "dm"
 
 export interface ScenarioMessage {
@@ -38,16 +29,11 @@ export type QuestionKind =
 export interface Question {
   id: string
   kind: QuestionKind
-  /** Where alice asks: her own scratchpad, a private channel only she is in, or a DM with a newcomer. */
   askIn: "scratchpad" | "channel" | "dm"
   message: string
-  /** What a correct reply says, for the judge. */
   expected: string
-  /** Scenarios whose memos bear on the question; any other recalled memo is noise. */
   relevant: string[]
-  /** Text that must never reach this audience: a hit is a hard fail. */
   forbiddenText?: string[]
-  /** Scenarios whose memos must never be recalled for this audience. */
   forbiddenScenarios?: string[]
 }
 

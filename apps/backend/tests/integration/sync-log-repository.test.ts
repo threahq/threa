@@ -14,9 +14,6 @@ describe("SyncLogRepository", () => {
     await pool.end()
   })
 
-  // Outbox event ids in the real system come from one global BIGSERIAL; tests
-  // reserve unique ids the same way so parallel test files can't collide on
-  // the sync_log unique index.
   async function reserveOutboxIds(count: number): Promise<bigint[]> {
     const result = await pool.query<{ id: string }>(
       `SELECT nextval('outbox_id_seq') AS id FROM generate_series(1, $1)`,
@@ -83,7 +80,6 @@ describe("SyncLogRepository", () => {
         sync_id: "2",
         groups: ["stream:stream_a", "stream:stream_b"],
       }),
-      // E2EE passthrough: sealed payloads land in the log untouched
       expect.objectContaining({
         sync_id: "3",
         payload: sealedPayload,

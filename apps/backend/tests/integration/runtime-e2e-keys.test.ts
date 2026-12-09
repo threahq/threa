@@ -11,11 +11,6 @@ import {
 import { E2eStreamActorsRepository } from "../../src/features/e2e-streams"
 import { streamId, workspaceId, userId, messageId } from "../../src/lib/id"
 
-/**
- * The scoped key registry against the real schema: what a presence write
- * registers, which keys a stream's wraps are addressed to, and which keys let an
- * instance claim a sealed turn.
- */
 describe("runtime E2E key registry", () => {
   let pool: Pool
   let service: BotRuntimeService
@@ -55,7 +50,6 @@ describe("runtime E2E key registry", () => {
 
   beforeEach(cleanup)
 
-  /** A stream row the actor/wrap queries can join against; no FKs, so nothing else is needed (INV-1). */
   async function insertStream(id: string, opts: { type?: string; archived?: boolean } = {}): Promise<void> {
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, created_by, archived_at)

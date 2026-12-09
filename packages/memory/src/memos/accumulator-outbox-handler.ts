@@ -13,14 +13,6 @@ import { withClient, withTransaction } from "@threahq/backend-common"
 
 export type MemoAccumulatorHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Queues conversations for batch memo processing, which the batch worker drains
- * on per-stream debouncing: at most every 5 minutes per stream, or after 30s quiet.
- *
- * message:created events are NOT handled here. Boundary extraction
- * creates/updates conversations on every message, and the conversation events
- * trigger memo processing via the conversation path only.
- */
 export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly streams: StreamGate
 
@@ -53,8 +45,6 @@ export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> 
       return
     }
 
-    // Staleness-sweep fades carry no new content: re-queueing here would re-run
-    // memo extraction over an idle (possibly months-old) conversation.
     if (payload.origin === "staleness-sweep") {
       return
     }
@@ -65,9 +55,6 @@ export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> 
       conversationId: string
     }
 
-    // E2E streams: boundary extraction never creates conversations for E2E
-    // streams, so this is defense-in-depth — a conversation event whose
-    // stream became E2E should still not trigger memo processing.
     if (await this.streams.isSealed(this.db, workspaceId, streamId)) {
       return
     }
@@ -76,16 +63,6 @@ export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> 
     await withClient(this.db, (client) => queueMemoConversations(client, workspaceId, streamId, [conversationId]))
   }
 
-  /**
-   * An edit or delete changes what memos drawn from the message may say, so its
-   * conversations go back through the batch. A delete also retires the memos
-   * citing it straight away, whatever the stream's memory mode: archived when
-   * none of their sources survive, otherwise superseded. A conversation memo is
-   * re-extracted from the rest by the requeued batch, which reads the whole
-   * conversation again since the surviving sources may sit in any earlier
-   * pass; a saved or reflective memo has no conversation to re-extract from,
-   * so it is gone.
-   */
   private async handleMessageMutation(event: OutboxEvent): Promise<void> {
     const payload = event.payload as unknown as Record<string, unknown>
     const messageId =
@@ -104,11 +81,9 @@ export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> 
     if (await this.streams.isSealed(this.db, workspaceId, streamId)) {
       return
     }
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await this.streams.isMirror(this.db, workspaceId, streamId)) return
 
     await withTransaction(this.db, async (client) => {
-      // A retirement queues the conversations itself, to be read from the start.
       if (
         event.eventType === "message:deleted" &&
         (await retireMemosCitingDeletedMessage(client, workspaceId, streamId, messageId)) > 0
@@ -126,30 +101,18 @@ export class MemoAccumulatorHandler extends DebouncedOutboxHandler<OutboxEvent> 
   }
 }
 
-/**
- * Archives the active memos citing a deleted message when none of their
- * sources survive and supersedes the rest. The message's conversations and
- * the one each memo was written from are queued to be read again from the
- * start. Returns how many memos it retired; with none, it queues nothing.
- */
 export async function retireMemosCitingDeletedMessage(
   client: PoolClient,
   workspaceId: string,
   streamId: string,
   messageId: string
 ): Promise<number> {
-  // Held by every memo save in the stream: a memo saved concurrently
-  // either commits before the lookup below, or sees the deletion.
   const memoStream = await findMemoryModeStream(client, workspaceId, streamId)
   if (memoStream) await MemoRepository.lockStreamSaves(client, memoStream.id)
 
   const citing = await MemoRepository.findActiveCitingMessage(client, workspaceId, messageId)
   if (citing.length === 0) return 0
 
-  // A memo keeps the sources of the memos it retired, so it can be written
-  // from a conversation the deleted message was never part of, in a stream
-  // this save lock does not cover. Queued before the memo rows change: a
-  // batch save takes its stream's state row before its memo rows.
   const conversations = new Map(
     [
       ...(await ConversationRepository.findByMessageId(client, workspaceId, messageId)),
@@ -198,11 +161,8 @@ export async function queueMemoConversations(
 ): Promise<void> {
   if (conversationIds.length === 0) return
 
-  // `off` excludes the stream from memo extraction *and* passive to-do
-  // capture (both ride processBatch, which never runs without queued items).
   const topLevelStream = await findMemoryModeStream(client, workspaceId, streamId)
   if (!topLevelStream) {
-    // Nothing to attribute memos to, so don't queue an orphan.
     logger.warn({ workspaceId, streamId }, "Stream not found for memo accumulator")
     return
   }
@@ -211,7 +171,6 @@ export async function queueMemoConversations(
     return
   }
 
-  // Stream state before pending rows, the order a batch save locks them in.
   await StreamStateRepository.upsertActivity(client, workspaceId, topLevelStream.id)
 
   await PendingItemRepository.queue(

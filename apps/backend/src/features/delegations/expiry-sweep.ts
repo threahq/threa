@@ -7,14 +7,6 @@ export interface DelegationExpirySweep {
   stop(): void
 }
 
-/**
- * Periodic backstop for delegation claims whose holder went silent (roadmap
- * 5.1; same `setInterval` shape as `createOrphanSessionCleanup`). A local agent
- * that crashes or loses its network never completes/fails its claim — without
- * this the card would show "claimed" forever. The sweep CASes every lapsed
- * claim back to `open` and appends the card's status event in the same
- * transaction, so another executor can claim it.
- */
 export function createDelegationExpirySweep(
   delegationService: DelegationService,
   options: { intervalMs?: number } = {}
@@ -36,7 +28,6 @@ export function createDelegationExpirySweep(
       if (timer) return
       logger.info({ intervalMs }, "Starting delegation expiry sweep")
       timer = setInterval(sweep, intervalMs)
-      // Run immediately on start to reopen claims that lapsed while the server was down.
       sweep()
     },
 

@@ -34,13 +34,6 @@ const PROMPT_BLOCK = `## Updating a follow-up
 
 Use \`update_follow_up\` to change a pending follow-up's note, its fire time, or both — "push that check to next week", "also look at the rollback when I revisit". Pass the \`followUpId\` from \`list_follow_ups\` plus whichever of \`note\`/\`scheduledFor\` you're changing (at least one). \`note\` fully replaces the old note; \`scheduledFor\` must be in the future and within ${MAX_FOLLOW_UP_HORIZON_DAYS} days, grounded on "## Current Time". Only pending follow-ups can be updated. Prefer updating an existing follow-up over cancelling and re-scheduling.`
 
-/**
- * Update a pending follow-up's note and/or time. Workspace/stream scope is bound
- * by the caller (a turn only touches its own stream's follow-ups). `scheduledFor`
- * is validated against the same future/horizon rules as scheduling, grounded on
- * the injected `currentTime` so evals are deterministic. A non-pending / unknown
- * / other-stream id returns a specific error so the model can react.
- */
 export function createUpdateFollowUpTool(
   deps: UpdateFollowUpToolDeps,
   opts?: { timezone?: string; currentTime?: string }
@@ -100,15 +93,6 @@ export function createUpdateFollowUpTool(
           note: input.note,
           scheduledFor: input.scheduledFor,
         }),
-      // The new time rides `after`, not the label. There is no `before` — the
-      // callback returns the row as written and nothing from before it — so the
-      // renderers draw this as `→ <time>`.
-      //
-      // It was in the label briefly and that was wrong twice over: a note runs
-      // to 2000 characters against a 120-character label cap, so the time was
-      // the part truncation ate; and the label is part of the session-level
-      // merge key, so two reschedules of the same follow-up stopped collapsing
-      // and the card showed the superseded time next to the current one.
       effects: (input, result) => {
         const parsed = JSON.parse(result.output) as {
           ok: boolean

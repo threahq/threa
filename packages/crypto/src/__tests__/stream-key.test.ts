@@ -125,15 +125,11 @@ describe("buildSummaryAad", () => {
       aad: buildSummaryAad({ streamId: "stream_1", keyGeneration: 0 }),
     })
 
-    // A faithful open (AAD on the envelope) recovers the summary.
     await expect(openMessageAsString({ key, envelope, ciphertext })).resolves.toBe("Rolling memory of earlier turns.")
 
-    // A server that re-presents the summary ciphertext where a NAME is expected
-    // (recomputing the name AAD) forges the binding; the AES-GCM tag check fails.
     const asName = { ...envelope, aad: bytesToBase64(buildNameAad({ streamId: "stream_1", keyGeneration: 0 })) }
     await expect(openMessageAsString({ key, envelope: asName, ciphertext })).rejects.toThrow()
 
-    // Likewise relocating it onto a message slot, or onto another stream, fails.
     const asMessage = { ...envelope, aad: bytesToBase64(MSG_AAD) }
     await expect(openMessageAsString({ key, envelope: asMessage, ciphertext })).rejects.toThrow()
     const otherStream = { ...envelope, aad: bytesToBase64(buildSummaryAad({ streamId: "stream_2", keyGeneration: 0 })) }
@@ -149,11 +145,8 @@ describe("buildSummaryAad", () => {
       aad: buildNameAad({ streamId: "stream_1", keyGeneration: 0 }),
     })
 
-    // The AAD travels on the envelope, so a faithful open recovers the name.
     await expect(openMessageAsString({ key, envelope, ciphertext })).resolves.toBe("Therapy notes")
 
-    // A server that relocates the sealed name onto another stream forges the AAD;
-    // opening with the relocated binding must fail (AES-GCM tag check).
     const relocated = { ...envelope, aad: bytesToBase64(buildNameAad({ streamId: "stream_2", keyGeneration: 0 })) }
     await expect(openMessageAsString({ key, envelope: relocated, ciphertext })).rejects.toThrow()
   })

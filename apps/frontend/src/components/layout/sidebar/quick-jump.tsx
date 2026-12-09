@@ -14,29 +14,16 @@ import {
 } from "@/lib/keyboard-shortcuts"
 
 interface QuickJumpRowSlot {
-  /** 1-9, the digit that opens this row. */
   slot: number
-  /** `aria-keyshortcuts` value for the row, e.g. "Control+3". */
   keyshortcut: string
 }
 
 const QuickJumpContext = createContext<Map<string, QuickJumpRowSlot> | null>(null)
 
-/**
- * The slot assigned to a sidebar row while the modifier is held; `null` the rest
- * of the time, and outside the provider (so a row renders unchanged wherever the
- * sidebar list isn't).
- */
 export function useQuickJumpSlot(streamId: string): QuickJumpRowSlot | null {
   return useContext(QuickJumpContext)?.get(streamId) ?? null
 }
 
-/**
- * How long the modifier must stay down before the numbers appear. Long enough
- * that tapping through a two-key shortcut (⌘K, ⌘F) never flashes the sidebar,
- * short enough to feel immediate when you're actually looking for a number.
- * Pressing a digit works from the first millisecond regardless.
- */
 const REVEAL_DELAY_MS = 180
 
 function buildSlots(ids: string[], binding: string): Map<string, QuickJumpRowSlot> {
@@ -57,21 +44,10 @@ function buildSlots(ids: string[], binding: string): Map<string, QuickJumpRowSlo
 
 interface SidebarQuickJumpProviderProps {
   workspaceId: string
-  /**
-   * The first {@link QUICK_JUMP_SLOT_COUNT} stream ids in sidebar render order,
-   * deduplicated. Read through a ref, so a new array every render costs nothing.
-   */
   order: string[]
   children: ReactNode
 }
 
-/**
- * Owns the modifier-hold listener behind the sidebar's number caps.
- *
- * The id→slot mapping is frozen the moment the modifier goes down: sections are
- * activity-sorted, so a message arriving mid-hold would otherwise shuffle the
- * target out from under the digit you're about to press.
- */
 export function SidebarQuickJumpProvider({ workspaceId, order, children }: SidebarQuickJumpProviderProps) {
   const navigate = useNavigate()
   const pick = useStreamPick()
@@ -101,9 +77,7 @@ export function SidebarQuickJumpProvider({ workspaceId, order, children }: Sideb
 
       const slot = quickJumpSlotFromEvent(event, binding)
       if (slot !== null) {
-        // The frozen order when held; the live one when the digit beat the hold.
         const streamId = (heldOrderRef.current ?? orderRef.current)[slot - 1]
-        // A synced binding from a browser tab can claim the digit without clearing quick jump.
         if (!streamId || event.defaultPrevented) return
         event.preventDefault()
         disarm()
@@ -111,7 +85,6 @@ export function SidebarQuickJumpProvider({ workspaceId, order, children }: Sideb
         return
       }
 
-      // Any real key under the modifier is a different shortcut running.
       if (!isModifierKey(event.key)) {
         disarm()
         return
@@ -129,7 +102,6 @@ export function SidebarQuickJumpProvider({ workspaceId, order, children }: Sideb
 
     window.addEventListener("keydown", handleKeyDown)
     window.addEventListener("keyup", handleKeyUp)
-    // A held modifier that leaves the window never reports its keyup.
     window.addEventListener("blur", disarm)
     document.addEventListener("visibilitychange", disarm)
     return () => {
@@ -144,11 +116,6 @@ export function SidebarQuickJumpProvider({ workspaceId, order, children }: Sideb
   return <QuickJumpContext.Provider value={slots}>{children}</QuickJumpContext.Provider>
 }
 
-/**
- * The number a row wears while the modifier is held. Takes the slot the hover
- * "…" menu occupies rather than adding one, so revealing it never reflows a row
- * (INV-21). `aria-hidden`: the row itself carries `aria-keyshortcuts`.
- */
 export function QuickJumpCap({ slot }: { slot: number }) {
   return (
     <span
@@ -160,11 +127,6 @@ export function QuickJumpCap({ slot }: { slot: number }) {
   )
 }
 
-/**
- * Collects the sidebar's stream ids as the list renders; `ids` is the first
- * {@link QUICK_JUMP_SLOT_COUNT}. A stream that appears in two sections (Unread and its home)
- * keeps the slot of its first row; both rows wear that number.
- */
 export function createQuickJumpCollector() {
   const order: string[] = []
   const seen = new Set<string>()
@@ -172,7 +134,6 @@ export function createQuickJumpCollector() {
     get ids() {
       return order.slice(0, QUICK_JUMP_SLOT_COUNT)
     },
-    /** Every visible stream id in render order, deduplicated; what next/previous steps through. */
     order,
     add(streamId: string) {
       if (seen.has(streamId)) return

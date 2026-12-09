@@ -1,11 +1,3 @@
--- Reserved background uploads: an attachment row is created BEFORE its bytes
--- exist (safety_status = 'pending_upload') so a message can bind the id while
--- the upload continues. This table tracks the transient upload workflow per
--- INV-57 — durable file identity stays on `attachments`.
---
--- Row lifecycle: reserved -> uploading -> uploaded (scan window) -> row DELETED
--- on successful settle. Rows persist only for in-flight, failed, or abandoned
--- uploads, so presence of a row means "not settled".
 
 CREATE TABLE IF NOT EXISTS attachment_uploads (
     id TEXT PRIMARY KEY,
@@ -20,7 +12,6 @@ CREATE TABLE IF NOT EXISTS attachment_uploads (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- The stale-upload sweep scans by (status, updated_at).
 CREATE INDEX IF NOT EXISTS idx_attachment_uploads_status_updated
     ON attachment_uploads (status, updated_at);
 

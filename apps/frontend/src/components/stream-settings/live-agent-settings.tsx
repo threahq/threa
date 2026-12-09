@@ -18,24 +18,14 @@ interface LiveAgentSettingsProps {
   e2e: boolean
 }
 
-/**
- * The same agent-settings panel as drafts, for a persisted scratchpad: companion
- * mode and (owner-only) tool access wired to live mutations. The current policy
- * and configured categories come from the stream bootstrap the stream view
- * already loaded; the tool section is gated to the scratchpad owner, mirroring
- * the settings dialog.
- */
 export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }: LiveAgentSettingsProps) {
   const { mutateAsync: updateCompanionMode, isPending: companionBusy } = useUpdateCompanionMode(workspaceId, streamId)
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
   const currentUser = useCurrentWorkspaceUser(workspaceId)
   const externalAgent = useActiveBotPresence(workspaceId, streamId)
-  // Bootstrap-backed store read (no fetch); the picker stays hidden on
-  // encrypted scratchpads (enclave always runs the built-in Ariadne).
   const personas = useCompanionRoster(workspaceId)
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
-  // Cache-only observer: re-renders when a mutation patches the bootstrap.
   const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
 
   const isOwner = !!bootstrap?.stream && bootstrap.stream.createdBy === currentUser?.id
@@ -49,9 +39,6 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }:
     }
   }
 
-  // A created scratchpad is pinned to one persona; a legacy NULL pointer
-  // displays (and dispatches as) the built-in default. No inherit row here —
-  // only an explicit pick changes the agent.
   const { selectedPersonaId } = resolveCompanionSelection(personas, bootstrap?.stream?.companionPersonaId)
 
   const handlePersona = async (personaId: string) => {

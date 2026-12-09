@@ -1,7 +1,3 @@
-/**
- * Stream Naming Evaluators
- */
-
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { StreamNamingOutput, StreamNamingExpected } from "./types"
 
@@ -19,13 +15,9 @@ export const actionEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpected
   },
 }
 
-/**
- * Evaluator that checks word count is within expected range.
- */
 export const wordCountEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "word-count",
   evaluate: (output: StreamNamingOutput, expected: StreamNamingExpected): EvaluatorResult => {
-    // Skip if no name was generated
     if (output.action === "defer" || !output.name) {
       return { name: "word-count", score: 1, passed: true, details: "No name generated" }
     }
@@ -43,9 +35,6 @@ export const wordCountEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpec
   },
 }
 
-/**
- * Evaluator that checks if name contains expected words/phrases.
- */
 export const nameContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "name-contains",
   evaluate: (output: StreamNamingOutput, expected: StreamNamingExpected): EvaluatorResult => {
@@ -53,7 +42,6 @@ export const nameContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamingEx
       return { name: "name-contains", score: 1, passed: true, details: "No contains requirements" }
     }
 
-    // Skip if no name was generated
     if (output.action === "defer" || !output.name) {
       return {
         name: "name-contains",
@@ -67,7 +55,6 @@ export const nameContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamingEx
     const found = expected.nameContains.filter((phrase) => nameLower.includes(phrase.toLowerCase()))
     const missing = expected.nameContains.filter((phrase) => !nameLower.includes(phrase.toLowerCase()))
 
-    // Pass if at least one expected phrase is found (flexible matching)
     const score = found.length / expected.nameContains.length
     const passed = found.length > 0
 
@@ -80,9 +67,6 @@ export const nameContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamingEx
   },
 }
 
-/**
- * Evaluator that checks if name does NOT contain unwanted phrases.
- */
 export const nameNotContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "name-not-contains",
   evaluate: (output: StreamNamingOutput, expected: StreamNamingExpected): EvaluatorResult => {
@@ -90,7 +74,6 @@ export const nameNotContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamin
       return { name: "name-not-contains", score: 1, passed: true, details: "No exclusion requirements" }
     }
 
-    // Skip if no name was generated
     if (output.action === "defer" || !output.name) {
       return { name: "name-not-contains", score: 1, passed: true, details: "No name generated" }
     }
@@ -108,18 +91,13 @@ export const nameNotContainsEvaluator: Evaluator<StreamNamingOutput, StreamNamin
   },
 }
 
-/**
- * Evaluator that checks if generic names are avoided.
- */
 export const avoidsGenericEvaluator: Evaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "avoids-generic",
   evaluate: (output: StreamNamingOutput, expected: StreamNamingExpected): EvaluatorResult => {
-    // Skip if allowGeneric is set (for forced minimal-context cases)
     if (expected.allowGeneric) {
       return { name: "avoids-generic", score: 1, passed: true, details: "Generic names allowed for this case" }
     }
 
-    // Skip if no name was generated
     if (output.action === "defer" || !output.name) {
       return { name: "avoids-generic", score: 1, passed: true, details: "No name generated" }
     }
@@ -148,9 +126,6 @@ export const avoidsGenericEvaluator: Evaluator<StreamNamingOutput, StreamNamingE
   },
 }
 
-/**
- * Run-level evaluator that checks overall accuracy.
- */
 export const accuracyEvaluator: RunEvaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "accuracy",
   evaluate: (cases: CaseResult<StreamNamingOutput, StreamNamingExpected>[]): EvaluatorResult => {
@@ -166,9 +141,6 @@ export const accuracyEvaluator: RunEvaluator<StreamNamingOutput, StreamNamingExp
   },
 }
 
-/**
- * Run-level evaluator for word count compliance.
- */
 export const wordCountComplianceEvaluator: RunEvaluator<StreamNamingOutput, StreamNamingExpected> = {
   name: "word-count-compliance",
   evaluate: (cases: CaseResult<StreamNamingOutput, StreamNamingExpected>[]): EvaluatorResult => {

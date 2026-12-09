@@ -199,7 +199,6 @@ describe("DocPaneBody", () => {
     }
   }
 
-  /** Mounts and waits until the editor shows the loaded doc. */
   async function mountLoaded(...args: Parameters<typeof mount>) {
     const view = mount(...args)
     await waitFor(() => expect(proseMirror().textContent).toBe("Rotation tracker"))
@@ -315,7 +314,6 @@ describe("DocPaneBody", () => {
       loads: vi.mocked(docsApi.get).mock.calls.length,
     }).toEqual({
       toasts: ["Your last edit couldn't be saved"],
-      // The first open, the refused session's own reload, and the fresh session that replaces it.
       loads: 3,
     })
   })

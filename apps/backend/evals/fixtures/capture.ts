@@ -1,10 +1,3 @@
-/**
- * Seeds messages and captures them through the production memo pipeline
- * (`MemoService.processBatch`: real classifier, memorizer and embeddings), for
- * suites that measure recall over a captured workspace or capture as a
- * conversation grows.
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { DecisionsAvailability } from "@threahq/agent-runtime"
 import { parseMarkdown } from "@threahq/prosemirror"
@@ -45,7 +38,6 @@ export function createCaptureMemoService(ctx: EvalContext): MemoService {
   })
 }
 
-/** Posts messages in order, then backdates them to their `createdAt`. Returns the message ids in input order. */
 export async function postMessages(ctx: EvalContext, streamId: string, messages: SeedMessage[]): Promise<string[]> {
   const eventService = new EventService(ctx.pool)
   const ids: string[] = []
@@ -69,15 +61,8 @@ export async function postMessages(ctx: EvalContext, streamId: string, messages:
   return ids
 }
 
-/** Batches in a row that settle nothing before `drainCapture` stops waiting on a provider. */
 const MAX_STALLED_BATCHES = 5
 
-/**
- * Records the messages as one resolved conversation and queues it for capture
- * on its top-level stream, where a thread's conversations queue too. Batches
- * take the queue oldest first and a batch revises the stream's earlier memos,
- * so queue a stream's conversations in time order.
- */
 export async function recordConversation(
   ctx: EvalContext,
   streamId: string,
@@ -95,12 +80,6 @@ export async function recordConversation(
   return id
 }
 
-/**
- * Posts one step of a live conversation and captures it: the first step opens
- * the conversation `active`, every step attaches its messages, bumps activity
- * and re-queues the conversation as extraction's `conversation:updated` does,
- * then drains the stream's capture queue.
- */
 export async function growConversation(
   ctx: EvalContext,
   memoService: MemoService,
@@ -125,11 +104,6 @@ export async function growConversation(
   return { conversationId: id, uncaptured: await drainCapture(ctx, memoService, streamId) }
 }
 
-/**
- * Re-queues without `rereadFromStart`, as the accumulator does: a processed
- * item goes back to unprocessed and keeps its fingerprint and read position,
- * so capture asks again only because the content changed.
- */
 async function attachAndQueue(
   ctx: EvalContext,
   streamId: string,
@@ -145,15 +119,6 @@ async function attachAndQueue(
   })
 }
 
-/**
- * Runs capture batches on a top-level stream until its queue is empty. A
- * failed model call (a provider rate limit, mostly) leaves its conversation
- * queued for the next batch, until capture gives up on it after
- * `MEMO_MAX_FAILED_ATTEMPTS`; batches that settle nothing back off. Returns
- * how many conversations capture never got through: still queued when it
- * stopped, or given up on. Either way their memos say nothing about what
- * capture decides.
- */
 export async function drainCapture(ctx: EvalContext, memoService: MemoService, streamId: string): Promise<number> {
   const { pool, workspaceId } = ctx
   const count = async (condition: string, params: unknown[] = []) => {

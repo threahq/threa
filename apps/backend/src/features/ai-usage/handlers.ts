@@ -51,14 +51,6 @@ const syncOperatorControlsSchema = z
   })
   .strict()
 
-// The dashboard's day buckets and month window follow whatever zone the caller
-// names — the viewer's device zone or the workspace's own (Stripe's model: money
-// is stored as timestamps, day/month lines are drawn at presentation).
-//
-// This lens governs what is *read*, never what is enforced: `nextReset` and
-// `AISpendGate` both resolve the workspace's `billingTimezone`
-// regardless of `tz`, so switching the dashboard to your device zone cannot move
-// the instant your budget rolls over.
 const timezoneQuerySchema = z.object({
   tz: z
     .string()
@@ -156,7 +148,6 @@ export function createAIUsageHandlers({ pool }: Dependencies) {
       const { start, end } = monthRangeInTimezone(tz)
 
       const [budget, usage, nextReset] = await withClient(pool, async (client) => {
-        // Creates with defaults if absent; otherwise updates only provided fields.
         const updatedBudget = await AIBudgetRepository.upsertPartial(client, {
           id: aiBudgetId(),
           workspaceId,
@@ -175,7 +166,6 @@ export function createAIUsageHandlers({ pool }: Dependencies) {
       })
     },
 
-    /** Control-plane fan-out: full snapshot of the operator controls, so replays are idempotent. */
     async syncOperatorControls(req: Request, res: Response) {
       const controls = validateRequest(syncOperatorControlsSchema, req.body)
       await AIBudgetRepository.upsertOperatorControls(pool, { id: aiBudgetId(), ...controls })
@@ -209,7 +199,6 @@ export function createAIUsageHandlers({ pool }: Dependencies) {
   }
 }
 
-/** A workspace with no budget row is enforced against the defaults, so it reports them. */
 function toBudgetConfig(budget: AIBudget | null): AIBudgetConfig {
   if (!budget) return DEFAULT_AI_BUDGET_CONFIG
   return {
@@ -239,12 +228,6 @@ function toUserLimits(quota: AIUserQuota): AIUserLimits {
   }
 }
 
-/**
- * When the budget actually resets — the workspace's own month boundary, not the
- * end of the caller's `?tz=` window. The lens changes which slice of history the
- * dashboard reads; it cannot move the instant enforcement rolls over, and saying
- * otherwise would promise a reset date that never happens.
- */
 async function resolveNextReset(db: Querier, workspaceId: string): Promise<string> {
   const { end } = await resolveBudgetMonthRange(db, workspaceId)
   return end.toISOString()

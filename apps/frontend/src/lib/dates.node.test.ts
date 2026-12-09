@@ -45,7 +45,6 @@ describe("dates", () => {
 
   describe("formatTime24h", () => {
     it("should format time in 24-hour format", () => {
-      // Use local time constructor to avoid timezone issues
       const date = new Date(2025, 5, 15, 14, 30, 0)
       expect(formatTime24h(date)).toBe("14:30")
     })
@@ -53,7 +52,6 @@ describe("dates", () => {
 
   describe("isSameDay", () => {
     it("should return true for same day", () => {
-      // Use local time constructor to avoid timezone issues
       const a = new Date(2025, 5, 15, 10, 0, 0)
       const b = new Date(2025, 5, 15, 22, 0, 0)
       expect(isSameDay(a, b)).toBe(true)
@@ -81,7 +79,6 @@ describe("dates", () => {
     })
 
     it("should show day name for dates within last week", () => {
-      // Thursday, June 12 (3 days before Sunday June 15)
       const thursday = new Date("2025-06-12T10:00:00Z")
       const result = formatRelativeTime(thursday, fixedNow)
       expect(result).toMatch(/Thursday/i)
@@ -127,7 +124,6 @@ describe("dates", () => {
 
   describe("localStartOfDayISO", () => {
     it("converts a date-only string to the ISO instant of local midnight", () => {
-      // Independent expectation: the Date(y, m, d) constructor is local-time
       expect(localStartOfDayISO("2026-06-19")).toBe(new Date(2026, 5, 19).toISOString())
     })
 
@@ -140,8 +136,6 @@ describe("dates", () => {
   })
 
   describe("formatFutureTime", () => {
-    // Local constructors keep the no-timezone cases tied to device-local time
-    // (INV-42), regardless of the test runner's TZ.
     const NOW = new Date(2026, 3, 16, 12, 0, 0)
     const UTC_NOW = new Date("2026-04-16T12:00:00.000Z")
 
@@ -159,14 +153,11 @@ describe("dates", () => {
     })
 
     it("resolves 'today/tomorrow' boundaries in the user's timezone (INV-42)", () => {
-      // 2026-04-17T02:00Z is still *April 16th* in Los Angeles (UTC-7), so in
-      // an LA-timezoned user it's "today" not "tomorrow".
       const la = formatFutureTime(new Date("2026-04-17T02:00:00.000Z"), UTC_NOW, {
         timeFormat: "24h",
         timezone: "America/Los_Angeles",
       })
       expect(la).not.toMatch(/tomorrow/)
-      // Same instant in Tokyo (UTC+9) is well into the next day.
       const tokyo = formatFutureTime(new Date("2026-04-17T02:00:00.000Z"), UTC_NOW, {
         timeFormat: "24h",
         timezone: "Asia/Tokyo",
@@ -185,7 +176,6 @@ describe("dates", () => {
       else process.env.TZ = originalTz
     })
 
-    // Local constructors run after the zone is set, so each case is that zone's wall-clock time.
     const at = (...parts: [number, number, number, number, number?]) => new Date(...parts)
 
     it("labels a due date by how far ahead it is, and a past one as overdue with its date", () => {
@@ -227,8 +217,6 @@ describe("dates", () => {
   })
 
   describe("formatDayDivider", () => {
-    // Local constructors so day boundaries are evaluated in the runner's
-    // timezone, matching how the divider renders on the device (INV-42).
     const now = new Date(2026, 5, 16, 12, 0, 0)
 
     it("labels the current day as Today", () => {

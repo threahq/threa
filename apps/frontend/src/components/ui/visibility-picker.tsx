@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils"
 import { GuestPublicIcon, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import type { Visibility } from "@threahq/types"
 
-/** What each visibility means, in a few words. */
 export const VISIBILITY_HINTS: Record<Visibility, string> = {
   public: "Members can find and join.",
   guest_public: "Members and guests can find and join.",

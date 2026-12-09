@@ -1,20 +1,3 @@
-/**
- * The E2E keyring a bot runtime holds: the X25519 identity keys an owner wraps
- * a sealed stream's key to, and where they live on the operator's machine.
- *
- * A runtime used to hold exactly one key per install. It now advertises a
- * keyring, so several runtimes on one box can share a single key (the default —
- * one key per host) and a key can be pinned to one stream. The server stores
- * the advertised set as the instance's complete keyring and wraps every sealed
- * stream key to each eligible member.
- *
- * Keys are secrets, so where they are kept is the operator's explicit choice:
- * the OS keychain (driven through its command-line tool, which survives a
- * runtime being rebuilt and reinstalled) or a `0600` file. There is no silent
- * fallback between the two — an unavailable keychain is an error naming both
- * options, not a quiet downgrade to disk.
- */
-
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -118,9 +101,7 @@ function decodeRecord(raw: string): E2eKeyRecord | undefined {
     ) {
       return { keyId: parsed.keyId, publicKey: parsed.publicKey, privateKey: parsed.privateKey }
     }
-  } catch {
-    // Reported by the caller, which knows which account was unreadable.
-  }
+  } catch {}
   return undefined
 }
 
@@ -183,13 +164,9 @@ interface CommandResult {
   status: number
   stdout: string
   stderr: string
-  /** The command could not be run at all (binary missing). */
   unavailable: boolean
 }
 
-// A locked keyring answers a lookup or store by raising a password prompt and
-// waiting on it. On a headless box nobody sees the prompt, and spawnSync holds
-// the event loop the whole time, so the host's MCP handshake starves with it.
 export const KEYCHAIN_COMMAND_TIMEOUT_MS = 5_000
 
 export function runKeychainCommand(
@@ -215,7 +192,6 @@ export function runKeychainCommand(
 
 export type CommandRunner = (command: string, args: string[], input?: string) => CommandResult
 
-/** Keychain access is base64 so the record survives tools that split on whitespace or quotes. */
 function encodeSecret(record: E2eKeyRecord): string {
   return Buffer.from(JSON.stringify(record), "utf8").toString("base64")
 }
@@ -228,13 +204,6 @@ function decodeSecret(raw: string): E2eKeyRecord | undefined {
 
 const KEYCHAIN_SERVICE = "threa-e2e"
 
-/**
- * The macOS keychain, driven through `/usr/bin/security`. The command-line tool
- * rather than an in-process keychain API on purpose: a keychain item is bound
- * to the signature of the process that created it, so a runtime that is rebuilt
- * and reinstalled loses access to its own key — `security` is a stable system
- * binary and keeps it.
- */
 const sameRecord = (a: E2eKeyRecord, b: E2eKeyRecord): boolean =>
   a.keyId === b.keyId && a.publicKey === b.publicKey && a.privateKey === b.privateKey
 
@@ -262,8 +231,6 @@ export class MacKeychainStore implements E2eKeyStore {
   }
 
   createExclusive(account: string, record: E2eKeyRecord): E2eKeyRecord {
-    // The secret rides stdin (`security -i` reads commands there) so it never
-    // appears in this process's argv, where any local `ps` would read it.
     const result = this.exec(
       "/usr/bin/security",
       ["-i"],
@@ -276,8 +243,6 @@ export class MacKeychainStore implements E2eKeyStore {
   }
 
   write(account: string, record: E2eKeyRecord): void {
-    // `-U` updates in place; without it `add-generic-password` fails on an
-    // account that already exists. Secret on stdin, as above.
     const result = this.exec(
       "/usr/bin/security",
       ["-i"],
@@ -296,7 +261,6 @@ export class MacKeychainStore implements E2eKeyStore {
   remove(account: string): void {
     const result = this.exec("/usr/bin/security", ["delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account])
     if (result.unavailable) throw new Error(`macOS keychain unavailable: ${result.stderr}`)
-    // A non-zero status here is "no such item", which is the state asked for.
     if (this.read(account)) throw new Error(`macOS keychain kept the key for ${account}: ${result.stderr}`)
   }
 }
@@ -448,7 +412,6 @@ export class E2eKeyring {
     if (this.loaded) return this.held
     const account = this.opts.account
     if (account === null) {
-      // Per-stream: nothing to hold until the first grant arrives.
       this.loaded = true
       return this.held
     }
@@ -542,9 +505,6 @@ export class E2eKeyring {
   }
 
   private async createRecord(account: string): Promise<E2eKeyRecord> {
-    // Only the default key adopts the pre-keyring file. Filing that one record
-    // under a second account too would advertise one key id twice, which the
-    // server rejects as a duplicate keyring entry.
     const legacy = account === this.opts.account ? this.opts.legacy?.() : undefined
     if (legacy) {
       const adopted = this.opts.store.createExclusive(account, legacy)
@@ -575,8 +535,6 @@ export function readLegacyBikFile(path: string): E2eKeyRecord | undefined {
     ) {
       return { keyId: parsed.publicKeyId, publicKey: parsed.publicKey, privateKey: parsed.privateKey }
     }
-  } catch {
-    // An unreadable legacy file is not fatal: a fresh key is minted instead.
-  }
+  } catch {}
   return undefined
 }

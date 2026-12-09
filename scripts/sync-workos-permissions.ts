@@ -1,17 +1,3 @@
-/**
- * Sync WorkOS authorization config from code definitions.
- *
- * Reads WORKSPACE_PERMISSIONS and WORKSPACE_ROLE_DEFINITIONS from @threahq/types
- * and ensures they exist in WorkOS. Creates missing permissions, updates
- * name/description on existing ones, and ensures roles match the catalog.
- *
- * Usage:
- *   bun scripts/sync-workos-permissions.ts              # sync (create/update)
- *   bun scripts/sync-workos-permissions.ts --dry-run    # preview without changes
- *   bun scripts/sync-workos-permissions.ts --check      # check for drift, exit 1 on orphans (manual cleanup required)
- *   WORKOS_API_KEY=sk_... bun scripts/sync-workos-permissions.ts
- */
-
 import * as fs from "fs"
 import * as path from "path"
 import { WORKSPACE_PERMISSION_SCOPES, WORKSPACE_PERMISSIONS, WORKSPACE_ROLE_DEFINITIONS } from "../packages/types/src"
@@ -59,9 +45,6 @@ class WorkOSHttpError extends Error {
   }
 }
 
-// WorkOS 409 bodies include a machine-readable `code` like
-// `permission_slug_conflict` (observed; the role API uses the same convention).
-// Narrowing the reconcile path to slug-conflict keeps unrelated 409s loud.
 function isSlugConflict(err: WorkOSHttpError): boolean {
   if (err.status !== 409) return false
   try {
@@ -90,9 +73,6 @@ async function workosRequest<T>(apiKey: string, method: string, path: string, bo
   return res.json() as Promise<T>
 }
 
-// WorkOS list endpoints default to ~10 results per page; without pagination,
-// listings silently truncate and the drift detector marks already-remote
-// permissions as "missing", which then 409s on create.
 interface WorkOSListPage<T> {
   data: T[]
   list_metadata?: { before?: string | null; after?: string | null }
@@ -139,13 +119,8 @@ interface RoleDefinition {
   permissions: string[]
 }
 
-// `widgets:api-keys:manage` is a WorkOS system permission (not a Threa-defined
-// catalog slug) that gates rendering of the API Keys widget in AuthKit.
 const ADMIN_OR_HIGHER_SYSTEM_PERMISSIONS = ["widgets:api-keys:manage"]
 
-// Roles that hold workspace:admin (or higher) automatically gain the AuthKit
-// API-keys widget. Tying this to a catalog permission instead of a role-slug
-// allowlist means any future role with admin scope inherits the widget.
 const REQUIRED_ROLES: RoleDefinition[] = WORKSPACE_ROLE_DEFINITIONS.map((role) => ({
   slug: role.slug,
   name: role.name,
@@ -274,9 +249,6 @@ async function check() {
   const remote = await listPermissions(apiKey)
   const drift = detectDrift(remote)
 
-  // Missing and stale are informational — the sync on merge to main handles those.
-  // Only orphans are a hard failure: they indicate permissions in WorkOS that have
-  // been removed from code and need manual dashboard cleanup.
   if (drift.missing.length > 0) {
     console.log(`Pending (${drift.missing.length} — will be created on merge):`)
     for (const p of drift.missing) console.log(`  - ${p.slug} ("${p.name}")`)
@@ -330,9 +302,6 @@ async function check() {
     hasRoleDrift = true
   }
 
-  // Role drift (missing role, field drift, missing/extra permissions) is informational —
-  // `sync` on merge to main resolves all of these via createRole/updateRole/setRolePermissions.
-  // Only orphan permissions exit 1 because they require manual dashboard cleanup.
   if (!hasRoleDrift) {
     console.log("No role drift detected.")
   }
@@ -364,8 +333,6 @@ async function sync(dryRun: boolean) {
           console.log(`  [CREATED] ${local.slug} — "${local.name}"`)
           created++
         } catch (err) {
-          // Concurrent run or stale list: slug already exists remotely. Reconcile
-          // by updating instead of failing the sync.
           if (err instanceof WorkOSHttpError && isSlugConflict(err)) {
             await updatePermission(apiKey, local.slug, { name: local.name, description: local.description })
             console.log(`  [RECONCILED] ${local.slug} — already existed, updated name/description`)
@@ -403,7 +370,6 @@ async function sync(dryRun: boolean) {
   const roleDriftsBySlug = new Map(detectRoleDrift(remoteRoles).map((d) => [d.slug, d]))
 
   for (const local of REQUIRED_ROLES) {
-    // detectRoleDrift emits exactly one entry per REQUIRED_ROLES slug, so the lookup is total.
     const roleDrift = roleDriftsBySlug.get(local.slug)!
 
     if (!roleDrift.exists) {
@@ -414,8 +380,6 @@ async function sync(dryRun: boolean) {
         try {
           await createRole(apiKey, { slug: local.slug, name: local.name, description: local.description })
         } catch (err) {
-          // Concurrent run or stale list: role slug already exists. Fall through to
-          // updateRole + setRolePermissions so we still reconcile.
           if (err instanceof WorkOSHttpError && isSlugConflict(err)) {
             await updateRole(apiKey, local.slug, { name: local.name, description: local.description })
             reconciled = true

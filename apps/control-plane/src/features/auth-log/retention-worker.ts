@@ -11,18 +11,11 @@ export interface AuthLogRetentionWorkerConfig {
 
 const DEFAULT_CONFIG: AuthLogRetentionWorkerConfig = {
   intervalMs: 6 * 60 * 60 * 1000,
-  // 13 months (confirmed §10 decision 1). Approximated as 396 days.
   retentionMs: 396 * 24 * 60 * 60 * 1000,
   batchSize: 1000,
   maxBatchesPerRun: 10,
 }
 
-/**
- * Batched-DELETE retention for `auth_log`. The table is plain (not partitioned),
- * so retention is a bounded `DELETE ... WHERE occurred_at < cutoff` loop rather
- * than a partition drop. Same Ticker/start/stop shape as
- * `OutboxRetentionWorker`; runs on every pod (idempotent, no leader election).
- */
 export class AuthLogRetentionWorker {
   private readonly ticker: Ticker
   private readonly config: AuthLogRetentionWorkerConfig

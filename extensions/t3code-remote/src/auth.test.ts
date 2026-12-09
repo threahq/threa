@@ -7,7 +7,6 @@ import { readToken, T3Auth, T3AuthError, writeToken } from "./auth"
 
 const URL_ = "http://t3.test"
 
-/** T3's pairing-code OAuth endpoints; the token endpoint checks the PKCE verifier against the challenge. */
 function fakeOAuth(pairingCode = "PAIR-1234") {
   let challenge = ""
   let issued = 0

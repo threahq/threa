@@ -6,10 +6,6 @@ import { DraftsService } from "../../src/features/drafts/service"
 import { userId, workspaceId, draftId } from "../../src/lib/id"
 import type { JSONContent } from "@threahq/types"
 
-// INV-68: `stashed_at` is verified against the real schema — the column exists,
-// the insert and CAS-update statements actually run, and the value round-trips
-// through the repository (µs-precision TIMESTAMPTZ vs JS ms is exactly the class
-// of drift a text assertion can't see).
 describe("drafts.stashed_at round-trip", () => {
   let pool: Pool
   let testUserId: string
@@ -90,7 +86,6 @@ describe("drafts.stashed_at round-trip", () => {
     )
     expect(stashed.draft.stashedAt).toBe(stashedAt.toISOString())
 
-    // The old-bundle client: no stashedAt field at all on its push.
     const legacy = await service.upsert(
       upsertParams(id, { stashedAt: undefined, expectedVersion: stashed.draft.version, writeId: `write_${id}_3` })
     )

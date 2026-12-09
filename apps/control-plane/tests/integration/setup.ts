@@ -1,11 +1,3 @@
-/**
- * Shared setup for control-plane integration tests.
- *
- * Provides a real Postgres pool against `threa_control_plane_test` with the
- * CP migrations applied. Tests use this when they need to exercise SQL paths
- * (race-safe upserts, atomic lock claims) rather than HTTP-level behavior.
- */
-
 import path from "path"
 import { Pool } from "pg"
 import { createDatabasePool, runMigrations } from "@threahq/backend-common"

@@ -13,7 +13,6 @@ const WORKSPACE_ID = "ws_1"
 const setConfig = vi.fn()
 const setBasePreset = vi.fn()
 
-/** Drive `useSidebarConfig` to return the given config + capture writes. */
 function useConfig(config: SidebarConfig) {
   vi.spyOn(sidebarConfigHook, "useSidebarConfig").mockReturnValue({
     config,
@@ -23,7 +22,6 @@ function useConfig(config: SidebarConfig) {
   })
 }
 
-/** Render dialog content inline so the radix portal/open-state doesn't gate assertions. */
 function Passthrough({ children }: { children?: React.ReactNode }) {
   return <div>{children}</div>
 }
@@ -77,7 +75,6 @@ describe("SidebarEditorDialog", () => {
   })
 
   it("resets a customized layout back to its base preset", async () => {
-    // A reordered Smart layout — diverged from the preset, so Reset is enabled.
     useConfig(moveSection(SMART_SIDEBAR_CONFIG, "other", "important"))
     mount()
 
@@ -95,7 +92,6 @@ describe("SidebarEditorDialog", () => {
 
     expect(setConfig).toHaveBeenCalledTimes(1)
     const next = setConfig.mock.calls[0][0] as SidebarConfig
-    // Appended as an empty custom section (the id is minted at create time).
     expect(next.sections.at(-1)?.spec).toMatchObject({ kind: "custom", name: "Work", streamIds: [] })
     expect(next.sections.slice(0, -1)).toEqual(SMART_SIDEBAR_CONFIG.sections)
   })

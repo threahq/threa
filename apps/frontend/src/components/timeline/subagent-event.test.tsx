@@ -107,8 +107,6 @@ beforeEach(() => {
   vi.restoreAllMocks()
   resetAgentActivityStore()
   vi.spyOn(hooksModule, "useActors").mockReturnValue({
-    // Per-id resolution: the card matches a live session's personaName against
-    // the run persona's resolved name before claiming the spinner.
     getActorName: (id: string | null) => (id === CREATED_PAYLOAD.personaId ? "Ariadne" : "Kristoffer"),
   } as unknown as ReturnType<typeof hooksModule.useActors>)
   vi.spyOn(hooksModule, "useTouchCapable").mockReturnValue(false)
@@ -141,14 +139,11 @@ describe("SubagentEvent states", () => {
     expect(screen.getByText("Waiting for you")).toBeInTheDocument()
     expect(screen.getByText(/Claude Opus 5 asked a question/)).toBeInTheDocument()
     expect(screen.getByText(/2 replies/)).toBeInTheDocument()
-    // Gold is reserved for this state, and nothing moves.
     expect(container.querySelector('[data-testid="subagent-tile"]')?.className).toContain("text-primary")
     expect(container.querySelector(".animate-spin")).toBeNull()
   })
 
   it("reads the authoritative run when no patch is in reach", () => {
-    // A deep link into a finished thread: the parent stream is not cached, so
-    // without the run row the card would spin "Working" forever.
     renderCard({
       isThreadParent: true,
       runFallback: {
@@ -214,8 +209,6 @@ describe("SubagentEvent actions", () => {
     await waitFor(() => expect(screen.getByText("Working")).toBeInTheDocument())
     expect(requeue).toHaveBeenCalledWith(WS, CREATED_PAYLOAD.subagentId)
 
-    // A patch the requeue did not race supersedes the local flip: the server's
-    // word is the one on screen.
     view.rerender(tree(statusPatch("cancelled")))
     expect(screen.getByText("Cancelled")).toBeInTheDocument()
     expect(screen.queryByText("Working")).not.toBeInTheDocument()

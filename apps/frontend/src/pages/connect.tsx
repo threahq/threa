@@ -38,7 +38,6 @@ export function slugForBot(name: string): string {
     .slice(0, 40)
 }
 
-/** The regional writes approval depends on; kept across a failed approval so a retry does not mint again. */
 export interface ProvisionedBot {
   workspaceId: string
   botId: string
@@ -48,7 +47,6 @@ export interface ProvisionedBot {
   readsAsOwner: boolean
 }
 
-/** The code cannot be approved any more; the bot and key minted for it were removed. */
 export class ConnectCodeGoneError extends Error {
   constructor() {
     super(
@@ -57,7 +55,6 @@ export class ConnectCodeGoneError extends Error {
   }
 }
 
-/** The code is gone but the bot could not be archived; the identifiers are kept so the user can try again. */
 export class ConnectCleanupFailedError extends Error {
   constructor(botSlug: string) {
     super(
@@ -67,43 +64,24 @@ export class ConnectCleanupFailedError extends Error {
 }
 
 export interface ApproveConnectInput {
-  /** Normalized device-grant user code (`BCDF-GHJK`). */
   code: string
   workspace: Workspace
   botName: string
-  /** Mint the bot with `readsAsOwner`; omitted means `false`. */
   readsAsOwner?: boolean
-  /** A prior attempt's mint, reused so a retry does not create a second bot. */
   provisioned?: ProvisionedBot
   onProvisioned?: (provisioned: ProvisionedBot) => void
 }
 
-/**
- * Create the bot and mint its key in the workspace's region, then hand the
- * key to the control plane for the waiting device. Resolves with the bot's
- * final slug plus the mint to keep for retries. The three writes are not
- * one transaction, so: a slug collision retries once with a random suffix;
- * `provisioned` from an earlier attempt in the same workspace is reused rather
- * than minted again (re-asserting `readsAsOwner` only when it changed); and
- * when the control plane says the code is gone (404/409) the bot and key are
- * revoked so nothing usable is left behind.
- */
 export async function approveConnect(input: ApproveConnectInput): Promise<{
   slug: string
   provisioned: ProvisionedBot
 }> {
   let provisioned = input.provisioned?.workspaceId === input.workspace.id ? input.provisioned : undefined
   if (input.provisioned && !provisioned) {
-    // The user picked another workspace after a failed attempt: the bot minted
-    // in the first one would otherwise stay behind with a live key.
     await botsApi.archive(input.provisioned.workspaceId, input.provisioned.botId).catch(() => undefined)
   }
   const readsAsOwner = input.readsAsOwner ?? false
   if (provisioned && provisioned.readsAsOwner !== readsAsOwner) {
-    // A retry reuses the minted bot, so a changed checkbox is re-asserted —
-    // but only when it actually changed: an unconditional PATCH would make
-    // every ordinary retry depend on one more write that can fail (the reason
-    // this whole function tolerates retries at all).
     await botsApi.update(provisioned.workspaceId, provisioned.botId, { readsAsOwner })
     provisioned = { ...provisioned, readsAsOwner }
     input.onProvisioned?.(provisioned)
@@ -151,8 +129,6 @@ export async function approveConnect(input: ApproveConnectInput): Promise<{
     })
   } catch (error) {
     if (!(ApiError.isApiError(error) && (error.status === 404 || error.status === 409))) throw error
-    // Archiving revokes every key of the bot in one transaction, so it is the
-    // cleanup; a failure keeps the identifiers for another try.
     try {
       await botsApi.archive(provisioned.workspaceId, provisioned.botId)
     } catch {
@@ -372,7 +348,6 @@ export function ConnectPage() {
   return <SignedInConnect />
 }
 
-/** Mounted only with a session: the workspace list query would otherwise 401 and bounce to login. */
 function SignedInConnect() {
   const [params, setParams] = useSearchParams()
   const { workspaces, isLoading: workspacesLoading } = useWorkspaces()

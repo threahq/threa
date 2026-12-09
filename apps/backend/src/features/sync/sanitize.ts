@@ -9,24 +9,6 @@ import { hydrateSharedMessageRefs, type HydratedSharedMessage } from "../messagi
 import { resolveMemoSummariesByStream } from "../memos"
 import type { SyncLogEntry } from "./repository"
 
-/**
- * Re-resolve access-gated snapshot content in sync-log entries at SERVE time.
- *
- * Sync-log payloads are copied verbatim from the outbox and replayed for up to
- * the retention window. The hydrated shared-message slots and memo-embed
- * summaries inside them are snapshots of a PAST access decision — replaying
- * one after its source went private is a fresh delivery of withheld content,
- * not tolerable staleness (bootstrap already re-resolves; this closes the
- * catch-up path). Entries with none of that content pass through untouched
- * with zero extra queries.
- *
- * Slots re-hydrate per VIEWER (`hydrateSharedMessageRefs`) — catch-up is a
- * per-user read, and the viewer-scoped resolver is the sharing feature's own
- * read-path authority. Memo summaries re-resolve per citing ROOT — cards
- * are room-gated, not viewer-gated. A
- * `memo:updated` entry whose summary the room may no longer see is dropped
- * whole.
- */
 export async function sanitizeSyncEntries(
   db: Querier,
   params: { workspaceId: string; userId: string; entries: SyncLogEntry[] }
@@ -41,10 +23,6 @@ export async function sanitizeSyncEntries(
   const memoSites: Array<{ holder: MemoEmbedHolder; streamId: string }> = []
   const memoUpdatedEntries: Array<{ entry: SyncLogEntry; streamId: string; memoId: string }> = []
 
-  // The stored KEY carries the pin (`shared:<id>@<v>:<from>-<to>`); the legacy
-  // bare-id map does not, so those re-resolve unpinned exactly as they were
-  // served. Re-hydrating a pinned slot at the current revision would silently
-  // un-pin it on catch-up.
   const refForSlot = (slotKey: string, slot: HydratedSharedMessage): SharedMessageRef =>
     parseSharedMessageSlotKey(slotKey) ?? { messageId: slot.messageId, version: null, range: null }
 
@@ -62,9 +40,6 @@ export async function sanitizeSyncEntries(
   }
   const collectMemoEmbeds = (holder: Record<string, unknown> | undefined, streamId: unknown) => {
     if (!holder || typeof streamId !== "string") return
-    // Empty arrays carry nothing to leak or refresh — skipping them keeps a
-    // page of plain edits (whose payloads always carry `memoEmbeds: []`) on
-    // the zero-query path.
     const embeds = (holder as MemoEmbedHolder).memoEmbeds
     if (Array.isArray(embeds) && embeds.length > 0) {
       memoSites.push({ holder: holder as MemoEmbedHolder, streamId })
@@ -94,9 +69,6 @@ export async function sanitizeSyncEntries(
     return entries
   }
 
-  // Slots: one viewer-scoped hydration for the union of references; every
-  // stored map entry is REPLACED — a source the viewer may no longer read
-  // comes back as its `private` variant, exactly as a live delivery would.
   if (shareRefs.size > 0) {
     const rehydrated = await hydrateSharedMessageRefs(db, workspaceId, userId, shareRefs.values())
     for (const holder of slotHolders) {

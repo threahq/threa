@@ -27,8 +27,6 @@ import {
 import { CallControls, DevicePickerMenu } from "./call-controls"
 import { CallManagerProvider } from "./call-manager-context"
 
-// The store's own row type, reached through the hook so this component test does
-// not import `@/db` (INV-15).
 type CachedWorkspaceStream = ReturnType<typeof workspaceStore.useWorkspaceStreamsRaw>[number]
 
 function makeManager(overrides: Partial<CallController> = {}): CallController {
@@ -143,8 +141,6 @@ describe("CallControls — call chat", () => {
     renderRouted(makeManager())
     const chat = screen.getByRole("link", { name: "Open call chat" })
     const href = chat.getAttribute("href") ?? ""
-    // Absolute host-stream URL (dock is above PanelProvider) + draft panel keyed
-    // on the call_started event id.
     expect(href).toContain("/w/ws_1/s/stream_1")
     expect(href).toContain("panel=draft:stream_1:event_chat_1")
   })
@@ -215,8 +211,6 @@ describe("CallControls — call chat", () => {
     renderRouted(makeManager())
     const chat = screen.getByRole("link", { name: "Open call chat" })
     fireEvent.click(chat)
-    // The overlay leaves the panel column free (--panel-inset-right), so chat opens
-    // beside the video instead of ejecting the user out of fullscreen.
     expect(chat.getAttribute("href") ?? "").toContain("panel=draft:stream_1:event_chat_1")
     expect(getCallState().desktopSurfaceOverride).toBeNull()
     expect(getCallPrefs()).toMatchObject({ desktopCallSurface: pref, lastDesktopSurface: last })
@@ -275,7 +269,6 @@ describe("ConnectionDiagnostics — lifecycle log", () => {
     await userEvent.click(screen.getByLabelText("Copy lifecycle log"))
 
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("pagehide"))
-    // In-place confirmation in the same footprint — never a success toast (INV-63).
     expect(await screen.findByLabelText("Copied")).toBeInTheDocument()
     expect(toastSuccess).not.toHaveBeenCalled()
   })
@@ -290,17 +283,13 @@ describe("CallControls — async controls disable in-flight", () => {
     enterVideoCall()
 
     await userEvent.click(screen.getByLabelText("Turn camera on"))
-    // In flight: label switches to the busy phase and the control is disabled.
     const busy = screen.getByLabelText("Switching camera…")
     expect(busy).toBeDisabled()
     expect(setCameraOn).toHaveBeenCalledTimes(1)
 
-    // A second tap while it's running is a no-op — this is the double-tap guard.
     await userEvent.click(busy)
     expect(setCameraOn).toHaveBeenCalledTimes(1)
 
-    // Settles → re-enabled (the fake manager doesn't flip the store, so it returns
-    // to the off label, but crucially it's interactive again).
     await act(async () => resolveToggle())
     expect(screen.getByLabelText("Turn camera on")).not.toBeDisabled()
   })

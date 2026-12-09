@@ -20,7 +20,6 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([length, body, crc])
 }
 
-/** A 32×32 RGBA PNG: a diagonal split of two colours. */
 export function makePng(upper: Rgba = [236, 72, 153, 255], lower: Rgba = [34, 197, 94, 255]): Buffer {
   const size = 32
   const header = Buffer.alloc(13)

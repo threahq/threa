@@ -3,10 +3,6 @@ import { z } from "zod"
 import { runGeneralResearch, type GeneralResearchRunInput, type RunGeneralResearchDeps } from "./general-researcher"
 import type { AgentRuntimeAI } from "../runtime/agent-runtime"
 
-/**
- * Minimal AI stub: the loop only calls `generateTextWithTools`. `respond` is the
- * scripted sequence of model turns the inner loop will see.
- */
 function buildDeps(respond: () => unknown): RunGeneralResearchDeps {
   const ai: AgentRuntimeAI = {
     generateTextWithTools: mock(async () => respond() as never),
@@ -46,7 +42,6 @@ describe("runGeneralResearch", () => {
 
     const result = await runGeneralResearch(deps, baseInput())
 
-    // Success path: no `partial` flag, brief captured from the final text.
     expect(result.partial).toBeUndefined()
     expect(result.brief).toBe("Auth now uses WorkOS sessions; PR #412 is merged.")
   })
@@ -74,7 +69,6 @@ describe("runGeneralResearch", () => {
     const result = await runGeneralResearch(deps, baseInput({ signal: controller.signal }))
 
     expect(result).toMatchObject({ partial: true, partialReason: "user_abort" })
-    // The loop aborts before any model call when the deadline/stop is already tripped.
     expect(generate).not.toHaveBeenCalled()
   })
 })

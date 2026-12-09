@@ -1,15 +1,9 @@
-/**
- * Synthetic conversations replayed one step at a time. Names, teams and
- * content are invented.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { LiveCaptureExpected, LiveCaptureInput, LiveMessage } from "./types"
 
 const maja = (content: string): LiveMessage => ({ author: "maja", content })
 const theo = (content: string): LiveMessage => ({ author: "theo", content })
 
-/** One step per message. */
 const oneByOne = (...messages: LiveMessage[]): LiveMessage[][] => messages.map((message) => [message])
 
 export const cases: EvalCase<LiveCaptureInput, LiveCaptureExpected>[] = [

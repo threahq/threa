@@ -76,11 +76,6 @@ describe("useDecryptedDraftPreviews", () => {
   })
 
   it("resolves each id independently across a mixed batch in one render", async () => {
-    // The whole reason this hook exists (vs. the per-id one in a loop) is to build
-    // a correct per-id map across MANY drafts at once. One unlocked session, four
-    // drafts, four different outcomes — distinct ciphertexts let one decrypt fail
-    // while another hangs in the SAME render, so a bug that smeared inputs[0]'s
-    // state across the map (or only handled the first row) would surface here.
     vi.spyOn(messageEnvelope, "tryDecryptMessagePayload").mockImplementation((payload) =>
       payload.ciphertext === "ct_fail" ? Promise.resolve(null) : new Promise<null>(() => {})
     )

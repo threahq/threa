@@ -10,13 +10,6 @@ import { MessageRepository } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
 import * as dbModule from "../../db"
 
-// Phase 3 sealed bot `/sealed-complete`: the external sibling of the enclave's
-// `/complete` and the sealed variant of the plaintext bot complete. A
-// sealed-capable bot harness delivers its single sealed reply inline; the server
-// persists ciphertext it can't read, flips the claim, and finalizes the session —
-// all in one transaction. Auth is the bot API key + the neutral
-// `X-Threa-Callback-Token` header verified against the session's binding.
-
 const CALLBACK_TOKEN = "tok_1"
 const REPLY_ENVELOPE = { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" }
 
@@ -177,11 +170,9 @@ describe("completeBotInvocationSealed", () => {
       clientMessageId: "bot-invocation:binv_1",
     })
     expect(createParams.ciphertext).toBeInstanceOf(Buffer)
-    // The claim flip omits instanceId — the callback token scopes it (model A).
     const completeParams = completeInvocationInTransaction.mock.calls[0]?.[1] as unknown as Record<string, unknown>
     expect(completeParams).toMatchObject({ invocationId: "binv_1", botId: "bot_1", claimToken: CALLBACK_TOKEN })
     expect(completeParams.instanceId).toBeUndefined()
-    // The completed event/outbox land with the message count it carried.
     expect(insertEvent.mock.calls[0]?.[1]).toMatchObject({
       eventType: "agent_session:completed",
       payload: expect.objectContaining({ sessionId: "binv_1", messageCount: 1 }),

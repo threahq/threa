@@ -110,7 +110,6 @@ describe("org workspaces", () => {
 
   test("should create one workspace when two calls race on the same org key", async () => {
     const orgKey = domainKey("race")
-    // Holding the table until both inserts wait on it makes them overlap.
     const blocker = await pool.connect()
     let results: Awaited<ReturnType<typeof ensure>>[]
     try {

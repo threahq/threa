@@ -5,12 +5,6 @@ import { useGalleryAttachmentUrls } from "@/components/gallery/use-gallery-attac
 import type { ContextItem } from "@/lib/stream-context/types"
 import { buildStreamGalleryItems, galleryFetchKind } from "./stream-gallery-items"
 
-/**
- * The `MediaGallery` item set for the stream-context gallery, plus the index of
- * the currently selected key. Resolves the selected video/document's presigned
- * URL lazily (images and GIFs need none); off-screen video/doc items keep an
- * empty url until the user lands on them.
- */
 export function useStreamContextGalleryItems(
   workspaceId: string,
   contextItems: readonly ContextItem[],

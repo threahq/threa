@@ -1,18 +1,3 @@
-/**
- * Lightweight in-memory event bus for draft-to-real stream promotions.
- *
- * When the background message queue successfully creates a stream from a draft
- * (scratchpad or thread), it emits a promotion event. UI components listen for
- * these events to navigate from the draft view to the real stream.
- *
- * INV-9 exception: module-level singleton is intentional here. This is a
- * transient in-memory pub/sub scoped to the current tab — listeners are
- * added/removed via React effect cleanup, so no leak risk. A context-based
- * alternative would require threading the emitter through the component tree
- * from the message queue (hook layer) to unrelated UI consumers, adding
- * coupling for no practical benefit.
- */
-
 import type { CachedEvent } from "@/db"
 import type { Stream } from "@threahq/types"
 import { workspaceScopedKey } from "@/lib/workspace-scoped-key"
@@ -21,17 +6,7 @@ export interface DraftPromotion {
   draftId: string
   realStreamId: string
   workspaceId: string
-  /**
-   * The optimistic rows moved onto the real stream. Read by `useStreamEvents`
-   * under both ids so the handoff paints them before the real id's live query
-   * resolves; released once it has.
-   */
   events?: CachedEvent[]
-  /**
-   * The created stream row. The real view reads it while the workspace store's
-   * live query catches up with the queue's `db.streams.put`, so the header
-   * never falls back to the unnamed-scratchpad placeholder mid-promotion.
-   */
   stream?: Stream
 }
 
@@ -56,29 +31,21 @@ export function getDraftPromotionSource(workspaceId: string, realStreamId: strin
   return promotionsByRealStreamId.get(workspaceScopedKey(workspaceId, realStreamId))?.draftId ?? null
 }
 
-/** Handoff rows for a promotion the given draft or real stream id belongs to. */
 export function getDraftPromotionEvents(workspaceId: string, streamId: string): CachedEvent[] | null {
   const key = workspaceScopedKey(workspaceId, streamId)
   const promotion = promotionsByRealStreamId.get(key) ?? promotionsByDraftId.get(key)
   return promotion?.events && promotion.events.length > 0 ? promotion.events : null
 }
 
-/** The created stream row for a promotion, by its real stream id. */
 export function getDraftPromotionStream(workspaceId: string, realStreamId: string): Stream | null {
   return promotionsByRealStreamId.get(workspaceScopedKey(workspaceId, realStreamId))?.stream ?? null
 }
 
-/**
- * Drop the handoff rows once the real stream's own window carries them. Keyed
- * by the real id only: the draft id's window resolves from the pre-move
- * snapshot, so releasing there would strip the rows the real view still needs.
- */
 export function releaseDraftPromotionEvents(workspaceId: string, realStreamId: string): void {
   const promotion = promotionsByRealStreamId.get(workspaceScopedKey(workspaceId, realStreamId))
   if (promotion) delete promotion.events
 }
 
-/** The composer gave up waiting for a draft's promotion, as when it moved to another stream. */
 export class DraftPromotionAbortedError extends Error {
   override readonly name = "AbortError"
 }

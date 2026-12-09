@@ -1,12 +1,5 @@
 import { TONE_PRESETS, BREVITY_PRESETS, type BrevityPreset, type TonePreset } from "@threahq/types"
 
-/**
- * Display metadata for the built-in persona's style-preset pickers (INV-46 — the
- * frontend owns user-facing text; the backend stores only the enum key and maps
- * it to an authored prompt fragment). Each option's one-line description tells an
- * admin what picking it does to the persona's replies. `null` is the "Default"
- * option — that aspect keeps the built-in's shipped guidance (no fragment).
- */
 export interface StylePresetOption<T extends string> {
   value: T | null
   label: string

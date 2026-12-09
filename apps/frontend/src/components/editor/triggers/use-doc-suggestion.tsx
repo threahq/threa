@@ -7,7 +7,6 @@ import { useSuggestion } from "./use-suggestion"
 
 export type DocSuggestionItem = Pick<CachedStream, "id" | "displayName" | "parentStreamId" | "createdAt">
 
-/** The `/doc` picker's row that creates a doc titled `title` (untitled when empty) instead of linking one. */
 export interface NewDocItem {
   kind: "new-doc"
   title: string
@@ -25,7 +24,6 @@ export function selectActiveDocs(streams: CachedStream[]): DocSuggestionItem[] {
     .map(({ id, displayName, parentStreamId, createdAt }) => ({ id, displayName, parentStreamId, createdAt }))
 }
 
-/** Titles containing `query`, docs hosted by `hostStreamId` first, then newest, never `excludeDocId` (the doc being edited). */
 export function rankDocs(
   docs: DocSuggestionItem[],
   query: string,
@@ -39,7 +37,6 @@ export function rankDocs(
     .slice(0, limit)
 }
 
-/** Manages the inline `/docs` picker over the workspace's cached docs, ranked by `rankDocs`. */
 export function useDocSuggestion(hostStreamId?: string, excludeDocId?: string) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const docs = useWorkspaceStreamsSelect(workspaceId, selectActiveDocs)

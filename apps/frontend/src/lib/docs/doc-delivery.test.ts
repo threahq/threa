@@ -29,7 +29,6 @@ function blocksOf(ydoc: Y.Doc): string[] {
   return (json.content ?? []).map((node) => (node.content ?? []).map((child) => child.text ?? "").join(""))
 }
 
-/** The server's log; each write is one row, as the docs API stores it. */
 class FakeServer {
   readonly doc = new Y.Doc()
   readonly rows: { seq: number; update: string }[] = []
@@ -73,7 +72,6 @@ function localCopies(copy: Omit<DocLocalCopy, "queuedIds"> | null) {
   return { store, copies }
 }
 
-/** A device that saved its copy at the server's head, then edited `beta` offline into the queue. */
 function deviceWithOfflineEdit(server: FakeServer) {
   const device = new Y.Doc()
   Y.applyUpdate(device, Y.encodeStateAsUpdate(server.doc))

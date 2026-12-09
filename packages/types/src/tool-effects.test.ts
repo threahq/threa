@@ -2,9 +2,6 @@ import { describe, test, expect } from "bun:test"
 import { guardedToolsMissingFromMutating, resolveToolEffects, EFFECT_LABEL_MAX_CHARS } from "./tool-effects"
 
 describe("MUTATING_TOOLS", () => {
-  // Tier 2 is a strictly stronger claim than mutating, so the guarded set must
-  // be contained in the mutating set. This can genuinely fail: flip
-  // `delegate_task` to false and it reports that name.
   test("every guarded tool is mutating", () => {
     expect(guardedToolsMissingFromMutating()).toEqual([])
   })

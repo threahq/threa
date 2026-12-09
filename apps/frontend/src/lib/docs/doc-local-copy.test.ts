@@ -29,7 +29,6 @@ describe("dexieDocLocalCopies", () => {
 
     const copy = await copies.read(WORKSPACE_ID, DOC_ID)
 
-    // IndexedDB clones bytes into another realm's Uint8Array, so compare their contents.
     expect(copy && { ...copy, state: [...copy.state], unsent: copy.unsent.map((bytes) => [...bytes]) }).toEqual({
       state: [1],
       seq: 4,

@@ -38,16 +38,10 @@ export function createApp(deps: {
   const connect = createConnectHandlers({ connectService: deps.connectService })
   const app = express()
 
-  // One proxy (Railway's edge) sits in front: the client is the address it appended to X-Forwarded-For. Anything a
-  // client put earlier in that header is ignored, so it cannot pick its own rate-limit bucket.
   app.set("trust proxy", 1)
   const ipKey = (req: Request) => getClientIp(req, "unknown")
-  // A device polls every few seconds; an office NAT with a dozen devices signing in at once must not trip this.
   const oauthLimit = createRateLimit({ name: "memory-oauth", windowMs: 60_000, max: 300, key: ipKey })
-  // The pages take the short user code, so their budget is far smaller than the device's polling budget.
   const pageLimit = createRateLimit({ name: "memory-connect-pages", windowMs: 60_000, max: 20, key: ipKey })
-  // Each search or recall spends model calls on the operator's provider key. Keyed by person, not address or key: an
-  // office shares one address, and one person may hold several keys. Threa's own search limit is 30 a minute.
   const queryLimit = createRateLimit({
     name: "memory-query",
     windowMs: 60_000,
@@ -64,7 +58,6 @@ export function createApp(deps: {
     res.json({ status: "ok" })
   })
 
-  // Ahead of the default JSON parser, whose smaller limit would refuse a full batch before the key is checked.
   app.use("/api/ingest", requirePrincipal("integration"))
   app.post("/api/ingest/v1/batch", express.json({ limit: INGEST_BODY_LIMIT }), ingest.applyBatch)
   app.get("/api/ingest/v1/containers/off", ingest.listOffContainers)

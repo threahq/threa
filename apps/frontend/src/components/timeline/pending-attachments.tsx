@@ -34,9 +34,6 @@ import { buildImageIndexByAttachment } from "./attachment-image-index"
 import { pickFileToResume, RESUME_TOOLTIP } from "./resume-upload"
 import { cn } from "@/lib/utils"
 
-// Leading-slot icon for a previewable type, matching the gallery's own glyphs
-// (Globe for html, FileText for docs, Film for video). Non-previewable files
-// (type null — a zip, an unknown binary) fall back to the generic file icon.
 function iconForType(type: UploadGalleryType | null): typeof FileIcon {
   switch (type) {
     case "image":
@@ -54,18 +51,6 @@ function iconForType(type: UploadGalleryType | null): typeof FileIcon {
   }
 }
 
-/**
- * Wraps a chip as a drag source for the editor's own sensor. A tray drag always
- * inserts a reference, so the chip stays put and the same file can be dropped
- * into the message any number of times. EVERY chip drags — uploading and failed
- * included: a reference is a binding to the id, not to finished bytes (the same
- * send-while-uploading model the message itself uses), and a chip whose gestures
- * die with its upload state hands the flick to the page instead of the tray.
- *
- * `touch-action: pan-y` gives the browser the tray's own scroll axis (the tray
- * wraps and scrolls vertically on every breakpoint); the drag itself activates
- * on a long press, which involves no movement, so it needs no axis of its own.
- */
 function TrayPillDraggable({
   host,
   attachment,
@@ -74,26 +59,19 @@ function TrayPillDraggable({
 }: {
   host: ComposerPillDragHost | null
   attachment: PendingAttachment
-  /** "Image #N" ordinal for an image attachment, from the send-time rule. */
   imageIndex: number | null
   children: ReactNode
 }) {
   const inputMode = useInputMode()
   const draggable = host !== null
   const begin = (event: MouseEvent | TouchEvent, target: EventTarget) => {
-    // Every press on a chip owns the click it produces, draggable or not.
     host?.clearActivationClickSuppression()
     if (!draggable) return
-    // The × and the chip body are the same pointer target; let the button win.
     if (target instanceof Element && target.closest("button")) return
     host.startTrayGesture(
       {
         kind: "tray",
         attachmentId: attachment.id,
-        // Marker semantics: the doc pill is a reference, not a transfer gauge —
-        // live status stays on the chip row. A reference dragged in while the
-        // reservation is still in flight carries the temp id; the editor flips
-        // it to the real id when the tray learns it.
         attrs: {
           id: attachment.id,
           filename: attachment.filename,
@@ -107,8 +85,6 @@ function TrayPillDraggable({
       event
     )
   }
-  // Hover is a mouse affordance: on touch the press that precedes a drag would
-  // fire it, and there is no leave to clear it.
   const hoverHighlights = draggable && inputMode === "mouse"
   useEffect(() => {
     if (!hoverHighlights) return
@@ -136,54 +112,29 @@ const STATUS_MAP: Record<PendingAttachment["status"], AttachmentPillStatus> = {
   paused: "pending",
 }
 
-/** Stable identity across the temp→server id flip: the object URL never changes. */
 function attachmentKey(a: PendingAttachment): string {
   return a.previewUrl ?? a.id
 }
 
-/**
- * Resolved preview state for one attachment, owned by the tray and read by the
- * chips, the drawer list and the lightbox. It lives above all three because the
- * chips fold away on mobile (rollup, resting composer) — a source resolved
- * inside a chip would take the drawer's rows and the open lightbox with it.
- */
 interface PreviewSource {
-  /** Which gallery type this file previews as (drives the icon), or null. */
   type: UploadGalleryType | null
-  /** Leading-slot preview image; absent for types that show a type icon. */
   thumb?: string
-  /** Full-resolution URL for the lightbox, or null when there is nothing to open. */
   full: string | null
-  /** True while an E2E file's bytes are still decrypting. */
   decrypting: boolean
 }
 
-/** One tray attachment, resolved once for the chip row, the drawer list and the lightbox. */
 interface TrayEntry {
   attachment: PendingAttachment
-  /** Stable identity across the temp→server id flip: the object URL never changes. */
   key: string
-  /** Set only for an E2E file whose bytes have to be decrypted before it can preview. */
   decryptRef?: AttachmentRef
   source: PreviewSource
 }
 
-/** Decrypt result published by {@link E2eSourceProbe}; `pending` distinguishes in-flight from failed. */
 interface DecryptState {
   url: string | null
   pending: boolean
 }
 
-// Preview source for a chip that needs no decrypt: local bytes win for every
-// previewable type (image/video/pdf/markdown/html/text) and double as the image
-// thumbnail; otherwise a non-E2E image resolves to its deterministic content URL
-// (thumbnail variant for the chip, full for the lightbox). Returns null for
-// files the gallery can't render and for anything with no local bytes but a decryptable
-// ref (routed to {@link e2eRef}). A present ref means "E2E, unlocked"; its absence here
-// means non-E2E, where the content URL is real image bytes. Non-image types with
-// no local bytes (a reloaded draft) have no static source — their server bytes
-// sit behind a presign/decrypt this path doesn't reach, so they show a type icon
-// until re-picked.
 function staticSrc(
   a: PendingAttachment,
   type: UploadGalleryType | null,
@@ -198,7 +149,6 @@ function staticSrc(
   }
 }
 
-/** The decrypt ref for an E2E file with no local bytes, or undefined when {@link staticSrc} serves it. */
 function e2eRef(
   a: PendingAttachment,
   type: UploadGalleryType | null,
@@ -208,7 +158,6 @@ function e2eRef(
   return getAttachmentRef(a.id) ?? undefined
 }
 
-/** Decrypts one E2E file's bytes in memory and publishes them to the tray. Renders nothing. */
 function E2eSourceProbe({
   sourceKey,
   attachmentRef,
@@ -234,14 +183,10 @@ interface ChipViewProps {
   attachment: PendingAttachment
   source: PreviewSource
   onRemove: (id: string) => void
-  /** Abort an in-flight upload and drop the chip. Drives the × while uploading. */
   onCancelUpload: (id: string) => void
   onOpen: (key: string) => void
-  /** Inline references to this attachment in the message being composed. */
   referenceCount: number
-  /** Mobile tray: a tighter label fits more chips per wrapped row. */
   compact: boolean
-  /** "Image #N" ordinal for an image attachment, from the send-time rule. */
   imageIndex: number | null
   dragHost: ComposerPillDragHost | null
 }
@@ -262,16 +207,9 @@ function ChipView({
   const isUploading = attachment.status === "uploading"
   const isError = attachment.status === "error"
   const isPaused = attachment.status === "paused"
-  // The × stays available while uploading so a file stuck on a flaky link can
-  // be abandoned instead of holding the message hostage: it aborts the
-  // transfer, drops the chip, and deletes the reservation.
   const removeHandler = isUploading ? () => onCancelUpload(attachment.id) : () => onRemove(attachment.id)
   const removeLabel = isUploading ? `Cancel upload of ${attachment.filename}` : `Remove ${attachment.filename}`
-  // A retryable failure's bytes are still held locally — same in-place retry
-  // the timeline chip offers, instead of forcing remove-and-repick.
   const canRetry = isError && attachment.canRetry === true
-  // Compact chips drop the size so two fit per wrapped mobile row; the error
-  // state keeps its word — it's the tap affordance, not decoration.
   let secondary: string | undefined = compact ? undefined : formatFileSize(attachment.sizeBytes)
   if (isError) secondary = canRetry ? "Retry" : "Failed"
   else if (isPaused) secondary = "Resume"
@@ -293,8 +231,6 @@ function ChipView({
   else if (isPaused) Icon = Pause
 
   const canPreview = source.full !== null && !isError && !isPaused
-  // A drag out of the tray ends in a click on the chip; it must not also open
-  // the lightbox or retry the upload.
   const guard = (run: () => void) => () => {
     if (dragHost?.activationClickSuppressed) return
     run()
@@ -331,16 +267,6 @@ function ChipView({
   )
 }
 
-/**
- * Bottom-sheet overview of the whole tray (mobile): full filenames, live
- * status, per-row retry/remove, and bulk recovery — the chips themselves show
- * a couple of wrapped rows at most, so this is where "what exactly is attached
- * and what failed" gets answered at twenty attachments.
- *
- * A previewable row opens the same lightbox the chips do, over the sheet: the
- * drawer stays open underneath, so closing the preview lands back on the list
- * and the next file is one tap away.
- */
 function AttachmentListDrawer({
   open,
   onOpenChange,
@@ -486,53 +412,13 @@ function AttachmentListDrawer({
 interface PendingAttachmentsProps {
   attachments: PendingAttachment[]
   onRemove: (id: string) => void
-  /** Abort an in-flight upload and drop its chip. */
   onCancelUpload?: (id: string) => void
-  /**
-   * Pills rendered inside the same flex-wrap row before the file pills.
-   * Used by the composer to fold context-ref chips into the same visual
-   * surface as file uploads — so users see one row of "things attached
-   * to this message," not two stacked rows.
-   */
   beforePills?: ReactNode
-  /**
-   * Anchors every preview source (non-E2E server thumbnail, E2E decrypt,
-   * lightbox). Optional because the composer's own `workspaceId` is; every URL
-   * path is guarded on its presence so a missing value yields an icon, never a
-   * malformed `/api/workspaces//…` request (INV-11) — local previews and remove
-   * still work without it.
-   */
   workspaceId?: string
-  /**
-   * References per attachment id in the message being composed, derived from the
-   * document by the composer. A referenced chip renders drawn-from, with a count
-   * from two references up.
-   */
   referenceCounts?: ReadonlyMap<string, number>
-  /**
-   * The mobile composer is in its resting (single-line bar) state: fold the
-   * chips down to the rollup line so a parked draft doesn't occupy the reading
-   * strip. The drawer stays reachable through the rollup; the chips return
-   * when the composer opens. No effect on desktop.
-   */
   resting?: boolean
 }
 
-/**
- * Composer attachment row: every attachment renders as one uniform chip
- * (filename + size + remove ×). Previewable files (image/video/pdf/markdown/
- * html/text — decided by the same {@link uploadGalleryType} the timeline uses)
- * tap/click to open the shared lightbox; images also show a preview thumbnail in
- * the leading slot (from local bytes, the non-E2E server thumbnail, or an
- * in-memory E2E decrypt). Non-previewable files keep a plain type-icon chip.
- * Renders nothing when both lists are empty.
- *
- * A one-line rollup sits above the chips on every breakpoint — count, failure
- * tally, bulk retry, fold chevron. On mobile the chips wrap to a capped couple
- * of rows and the rollup opens {@link AttachmentListDrawer} for the full list;
- * desktop's taller wrapped tray is its own full list, so the summary there is
- * plain text.
- */
 export function PendingAttachments({
   attachments,
   onRemove,
@@ -544,15 +430,9 @@ export function PendingAttachments({
 }: PendingAttachmentsProps) {
   const isMobile = useIsMobileOrCoarse()
   const dragHost = useComposerPillDragHost()
-  // Mobile space controls: start at the one-line rollup because the composer
-  // already competes with the keyboard for the viewport; the drawer holds the
-  // full list. Desktop keeps the chips open.
   const [collapsed, setCollapsed] = useState(isMobile)
   useLayoutEffect(() => setCollapsed(isMobile), [isMobile])
   const [drawerOpen, setDrawerOpen] = useState(false)
-  // True from close until vaul's exit animation lands, so removing the last
-  // attachment from the open sheet slides it out instead of snapping the whole
-  // subtree out of the DOM.
   const [drawerExiting, setDrawerExiting] = useState(false)
   const handleDrawerOpenChange = useCallback((open: boolean) => {
     setDrawerOpen(open)
@@ -565,10 +445,7 @@ export function PendingAttachments({
   useEffect(() => {
     if (attachmentCount === 0 && drawerOpen) handleDrawerOpenChange(false)
   }, [attachmentCount, drawerOpen, handleDrawerOpenChange])
-  // Open lightbox tracked by the stable attachment key, not the id (which flips
-  // temp→server on upload completion), so an open preview survives its upload.
   const [openKey, setOpenKey] = useState<string | null>(null)
-  // Decrypted bytes per E2E attachment, published by the probes below.
   const [decryptedByKey, setDecryptedByKey] = useState<ReadonlyMap<string, DecryptState>>(new Map())
 
   const onResolveDecrypted = useCallback((key: string, state: DecryptState | null) => {
@@ -608,8 +485,6 @@ export function PendingAttachments({
     [attachments, workspaceId, decryptedByKey]
   )
 
-  // A tray-dragged image reference carries the same ordinal send would give it,
-  // so two references to one image never read as different files.
   const imageIndexes = useMemo(() => buildImageIndexByAttachment(attachments), [attachments])
 
   const galleryItems = useMemo<GalleryItem[]>(
@@ -620,7 +495,6 @@ export function PendingAttachments({
     [entries]
   )
 
-  // The drawer must survive its exit animation even when the list empties.
   if (attachments.length === 0 && !beforePills && !drawerOpen && !drawerExiting) return null
 
   const galleryIndex = openKey ? galleryItems.findIndex((g) => g.attachmentId === pendingGalleryId(openKey)) : -1
@@ -629,9 +503,6 @@ export function PendingAttachments({
   const uploadingCount = attachments.filter((a) => a.status === "uploading").length
   const retryableIds = attachments.filter((a) => a.status === "error" && a.canRetry === true).map((a) => a.id)
   const CollapseChevron = collapsed ? ChevronDown : ChevronUp
-  // Resting folds everything (context-ref pills included — same rule as the
-  // composer's link previews); the manual fold only exists while the rollup
-  // renders, so it scopes to having attachments.
   const foldChips = (isMobile && resting) || (collapsed && attachments.length > 0)
 
   const rollupSummary = (
@@ -659,12 +530,6 @@ export function PendingAttachments({
           ) : null
         )}
       {attachments.length > 0 && (
-        // The rollup renders on every breakpoint — the counts, bulk retry and
-        // fold ARE the overview; only the drawer behind the mobile tap is a
-        // phone affordance (desktop's wrapped tray is its own full list).
-        // preventDefault keeps editor focus (and the keyboard) through taps on
-        // this line's buttons — same guard as the composer's action bar. Safe
-        // as a blanket here: every child is our own button, nothing portaled.
         <div
           className="mb-1.5 flex h-6 shrink-0 items-center gap-3 text-xs text-muted-foreground"
           onMouseDown={(event) => event.preventDefault()}
@@ -709,14 +574,7 @@ export function PendingAttachments({
         <div
           data-testid="attachment-chip-row"
           className={cn(
-            // shrink-0: the tray is a flex child of the composer shell, whose
-            // height is capped (drag handle / 380px). Shrinkable, it absorbed
-            // the whole deficit — chips sliced off at the bottom — while the
-            // editor card kept its size. The cap belongs to the card.
             "flex shrink-0 flex-wrap items-center mb-3 overflow-y-auto",
-            // Two chip rows plus a sliver of the third, so "there's more" is
-            // visible without stealing the strip the composer already fights
-            // the keyboard for. The full list lives in the drawer.
             isMobile ? "max-h-[96px] gap-1.5" : "max-h-[120px] gap-2"
           )}
         >

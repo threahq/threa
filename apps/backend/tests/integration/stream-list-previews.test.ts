@@ -50,7 +50,6 @@ describe("StreamRepository.listWithPreviews last message", () => {
 
       await insert(ids.tail, 1, "first", at(1))
       await insert(ids.tail, 2, "latest", at(2))
-      // A message moved in keeps its original timestamp but lands at the tail.
       await insert(ids.moved, 1, "native", at(5))
       await insert(ids.moved, 2, "moved in", at(1))
       await insert(ids.deletedTail, 1, "kept", at(1))

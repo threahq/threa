@@ -64,11 +64,6 @@ describe("LinkPreviewCard", () => {
   })
 
   it("keeps the thumbnail box footprint when the image fails to load (INV-21)", () => {
-    // Unmounting the 72px box on img error shrank every stale-og-image card a
-    // beat after first paint — the whole-timeline bounce on reloading any
-    // card-heavy stream (staging's dead lucide-icons og images, CI's flaky
-    // github og fetches). The box must survive the error; only its content
-    // swaps to a quiet placeholder.
     const preview = makeGitHubPreview({
       url: "https://github.com/lucide-icons/lucide/issues",
       title: "Issues · lucide-icons/lucide",
@@ -243,7 +238,6 @@ describe("LinkPreviewCard", () => {
 
     expect(screen.getByText("YouTube")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Play video: Never Gonna Give You Up/i })).toBeInTheDocument()
-    // The third-party iframe must not load until the user clicks play.
     expect(screen.queryByTitle("Never Gonna Give You Up")).not.toBeInTheDocument()
   })
 

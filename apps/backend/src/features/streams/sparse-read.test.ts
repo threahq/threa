@@ -14,14 +14,12 @@ describe("applySparseRead", () => {
     spyOn(SparseReadRepository, "pruneAtOrBelow").mockResolvedValue(undefined as never)
     spyOn(SparseReadRepository, "listOverlayIds").mockResolvedValue([])
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
-    // Default inboxClearMode ("interaction") — a compacting advance holds.
     spyOn(UserPreferencesRepository, "findOverride").mockResolvedValue(null)
   })
 
   afterEach(() => mock.restore())
 
   it("advances the standalone frontier when compaction moves the watermark above the seed", async () => {
-    // Seed (ensured + locked) stands at evt_old (seq 10); compaction target sits above it at 20.
     spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
       streamId: "stream_1",
       userId: "usr_1",
@@ -81,9 +79,7 @@ describe("applySparseRead", () => {
     })
 
     expect(ensureForUpdate).toHaveBeenCalledWith(db, "ws_1", "stream_1", "usr_1")
-    // NULL seed: no watermark sequence to resolve from the event table.
     expect(ordinalForEvent).not.toHaveBeenCalled()
-    // A null frontier can't advance the monotonic store.
     expect(readStateAdvance).not.toHaveBeenCalled()
     expect(snapshot.lastReadEventId).toBeNull()
     expect(snapshot.lastReadSequence).toBe("0")
@@ -102,7 +98,6 @@ describe("applySparseUnread", () => {
   afterEach(() => mock.restore())
 
   it("regresses the standalone frontier (set) when the watermark sits past the earliest affected message", async () => {
-    // Watermark at sequence 50 sits past the earliest affected message (30), so it regresses.
     spyOn(ReadStateRepository, "ensureForUpdate").mockResolvedValue({
       streamId: "stream_1",
       userId: "usr_1",

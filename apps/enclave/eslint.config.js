@@ -5,11 +5,6 @@ import threaPlugin, {
   exemptionBlock,
 } from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for the enclave service.
- *
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- */
 export default [
   {
     files: ["src/**/*.ts"],

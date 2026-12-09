@@ -1,10 +1,6 @@
 import { collectDocEmbedIds, collectExternalLinkOrigins, serializeToMarkdown } from "@threahq/prosemirror"
 import type { DocSection, JSONContent } from "@threahq/types"
 
-/**
- * What a doc block points at, projected on every write: `doc` = an embedded doc's id,
- * `link_origin` = the origin (`https://host[:port]`) of an external link, keying favicon access and hydration.
- */
 export const DocReferenceTypes = { DOC: "doc", LINK_ORIGIN: "link_origin" } as const
 type DocReferenceType = (typeof DocReferenceTypes)[keyof typeof DocReferenceTypes]
 
@@ -21,7 +17,6 @@ export interface DocProjection {
   references: DocReference[]
 }
 
-/** Expects a doc already stamped by `ensureBlockIds`; an id-less top-level block is a caller bug. */
 export function projectDoc(json: JSONContent, docId: string): DocProjection {
   const sections = (json.content ?? []).map((block, position): DocSection => {
     const blockId = block.attrs?.blockId
@@ -50,7 +45,6 @@ export function projectDoc(json: JSONContent, docId: string): DocProjection {
 
 type SectionText = Pick<DocSection, "blockId" | "markdown">
 
-/** Added, changed (by markdown), then removed block ids; a pure move is not a touch. */
 export function diffSections(previous: readonly SectionText[], next: readonly SectionText[]): string[] {
   const previousMarkdown = new Map(previous.map((section) => [section.blockId, section.markdown]))
   const nextIds = new Set(next.map((section) => section.blockId))

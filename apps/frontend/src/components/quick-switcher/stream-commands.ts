@@ -14,12 +14,6 @@ import {
 import { queueSnippetRequest } from "@/stores/snippet-request-store"
 import type { Command } from "./commands"
 
-/**
- * Open the snippet editor in the current stream's composer. The composer lives
- * in a separate React tree, so the request is handed off through the
- * snippet-request store (consumed in `message-input`). Shared by real streams
- * and draft scratchpads — both have a composer to attach to.
- */
 const createSnippetCommand: Command = {
   id: "stream-create-snippet",
   label: "Create snippet",
@@ -32,18 +26,8 @@ const createSnippetCommand: Command = {
   },
 }
 
-/**
- * Commands that act on the stream currently in view. `use-command-items` only
- * surfaces these when `CommandContext.currentStreamId` is set, so the guard in
- * each action is belt-and-suspenders. Archive is destructive, so it sits last
- * to keep it away from the default-focused top of the palette where users could
- * trigger it by accident. Real streams archive or unarchive; draft scratchpads
- * are deleted via `draftStreamCommands` instead.
- */
 export const streamCommands: Command[] = [
   {
-    // Surfaced only while `CommandContext.settleStream` is set (the stream in
-    // view is in the Inbox) — see `use-command-items`.
     id: "stream-settle",
     label: "Settle",
     icon: Check,
@@ -55,7 +39,6 @@ export const streamCommands: Command[] = [
   },
   createSnippetCommand,
   {
-    // Surfaced only while `CommandContext.createDoc` is set — see `use-command-items`.
     id: "stream-new-doc",
     label: "New doc",
     icon: FilePlus,
@@ -67,8 +50,6 @@ export const streamCommands: Command[] = [
     },
   },
   {
-    // Surfaced only while `CommandContext.openAside` is set (the stream in view
-    // can host one) — see `use-command-items`.
     id: "stream-open-aside",
     label: "Open an aside here",
     icon: MessageSquareDashed,
@@ -76,9 +57,7 @@ export const streamCommands: Command[] = [
     action: ({ currentStreamId, openAside, closeDialog }) => {
       if (!currentStreamId || !openAside) return
       closeDialog()
-      void openAside(currentStreamId).catch(() => {
-        /* toast already surfaced inside the hook */
-      })
+      void openAside(currentStreamId).catch(() => {})
     },
   },
   {
@@ -155,8 +134,6 @@ export const streamCommands: Command[] = [
   },
 ]
 
-/** Draft scratchpads have no server-side settings/files/labels — only snippet
- *  creation (the draft has a composer) and deletion. */
 export const draftStreamCommands: Command[] = [
   createSnippetCommand,
   {

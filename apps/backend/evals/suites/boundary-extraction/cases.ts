@@ -1,15 +1,7 @@
-/**
- * Boundary Extraction Test Cases
- *
- * Tests the boundary extractor's ability to correctly classify messages
- * into existing conversations or identify new conversation topics.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { BoundaryExtractionInput, BoundaryExtractionExpected } from "./types"
 
 export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, BoundaryExtractionExpected>[] = [
-  // New topic cases - should create new conversation
   {
     id: "new-topic-fresh-stream-001",
     name: "New topic: First message in stream",
@@ -102,7 +94,6 @@ export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, Boundary
     },
   },
 
-  // Continue existing conversation cases
   {
     id: "continue-direct-reply-001",
     name: "Continue: Direct reply to ongoing discussion",
@@ -174,7 +165,6 @@ export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, Boundary
     },
   },
 
-  // Topic shift cases - might continue or start new
   {
     id: "topic-shift-related-001",
     name: "Topic shift: Related but distinct topic",
@@ -212,7 +202,6 @@ export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, Boundary
     },
   },
 
-  // Resolution cases - should mark conversation as resolved
   {
     id: "resolution-explicit-001",
     name: "Resolution: Explicit resolution statement",
@@ -255,7 +244,6 @@ export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, Boundary
     },
   },
 
-  // Ambiguous cases
   {
     id: "ambiguous-greeting-001",
     name: "Ambiguous: Simple greeting",
@@ -325,7 +313,6 @@ export const boundaryExtractionCases: EvalCase<BoundaryExtractionInput, Boundary
     },
   },
 
-  // Edge cases
   {
     id: "edge-code-block-001",
     name: "Edge: Message with code block",
@@ -393,7 +380,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // Topic naming: lead with the subject, no framing preamble
   {
     id: "topic-naming-no-preamble-001",
     name: "Topic naming: English topic without 'Discussion about' preamble",
@@ -416,7 +402,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // Topic naming: follow the conversation's language, don't label it
   {
     id: "topic-naming-swedish-001",
     name: "Topic naming: Swedish conversation stays in Swedish",
@@ -433,15 +418,12 @@ Any ideas what's causing this?`,
     },
     expectedOutput: {
       expectNewConversation: true,
-      // Topic must reuse the source conversation's Swedish wording, not translate to English
       topicContains: ["tomat", "balkong"],
-      // Must not label the language or fall back to English framing
       topicNotContains: ["swedish", "svenska", "discussion", "chat about", "conversation about"],
       minConfidence: 0.7,
     },
   },
 
-  // Topic naming: keep proper nouns verbatim, don't translate them
   {
     id: "topic-naming-proper-noun-001",
     name: "Topic naming: product names preserved verbatim in Swedish chat",
@@ -458,15 +440,12 @@ Any ideas what's causing this?`,
     },
     expectedOutput: {
       expectNewConversation: true,
-      // Proper nouns survive untranslated (evaluator passes on any one match)
       topicContains: ["lightroom", "photoshop"],
       topicNotContains: ["swedish", "svenska"],
       minConfidence: 0.7,
     },
   },
 
-  // Quote-reply: explicit reply continues the quoted message's conversation,
-  // even when a different conversation is the most recent one in the stream.
   {
     id: "reply-quote-continues-quoted-conv-001",
     name: "Reply: quote-reply joins quoted message's conversation, not the most recent",
@@ -510,14 +489,11 @@ Any ideas what's causing this?`,
       category: "reply",
     },
     expectedOutput: {
-      // The quote-reply targets conv_buss; it must win over the more recent conv_gpt.
       expectConversationId: "conv_buss",
       minConfidence: 0.7,
     },
   },
 
-  // Continuity: a short acknowledgement from the OTHER participant continues the
-  // active exchange rather than spawning its own singleton conversation.
   {
     id: "continuity-short-ack-001",
     name: "Continuity: short reply continues active back-and-forth",
@@ -553,17 +529,11 @@ Any ideas what's causing this?`,
       category: "continuity",
     },
     expectedOutput: {
-      // ":fire: tokens" reacts to the "slösar tokens" line — stays in the exchange.
       expectConversationId: "conv_exsules",
       minConfidence: 0.6,
     },
   },
 
-  // Session gaps: DMs happen in sessions. A message that opens a new subject a
-  // day after the stream's last activity starts a NEW conversation, even though
-  // the stale conversation holds every message in the recent window. This is
-  // the prod mega-conversation failure: one DM conversation absorbing six days
-  // of unrelated sessions because the extractor had no time signal.
   {
     id: "session-gap-next-day-new-topic-001",
     name: "Session gap: next-day message on a new subject leaves the stale conversation",
@@ -581,7 +551,7 @@ Any ideas what's causing this?`,
           lastMessagePreview: "kör vi 17 då, jag tar med kol",
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 5,
-          lastActivityMinutesAgo: 1560, // 26h — yesterday evening's session
+          lastActivityMinutesAgo: 1560,
         },
       ],
       recentMessages: [
@@ -632,7 +602,7 @@ Any ideas what's causing this?`,
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 7,
           status: "resolved",
-          lastActivityMinutesAgo: 2880, // 2 days
+          lastActivityMinutesAgo: 2880,
         },
       ],
       recentMessages: [
@@ -653,9 +623,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // Counter-case: a gap alone is not a boundary. A message that directly
-  // answers the stale conversation's open question continues it — the fix must
-  // not overcorrect into fragmenting slow-paced exchanges.
   {
     id: "session-gap-direct-answer-001",
     name: "Session gap: next-morning answer to an open question continues the conversation",
@@ -673,7 +640,7 @@ Any ideas what's causing this?`,
           lastMessagePreview: "Är ni uppe i stugan nu?",
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 3,
-          lastActivityMinutesAgo: 540, // 9h — question asked last night
+          lastActivityMinutesAgo: 540,
         },
       ],
       recentMessages: [
@@ -693,9 +660,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // Counter-case: explicit topic revival. Days later, a message that names the
-  // old conversation's concrete subject resumes THAT conversation — not the
-  // fresher unrelated one, and not a new singleton.
   {
     id: "session-gap-topic-revival-001",
     name: "Session gap: explicit revival rejoins the days-old conversation about that subject",
@@ -713,7 +677,7 @@ Any ideas what's causing this?`,
           lastMessagePreview: "kör med den dagligen nu, funkar fint",
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 6,
-          lastActivityMinutesAgo: 4320, // 3 days
+          lastActivityMinutesAgo: 4320,
         },
         {
           id: "conv_lunch",
@@ -742,9 +706,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // A short enthusiastic opener hours after an unrelated discussion is a new
-  // topic, not a continuation — brevity is only a continuity signal in a LIVE
-  // exchange.
   {
     id: "session-gap-short-opener-001",
     name: "Session gap: short opener on a new subject after hours of quiet",
@@ -762,7 +723,7 @@ Any ideas what's causing this?`,
           lastMessagePreview: "ja, känns som hype men vi får se",
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 5,
-          lastActivityMinutesAgo: 390, // 6.5h
+          lastActivityMinutesAgo: 390,
         },
       ],
       recentMessages: [
@@ -782,9 +743,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // The absorption guard at scale: a huge, day-stale conversation must not
-  // swallow an unrelated message just because it owns every message in the
-  // recent window and nothing else is listed.
   {
     id: "session-gap-mega-conversation-001",
     name: "Session gap: day-old mega-conversation does not absorb an unrelated message",
@@ -802,7 +760,7 @@ Any ideas what's causing this?`,
           lastMessagePreview: "haha ja, klassiskt",
           participantIds: ["user_kris", "user_pierre"],
           completenessScore: 5,
-          lastActivityMinutesAgo: 1740, // 29h
+          lastActivityMinutesAgo: 1740,
         },
       ],
       recentMessages: [
@@ -834,13 +792,6 @@ Any ideas what's causing this?`,
       minConfidence: 0.6,
     },
   },
-
-  // ── Live-session pivots ──────────────────────────────────────────────────
-  // Modeled on real prod failures in a long-running DM: an all-day live
-  // session drifts through many subjects, and the extractor glued every one
-  // of them onto a single conversation (79 messages / 6 days / ~8 topics).
-  // A session is not a conversation — a pivot mid-session must start a new
-  // conversation even though the last message is only minutes old.
 
   {
     id: "live-pivot-btw-001",
@@ -1041,11 +992,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // ── Merge resistance ─────────────────────────────────────────────────────
-  // The reassignment instruction ("move the smaller one into the larger")
-  // must not let a sprawling conversation swallow a focused one just because
-  // they share a session and participants.
-
   {
     id: "no-merge-focused-into-blob-001",
     name: "Merge resistance: focused conversation is not folded into the live blob",
@@ -1164,11 +1110,6 @@ Any ideas what's causing this?`,
       minConfidence: 0.5,
     },
   },
-
-  // ── Session gaps against a large stale conversation ─────────────────────
-  // The prod blob absorbed messages across >24h gaps. A big candidate with a
-  // stale trip-planning title must not attract an unrelated opener; an
-  // explicit by-name resume must still find its (smaller, older) topic.
 
   {
     id: "gap-26h-new-opener-001",
@@ -1310,11 +1251,6 @@ Any ideas what's causing this?`,
       minConfidence: 0.5,
     },
   },
-
-  // ── Summary-bearing variants ─────────────────────────────────────────────
-  // Same volatile scenarios, but candidates carry the rolling "covers:"
-  // summary the extractor now maintains. Measures whether summaries firm up
-  // the live-pivot and merge decisions the title-only variants get wrong.
 
   {
     id: "live-pivot-new-subject-sum-001",
@@ -1488,13 +1424,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // ── Entity-magnet resistance ─────────────────────────────────────────────
-  // The reported prod failure: several distinct conversations that all mention
-  // the model "Fable" (peripherally) collapsed into one conversation titled
-  // "Fable". A shared named entity is a subject, not a topic — a different
-  // question about the same name is a new conversation, and a fresh topic about
-  // a recurring name must be titled by its aspect, not the bare name.
-
   {
     id: "entity-magnet-distinct-aspect-001",
     name: "Entity magnet: a different question about the same model opens a new conversation",
@@ -1538,8 +1467,6 @@ Any ideas what's causing this?`,
       category: "merge-resistance",
     },
     expectedOutput: {
-      // Same entity (Fable), different aspect (Swedish quality for support email)
-      // → a new conversation, and no collateral merge of the pricing thread.
       expectNewConversation: true,
       topicContains: ["svenska", "kundmejl", "kvalitet", "ton"],
       expectNoReassignments: true,
@@ -1563,7 +1490,6 @@ Any ideas what's causing this?`,
     },
     expectedOutput: {
       expectNewConversation: true,
-      // Title must carry the aspect (context/recall), not just "Fable".
       topicContains: ["kontext", "context", "recall", "token"],
       minConfidence: 0.6,
     },
@@ -1609,7 +1535,6 @@ Any ideas what's causing this?`,
       category: "continue-existing",
     },
     expectedOutput: {
-      // Directly advances the same open pricing question → continues, no split.
       expectConversationId: "conv_fable_pris",
       minConfidence: 0.6,
     },
@@ -1665,11 +1590,6 @@ Any ideas what's causing this?`,
     },
   },
 
-  // Reopen cases: a conversation resolved MINUTES ago in the same live session
-  // is still the live exchange. The prod failure: quick agreement resolved a
-  // 90-second conversation at high confidence, the topic continued 42 seconds
-  // later, and the extractor spawned a new conversation instead of reopening —
-  // splitting one discussion across three conversations.
   {
     id: "reopen-just-resolved-continuation-001",
     name: "Reopen: continuation seconds after a quick agreement resolved the conversation (Swedish)",
@@ -1722,9 +1642,6 @@ Any ideas what's causing this?`,
       category: "continuity",
     },
     expectedOutput: {
-      // Assignment is the extractor's job; the reopen itself is code-enforced
-      // (reactivateIfInactive + same-pass status-echo suppression in the
-      // boundary-extraction service), so no status assertion here.
       expectConversationId: "conv_cache01",
       minConfidence: 0.6,
     },

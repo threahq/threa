@@ -13,7 +13,6 @@ async function send(page: Page, text: string) {
   await expect(message(page, text)).toBeVisible({ timeout: 10_000 })
 }
 
-/** The channel's composer takes focus once it is ready for input. */
 async function opened(page: Page, slug: string) {
   await expect(page.getByRole("heading", { name: `#${slug}`, level: 1 })).toBeVisible({ timeout: 20_000 })
   await expect(composer(page)).toBeFocused({ timeout: 10_000 })
@@ -24,7 +23,6 @@ async function switchTo(page: Page, slug: string) {
   await opened(page, slug)
 }
 
-/** OPFS root entries whose names start with `prefix`. */
 function opfsRootEntries(page: Page, prefix: string): Promise<string[]> {
   return page.evaluate(async (prefix) => {
     const names: string[] = []
@@ -36,7 +34,6 @@ function opfsRootEntries(page: Page, prefix: string): Promise<string[]> {
   }, prefix)
 }
 
-/** The storage mode recorded for each database; a database without a record runs on IndexedDB. */
 function recordedModes(page: Page): Promise<string[]> {
   return page.evaluate(
     () =>
@@ -107,7 +104,6 @@ test("a fresh device runs on SQLite from its first boot and keeps messages acros
   await switchTo(page, second.slug)
   await expect(message(page, "after reload")).toBeVisible()
   expect({ loads: loads() - loadsBefore, errors }).toEqual({ loads: 2, errors: [] })
-  // The pool's version probe kept its file instead of deleting it.
   expect(await opfsRootEntries(page, ".opfs-sahpool-sync-check-")).toEqual([
     expect.stringMatching(/^\.opfs-sahpool-sync-check-threa-mirror-[0-9a-f]+$/),
   ])
@@ -135,7 +131,6 @@ test("two tabs share one SQLite copy without either reloading", async ({ page })
   await switchTo(other, first.slug)
   await expect(message(other, "from the first tab")).toBeVisible()
 
-  // The owning tab closes; the other takes the file over and keeps serving.
   await page.close()
   await switchTo(other, second.slug)
   await send(other, "after the owner closed")

@@ -1,4 +1,3 @@
-/** In-memory CacheStorage double — jsdom ships none, and both SW stashes need one. */
 class FakeCache {
   private readonly entries = new Map<string, Response>()
 
@@ -15,7 +14,6 @@ class FakeCache {
   }
 }
 
-/** Install `globalThis.caches` for this test; pair with {@link uninstallFakeCaches}. */
 export function installFakeCaches(): void {
   const caches_ = new Map<string, FakeCache>()
   Object.defineProperty(globalThis, "caches", {

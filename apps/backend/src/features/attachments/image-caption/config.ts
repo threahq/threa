@@ -5,25 +5,12 @@ export const IMAGE_CAPTION_MODEL_ID = "openrouter:openai/gpt-5.6-luna"
 
 export const IMAGE_CAPTION_TEMPERATURE = 0.1
 
-/**
- * Output cap. A verbatim transcription of a dense screenshot plus its
- * structured data runs long; without an explicit cap the provider default
- * truncates mid-JSON and the result only ever surfaces as a repair failure.
- */
 export const IMAGE_CAPTION_MAX_TOKENS = 8_000
 
-/** Used to recognise images when mime_type is application/octet-stream. */
 export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"] as const
 
-/** ISO-BMFF brands in the `ftyp` box that mean the file is a HEIF/HEIC still. */
 const HEIF_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs", "mif1", "msf1"])
 
-/**
- * Media type read off the bytes themselves. Uploads that arrive as
- * "application/octet-stream" carry no usable type, and labelling a JPEG as PNG
- * in the request makes providers reject it, so the signature is the only
- * trustworthy source. Null when the bytes match none of the supported formats.
- */
 export function detectImageMediaType(buffer: Buffer): string | null {
   if (buffer.length < 12) return null
 
@@ -41,10 +28,6 @@ export function detectImageMediaType(buffer: Buffer): string | null {
   return null
 }
 
-/**
- * Treats "application/octet-stream" as an image when the extension matches, since
- * some clients upload images with a generic MIME type.
- */
 export function isImageAttachment(mimeType: string, filename: string): boolean {
   if (mimeType.startsWith("image/")) {
     return true

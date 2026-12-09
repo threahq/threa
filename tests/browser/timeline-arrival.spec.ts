@@ -1,33 +1,13 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId } from "./helpers"
 
-/**
- * A message that arrives while the reader watches appears at full height in one
- * frame — no growth.
- *
- * - pinned: the row is in its final place, and the list on the bottom, in the
- *   frame the row first lays out.
- *   Sampled from a ResizeObserver on the new row, created after the app's own: it
- *   fires inside that frame, after the app has pinned and before paint. A read
- *   outside a frame would force layout before the app's pin and see a gap nobody
- *   painted.
- * - detached: the rows the reader is looking at don't move at all.
- * - the viewer's own send leaves the composer at once, keeping whatever is typed
- *   while it is in flight.
- * - a message landing while that send is in flight appears above it, and the
- *   send keeps its place when it confirms.
- * - a send keeps its row when it confirms, so nothing open on it closes.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 const AT_BOTTOM_PX = 1
 
 interface Frame {
   distance: number
-  /** Top of the row carrying `anchorText`. */
   anchorTop: number
-  /** Gap between the arrival's bottom edge and the list's; a growing row starts clipped below its final place. */
   arrivalGap: number | null
 }
 
@@ -51,11 +31,6 @@ async function postMessage(page: Page, workspaceId: string, streamId: string, co
   return ((await response.json()) as { message: { id: string } }).message.id
 }
 
-/**
- * Samples in-frame geometry from the frame the arrival's row first lays out.
- * Every read resolves the row again once it leaves the DOM; a frame without the
- * row reads `null`.
- */
 function sampleArrival({ anchorText, arrivalText }: { anchorText: string; arrivalText: string }) {
   const frames: Frame[] = []
   const laterGaps: (number | null)[] = []
@@ -70,8 +45,6 @@ function sampleArrival({ anchorText, arrivalText }: { anchorText: string; arriva
     if (!arrival) return null
     return scroller.getBoundingClientRect().bottom - arrival.getBoundingClientRect().bottom
   }
-  // A growing row's inner box never resizes, so the frames after the first need a read of their own. An rAF read
-  // runs before the frame's layout and the app's pin; resizing a probe each frame puts the read in a ResizeObserver.
   const beat = document.body.appendChild(document.createElement("div"))
   beat.style.cssText = "position:fixed;visibility:hidden;width:1px;height:1px"
   const later = new ResizeObserver(() => {
@@ -129,7 +102,6 @@ async function arrivalGapNow(page: Page, text: string): Promise<number> {
   }, text)
 }
 
-/** The row sits in its final place from the first frame it lays out, with the list on the bottom every frame. */
 async function expectAppearedPinned(page: Page, text: string) {
   const [frames, laterGaps, finalGap] = [
     await readFrames(page),
@@ -138,8 +110,6 @@ async function expectAppearedPinned(page: Page, text: string) {
   ]
   expect(frames.length, "the arrival never laid out").toBeGreaterThan(0)
   const offBottom = frames.filter((f) => f.distance > AT_BOTTOM_PX)
-  // scrollTop is whole pixels and row heights aren't, so a pinned row's gap drifts under 1px whenever rows above
-  // regroup (conversation membership lands after the send). A move of a pixel or more is a real one.
   const misplaced = [frames[0].arrivalGap, ...laterGaps].filter((g) => g === null || Math.abs(g - finalGap) >= 1)
   expect({ misplaced, offBottom }, `Final arrival gap: ${finalGap}px`).toEqual({ misplaced: [], offBottom: [] })
 }

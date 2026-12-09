@@ -1,13 +1,3 @@
-/**
- * Regression tests for message content round-trip fidelity.
- *
- * These tests ensure that markdown content sent to the API is returned
- * syntactically identical when retrieved. This establishes the contract
- * that must hold before/during/after the ProseMirror storage migration.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/message-content-regression.test.ts
- */
-
 import { describe, test, expect, beforeAll } from "bun:test"
 import {
   TestClient,
@@ -32,19 +22,14 @@ interface MessageCreatedPayload {
   attachments?: Array<{ id: string; filename: string; mimeType: string; sizeBytes: number }>
 }
 
-/**
- * Helper to create a message and retrieve it via events to verify round-trip.
- */
 async function createAndRetrieveMessage(
   client: TestClient,
   workspaceId: string,
   streamId: string,
   content: string
 ): Promise<{ sentContent: string; retrievedContent: string }> {
-  // Send message
   const message = await sendMessage(client, workspaceId, streamId, content)
 
-  // Retrieve via events to get what's actually stored
   const events = await listEvents(client, workspaceId, streamId, ["message_created"])
   const messageEvent = events.find((e) => {
     const payload = e.payload as MessageCreatedPayload
@@ -71,7 +56,7 @@ describe("Message Content Regression", () => {
     client = new TestClient()
     await loginAs(client, testEmail("regression"), "Regression Test")
     workspace = await createWorkspace(client, `Regression WS ${testRunId}`)
-    stream = await createScratchpad(client, workspace.id, "off") // Companion off to avoid noise
+    stream = await createScratchpad(client, workspace.id, "off")
   })
 
   describe("Basic Formatting", () => {
@@ -84,17 +69,12 @@ describe("Message Content Regression", () => {
 
   describe("Mentions and References", () => {
     test("preserves an unknown user mention as a bare slug", async () => {
-      // No member named @kristoffer exists here, so the slug stays unresolved and
-      // serializes back bare (INV-64 lenient-input fallback). A slug that resolves
-      // comes back in pointer form instead — see the broadcast cases below.
       const input = "Hey @kristoffer check this"
       const { retrievedContent } = await createAndRetrieveMessage(client, workspace.id, stream.id, input)
       expect(retrievedContent).toBe(input)
     })
 
     test("resolves broadcast mentions to the canonical pointer form", async () => {
-      // @here/@channel are well-known sentinels that always resolve (INV-64), so
-      // unlike an unknown user/channel slug they come back in pointer form.
       const { retrievedContent } = await createAndRetrieveMessage(
         client,
         workspace.id,
@@ -107,7 +87,6 @@ describe("Message Content Regression", () => {
 
   describe("Emoji", () => {
     test("normalizes unicode emoji to shortcodes", async () => {
-      // Backend normalizes unicode emoji to shortcodes for consistent storage
       const input = "Hello 👋 world"
       const expected = "Hello :wave: world"
       const { retrievedContent } = await createAndRetrieveMessage(client, workspace.id, stream.id, input)

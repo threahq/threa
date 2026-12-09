@@ -49,10 +49,6 @@ const recordIdOf = (result: IngestOpResult | undefined) => (result?.status === "
 
 const topicsOf = (page: ConversationPage) => page.data.map((row) => row.topicSummary)
 
-/**
- * Ada and Bea share the public #general; #planning is Ada's alone. In #general, the inspection message has two thread
- * replies; the ferry reply sits in a conversation of its own, anchored on the thread.
- */
 describe("conversations through the memory service", () => {
   let app: MemoryTestApp
   let workspaceId: string
@@ -98,7 +94,6 @@ describe("conversations through the memory service", () => {
     `)
     ids = { general: general!, planning: planning!, thread: thread.rows[0]!.id, ada: ada!, bea: bea! }
 
-    // The stub files every thread reply in its anchor's conversation; a thread-anchored one is seeded directly.
     const inspectionConversation = await ConversationRepository.findPrimaryByMessageId(pool, workspaceId, inspectionId!)
     const ferry = await ConversationRepository.insert(pool, {
       id: conversationId(),

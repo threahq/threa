@@ -6,16 +6,10 @@ import { cn } from "@/lib/utils"
 interface StreamSortToggleProps {
   value: StreamSortMode
   onChange: (mode: StreamSortMode) => void
-  /** Icon size class; defaults to the modal size, pickers pass a smaller one. */
   iconClassName?: string
   className?: string
 }
 
-/**
- * Recency ↔ alphabetical sort toggle shared by every stream picker (share modal,
- * overlay composer target picker) so the two-icon control + its guarded
- * `onValueChange` live in one place instead of being copied per surface.
- */
 export function StreamSortToggle({ value, onChange, iconClassName = "h-4 w-4", className }: StreamSortToggleProps) {
   return (
     <ToggleGroup

@@ -21,11 +21,6 @@ const MIN_LIST_WIDTH = 280
 
 interface ExplorerShellProps {
   workspaceId: string
-  /**
-   * "modal" hides the page chrome and shows a close button that strips the
-   * URL marker. "page" omits the close button — the surface owns its own
-   * navigation chrome (back button, sidebar, etc.) and never closes.
-   */
   mode: "modal" | "page"
   enabled: boolean
 }
@@ -46,8 +41,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
   })
 
   const parentStreamId = useMemo(() => {
-    // Surface a single parent only when exactly one stream is filtered to —
-    // otherwise the "include parent" prompt would be ambiguous.
     if (filters.streamIds.length !== 1) return null
     const stream = streams.find((s) => s.id === filters.streamIds[0])
     if (!stream) return null
@@ -60,14 +53,9 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
   }, [filters.selectedAttachmentId, search.items])
 
   const containerRef = useRef<HTMLDivElement | null>(null)
-  // A narrow pane stacks like a phone. Unmeasured (0) counts as narrow, so the first commit can't auto-select.
   const width = useElementWidth(containerRef)
   const stacked = isMobile || width < MIN_LIST_WIDTH + MIN_PREVIEW_WIDTH
 
-  // Auto-select the first item beside the list so the preview pane has content.
-  // Also reselects when the current selection drops out of the result set
-  // (e.g. after a filter change), otherwise the preview pane goes blank.
-  // Stacked, we never auto-select — that would hide the list immediately.
   useEffect(() => {
     if (!enabled || stacked) return
     if (search.items.length === 0) return
@@ -76,8 +64,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
     update({ selectedAttachmentId: search.items[0]!.id })
   }, [enabled, stacked, filters.selectedAttachmentId, search.items, update])
 
-  // Narrowing a step (side by side, stacked pane, phone) drops the selection so the shell lands on the list.
-  // It was auto-selected or made without a history entry, which the phone's Back would step past.
   const narrowness = Number(stacked) + Number(isMobile)
   const lastNarrowness = useRef(narrowness)
   useEffect(() => {
@@ -86,13 +72,10 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
   }, [narrowness, update])
 
   useEffect(() => {
-    // Stacked, a pick hides the focused row, stranding focus outside the shell.
     if (!enabled || stacked) return
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
       const target = e.target instanceof HTMLElement ? e.target : null
-      // Stay scoped to the explorer; on /files the shell shares window with
-      // the sidebar/header, where ArrowUp/Down should keep their default behavior.
       if (!target || !containerRef.current?.contains(target)) return
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) {
         return
@@ -137,7 +120,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
 
   const showPreviewOnly = stacked && Boolean(selectedItem)
 
-  // Back unmounts the button holding focus, so focus returns to the row it left.
   const returnFocusTo = useRef<string | null>(null)
   useEffect(() => {
     if (showPreviewOnly || !returnFocusTo.current) return
@@ -184,7 +166,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
             variant="ghost"
             onClick={() => {
               returnFocusTo.current = filters.selectedAttachmentId
-              // Only a phone pushed the selection; a narrow pane's may be the auto-selected one.
               if (isMobile) window.history.back()
               else update({ selectedAttachmentId: null })
             }}
@@ -197,9 +178,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
           <Search className="h-4 w-4 flex-none text-muted-foreground" aria-hidden />
         )}
         <Input
-          // Skip autoFocus on mobile — it pops the on-screen keyboard the
-          // moment the explorer mounts, which is jarring for a surface the
-          // user often opens just to browse.
           autoFocus={mode === "modal" && !isMobile}
           value={queryDraft}
           onChange={(e) => handleQueryChange(e.target.value)}
@@ -240,15 +218,7 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
             isFetchingNextPage={search.isFetchingNextPage}
             fetchNextPage={search.fetchNextPage}
             selectedId={filters.selectedAttachmentId}
-            onSelect={(id) =>
-              update(
-                { selectedAttachmentId: id },
-                // On mobile, tapping a row swaps the layout to preview-only —
-                // push history so hardware Back returns to the list instead
-                // of closing the explorer entirely.
-                { history: isMobile ? "push" : "replace" }
-              )
-            }
+            onSelect={(id) => update({ selectedAttachmentId: id }, { history: isMobile ? "push" : "replace" })}
             hasFilters={hasFilters}
             onClearFilters={clearFilters}
             onWidenScope={widenScope}
@@ -271,7 +241,6 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
           className={showPreviewOnly ? "w-full flex-1" : cn("flex-shrink-0", stacked && "hidden")}
           style={stacked ? undefined : { width: shownPreviewWidth }}
         >
-          {/* Keyed so a URL resolved for one file is never rendered for the next. */}
           <ExplorerPreview key={selectedItem?.id} workspaceId={workspaceId} item={selectedItem} />
         </div>
       </div>

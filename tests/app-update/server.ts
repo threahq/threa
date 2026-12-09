@@ -41,7 +41,7 @@ export function startAppUpdateServer(info: BuildInfo, port = 0): Server {
     const g = generation()
     if (urlPath === "/" || urlPath === "/index.html") return join(g.dist, "index.html")
     if (urlPath === "/sw.js") return join(g.dist, "sw.js")
-    if (urlPath === "/version.json") return null // generated from state.latest
+    if (urlPath === "/version.json") return null
 
     const candidate = resolve(g.dist, `.${urlPath}`)
     if (candidate === g.dist || candidate.startsWith(g.dist + sep)) {

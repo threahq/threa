@@ -45,11 +45,6 @@ export const CODE_BLOCK_WRAP_DESCRIPTIONS: Record<CodeBlockWrap, string> = {
 
 type LineFold = { enabled: boolean; threshold: number }
 
-/**
- * A line-count collapse: "Never", "Always" (stored as threshold 0), or "Taller
- * than" N lines. The last height is kept while another choice is picked, so
- * picking "Taller than" again restores it.
- */
 function LineFoldSetting({
   setting,
   atSetting,
@@ -141,7 +136,6 @@ export function MessagesSettings() {
           min={MESSAGE_COLLAPSE_AT_HEIGHT_MIN}
           max={MESSAGE_COLLAPSE_AT_HEIGHT_MAX}
           unit="px"
-          // A collapsed message can't be taller than the height that collapses it.
           onCommit={(atHeight) =>
             void updatePreferences({
               messageCollapseEnabled: true,

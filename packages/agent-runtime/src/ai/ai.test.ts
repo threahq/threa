@@ -12,8 +12,6 @@ import {
 } from "./ai"
 import { createModelRegistry } from "./model-registry"
 
-// Import fixture data captured from real OpenRouter API calls (2026-01-06)
-
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }
 
 describe("parseModelId", () => {
@@ -515,7 +513,6 @@ describe("direct Anthropic provider", () => {
 
       expect(result.value).toBe("ok")
       expect(urls).toEqual(["https://api.anthropic.com/v1/messages"])
-      // 1000 × $0.10 + 2000 × $0.01 + 3000 × $0.125 + 500 × $0.50, per 1M tokens
       const usage = {
         promptTokens: 6000,
         completionTokens: 500,
@@ -611,7 +608,6 @@ describe("SubQ provider", () => {
       expect(result.value).toBe("ok")
       expect(calls.map((call) => call.url)).toEqual(["https://api.subq.ai/v1/chat/completions"])
       expect(calls[0]!.body.temperature).toBeUndefined()
-      // 1000 × $0.10 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
       expect(result.usage.cost).toBeCloseTo(0.00037, 9)
       expect(result.usage).toMatchObject({ promptTokens: 3000, completionTokens: 500, cachedPromptTokens: 2000 })
     } finally {
@@ -656,7 +652,6 @@ describe("direct OpenAI embeddings", () => {
         context: TEST_COST_CONTEXT,
       })
 
-      // 25,000 tokens × $0.02 per 1M
       expect({
         urls,
         recorded: recordUsage.mock.calls.map(([call]) => ({
@@ -721,7 +716,6 @@ describe("direct OpenAI language models", () => {
       })
 
       const [call] = calls
-      // 1000 × $0.125 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
       expect({
         value: result.value,
         url: call?.url,
@@ -794,12 +788,6 @@ describe("applyCacheBreakpoints", () => {
 
   const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
 
-  /**
-   * Wire blocks Anthropic would count. Only a `tool` message fans a
-   * message-level mark out per part — the provider gives a multi-part `user`
-   * message's mark to its last text part, and accumulates assistant/system into
-   * one wire message.
-   */
   const countCacheBlocks = (messages: unknown[]): number =>
     messages.reduce<number>((n, m) => {
       const msg = m as { role: string; content: unknown; providerOptions?: unknown }
@@ -829,11 +817,6 @@ describe("applyCacheBreakpoints", () => {
     })
   })
 
-  // The provider expands a tool message into one wire message PER RESULT and
-  // copies the message-level cache_control onto every one of them. Four tools
-  // called in one iteration meant 4 blocks + system = 5, and Anthropic rejects
-  // the request at 5 — a hard 400 that killed the turn after the tools had
-  // already run and written their state.
   it("marks one tool result, not the message, when a tool message fans out", () => {
     const toolResults = [
       {
@@ -857,7 +840,6 @@ describe("applyCacheBreakpoints", () => {
       providerOptions?: unknown
       content: Array<{ providerOptions?: unknown }>
     }
-    // Message level would fan out to one block per result.
     expect(tool.providerOptions).toBeUndefined()
     expect(tool.content.map((p) => p.providerOptions)).toEqual([undefined, undefined, undefined, EPHEMERAL])
     expect(countCacheBlocks(result.messages)).toBe(2)
@@ -868,8 +850,6 @@ describe("applyCacheBreakpoints — volatile system tail", () => {
   const ANTHROPIC = "openrouter:anthropic/claude-sonnet-5"
   const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
 
-  // Caching the volatile message would pay a write premium every turn for a span
-  // that can never be reused, since its content changes every turn.
   it("never places the second breakpoint on the volatile message", () => {
     const result = applyCacheBreakpoints({
       system: "You are Ariadne.",

@@ -71,7 +71,6 @@ function openInventory(): Database {
       clear_pending_at TEXT
     )
   `)
-  // CREATE TABLE IF NOT EXISTS won't extend an existing inventory, so add new columns in place.
   const columns = db.query("PRAGMA table_info(managed_agents)").all() as Array<{ name: string }>
   const added: Array<[string, string]> = [
     ["tmux_window_id", "TEXT"],
@@ -255,13 +254,6 @@ function newest(agents: ManagedAgent[]): ManagedAgent | undefined {
   return [...agents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
 }
 
-/**
- * Selection is by identity, not by name: two rows called `feature` are two
- * sessions, and a renamed session is still one.
- *
- * A tombstoned row matches by explicit id only, so `list` and `resolve` keep
- * showing history while nothing selects it for revival.
- */
 export function findAgentOrUndefined(
   ref: string,
   agents: ManagedAgent[] = readInventory(),
@@ -274,17 +266,11 @@ export function findAgentOrUndefined(
   const byRecordedSession = newest(live.filter((agent) => agent.runtimeSessionId === ref))
   if (byRecordedSession) return byRecordedSession
 
-  // Built once, and only when a rung actually needs it: it reads the identity
-  // and link stores.
   let resolver: AgentIdentityResolver | undefined = resolve
   const identityOf = (agent: ManagedAgent) => (resolver ??= defaultAgentIdentityResolver())(agent)
 
   if (live.some((agent) => agent.worktree)) {
     const byResolvedSession = live.filter((agent) => identityOf(agent) === ref)
-    // One identity can name two directories — the live inventory carries such a
-    // pair from the identity-inheritance bug fixed in 647a99978. Picking the
-    // newest would point `stop` and `kick` at a pane in a directory the operator
-    // never named, so the worktrees have to be told apart or refused.
     const claimed = [...new Set(byResolvedSession.map((agent) => canonicalOrRaw(agent.worktree ?? agent.id)))].sort()
     if (claimed.length > 1) die(`${ref} names ${claimed.length} worktrees: ${claimed.join(", ")}; use id`)
     if (byResolvedSession.length > 0) return newest(byResolvedSession)

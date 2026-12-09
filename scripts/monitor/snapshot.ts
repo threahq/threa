@@ -28,7 +28,6 @@ export type Section = "revision" | "liveness" | "pipelines" | "push" | "logs" | 
 
 export interface Snapshot {
   at: string
-  /** null when the revision section was excluded (no git/GitHub lookups were made). */
   expectedSha: string | null
   window: Window
   revision: RevisionReport | null
@@ -44,7 +43,6 @@ export interface Snapshot {
 
 export interface SnapshotOptions {
   sha?: string
-  /** ISO timestamp; undefined means "the newest SUCCESS backend deployment". */
   since?: string
   sections: Set<Section>
 }
@@ -83,7 +81,6 @@ export async function resolveExpectedSha(deps: Deps, sha?: string): Promise<stri
 
 type RailwayIssue = { level: "skipped" | "pending"; detail: string }
 
-/** null deployments + an issue: missing token is skipped; a failed call is pending so `verify` retries instead of failing. */
 async function listDeployments(
   railway: RailwayClient | null,
   errors: SectionError[]
@@ -107,7 +104,6 @@ async function listDeployments(
   }
 }
 
-/** Revision only: what `verify` polls. */
 export async function takeRevision(
   deps: Deps,
   expectedSha: string
@@ -143,7 +139,6 @@ export async function takeSnapshot(deps: Deps, opts: SnapshotOptions): Promise<S
     deployments = taken.deployments
     errors.push(...taken.errors)
   } else if (opts.sections.has("liveness") || !opts.since) {
-    // Liveness needs the Railway hosts and the default baseline needs the backend deploy time.
     deployments = (await listDeployments(railway, errors)).deployments
   }
 

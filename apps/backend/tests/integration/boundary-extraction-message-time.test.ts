@@ -1,9 +1,3 @@
-/**
- * Placement reads history as of the placed message's own time: a backfill, whose
- * whole page is stored before anything is placed, must look to the extractor as
- * it looked when each message was sent. Real schema (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupIsolatedTestDatabase, testMessageContent } from "./setup"
@@ -25,14 +19,10 @@ import { userId, workspaceId, streamId, messageId } from "../../src/lib/id"
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
-/** Opens a new conversation, or joins the conversation it is told to, read from the context it was shown. */
 class RecordingExtractor implements BoundaryExtractor {
   readonly contexts = new Map<string, ExtractionContext>()
-  /** New message id → the earlier message whose conversation it joins. */
   readonly joins = new Map<string, string>()
-  /** New message id → a conversation it joins whatever the context showed. */
   readonly forced = new Map<string, string>()
-  /** New message id → another message it asks to pull into the conversation it opens. */
   readonly pulls = new Map<string, string>()
 
   async extract(context: ExtractionContext): Promise<ExtractionResult> {

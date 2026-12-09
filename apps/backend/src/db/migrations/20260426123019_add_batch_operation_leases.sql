@@ -1,5 +1,3 @@
--- Batch operation leases
--- Requires destructive or multi-step batch operations to be validated before commit.
 
 CREATE TABLE IF NOT EXISTS batch_operation_leases (
     id TEXT PRIMARY KEY,

@@ -41,7 +41,6 @@ function notFound(): HttpError {
   return new HttpError("Doc not found", { status: 404, code: "NOT_FOUND" })
 }
 
-/** The wire form of a refusal: unreachable reads as missing, a write the principal may not make says why. */
 function accessError(refusal: DocAgentAccessRefusal): HttpError {
   if (refusal.status === "not_found") return notFound()
   switch (refusal.code) {
@@ -116,11 +115,6 @@ function serializeDocStream(doc: Stream, seq: number) {
   })
 }
 
-/**
- * Docs on the public API: the same ops a persona's doc tools run, acting as the
- * key's principal (user keys as the owner, workspace keys as the bot), with the
- * service's refusals mapped to HTTP errors. A doc the key cannot reach is 404.
- */
 export function createDocPublicApiHandlers({
   docAgentService,
   pool,

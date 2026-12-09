@@ -26,7 +26,6 @@ export interface IdentityRow {
   minted: string
   ledger: string
   derived: string
-  /** Which rung the one resolver would answer from. */
   source: string
   pane: string
   verdict: string
@@ -51,15 +50,9 @@ export interface IdentityConsistency {
   inventoryRows: number
   linkRecords: number
   livePanes: number
-  /** Inventory rows every rung but the derivation is silent about. */
   identityless: number
 }
 
-/**
- * `drifted` is orthogonal to the resolution status: the row that preceded the
- * 2026-07-28 duplicate storm resolved fine and still carried an identity today's
- * derivation no longer reproduces, so both have to be printed.
- */
 export function identityVerdict(status: string, recorded: string, derived: string): string {
   const drifted = recorded !== NONE && derived !== NONE && recorded !== derived
   return drifted ? `${status},drifted` : status
@@ -138,10 +131,6 @@ export function buildIdentityRows(inputs: IdentityInputs): IdentityRow[] {
   return rows
 }
 
-/**
- * A pane that declares no identity records `-`, and that is precisely the pane
- * worth looking up by id — so any column that attests one counts as a match.
- */
 export function rowMatchesRef(row: IdentityRow, ref: string): boolean {
   return row.recorded === ref || row.minted === ref || row.ledger === ref || row.derived === ref
 }
@@ -204,8 +193,6 @@ export function identityConsistency(
     return Boolean(declared) && derived(pane.cwd) !== declared
   }).length
 
-  // The number that has to fall before the derivation can be deleted: these
-  // rows have no identity anywhere but in a hostname hash.
   const identityless = agents.filter(
     (agent) =>
       agent.runtime === "claude" &&
@@ -223,9 +210,6 @@ export function identityConsistency(
 
 export function resolveIdentity(ref?: string): void {
   const inventory = readInventoryReadonly()
-  // A ref that names no inventory row may still name a live unmanaged pane —
-  // the usage string advertises a runtime session id, and `resolve` is how you
-  // find a cold-takeover candidate in the first place.
   const managed = ref ? findAgentOrUndefined(ref, inventory) : undefined
   let agents = inventory
   if (ref) agents = managed ? [managed] : []

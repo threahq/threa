@@ -20,12 +20,10 @@ describe("Event Sourcing", () => {
   })
 
   beforeEach(async () => {
-    // Clean up test data between tests
     await pool.query("DELETE FROM reactions")
     await pool.query("DELETE FROM messages")
     await pool.query("DELETE FROM stream_events")
     await pool.query("DELETE FROM stream_sequences")
-    // Reset outbox but keep listener cursors
     await pool.query(
       "DELETE FROM outbox WHERE id > (SELECT COALESCE(MAX(last_processed_id), 0) FROM outbox_listeners WHERE listener_id = 'broadcast')"
     )
@@ -45,7 +43,6 @@ describe("Event Sourcing", () => {
         ...testMessageContent("Hello, world!"),
       })
 
-      // Verify message projection was created
       expect(message.id).toMatch(/^msg_/)
       expect(message).toMatchObject({
         streamId: testStreamId,
@@ -54,7 +51,6 @@ describe("Event Sourcing", () => {
         sequence: 1n,
       })
 
-      // Verify event was created
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
 
       expect(events).toHaveLength(1)
@@ -77,7 +73,6 @@ describe("Event Sourcing", () => {
       const testWorkspaceId = workspaceId()
       const testUserId = userId()
 
-      // Create messages in interleaved order
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: stream1,
@@ -110,7 +105,6 @@ describe("Event Sourcing", () => {
         ...testMessageContent("Stream 2 - Second"),
       })
 
-      // Each stream should have its own sequence
       expect(msg1_2.sequence).toBe(2n)
       expect(msg2_2.sequence).toBe(2n)
     })
@@ -138,12 +132,10 @@ describe("Event Sourcing", () => {
         actorId: testUserId,
       })
 
-      // Projection should be updated
       expect(edited).not.toBeNull()
       expect(edited!.contentMarkdown).toBe("Edited content")
       expect(edited!.editedAt).not.toBeNull()
 
-      // Both events should exist
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
 
       expect(events).toHaveLength(2)
@@ -177,11 +169,9 @@ describe("Event Sourcing", () => {
         actorId: testUserId,
       })
 
-      // Soft delete - record still exists but has deletedAt
       expect(deleted).not.toBeNull()
       expect(deleted!.deletedAt).not.toBeNull()
 
-      // Delete event should exist
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
 
       expect(events).toHaveLength(2)
@@ -253,7 +243,6 @@ describe("Event Sourcing", () => {
         "👍": [testUserId],
       })
 
-      // Reaction event should exist
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
       const reactionEvent = events.find((e) => e.eventType === "reaction_added")
 
@@ -294,10 +283,8 @@ describe("Event Sourcing", () => {
         userId: testUserId,
       })
 
-      // Reaction should be gone from projection
       expect(afterRemove!.message.reactions["👍"]).toBeUndefined()
 
-      // Both events should exist (add and remove)
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
       const eventTypes = events.map((e) => e.eventType)
 
@@ -386,14 +373,10 @@ describe("Event Sourcing", () => {
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
       const byType = new Map(events.map((event) => [event.eventType, event]))
 
-      // Edits/deletes/reactions arrive at clients as payload patches, not
-      // appended rows — a broadcast slot for them would never be filled.
       expect(byType.get("message_edited")?.broadcastSequence).toBeNull()
       expect(byType.get("message_deleted")?.broadcastSequence).toBeNull()
       expect(byType.get("reaction_added")?.broadcastSequence).toBeNull()
 
-      // The two messages hold consecutive slots despite the global counter
-      // having advanced past them in between.
       const messageEvents = events.filter((event) => event.eventType === "message_created")
       expect(messageEvents.map((event) => event.broadcastSequence)).toEqual([1n, 2n])
       expect(messageEvents[1].sequence > 2n).toBe(true)
@@ -412,8 +395,6 @@ describe("Event Sourcing", () => {
         authorType: "user",
         ...testMessageContent("before"),
       })
-      // Viewer B's author-scoped command lifecycle punches holes in the
-      // GLOBAL sequence that viewer A never receives.
       await StreamEventRepository.insert(pool, {
         id: eventId(),
         workspaceId: testWorkspaceId,
@@ -441,14 +422,10 @@ describe("Event Sourcing", () => {
       })
 
       const viewerAEvents = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId, { viewerId: viewerA })
-      // Global sequences have a hole for viewer A (the command events), but
-      // the broadcast chain is dense — exactly what lets the client treat
-      // any missing broadcast number as a real gap.
       expect(viewerAEvents.map((event) => event.eventType)).toEqual(["message_created", "message_created"])
       expect(viewerAEvents.map((event) => event.broadcastSequence)).toEqual([1n, 2n])
       expect(viewerAEvents[1].sequence - viewerAEvents[0].sequence > 1n).toBe(true)
 
-      // Command events themselves never consume broadcast slots.
       const viewerBEvents = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId, { viewerId: viewerB })
       const commandEvents = viewerBEvents.filter((event) => event.eventType === "command_dispatched")
       expect(commandEvents.map((event) => event.broadcastSequence)).toEqual([null])
@@ -504,12 +481,8 @@ describe("Event Sourcing", () => {
       const testWorkspaceId = workspaceId()
       const testUserId = userId()
 
-      // The PRODUCTION wrapper, which commits on success — `withTestTransaction`
-      // rolls back either way, so a test built on it passes whether or not the
-      // throw propagates and proves nothing about atomicity.
       try {
         await withTransaction(pool, async (client) => {
-          // Insert event
           await StreamEventRepository.insert(client, {
             id: "evt_test",
             workspaceId: testWorkspaceId,
@@ -520,7 +493,6 @@ describe("Event Sourcing", () => {
             actorType: "user",
           })
 
-          // Insert message
           await MessageRepository.insert(client, {
             workspaceId: testWorkspaceId,
             id: "msg_test",
@@ -531,16 +503,10 @@ describe("Event Sourcing", () => {
             ...testMessageContent("Test"),
           })
 
-          // Simulate failure before outbox insert
           throw new Error("Simulated failure")
         })
-      } catch {
-        // Expected to fail
-      }
+      } catch {}
 
-      // Scoped to this run's stream id, not whole-table counts: `threa_test` is
-      // shared, and a background worker committing one row between the two
-      // counts failed this on CI while the rollback itself was fine.
       const survivors = await pool.query<{ source: string; id: string }>(
         `SELECT 'event' AS source, id FROM stream_events WHERE stream_id = $1
          UNION ALL

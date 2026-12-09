@@ -18,7 +18,6 @@ const AGENT: ManagedAgent = {
   updatedAt: "2026-08-10T00:00:00.000Z",
 }
 
-/** The `/done` command the pane claimed before harnessd took it over. */
 const CLAIM: CommandClaim = {
   runtime: "claude",
   workspaceId: "ws_1",
@@ -27,7 +26,6 @@ const CLAIM: CommandClaim = {
   claimToken: "claim-secret",
 }
 
-/** The command chip as harnessd drove it: every step, then completed or failed with the reason. */
 const DONE_REQUEST = { ref: "fix-sidebar", rootStreamId: "stream_root", claimFile: "/tmp/claim.json" }
 
 const LINK: HarnessLink = {
@@ -47,7 +45,6 @@ const PANE: LocalTmuxPane = {
   paneId: "%9",
   panePid: 4242,
   cwd: "/repo/fix-sidebar",
-  // A launch the resolver can tie back to the record's runtime session.
   startCommand:
     "env THREA_RUNTIME_SESSION_ID=ccs-sidebar claude --dangerously-load-development-channels server:threa-channel",
 }
@@ -192,8 +189,6 @@ describe("doneAgent", () => {
   })
 
   test("refuses a worktree where a paneless Claude is still running, and fails the command with that reason", async () => {
-    // The reaper's veto: what `done` force-removes is a directory, and a live
-    // Claude in it is fatal whichever record asked for the wind-down.
     const { deps, recorded } = makeDoneDeps({ panes: [], claudePids: [9911] })
 
     await expect(doneAgent(DONE_REQUEST, deps)).rejects.toThrow(
@@ -291,8 +286,6 @@ describe("doneAgent", () => {
   })
 
   test("refuses a session linked to another scratchpad, failing the command that asked", async () => {
-    // Nothing stops the link from moving while `done` waits on the lock; the
-    // wind-down belongs to whoever is sitting in the scratchpad now.
     const { deps, recorded } = makeDoneDeps()
 
     await expect(doneAgent({ ...DONE_REQUEST, rootStreamId: "stream_other" }, deps)).rejects.toThrow(

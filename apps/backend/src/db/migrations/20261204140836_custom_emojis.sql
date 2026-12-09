@@ -1,5 +1,3 @@
--- Workspace-uploaded image emoji, addressed as :name:. The name is the identity
--- messages and reactions store, so it is unique per workspace and immutable.
 
 CREATE TABLE IF NOT EXISTS custom_emojis (
     id TEXT PRIMARY KEY,

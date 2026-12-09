@@ -23,14 +23,11 @@ function caret() {
   return node
 }
 
-/** Puts the selection where the drop fell, under the caret {@link FileDropCaret} drew. */
 export function focusDropPoint(editor: Editor, event: DragEvent) {
   const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })
-  // focus(0) would read as "keep the selection", so the selection is set on its own.
   if (at) editor.chain().setTextSelection(at.pos).focus().run()
 }
 
-/** Where the caret goes for a drag at `event`; none inside code, where a file lands after the block. */
 function caretAt(view: EditorView, event: DragEvent): number | null {
   const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
   if (!at || view.state.doc.resolve(at.pos).parent.type.spec.code) return null
@@ -38,11 +35,9 @@ function caretAt(view: EditorView, event: DragEvent): number | null {
 }
 
 interface FileDropCaretOptions {
-  /** Whether a drop would take the files; an editor that can't upload shows no caret. */
   takesFiles: () => boolean
 }
 
-/** Marks where files dragged over the text will land, with the caret a dragged pill shows. */
 export const FileDropCaret = Extension.create<FileDropCaretOptions>({
   name: "fileDropCaret",
   addOptions: () => ({ takesFiles: () => false }),

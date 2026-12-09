@@ -1,13 +1,3 @@
-/*
- * Post-build step: the docs search index, read from the built pages so it
- * names exactly what they render: each page, its h2/h3 headings, every API
- * operation, and every request/response field row.
- *
- * Each docs area (developers, guide) gets its own index at
- * dist/<area>/search-index.json, which the search UI fetches the first time it
- * opens (the page names it in <body data-search-index>).
- */
-
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,8 +7,6 @@ import type { SearchEntry } from "../src/lib/search"
 const distDir = fileURLToPath(new URL("../dist", import.meta.url))
 const AREAS = ["developers", "guide"]
 
-// Older dated API versions render the same operations as the current
-// reference; indexing them would list every endpoint twice.
 const isOlderReference = (docsDir: string, file: string) =>
   /^reference\/[^/]+\/index\.html$/.test(relative(docsDir, file))
 
@@ -46,9 +34,6 @@ const FIELD_SECTIONS: Record<string, { param?: string; body?: string; word: stri
   response: { body: "response", word: "response" },
 }
 
-/* A response whose data is one of these resources (it carries an `id`) names
-   its fields after it: "Field on Message" rather than the endpoint's envelope.
-   The resource is the last of these segments in the operation's path. */
 const RESOURCES: Record<string, string> = {
   messages: "Message",
   attachments: "Attachment",
@@ -75,9 +60,6 @@ interface Opened {
   section: string | null
 }
 
-/* Collects the text of the element each handler is attached to, delivering it
-   once the element closes. The element itself is only readable while its start
-   tag is being handled, so its attributes are copied then. */
 function captureText(onDone: (text: string, el: Opened) => void) {
   let buf = ""
   return {

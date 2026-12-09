@@ -68,8 +68,6 @@ test("a runtime session id that is not a safe filename is refused, never sanitiz
 })
 
 test("an ambiguous or unreadable profile resolves to nothing-destructive, never to the default", () => {
-  // The default commits, pushes and reclaims, so failing open to it escalates
-  // "I do not know" into the most destructive policy there is.
   const base = {
     instanceId: "cc-a",
     worktree: "/repo/threa.x",

@@ -10,11 +10,6 @@ import { createRateLimiters } from "./middleware/rate-limit"
 
 type CapturedLog = Record<string, unknown>
 
-/**
- * The app logs through the process-wide logger, so the assertion has to come
- * off a real destination attached to it. Records are filtered by message, since
- * every other log in the run lands here too.
- */
 function captureLogs(): CapturedLog[] {
   const records: CapturedLog[] = []
   addLogDestination({
@@ -71,8 +66,6 @@ describe("request logging", () => {
 
     await get(app, "/api/v1/workspaces/ws_01WORKSPACE/streams/stream_01ABCDEF?include=members")
 
-    // Ids and the query string would make every message unique, so 600
-    // identical denials would group into 600 buckets instead of one.
     const denial = records.find((record) => (record.msg as string)?.endsWith("403"))
     expect(denial).toEqual(expectedRequestLog(403, 30))
   })
@@ -155,7 +148,6 @@ describe("push diagnostic requests", () => {
     }
   }
 
-  /** The receipt route and test poll as routes.ts mounts them, under the real limiters and error policy. */
   function pushApp(globalMax: number, reporter: AnalyticsReporter) {
     const app = createApp({ corsAllowedOrigins: [SECRETS.origin], isProduction: false })
     const limits = createRateLimiters({ globalMax, authMax: 100 })
@@ -177,7 +169,6 @@ describe("push diagnostic requests", () => {
     return app
   }
 
-  /** A raw HTTP/1.1 request, so the request target can be absolute-form. Resolves to the status code. */
   function send(port: number, method: string, target: string, body = ""): Promise<number> {
     return new Promise((resolve, reject) => {
       const socket = connect(port, "127.0.0.1", () => {
@@ -197,7 +188,6 @@ describe("push diagnostic requests", () => {
           ].join("\r\n")
         )
       })
-      // Resolve on the status line: Bun does not always close a Connection: close socket after a 404.
       let response = ""
       socket.on("data", (chunk) => {
         response += chunk.toString()
@@ -284,7 +274,6 @@ describe("push diagnostic requests", () => {
         testProgress: await send(port, "GET", `/api/workspaces/${WORKSPACE}/push/test/push_test_01SECRETTEST`),
         rateLimited: 0,
       }
-      // The three receipts above count toward the route's 240 per minute too.
       for (let i = 0; i < 237; i++)
         await send(port, "POST", receiptPath, JSON.stringify({ token: TOKEN, stage: "received" }))
       result.rateLimited = await send(port, "POST", receiptPath, JSON.stringify({ token: TOKEN, stage: "received" }))

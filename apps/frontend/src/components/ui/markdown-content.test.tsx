@@ -13,10 +13,6 @@ import * as touchCapableModule from "@/hooks/use-touch-capable"
 import { LONG_PRESS_THRESHOLD_MS } from "@/hooks/use-long-press"
 import { MarkdownContent, AttachmentProvider } from "./markdown-content"
 
-// MarkdownLink intercepts same-origin links through useNavigate, which requires
-// a Router context. Wrap every render with MemoryRouter so existing tests
-// continue to exercise the real component tree. rerender is wrapped too so
-// the memoization test stays a true rerender of the same root.
 const render = (ui: ReactElement) => {
   const result = rtlRender(<MemoryRouter>{ui}</MemoryRouter>)
   return {
@@ -114,7 +110,6 @@ describe("MarkdownContent", () => {
     it("should not render raw HTML", () => {
       render(<MarkdownContent content="<script>alert('xss')</script>" />)
       expect(document.querySelector("script")).not.toBeInTheDocument()
-      // The text content should be visible but not executed
       expect(screen.queryByText(/alert/)).toBeInTheDocument()
     })
 
@@ -134,11 +129,6 @@ describe("MarkdownContent", () => {
   })
 
   describe("embedded HTML (allowHtml)", () => {
-    // What third-party HTML could use to run code, load remote content, restyle
-    // the app, clobber globals, or pose as a Threa pointer. Tag and attribute
-    // checks skip KaTeX output, which styles its own spans and draws with
-    // svg/MathML; links are checked everywhere. The <kbd> marker proves the HTML
-    // was parsed at all, so a payload escaped to text cannot pass vacuously.
     const exposure = (container: HTMLElement) => {
       const outsideKatex = (selector: string) =>
         [...container.querySelectorAll(selector)].filter((el) => !el.closest(".katex"))
@@ -232,8 +222,6 @@ describe("MarkdownContent", () => {
   })
 
   describe("math", () => {
-    // KaTeX round-trips the source into a MathML <annotation>, so this reads the
-    // TeX the renderer actually parsed rather than its glyph layout.
     const renderedTex = (container: HTMLElement) =>
       [...container.querySelectorAll("annotation[encoding='application/x-tex']")].map((node) => node.textContent)
 
@@ -241,7 +229,6 @@ describe("MarkdownContent", () => {
       const { container } = render(<MarkdownContent content={"Euler: $e^{i\\pi} + 1 = 0$ nice"} />)
       expect(renderedTex(container)).toEqual(["e^{i\\pi} + 1 = 0"])
       expect(container.querySelector(".katex-display")).toBeNull()
-      // The sentence around the equation has to survive the text-node splice.
       expect(container.textContent).toContain("Euler:")
       expect(container.textContent).toContain("nice")
     })

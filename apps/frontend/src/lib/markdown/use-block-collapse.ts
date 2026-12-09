@@ -10,33 +10,18 @@ import { setBlockCollapse, useBlockCollapseStore } from "./collapse-cache"
 
 export interface BlockCollapseState {
   collapsed: boolean
-  /** True when a MarkdownBlockProvider is mounted so toggles can be persisted. */
   canToggle: boolean
   toggle: () => void
 }
 
 interface UseBlockCollapseOptions {
   kind: MarkdownBlockKind
-  /**
-   * Distinguishes otherwise-identical content within a single kind
-   * (code uses `language`, quote-replies use `${streamId}/${messageId}`).
-   * Defaults to `kind` when a block type has no secondary axis.
-   */
   hashNamespace?: string
   content: string
-  /** Whether the block is long enough to show fold chrome. */
   collapsible: boolean
-  /** Initial state when there is no persisted per-message override. */
   defaultCollapsed?: boolean
 }
 
-/**
- * Shared collapse-state hook for collapsible markdown blocks. Persists
- * toggles per `(messageId, kind, contentHash)` in IDB so choices survive
- * reloads without leaking between messages. Reads are synchronous via the
- * shared `collapse-cache` so the first paint already reflects the persisted
- * state — preventing the timeline from resizing rows after mount.
- */
 export function useBlockCollapse({
   kind,
   hashNamespace = kind,
@@ -48,9 +33,6 @@ export function useBlockCollapse({
   const nested = useIsInsideCollapsibleBlock()
 
   const collapseKey = useMemo(() => {
-    // No key — and therefore no fold chrome — when there is nothing to persist
-    // to (standalone preview), when nested inside another foldable block, or
-    // when the block is too short to be worth collapsing.
     if (!messageContext || nested || !collapsible) return null
     return composeBlockCollapseKey(messageContext.messageId, kind, hashMarkdownBlock(content, hashNamespace))
   }, [messageContext, nested, collapsible, kind, hashNamespace, content])

@@ -34,12 +34,6 @@ export function deriveSessionStatus(events: StreamEvent[]): {
   completedPayload: AgentSessionCompletedPayload | null
   failedPayload: AgentSessionFailedPayload | null
   interruptedPayload: AgentSessionInterruptedPayload | null
-  /**
-   * EVERY interrupted payload, oldest first. The status line only needs the
-   * latest, but a retry resets its step rows' effects, so each attempt's
-   * interrupted event is the only surviving record of what THAT attempt wrote.
-   * Keeping just the last one loses every write before the final retry.
-   */
   interruptedPayloads: AgentSessionInterruptedPayload[]
   deletedPayload: AgentSessionDeletedPayload | null
 } {
@@ -66,7 +60,6 @@ export function deriveSessionStatus(events: StreamEvent[]): {
         failedPayload = event.payload as AgentSessionFailedPayload
         break
       case "agent_session:interrupted":
-        // Last one wins — a later attempt's interrupt supersedes the prior.
         interruptedPayload = event.payload as AgentSessionInterruptedPayload
         interruptedPayloads.push(interruptedPayload)
         break
@@ -76,11 +69,6 @@ export function deriveSessionStatus(events: StreamEvent[]): {
     }
   }
 
-  // Precedence, terminal first: deleted (superseding) › completed › failed. A
-  // terminal event always wins over `interrupted`, which is non-terminal — a
-  // retryable attempt emits it, then the retry's own completed/failed supersedes
-  // it. With only started + interrupted present (mid-retry, incl. after a refresh)
-  // the session reads as "retrying"; a bare started with none of these is "running".
   let status: SessionStatus
   if (deletedPayload) {
     status = "deleted"
@@ -112,7 +100,6 @@ export function formatCount(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? "" : "s"}`
 }
 
-/** What a settled session reports about itself; a failed run's duration is its start-to-failure span. */
 export function sessionTotals({ startedPayload, completedPayload, failedPayload }: DerivedSession): {
   steps: number
   durationMs: number | null
@@ -139,12 +126,6 @@ export function buildSessionStatusConfig(
     markerEffectCount,
   }: {
     live?: ActiveAgentSession
-    /**
-     * Layer-0 markers: a mutating tool declared nothing, so the effect is a bare
-     * `{ kind }` with nothing to name, diff or link. They ride the meta line as a
-     * count rather than the grid, and the meta line is a single truncating line,
-     * so this costs no height (INV-21).
-     */
     markerEffectCount: number
   }
 ): StatusConfig {
@@ -234,15 +215,6 @@ export function buildSessionStatusConfig(
       }
     }
     case "retrying": {
-      // Non-terminal: a turn attempt failed and the queue is retrying the same
-      // session. Amber (not the red terminal-fail) and a spinner, so it reads as
-      // "in progress, hang on" rather than "done, broken". A retry restarts its
-      // step counter from 1 (SessionTrace is fresh per attempt), so once it's
-      // actively progressing (live > 0) we follow the live count — it moves every
-      // step and never reads as a hang, even for a retry that re-walks many steps.
-      // During backoff the live rail reports 0 (the synthetic started-event entry),
-      // so we fall back to the interrupted payload's snapshot (steps reached before
-      // the failure) rather than showing 0.
       const liveSteps = live?.stepCount ?? 0
       const steps = liveSteps > 0 ? liveSteps : (interruptedPayload?.stepCount ?? 0)
       const parts: string[] = []
@@ -276,10 +248,6 @@ export function buildSessionStatusConfig(
       const personaName = startedPayload?.personaName ?? "Agent"
       const stepCount = live?.stepCount ?? 0
       const messageCount = live?.messageCount ?? 0
-      // Note: liveSubstep is intentionally NOT joined into the meta string — the
-      // render function promotes it into its own row with a live-pulse dot and
-      // italic foreground weight, so it stands out as "what is happening right now"
-      // instead of being buried among static counts.
       const parts: string[] = []
       if (rerunReasonLabel) {
         parts.push(rerunReasonLabel)
@@ -335,13 +303,6 @@ export function isLiveSessionStatus(status: SessionStatus): boolean {
   return status === "running" || status === "retrying"
 }
 
-/**
- * Lifecycle payloads are the authority once a session settles or retries: they
- * survive a reload and carry each retry attempt's writes, which the step rows
- * lose (`upsertStep`'s ON CONFLICT resets `effects`). Grid membership is decided
- * by shape: a bare `{ kind }` marker only earns a count, anything with a target
- * or diff is a row.
- */
 export function sessionEffectsFor(derived: DerivedSession): {
   described: AgentToolEffect[]
   markerCount: number

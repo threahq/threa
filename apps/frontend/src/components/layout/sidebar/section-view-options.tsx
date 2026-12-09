@@ -30,17 +30,12 @@ import type { SettingId } from "@/components/settings/settings-registry"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { SidebarDropdownMenu } from "./sidebar-actions"
 
-/** A section's view options and what it offers. */
 export interface SectionViewOptions {
-  /** Current row filter; `undefined` when the section offers no filter (Inbox). */
   filter?: SidebarSectionFilter
-  /** Current row order; `null` is the legacy mixed order ("Default"). */
   order: SidebarSectionOrder | null
-  /** The orders on offer, default first. */
   orderOptions: readonly (SidebarSectionOrder | null)[]
   reverse: boolean
   onChange: (change: SectionViewChange) => void
-  /** The setting that governs how this section behaves, linked at the foot of the options. */
   settings?: SectionSettingsLink
 }
 
@@ -49,14 +44,12 @@ export interface SectionSettingsLink {
   setting: SettingId
 }
 
-/** One option change; set fields are the ones that changed. */
 export interface SectionViewChange {
   filter?: SidebarSectionFilter
   order?: SidebarSectionOrder | null
   reverse?: boolean
 }
 
-/** Each order's label and its icon in the natural and the reversed direction. */
 const ORDERS: Record<SidebarSectionOrder | "default", { label: string; icon: LucideIcon; reversedIcon: LucideIcon }> = {
   default: { label: "Default", icon: ArrowDownWideNarrow, reversedIcon: ArrowUpWideNarrow },
   arrival: { label: "Arrival", icon: ArrowDown01, reversedIcon: ArrowDown10 },
@@ -70,7 +63,6 @@ const FILTERS: Record<SidebarSectionFilter, { label: string; icon: LucideIcon }>
   unread: { label: "Unread", icon: CircleDot },
 }
 
-/** Any option away from the section's default, which tints the opener. */
 export function sectionViewCustomized(options: SectionViewOptions): boolean {
   return options.filter === "unread" || options.reverse || options.order !== (options.orderOptions[0] ?? null)
 }
@@ -98,10 +90,6 @@ function filterRows(options: SectionViewOptions): ViewRow[] {
   }))
 }
 
-/**
- * The sort rows. Picking another order starts it in its natural direction;
- * picking the current one again flips it, and its icon shows which way it runs.
- */
 function sortRows(options: SectionViewOptions): ViewRow[] {
   return options.orderOptions.map((order) => {
     const { label, icon, reversedIcon } = ORDERS[order ?? "default"]
@@ -126,7 +114,6 @@ interface SectionViewMenuProps {
   trigger: ComponentProps<typeof SidebarDropdownMenu>["trigger"]
 }
 
-/** Desktop: the options as a dropdown off the section header. */
 export function SectionViewMenu({ label, options, open, onOpenChange, trigger }: SectionViewMenuProps) {
   const filters = filterRows(options)
   return (
@@ -145,7 +132,6 @@ export function SectionViewMenu({ label, options, open, onOpenChange, trigger }:
   )
 }
 
-/** Rendered inside the open menu only, so the sidebar never subscribes to the settings url. */
 function MenuSettingsItem({ link }: { link: SectionSettingsLink }) {
   const href = useSettingHref(link.setting)
   if (!href) return null
@@ -174,7 +160,6 @@ function MenuGroup({ title, rows }: { title: string; rows: ViewRow[] }) {
           role="menuitemradio"
           aria-checked={row.checked}
           aria-label={rowName(row)}
-          // Keep the menu open so the list behind it visibly re-sorts.
           onSelect={(event) => {
             event.preventDefault()
             row.onSelect()
@@ -196,7 +181,6 @@ interface SectionViewDrawerProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** Mobile: the same options as a bottom sheet with full-width rows. */
 export function SectionViewDrawer({ label, options, open, onOpenChange }: SectionViewDrawerProps) {
   const descriptionId = useId()
   const filters = filterRows(options)

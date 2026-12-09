@@ -130,8 +130,6 @@ describe("LabelAssignmentService.assign — message resource", () => {
     const result = await service.assign(messageAssignParams)
 
     expect(result).toMatchObject({ resourceType: LabelableResourceTypes.MESSAGE, resourceId: "msg_1" })
-    // The message inherits its stream's access — the gate resolves the stream id
-    // and reuses the stream-access predicate, not a message-specific one.
     expect(access).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, USER_ID, ["stream_9"])
     expect(outboxSpy).toHaveBeenCalledWith(
       expect.anything(),

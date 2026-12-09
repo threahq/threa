@@ -81,9 +81,6 @@ describe("SidebarFooter", () => {
 
     vi.spyOn(inputModeModule, "useInputMode").mockImplementation(() => (isTouch.value ? "touch" : "mouse"))
 
-    // The footer mounts useStatusAutoExpiry and useNotificationPauseAutoExpiry,
-    // which resolve their mutations through the services context the unit
-    // harness doesn't provide.
     vi.spyOn(useWorkspacesModule, "useClearStatus").mockReturnValue({
       mutate: vi.fn(),
     } as unknown as ReturnType<typeof useWorkspacesModule.useClearStatus>)
@@ -141,7 +138,6 @@ describe("SidebarFooter", () => {
 
     await user.click(screen.getByRole("button", { name: "New" }))
 
-    // The provided scratchpad flavors plus the appended channel creator.
     expect(screen.getByText("New Scratchpad")).toBeInTheDocument()
     expect(screen.getByText("New Quick Note")).toBeInTheDocument()
     expect(screen.queryByText("New Doc")).not.toBeInTheDocument()

@@ -1,15 +1,3 @@
--- OAuth 2.0 device authorization grant (RFC 8628) requests from `threa-bot
--- connect`: a runtime that has no credentials yet asks for a pair of codes, the
--- user approves in the browser (which mints the bot key against the
--- workspace's region), and the runtime polls the token endpoint for the result. Global (control-plane) because the device does
--- not know the workspace, hence the region, until approval.
---
--- `device_code_hash` is the SHA-256 of the secret the device holds; `user_code`
--- is the short code the user types, unique only while pending (partial index).
--- `api_key` is the minted bot key, held in plaintext between approval and the
--- single claim that hands it to the device, then nulled; every row expires
--- within minutes either way. `status` is TEXT validated in code (INV-3):
--- 'pending' | 'approved' | 'claimed' | 'denied'.
 
 CREATE TABLE bot_connect_requests (
     id                         TEXT PRIMARY KEY,

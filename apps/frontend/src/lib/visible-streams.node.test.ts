@@ -42,9 +42,8 @@ describe("createVisibleStreamRegistry", () => {
     await flushMicrotasks()
     published.length = 0
 
-    // Panel swap: unregister + register within one render pass.
     release()
-    release() // double release must not underflow another registration's count
+    release()
     registry.register(["stream_b"])
     await flushMicrotasks()
 

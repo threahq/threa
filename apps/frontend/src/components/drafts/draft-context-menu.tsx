@@ -6,12 +6,6 @@ import { ActionDropdownItems } from "@/components/actions/action-dropdown-items"
 import { groupVisibleActions } from "@/components/actions/action-model"
 import { type DraftActionContext, getVisibleDraftActions } from "./draft-actions"
 
-/**
- * Desktop dropdown for a drafts-explorer row — the drafts-side twin of
- * `MessageContextMenu`, rendering `draftActions` through the same
- * `ActionDropdownItems` body so wording, grouping and keyboard behavior match
- * the message surfaces.
- */
 export function DraftContextMenu({ context, label }: { context: DraftActionContext; label: string }) {
   const [open, setOpen] = useState(false)
   const actions = getVisibleDraftActions(context)

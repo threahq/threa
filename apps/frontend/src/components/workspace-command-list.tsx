@@ -9,11 +9,6 @@ interface WorkspaceCommandListProviderProps {
   children: ReactNode
 }
 
-/**
- * Provides the registered slash commands for rendering, so "/foo" in message
- * text is only styled as a command chip when `foo` is a real command, and a
- * command's own flags (`/model`) render as its arguments.
- */
 export function WorkspaceCommandListProvider({ workspaceId, children }: WorkspaceCommandListProviderProps) {
   const metadata = useWorkspaceMetadata(workspaceId)
   const { streamId } = useParams<{ streamId: string }>()

@@ -26,7 +26,6 @@ const SELECT_FIELDS = `id, device_code_hash, user_code, client_id, status, reque
   approved_by_workos_user_id, api_key, created_at, expires_at, approved_at, claimed_at`
 
 export const BotConnectRepository = {
-  /** False when the user code collides with another pending request (the caller mints a new one). */
   async insert(
     db: Querier,
     row: {
@@ -64,11 +63,6 @@ export const BotConnectRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * pending → approved, only while still pending and unexpired (INV-20: the
-   * status predicate is the guard, so two approvals cannot both win). The
-   * device gets five more minutes to collect the result.
-   */
   async approve(
     db: Querier,
     params: {
@@ -114,12 +108,6 @@ export const BotConnectRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * approved → claimed (INV-20: the status predicate is the guard). The key
-   * stays on the row for a short replay window so a device whose token
-   * response was lost in flight can poll once more with the same device code;
-   * `clearClaimedKeys` and the observing poll null it after that.
-   */
   async claim(db: Querier, id: string): Promise<BotConnectRequestRow | null> {
     const result = await db.query<BotConnectRequestRow>(
       `UPDATE bot_connect_requests
@@ -131,7 +119,6 @@ export const BotConnectRepository = {
     return result.rows[0] ?? null
   },
 
-  /** Most recent request for a user code, whatever its status (approval idempotency). */
   async findLatestByUserCode(db: Querier, userCode: string): Promise<BotConnectRequestRow | null> {
     const result = await db.query<BotConnectRequestRow>(
       `SELECT ${SELECT_FIELDS} FROM bot_connect_requests WHERE user_code = $1 ORDER BY created_at DESC LIMIT 1`,
@@ -140,12 +127,10 @@ export const BotConnectRepository = {
     return result.rows[0] ?? null
   },
 
-  /** A request past its use keeps nothing: the key it may hold is dropped the moment that is observed. */
   async clearKey(db: Querier, id: string): Promise<void> {
     await db.query(`UPDATE bot_connect_requests SET api_key = NULL WHERE id = $1`, [id])
   },
 
-  /** Sweeper: drop expired rows, and the keys of claimed rows whose replay window has passed. */
   async purgeExpired(db: Querier, replayWindowMs: number): Promise<void> {
     await db.query(`DELETE FROM bot_connect_requests WHERE expires_at < NOW()`)
     await db.query(

@@ -51,7 +51,6 @@ export interface BroadcastHandlerConfig {
   baseBackoffMs?: number
 }
 
-/** Per-event routing computed once per batch: delivery groups + assigned sync id. */
 interface RoutedEvent {
   groups: string[] | null
   syncId?: bigint
@@ -59,7 +58,7 @@ interface RoutedEvent {
 
 const DEFAULT_CONFIG = {
   batchSize: 100,
-  debounceMs: 10, // Low debounce for real-time responsiveness
+  debounceMs: 10,
   maxWaitMs: 50,
   lockDurationMs: 10_000,
   refreshIntervalMs: 5_000,
@@ -67,29 +66,11 @@ const DEFAULT_CONFIG = {
   baseBackoffMs: 1_000,
 }
 
-/**
- * Handler that broadcasts outbox events to Socket.io rooms.
- *
- * Stream-scoped events (messages, reactions) are broadcast to stream rooms: `ws:${workspaceId}:stream:${streamId}`
- * Workspace-scoped events are broadcast to workspace rooms: `ws:${workspaceId}`
- * Permission-scoped events are broadcast to permission rooms: `ws:${workspaceId}:permission:${slug}`
- * User-scoped events (activity) are broadcast to user rooms: `ws:${workspaceId}:user:${userId}`
- * Author-scoped events (commands, read state) are broadcast to user rooms: `ws:${workspaceId}:user:${authorId}`
- *
- * User rooms eliminate DB queries during broadcast — the workosUserId→userId mapping
- * is resolved once at socket connect time, not per-event.
- *
- * Uses time-based cursor locking for exclusive access without
- * holding database connections during processing.
- */
 export class BroadcastHandler implements OutboxHandler {
   readonly listenerId = "broadcast"
 
   private readonly db: Pool
   private readonly io: Server
-  // Resolved once at construction so `dispatchBotEvent` stays a pure
-  // emit-to-room call and `BroadcastHandler` doesn't reach into the
-  // server for a feature-specific namespace name on every event.
   private readonly botNamespace: Namespace
   private readonly cursorLock: CursorLock
   private readonly debouncer: DebounceWithMaxWait
@@ -138,10 +119,6 @@ export class BroadcastHandler implements OutboxHandler {
 
       outboxBatchSize.observe(events.length)
 
-      // Sequence the whole batch into the sync log BEFORE any emit: the log
-      // entry is the durable record, the socket emit is best-effort delivery.
-      // A failure here retries the batch via the cursor; appendForWorkspace is
-      // idempotent, so retried events keep their already-assigned sync ids.
       let routed: Map<bigint, RoutedEvent>
       try {
         routed = await this.sequenceEvents(events)
@@ -158,9 +135,6 @@ export class BroadcastHandler implements OutboxHandler {
           this.broadcastEvent(event, routed.get(event.id))
           outboxDispatchLagSeconds.observe(Math.max(0, (Date.now() - event.createdAt.getTime()) / 1000))
           outboxEventsEmitted.inc({ event_type: event.eventType })
-          // After the normal per-event emit, fan out any pointer-invalidated
-          // hints so clients subscribed to target streams refresh their
-          // hydrated pointer content (see features/messaging/sharing, D7).
           await invalidatePointersForEvent(event, this.db, this.io)
           await evictRevokedRoomsForEvent(event, this.db, this.io)
           seen.push(event.id)
@@ -181,13 +155,6 @@ export class BroadcastHandler implements OutboxHandler {
     })
   }
 
-  /**
-   * Resolves every event's delivery groups once and appends client-routed
-   * events to their workspace's sync log, in outbox-visibility order.
-   * Bot-scoped events (groups === null) and `SYNC_LOG_EXCLUDED_EVENT_TYPES` stay off
-   * the log; events with no resolvable audience (groups === []) are logged by
-   * the resolver and dropped.
-   */
   private async sequenceEvents(events: OutboxEvent[]): Promise<Map<bigint, RoutedEvent>> {
     const routed = new Map<bigint, RoutedEvent>()
     const byWorkspace = new Map<string, SyncLogEntryInput[]>()
@@ -197,8 +164,6 @@ export class BroadcastHandler implements OutboxHandler {
       if (groups === null || groups.length === 0 || SYNC_LOG_EXCLUDED_EVENT_TYPES.has(event.eventType)) {
         continue
       }
-      // The log is workspace-sharded; an event without a workspace can't be
-      // sequenced (and no client room would ever receive it anyway).
       const { workspaceId } = event.payload
       if (typeof workspaceId !== "string" || workspaceId.length === 0) {
         continue
@@ -225,11 +190,6 @@ export class BroadcastHandler implements OutboxHandler {
     return routed
   }
 
-  /**
-   * Moves a member's sockets into the permission rooms of their current role.
-   * The role is re-read rather than taken from the payload: a profile write that
-   * read the user before a demotion committed can be dispatched after it.
-   */
   private async syncRoleRooms(event: OutboxEvent): Promise<void> {
     if (isOutboxEventType(event, "workspace_user:updated")) {
       const { workspaceId, user } = event.payload as WorkspaceUserUpdatedOutboxPayload
@@ -243,13 +203,8 @@ export class BroadcastHandler implements OutboxHandler {
   }
 
   private broadcastEvent(event: OutboxEvent, routedEvent: RoutedEvent | undefined): void {
-    // Explicit undefined check, not `??`: bot-scoped events carry groups ===
-    // null, which must pass through without re-resolving routing.
     const groups = routedEvent !== undefined ? routedEvent.groups : resolveDeliveryGroups(event)
 
-    // Bot-scoped events ride the `/bot` namespace and use bot/instance/session
-    // rooms so siblings on the same bot can stop racing each other (claimed,
-    // cancelled) and steered work reaches exactly one instance/session.
     if (groups === null) {
       this.dispatchBotEvent(event)
       return
@@ -261,11 +216,6 @@ export class BroadcastHandler implements OutboxHandler {
       this.io.of(CALLS_NAMESPACE).to(callRoom(payload.callId)).emit(event.eventType, event.payload)
     }
 
-    // A new delegation additionally nudges every connected runtime in the
-    // workspace (roadmap 5.4: push delivery; polling is the headless
-    // fallback). Workspace-wide, not a bot room: delegations are claimable by
-    // any key with stream access, and the claim CAS keeps the fan-out race
-    // safe — one claimer wins, the rest get 409.
     if (isOutboxEventType(event, "stream:delegation_created")) {
       const payload = event.payload as StreamDelegationCreatedOutboxPayload
       const created = payload.event.payload as { delegationId?: string; title?: string }
@@ -289,10 +239,6 @@ export class BroadcastHandler implements OutboxHandler {
       }
     }
 
-    // An approved access request that carries a delegation re-emits the same
-    // workspace-wide nudge (F3): the runtime that filed the request — now
-    // granted — retries its claim. Fan-out is race-safe by design (the claim CAS
-    // handles staleness), so we do NOT re-check the delegation's status here.
     if (isOutboxEventType(event, "stream:bot_access_status_changed")) {
       const payload = event.payload as StreamBotAccessStatusChangedOutboxPayload
       const changed = payload.event.payload as {
@@ -300,7 +246,6 @@ export class BroadcastHandler implements OutboxHandler {
         delegationId?: string
         delegationTitle?: string
       }
-      // Gate on delegationId only — the runner claims by id; title is display.
       if (changed.status === "approved" && changed.delegationId) {
         this.botNamespace.to(`bot:${payload.workspaceId}`).emit("delegation:available", {
           workspaceId: payload.workspaceId,
@@ -312,18 +257,6 @@ export class BroadcastHandler implements OutboxHandler {
     }
   }
 
-  /**
-   * Routes bot-scoped outbox events to the `/bot` namespace. Picks the
-   * narrowest room a payload supports so steered work reaches exactly one
-   * runtime and broadcast events still reach every racing sibling.
-   *
-   * Room scheme (set up by the `/bot` namespace handler on connect):
-   *   bot:{workspaceId}                                          — workspace-wide
-   *   bot:{workspaceId}:bot:{botId}                              — every instance of one bot
-   *   bot:{workspaceId}:bot:{botId}:instance:{instanceId}        — one instance
-   *   bot:{workspaceId}:bot:{botId}:session:{runtimeSessionId}   — one Pi-local session
-   *   bot:{workspaceId}:bot:{botId}:supervisor                   — read-only local supervisors
-   */
   private dispatchBotEvent(event: OutboxEvent): void {
     const { workspaceId } = event.payload
     const botNs = this.botNamespace
@@ -331,11 +264,6 @@ export class BroadcastHandler implements OutboxHandler {
     if (isOutboxEventType(event, "bot_invocation:available")) {
       const payload = event.payload as BotInvocationAvailableOutboxPayload
       if (payload.targetRuntimeSessionId) {
-        // The supervisor room too: a local supervisor that suspended this
-        // session while it idled has no other signal that work arrived for it,
-        // and the session it would revive is exactly the one that cannot hear
-        // this event. Session-targeted only — an untargeted invocation names no
-        // session for a supervisor to act on.
         botNs
           .to(`bot:${workspaceId}:bot:${payload.botId}:session:${payload.targetRuntimeSessionId}`)
           .to(`bot:${workspaceId}:bot:${payload.botId}:supervisor`)
@@ -392,16 +320,12 @@ export class BroadcastHandler implements OutboxHandler {
 
     if (isOutboxEventType(event, "bot_invocation:claimed")) {
       const payload = event.payload as BotInvocationClaimedOutboxPayload
-      // Tell every sibling on this bot to stop racing — the winner already
-      // owns the row in Postgres, so an extra emit to the winner is harmless.
       botNs.to(`bot:${workspaceId}:bot:${payload.botId}`).emit(event.eventType, payload)
       return
     }
 
     if (isOutboxEventType(event, "bot:active_actor_changed")) {
       const payload = event.payload as BotActiveActorChangedOutboxPayload
-      // `affectedBotIds` covers the displaced and the new bot (when either is
-      // a bot). Empty array = persona<->persona swap with no bots to notify.
       for (const botId of payload.affectedBotIds) {
         botNs.to(`bot:${workspaceId}:bot:${botId}`).emit(event.eventType, payload)
       }
@@ -410,8 +334,6 @@ export class BroadcastHandler implements OutboxHandler {
 
     if (isOutboxEventType(event, "bot:e2e_grant")) {
       const payload = event.payload as BotE2eGrantOutboxPayload
-      // Every instance of the granted bot: which of them mints a key for the
-      // stream is the runtime's key policy to decide, not routing's.
       botNs.to(`bot:${workspaceId}:bot:${payload.botId}`).emit(event.eventType, payload)
       return
     }
@@ -438,8 +360,6 @@ export class BroadcastHandler implements OutboxHandler {
 
     if (isOutboxEventType(event, "bot:session_archived")) {
       const payload = event.payload as BotSessionArchivedOutboxPayload
-      // Narrow session room first (the link identifies one session); instance
-      // room as fallback for runtimes that registered without a session id.
       botNs
         .to(`bot:${workspaceId}:bot:${payload.botId}:session:${payload.runtimeSessionId}`)
         .to(`bot:${workspaceId}:bot:${payload.botId}:instance:${payload.instanceId}`)
@@ -449,9 +369,6 @@ export class BroadcastHandler implements OutboxHandler {
 
     if (isOutboxEventType(event, "bot:session_restored")) {
       const payload = event.payload as BotSessionRestoredOutboxPayload
-      // Live runtimes get the narrow session/instance push. A side-effect-free
-      // supervisor room wakes dormant local runtimes without registering fake
-      // presence for each archived session.
       botNs
         .to(`bot:${workspaceId}:bot:${payload.botId}:session:${payload.runtimeSessionId}`)
         .to(`bot:${workspaceId}:bot:${payload.botId}:instance:${payload.instanceId}`)
@@ -460,10 +377,6 @@ export class BroadcastHandler implements OutboxHandler {
       return
     }
 
-    // Should be unreachable — every BotScopedEventType must have a routing
-    // branch above. If we hit this it means someone added an event type to
-    // BOT_SCOPED_EVENTS without wiring the dispatcher, and the event would
-    // silently disappear instead of reaching connected runtimes.
     logger.warn({ eventType: event.eventType }, "dispatchBotEvent: unhandled bot-scoped event type")
   }
 }

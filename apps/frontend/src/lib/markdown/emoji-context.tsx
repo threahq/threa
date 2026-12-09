@@ -19,10 +19,6 @@ interface EmojiProviderProps {
   children: ReactNode
 }
 
-/**
- * Provider that supplies emoji lookup for rendering.
- * Wraps markdown content to enable :shortcode: → emoji conversion.
- */
 export function EmojiProvider({ emojis, children }: EmojiProviderProps) {
   const value = useMemo<EmojiContextValue>(() => {
     const index = buildShortcodeIndex(emojis)
@@ -36,10 +32,6 @@ export function EmojiProvider({ emojis, children }: EmojiProviderProps) {
   return <EmojiContext.Provider value={value}>{children}</EmojiContext.Provider>
 }
 
-/**
- * Hook to get emoji lookup function.
- * Returns null converter if not within EmojiProvider (shortcodes stay as-is).
- */
 export function useEmojiLookup(): ToEmoji {
   const context = useContext(EmojiContext)
   if (!context) {
@@ -50,7 +42,6 @@ export function useEmojiLookup(): ToEmoji {
 
 const NO_ENTRY: GetEmoji = () => undefined
 
-/** Full emoji entry by shortcode; resolves nothing outside an EmojiProvider. */
 export function useEmojiEntryLookup(): GetEmoji {
   return useContext(EmojiContext)?.getEmoji ?? NO_ENTRY
 }

@@ -99,9 +99,6 @@ describe("resolveActiveArg", () => {
   })
 
   it("never offers an override the runtime advertised no options for", () => {
-    // What production actually sends while a runtime advertises no per-runtime
-    // lists: `/model` and `/thinking` exist as arguments (the parser takes them)
-    // but carry nothing to pick, so offering them opens an empty popover.
     const bare: CommandArgumentInfo[] = [
       { name: "runtime", suggestions: [{ value: "claude" }, { value: "pi" }] },
       { name: "/model", description: "Model for the spawned session" },
@@ -127,8 +124,6 @@ describe("resolveActiveArg", () => {
 
 describe("filterArgSuggestions", () => {
   it("matches on the human label, ranking it above fuzzy tail matches", () => {
-    // "opus" is also an in-order subsequence of "anthropic/claude-sonnet-4",
-    // so the fuzzy tier admits it — but only below the substring match.
     const values = filterArgSuggestions(MODEL_SUGGESTIONS, "opus").map((s) => s.value)
     expect(values[0]).toBe("anthropic/claude-opus-4")
     expect(values).toContain("anthropic/claude-sonnet-4")
@@ -169,7 +164,6 @@ describe("resolveArgSession", () => {
 
   it("reopens for a flag the caret returns to after a prompt is typed", () => {
     const editor = openWith("spawn", " claude /model opus write me a haiku")
-    // Back to the end of the model already chosen, to correct it.
     editor.commands.setTextSelection(
       editor.state.doc.firstChild!.firstChild!.nodeSize + 1 + " claude /model opus".length
     )

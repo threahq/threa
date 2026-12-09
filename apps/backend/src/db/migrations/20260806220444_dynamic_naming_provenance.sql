@@ -1,4 +1,3 @@
--- Add title provenance and monotonic revisions for rollout-safe naming writes.
 ALTER TABLE streams
   ADD COLUMN display_name_source TEXT,
   ADD COLUMN display_name_revision INTEGER NOT NULL DEFAULT 0,
@@ -23,8 +22,6 @@ UPDATE conversations
 SET topic_summary_source = 'legacy'
 WHERE topic_summary IS NOT NULL;
 
--- Sealed E2E titles are authoritative. Remove the historical plaintext copy
--- after provenance is captured so no later projection can expose it.
 UPDATE streams s
 SET display_name = NULL
 WHERE EXISTS (
@@ -34,10 +31,6 @@ WHERE EXISTS (
     AND e.name_ciphertext IS NOT NULL
 );
 
--- One rollout-window compatibility fence: a pre-migration replica updates only
--- the old title column. Conservatively classify such writes as explicit and
--- advance the revision; new writers advance the revision themselves and pass
--- through unchanged. PR8 removes these after fleet soak.
 CREATE FUNCTION preserve_legacy_stream_title_intent() RETURNS TRIGGER AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -80,10 +73,6 @@ CREATE TRIGGER preserve_legacy_conversation_title_intent_trigger
 BEFORE INSERT OR UPDATE OF topic_summary ON conversations
 FOR EACH ROW EXECUTE FUNCTION preserve_legacy_conversation_title_intent();
 
--- Old replicas write sealed title bytes directly on e2e_streams and cannot
--- advance the new streams provenance columns. Treat those rollout-window writes
--- as explicit. New repository writes set a statement-local guard and coordinate
--- provenance themselves in the same transaction.
 CREATE FUNCTION preserve_legacy_e2e_title_intent() RETURNS TRIGGER AS $$
 BEGIN
   IF current_setting('threa.coordinated_title_write', true) = '1' THEN

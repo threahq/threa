@@ -33,7 +33,6 @@ describe("PerfCaptureRetentionWorker sweep", () => {
         samples: [{ name: "observer.longTask", at: i, value: 90 }],
       })
     }
-    // Age all but one past the 14-day horizon, through the DB's own clock.
     await pool.query(`
       UPDATE performance_captures
       SET created_at = NOW() - INTERVAL '30 days'

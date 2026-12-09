@@ -21,18 +21,9 @@ import { recordReadWrite } from "./storage-mode"
 import { isMirroredStore } from "./stores"
 import { createWorkerTransport } from "./worker-transport"
 
-/**
- * How long anything waits on the worker or the owner. A worker chunk that
- * never loads or a worker killed without an error event answers nothing.
- * Deadlines count only time in which the worker reported no progress, so a
- * request queued behind long work is not cut off.
- */
 export interface MirrorDeadlines {
-  /** A request the worker is silent on; past it the worker is presumed dead and this tab hands ownership on. */
   workerMs: number
-  /** A tab waiting for an owner to answer; past it its requests fail until one does. */
   decidedMs: number
-  /** The wait before this tab claims ownership again after its worker failed; each next one waits twice as long. */
   recoverMs: number
 }
 
@@ -42,23 +33,15 @@ export const DEFAULT_DEADLINES: MirrorDeadlines = {
   recoverMs: 1_000,
 }
 
-/** A tab claims ownership again after every worker failure; the wait between claims grows to this. */
 const MAX_RECOVER_WAIT_MS = 60_000
-/** Tabs of builds speaking another protocol never follow each other. */
 const READ_WRITE_PROTOCOL = 2
 
 class DeadlineError extends Error {
   override readonly name = "DeadlineError"
 }
 
-/** A timer this late ran on a page that was frozen or blocked, which could hear nothing meanwhile. */
 const LATE_TIMER_MS = 1_000
 
-/**
- * Calls `onSilent` once `heardAt()` reported nothing for `ms`; the returned
- * function stops waiting. Time the page could not run does not count: a
- * frozen page resumes with a reply on its way, not a dead worker.
- */
 function whenSilent(ms: number, heardAt: () => number, onSilent: () => void): () => void {
   let since = performance.now()
   let timer: ReturnType<typeof setTimeout>
@@ -76,7 +59,6 @@ function whenSilent(ms: number, heardAt: () => number, onSilent: () => void): ()
   return () => clearTimeout(timer)
 }
 
-/** Rejects once the worker has reported nothing for `ms` since the request was sent. */
 export function withProgressDeadline<T>(
   transport: MirrorTransport,
   promise: Promise<T>,
@@ -91,26 +73,16 @@ export function withProgressDeadline<T>(
   })
 }
 
-/**
- * A tab asks for the owner, the owner announces itself once it serves, and
- * followers send it their worker requests to run on their behalf. Builds that
- * mirrored IndexedDB post other messages on the same channel; they are ignored.
- */
 export type ReadWriteMessage =
   | { type: "hello"; from: string; protocol: number }
   | { type: "decided"; tab: string; protocol: number }
   | { type: "call"; from: string; to: string; id: number; request: MirrorRequest }
   | { type: "reply"; to: string; id: number; reply: MirrorReply }
 
-/** Decides which tab owns the SQLite file, and carries other tabs' requests to it. */
 export interface MirrorCoordination {
-  /** This tab, live for as long as the page is. */
   readonly tabId: string
-  /** Calls `onGone` once that tab is gone; the returned function stops watching. */
   watchTab(tabId: string, onGone: () => void): () => void
-  /** Reports ownership: `false` at once when another tab holds it, then `true` when it is handed to this tab. */
   claim(onChange: (owner: boolean) => void): void
-  /** Gives up ownership, or the queued claim for it, so another tab can own the file; the channel stays open. */
   resign(): void
   broadcast(message: ReadWriteMessage): void
   onBroadcast(listener: (message: ReadWriteMessage) => void): () => void
@@ -121,7 +93,6 @@ export function createBrowserCoordination(idbName: string, tabId: string): Mirro
   if (typeof BroadcastChannel === "undefined") throw new Error("BroadcastChannel is unavailable")
   const name = mirrorChannelName(idbName)
   const tabPrefix = `threa-sqlite-mirror-tab:${idbName}:`
-  // Never released: the owner watches it to roll back the transactions of a tab that is gone.
   void navigator.locks.request(`${tabPrefix}${tabId}`, () => new Promise<void>(() => {}))
   const channel = new BroadcastChannel(name)
   let releaseLock: (() => void) | null = null
@@ -146,7 +117,6 @@ export function createBrowserCoordination(idbName: string, tabId: string): Mirro
     },
     watchTab(tab, onGone) {
       const watching = new AbortController()
-      // Granted only once that tab's page is gone, its lock being held for the page's life.
       navigator.locks.request(`${tabPrefix}${tab}`, { signal: watching.signal }, () => onGone()).catch(() => {})
       return () => watching.abort()
     },
@@ -168,7 +138,6 @@ export interface SqliteMirrorOptions {
   coordination: MirrorCoordination
   createTransport: () => MirrorTransport
   deadlines?: Partial<MirrorDeadlines>
-  /** SQLite already holds the primary copy; otherwise this boot holds every other tab out and imports IndexedDB first. */
   primary: boolean
 }
 
@@ -176,7 +145,6 @@ type Role = "idle" | "pending" | "follower" | "starting" | "owner" | "failed"
 
 type OkReply = Extract<MirrorReply, { ok: true }>
 
-/** A request of a transaction, and what it was answered: `!` and the error's name for a failure. */
 interface Asked {
   request: MirrorRequest
   answer?: string
@@ -184,21 +152,13 @@ interface Asked {
   reject(error: unknown): void
 }
 
-/**
- * A transaction, kept until it ends: a worker that dies takes the transaction
- * with it, uncommitted, so the next route runs it again. It goes on only where
- * every request answers as it did, so it saw what it would have.
- */
 interface RoutedTx {
   readonly: boolean
-  /** This tab (its own worker) or the owner's tab; `null` while it waits for the next owner. */
   route: string | null
   asked: Asked[]
   failed: DOMException | null
-  /** Answers given on a lost route, asked again and not yet matched: its commit waits for every one. */
   unmatched: number
   heldCommit: Asked | null
-  /** Its commit reached a route that was lost before answering: the next route's ledger tells whether it landed. */
   committing: boolean
 }
 
@@ -217,7 +177,6 @@ function unavailable(): DOMException {
 }
 
 function ownerLost(): DOMException {
-  // Not AbortError: an IndexedDB open failing with that is recovered by deleting the database.
   return new DOMException("The tab running SQLite storage closed during this transaction", "OwnerLostError")
 }
 
@@ -232,18 +191,15 @@ function outcomeUnknown(): DOMException {
   )
 }
 
-/** Dexie reports what aborted a transaction as the abort's cause. */
 function failedWith(error: unknown, name: string): boolean {
   const cause = (error as { inner?: unknown } | null)?.inner
   return [error, cause].some((e) => e instanceof DOMException && e.name === name)
 }
 
-/** A commit SQLite storage may have applied though no answer came. */
 export function isOutcomeUnknown(error: unknown): boolean {
   return failedWith(error, "OutcomeUnknownError")
 }
 
-/** A transaction that never committed: its owner was lost, and running it again read what another tab wrote meanwhile. */
 export function isOwnerLost(error: unknown): boolean {
   return failedWith(error, "OwnerLostError")
 }
@@ -254,7 +210,6 @@ function ledgerOf(routed: RoutedTx): CommitLedger {
 
 const OWNER_LOST_RUNS = 3
 
-/** Runs `run` again from its start while a try fails having never committed; each try must hold no state of the last. */
 export async function rerunWhileOwnerLost<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -279,7 +234,6 @@ function deferred(): { promise: Promise<void>; resolve: () => void; settled: boo
   return gate
 }
 
-/** Why SQLite cannot serve a store: writes key rows by their inbound key path and know no unique indexes. */
 function sqliteBlocker(database: ThreaDatabase): string | null {
   for (const table of database.tables) {
     if (!isMirroredStore(table.name)) continue
@@ -308,37 +262,19 @@ export function mirroredSchema(database: ThreaDatabase): MirrorStoreSchema[] {
     }))
 }
 
-/**
- * Serves every transaction over this database's mirrored stores from SQLite.
- * One tab per database owns the worker holding the SQLite file; the others
- * send their requests to it. A boot onto a database SQLite does not hold yet
- * copies IndexedDB into it first, holding every other tab out meanwhile;
- * failing that, this session runs on IndexedDB.
- */
 export class SqliteMirror {
   private role: Role = "idle"
   private transport: MirrorTransport | null = null
   private readonly deadlines: MirrorDeadlines
-  /**
-   * SQLite serves every request on mirrored stores. Stays set when this tab
-   * loses its owner or worker: requests then wait for the next owner, or fail,
-   * rather than read IndexedDB.
-   */
   private serving = false
-  /** SQLite holds the primary copy: until an owner serves, requests wait for it. */
   private primary: boolean
-  /** IndexedDB may open: no import reads it, or the import ended. */
   private readonly idbGate = deferred()
   private nextTx = 0
-  /** Workers this tab failed on in a row before one served. */
   private recoveries = 0
   private bootReported = false
-  /** Settles once requests have somewhere to go: SQLite, here or through the owner, or IndexedDB. */
   private routable = deferred()
-  /** The owner this follower sends its requests to, watched so its end fails what it had in flight. */
   private owner: { tab: string; unwatch: () => void } | null = null
   private nextCall = 0
-  /** This owner serves: it runs transactions and answers followers. */
   private decided = false
   private readonly calls = new Map<
     number,
@@ -350,13 +286,9 @@ export class SqliteMirror {
       reject: (error: unknown) => void
     }
   >()
-  /** When the owner last replied to any tab: a call waits on it only while it keeps answering someone. */
   private ownerHeardAt = 0
-  /** This tab's transactions, in creation order. */
   private readonly transactions = new Map<number, RoutedTx>()
-  /** While the ledger answers whether commits a lost route was given landed, every other transaction waits behind them. */
   private resuming = false
-  /** Followers' transactions this owner runs, by tab, as transactions of its own. */
   private readonly served = new Map<string, Map<number, number>>()
 
   constructor(private readonly options: SqliteMirrorOptions) {
@@ -373,17 +305,14 @@ export class SqliteMirror {
     return this.serving
   }
 
-  /** What IndexedDB's open must wait for: an import reads IndexedDB as installed, before any upgrade. */
   beforeIdbOpen(): Promise<void> {
     return this.idbGate.promise
   }
 
-  /** What Dexie's ready handlers wait for: whether this tab's transactions go to SQLite or IndexedDB. */
   whenRoutable(): Promise<void> {
     return this.routable.promise
   }
 
-  /** Queues a transaction in creation order, as IndexedDB orders them; one that fails to begin fails its requests and commit. */
   beginTransaction(mode: "readonly" | "readwrite", stores: readonly string[]): number {
     const tx = ++this.nextTx
     this.askInTx(tx, { type: "begin", tx, readonly: mode === "readonly", stores }).catch(() => {})
@@ -407,7 +336,6 @@ export class SqliteMirror {
     await this.askInTx(tx, { type: "commit", tx, ledger: { tab: this.tabId, tx } })
   }
 
-  /** Never rejects: a rollback that fails leaves nothing to undo, the worker being gone or the transaction ended. */
   rollbackTransaction(tx: number): Promise<void> {
     return this.askInTx(tx, { type: "rollback", tx }).then(() => undefined, markFailure)
   }
@@ -427,7 +355,6 @@ export class SqliteMirror {
     })
   }
 
-  /** Requests now have somewhere to go: SQLite when serving, else IndexedDB. */
   private settleServing(serving: boolean): void {
     this.serving = serving
     this.resumeTransactions()
@@ -435,19 +362,16 @@ export class SqliteMirror {
     this.idbGate.resolve()
   }
 
-  /** Requests wait for the next owner, which serves only once it holds what its predecessor committed. */
   private unroute(): void {
     if (this.routable.settled) this.routable = deferred()
   }
 
   private becomeFollower(): void {
     this.role = "follower"
-    // Another tab owns the file while this boot holds every other tab out: it can only be a build that predates this one.
     if (!this.primary) return this.fail(new Error("Another tab owns SQLite storage during the import"))
     this.awaitOwner()
   }
 
-  /** An owner of another build, or none at all, never answers; requests then fail rather than wait forever. */
   private awaitOwner(): void {
     const hello = () =>
       this.options.coordination.broadcast({ type: "hello", from: this.tabId, protocol: READ_WRITE_PROTOCOL })
@@ -481,11 +405,6 @@ export class SqliteMirror {
     }
   }
 
-  /**
-   * The worker died or never started: hand ownership to another tab. Where
-   * SQLite is the primary copy this tab then claims ownership again, on a
-   * fresh worker; an import that failed leaves this session on IndexedDB.
-   */
   private fail(error: unknown): void {
     if (this.role === "failed") return
     markFailure(error)
@@ -501,7 +420,6 @@ export class SqliteMirror {
     this.options.coordination.resign()
   }
 
-  /** Requests wait for the next owner, this tab or another, for as long as it takes; the user sees storage reconnecting. */
   private recover(): void {
     this.unroute()
     this.options.database.reportStorageReconnecting(true)
@@ -550,7 +468,6 @@ export class SqliteMirror {
     }
   }
 
-  /** SQLite serves this tab's requests again, itself or through an owner. */
   private resumeServing(): void {
     const recovered = this.recoveries > 0
     this.recoveries = 0
@@ -582,7 +499,6 @@ export class SqliteMirror {
     return reply
   }
 
-  /** Where requests go now: this tab's worker, named by this tab, or the owner's tab. */
   private route(): string | null {
     if (this.role === "owner" && this.decided && this.transport) return this.tabId
     if (this.role === "follower" && this.owner) return this.owner.tab
@@ -594,11 +510,6 @@ export class SqliteMirror {
     return this.transport ? this.askWorker(this.transport, request) : Promise.reject(unavailable())
   }
 
-  /**
-   * The owner dispatches to its worker before yielding, so requests reach it in
-   * call order; a follower sends them to the owner. Between owners, and until
-   * an owner serves, they wait.
-   */
   private askInTx(tx: number, request: MirrorRequest): Promise<OkReply> {
     if (request.type === "begin") {
       const route = this.resuming ? null : this.route()
@@ -618,7 +529,6 @@ export class SqliteMirror {
     const ends = request.type === "commit" || request.type === "rollback"
     if (routed.failed) {
       if (ends) this.transactions.delete(tx)
-      // A failed transaction holds nothing to roll back.
       return request.type === "rollback" ? Promise.resolve({ ok: true, ms: 0 }) : Promise.reject(routed.failed)
     }
     return new Promise((resolve, reject) => {
@@ -656,7 +566,6 @@ export class SqliteMirror {
     )
   }
 
-  /** It ends as a transaction whose owner was lost would: rolled back where it runs, its open requests failed. */
   private failTx(tx: number, routed: RoutedTx, error: DOMException): void {
     const route = routed.route
     routed.failed = error
@@ -668,11 +577,6 @@ export class SqliteMirror {
     }
   }
 
-  /**
-   * The worker behind `route` is gone with every transaction it held open,
-   * uncommitted; each waits for the next route. A commit it was given may
-   * have landed: the next route answers whether it did, from SQLite's ledger.
-   */
   private orphan(route: string): void {
     for (const [tx, routed] of this.transactions) {
       if (routed.route !== route || routed.failed) continue
@@ -691,13 +595,6 @@ export class SqliteMirror {
     }
   }
 
-  /**
-   * Runs every transaction a lost route held again, in creation order, ahead
-   * of anything that waited for a route. A commit the lost route may have
-   * applied is first looked up in the next route's ledger, every later
-   * transaction waiting: one that landed completes, one that did not runs again
-   * ahead of them, as it was ordered.
-   */
   private resumeTransactions(): void {
     if (this.resuming) return
     const route = this.route()
@@ -781,7 +678,6 @@ export class SqliteMirror {
     this.resumeServing()
   }
 
-  /** What this follower had in flight on the owner runs again on the next owner, which also answers whether a commit it was given landed. */
   private loseOwner(): void {
     const owner = this.owner
     if (!owner) return
@@ -806,7 +702,6 @@ export class SqliteMirror {
     this.options.coordination.broadcast({ type: "decided", tab: this.tabId, protocol: READ_WRITE_PROTOCOL })
   }
 
-  /** Runs a follower's request as this tab's own, under a transaction id of this tab's. */
   private serveCall(message: Extract<ReadWriteMessage, { type: "call" }>): void {
     const respond = (reply: MirrorReply) =>
       this.options.coordination.broadcast({ type: "reply", to: message.from, id: message.id, reply })
@@ -827,13 +722,11 @@ export class SqliteMirror {
     this.serve(request).then(respond, fail)
   }
 
-  /** A follower's request, run on this owner's worker; its own transaction log is the follower's. */
   private serve(request: MirrorRequest): Promise<OkReply> {
     if (this.role === "owner" && this.decided && this.transport) return this.askWorker(this.transport, request)
     return Promise.reject(unavailable())
   }
 
-  /** A follower that closes mid-transaction would hold the worker forever; its transactions roll back instead. */
   private servedBy(tab: string): Map<number, number> {
     let transactions = this.served.get(tab)
     if (transactions) return transactions

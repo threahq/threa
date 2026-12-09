@@ -1,10 +1,3 @@
-/**
- * Command infrastructure for slash commands.
- *
- * Commands are registered with the CommandRegistry and executed via
- * the job queue when dispatched from the command endpoint.
- */
-
 import type { CommandArgumentInfo } from "@threahq/types"
 import { logger } from "../../lib/logger"
 
@@ -14,7 +7,6 @@ export interface CommandContext {
   workspaceId: string
   streamId: string
   userId: string
-  /** Arguments after the command name */
   args: string
 }
 
@@ -25,23 +17,15 @@ export interface CommandResult {
 }
 
 export interface Command {
-  /** Command name without leading slash (e.g., "invite") */
   name: string
   description: string
   args?: CommandArgumentInfo[]
   execute(ctx: CommandContext): Promise<CommandResult>
 }
 
-/**
- * Registry for slash commands.
- *
- * Commands are registered at startup and looked up when messages
- * starting with / are detected.
- */
 export class CommandRegistry {
   private commands = new Map<string, Command>()
 
-  /** Throws if a command with the same name is already registered. */
   register(command: Command): void {
     const name = command.name.toLowerCase()
 

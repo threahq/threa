@@ -131,7 +131,6 @@ describe("memo save: message text that changed while the model ran", () => {
     return rows.map((row) => row.conversation_id)
   }
 
-  /** Runs `whileModelRuns` inside the first memorizer call only, then answers as `memorizer` does. */
   function serviceWith(memorizer: ConversationMemorizer, whileModelRuns: () => Promise<void>): MemoService {
     let first = true
     const runOnce = async () => {

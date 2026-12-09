@@ -7,7 +7,6 @@ import type { FakeSlack } from "./fake-slack"
 const SYNTHETIC_TEAM_ID = SYNTHETIC_TENANT_ID
 export const SYNTHETIC_TEAM_URL = "https://synthetic-team.slack.com/"
 
-/** `users.info` bodies (/reference/objects/user-object), synthetic people only. */
 export function syntheticUsers(): Map<string, Record<string, unknown>> {
   const person = (id: string, displayName: string, realName: string, updated: number, extra = {}) => ({
     id,
@@ -35,7 +34,6 @@ export function syntheticUsers(): Map<string, Record<string, unknown>> {
   )
 }
 
-/** `conversations.info` bodies (/reference/objects/conversation-object). */
 export function syntheticChannels(): Map<string, Record<string, unknown>> {
   return new Map(
     [
@@ -60,15 +58,10 @@ export type SyntheticMessage = Record<string, unknown> & { ts: string }
 export interface SyntheticWorkspace {
   users: Map<string, Record<string, unknown>>
   channels: Map<string, Record<string, unknown>>
-  /** Members of the non-public conversations; every user is in every public one. */
   members: Map<string, string[]>
-  /** Top-level messages per conversation, in any order. */
   history: Map<string, SyntheticMessage[]>
-  /** Replies per `<channel>:<thread_ts>`, in any order; the parent comes from `history`. */
   replies: Map<string, SyntheticMessage[]>
-  /** Messages per page of `conversations.history`, `conversations.replies` and `users.conversations`. */
   pageSize: number
-  /** Tokens Slack answers `invalid_auth` for. */
   deadTokens: Set<string>
 }
 
@@ -82,24 +75,20 @@ function tokenOwner(token: string | null): string | null {
 
 const tsValue = (ts: string) => Number(ts)
 
-/** A cursor is the offset of the next item, as an opaque string; an empty `next_cursor` ends the walk. */
 function paged<T>(items: T[], params: Record<string, string>, size: number): { items: T[]; next_cursor: string } {
   const offset = params.cursor ? Number(params.cursor) : 0
   const slice = items.slice(offset, offset + size)
   return { items: slice, next_cursor: offset + size < items.length ? String(offset + size) : "" }
 }
 
-/** A message as `conversations.history` returns it (/reference/objects/message-object). */
 export function syntheticMessage(ts: string, user: string, text: string, extra: Record<string, unknown> = {}) {
   return { type: "message", ts, user, text, ...extra }
 }
 
-/** Slack's `ts` for `secondsAgo` seconds before now, with `micros` as its sub-second part. */
 export function tsAgo(secondsAgo: number, micros = 0): string {
   return `${Math.floor(Date.now() / 1000) - secondsAgo}.${String(micros).padStart(6, "0")}`
 }
 
-/** Routes the Web API methods the worker calls to a mutable synthetic workspace. */
 export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
   const workspace: SyntheticWorkspace = {
     users: syntheticUsers(),
@@ -132,7 +121,6 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       return user ? { ok: true, user } : { ok: false, error: "user_not_found" }
     })
   )
-  // Slack answers a private channel's non-member as if the channel did not exist.
   fake.route("conversations.info", (params, token) =>
     answer(token, () => {
       const channelId = params.channel ?? ""
@@ -156,7 +144,6 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       return { ok: true, members: page.items, response_metadata: { next_cursor: page.next_cursor } }
     })
   )
-  // The installed tokens hold no im or mpim scope, so Slack refuses a listing that asks for those types.
   fake.route("users.conversations", (params, token) =>
     answer(token, () => {
       const types = (params.types ?? "").split(",")
@@ -169,7 +156,6 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       return { ok: true, channels: page.items, response_metadata: { next_cursor: page.next_cursor } }
     })
   )
-  // /reference/methods/conversations.history: newest first; `oldest` and `latest` exclusive.
   fake.route("conversations.history", (params, token) =>
     answer(token, () => {
       const channelId = params.channel ?? ""
@@ -188,7 +174,6 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
       }
     })
   )
-  // /reference/methods/conversations.replies: the parent, then replies after `oldest`, oldest first.
   fake.route("conversations.replies", (params, token) =>
     answer(token, () => {
       const channelId = params.channel ?? ""
@@ -211,7 +196,6 @@ export function routeSyntheticWorkspace(fake: FakeSlack): SyntheticWorkspace {
   return workspace
 }
 
-/** Stores sealed user tokens as the OAuth install would, oldest first in the given order. */
 export async function installSyntheticTokens(pool: Pool, slackUserIds: string[]): Promise<void> {
   for (const [order, slackUserId] of slackUserIds.entries()) {
     const sealed = sealSlackToken({

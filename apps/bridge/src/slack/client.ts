@@ -11,13 +11,10 @@ import {
 } from "./types"
 
 const REQUEST_TIMEOUT_MS = 30_000
-/** Used only when a 429 arrives without a readable `Retry-After`, which Slack documents it always sends. */
 const MISSING_RETRY_AFTER_MS = 30_000
 const DEAD_TOKEN_CODES = new Set(["invalid_auth", "token_revoked", "account_inactive"])
-/** Channels only: the bridge holds no DM or group DM scope, and Slack answers `missing_scope` to `im` or `mpim`. */
 const CONVERSATION_TYPES = "public_channel,private_channel"
 
-/** Slack answered `ok: false`; `code` is its `error` string, such as `not_in_channel`. */
 export class SlackApiError extends Error {
   constructor(
     readonly method: SlackMethod,
@@ -28,7 +25,6 @@ export class SlackApiError extends Error {
   }
 }
 
-/** Slack answered with a non-2xx status other than 429, or a body that is not the documented shape. Transient. */
 export class SlackHttpError extends Error {
   constructor(
     readonly method: SlackMethod,
@@ -39,7 +35,6 @@ export class SlackHttpError extends Error {
   }
 }
 
-/** The token can never work again: delete it and revoke its user's keys. */
 export function isDeadTokenError(error: unknown): error is SlackApiError {
   return error instanceof SlackApiError && DEAD_TOKEN_CODES.has(error.code)
 }
@@ -57,27 +52,20 @@ function page<T>(items: T[], metadata: { next_cursor?: string } | undefined): Sl
   return { items, nextCursor: metadata?.next_cursor ? metadata.next_cursor : null }
 }
 
-/**
- * The Slack Web API: form-encoded POSTs to `<baseUrl>/api/<method>` (/apis/web-api), each through the method limiter.
- * Tokens travel only in the Authorization header and never appear in an error or a log line.
- */
 export class SlackClient {
   private readonly baseUrl: string
   private readonly limiter: MethodLimiter
 
-  /** `baseUrl` is Slack's own unless a test points the client at a fake. */
   constructor(options: { baseUrl?: string; limiter: MethodLimiter }) {
     this.baseUrl = (options.baseUrl ?? "https://slack.com").replace(/\/$/, "")
     this.limiter = options.limiter
   }
 
-  /** `scopes` is what the token was granted, from the `X-OAuth-Scopes` header on Slack's answer; null without one. */
   async authTest(token: string): Promise<SlackResponse<"auth.test"> & { scopes: string | null }> {
     const { body, scopes } = await this.answer("auth.test", { kind: "bearer", token }, {})
     return { ...body, scopes }
   }
 
-  /** A single-use `wss://` URL for one Socket Mode connection, opened with the app-level token. */
   async appsConnectionsOpen(appToken: string): Promise<string> {
     const response = await this.call("apps.connections.open", { kind: "bearer", token: appToken }, {})
     return response.url
@@ -110,7 +98,6 @@ export class SlackClient {
     return page(response.members, response.response_metadata)
   }
 
-  /** The public and private channels the token's user is a member of. */
   async usersConversations(token: string, cursor: string | null): Promise<SlackPage<SlackConversation>> {
     const response = await this.call(
       "users.conversations",
@@ -125,7 +112,6 @@ export class SlackClient {
     return response.channel
   }
 
-  /** Newest first, as Slack returns them; `oldest` and `latest` are both exclusive. */
   async conversationsHistory(
     token: string,
     params: { channel: string; oldest?: string; latest?: string; cursor: string | null }
@@ -144,7 +130,6 @@ export class SlackClient {
     return page(response.messages, response.response_metadata)
   }
 
-  /** The thread's parent first, then its replies oldest first; `oldest` is exclusive. */
   async conversationsReplies(
     token: string,
     params: { channel: string; ts: string; oldest?: string; cursor: string | null }

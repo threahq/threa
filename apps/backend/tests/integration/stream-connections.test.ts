@@ -28,7 +28,6 @@ interface CpRequest {
   body: unknown
 }
 
-/** Answers each control-plane call with the next queued response and records what it was sent. */
 function startStubControlPlane() {
   const requests: CpRequest[] = []
   const responses: Array<{ status: number; body: unknown }> = []
@@ -142,7 +141,6 @@ describe("StreamConnectionService", () => {
     }
   }
 
-  /** A row as one workspace sees it. Only the host's row names the inviter, and only the partner's the accepter and its visibility. */
   function seenBy(
     connection: StreamConnectionSnapshot,
     role: "host" | "partner" | "peer",
@@ -197,7 +195,6 @@ describe("StreamConnectionService", () => {
     const listed = await service.listForStream({ workspaceId: host.id, streamId: stream.id, userId: host.adminId })
 
     const connection = seenBy(invited, "host", null)
-    // The channel is re-read from the control plane on every list, in case a sync never arrived.
     expect({ result, minted, listed, repaired: cp.requests.slice(minted.length) }).toEqual({
       result: { connection, token: "tok_secret" },
       minted: [
@@ -595,7 +592,6 @@ describe("StreamConnectionService", () => {
   })
 
   describe("when a share is disconnected", () => {
-    /** A host channel shared with a partner in this region, whose copy holds one thread. */
     async function seedShare() {
       const host = await seedWorkspace("Acme")
       const partner = await seedWorkspace("Globex")
@@ -632,7 +628,6 @@ describe("StreamConnectionService", () => {
       state: "revoked",
     })
 
-    /** The latest change the partner's admins were told about. */
     async function partnerTold(partner: { id: string; adminId: string }) {
       return (await connectionEvents([partner.id])).at(-1)
     }

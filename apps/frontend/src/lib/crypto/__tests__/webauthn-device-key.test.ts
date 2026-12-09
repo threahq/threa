@@ -6,9 +6,6 @@ import {
   wrapPrivateKeyWithPrf,
 } from "../webauthn-device-key"
 
-// The PRF secret is a uniformly-random 32 bytes the authenticator would return;
-// the ceremony itself (navigator.credentials) is covered by the Playwright
-// virtual-authenticator E2E. Here we verify the pure wrap/unwrap around it.
 function fakePrfSecret(seed: number): Uint8Array {
   const b = new Uint8Array(32)
   for (let i = 0; i < 32; i++) b[i] = (seed + i * 7) % 256

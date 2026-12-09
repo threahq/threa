@@ -75,8 +75,6 @@ function renderTab(stream: Stream, update: ReturnType<typeof vi.fn>) {
 
 beforeEach(() => {
   vi.spyOn(useWorkspacesModule, "useCurrentWorkspaceUser").mockReturnValue(null)
-  // The description section mounts the full rich-text editor (auth + workspace
-  // context); stub it so these rename tests stay focused and provider-light.
   vi.spyOn(descriptionSectionModule, "DescriptionSection").mockImplementation(() => (
     <div data-testid="description-section" />
   ))
@@ -90,9 +88,6 @@ afterEach(() => {
 describe("GeneralTab display-name rename (stream settings surface)", () => {
   it("seals the new name and sends a sealed-only update when the session is unlocked", async () => {
     vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue(USER)
-    // The component's lock gate reads `useE2eSession`; `sealStreamRename` reads
-    // `getE2eSessionState`. They live in the same module, so the hook calls its
-    // local binding — spy both to drive the unlocked path end to end.
     vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(unlocked())
     vi.spyOn(e2eSession, "getE2eSessionState").mockReturnValue(unlocked())
     vi.spyOn(streamKeyCache, "resolveCurrentStreamKey").mockResolvedValue({
@@ -113,9 +108,7 @@ describe("GeneralTab display-name rename (stream settings surface)", () => {
       sealedNameCiphertext: "Y3Q=",
       sealedNameEnvelope: { v: 1 },
     })
-    // No plaintext name on the wire (INV-E1).
     expect(update.mock.calls[0]![2]).not.toHaveProperty("displayName")
-    // The new name is immediately resolvable on this device (no re-decrypt flicker).
     expect(getCachedStreamName(streamNameCacheKey(WS, stream.id, "Y3Q="))).toBe("Therapy notes")
     view.unmount()
   })

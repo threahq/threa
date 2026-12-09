@@ -1,11 +1,6 @@
 import { api } from "./client"
 import type { AuthorType } from "@threahq/types"
 
-/**
- * A stream brief (roadmap 4.1) as it arrives on the wire — `Date` columns are
- * ISO strings after JSON serialization. Threads carry no brief of their own;
- * GET/PUT on a thread resolve the root's brief server-side.
- */
 export interface StreamBrief {
   id: string
   workspaceId: string
@@ -26,11 +21,6 @@ export const streamBriefsApi = {
     return brief
   },
 
-  /**
-   * Full-replacement write with optimistic concurrency. `version` is what the
-   * client last read (0 when no brief existed). A concurrent write throws an
-   * `ApiError` with code `BRIEF_VERSION_CONFLICT` carrying `details.current`.
-   */
   async put(workspaceId: string, streamId: string, input: { content: string; version: number }): Promise<StreamBrief> {
     const { brief } = await api.put<{ brief: StreamBrief }>(
       `/api/workspaces/${workspaceId}/streams/${streamId}/brief`,

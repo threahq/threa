@@ -13,7 +13,6 @@ const ALICE = { userId: "usr_alice", name: "Alice" }
 const BOB = { userId: "usr_bob", name: "Bob" }
 const CARA = { userId: "usr_cara", name: "Cara" }
 
-/** What a peer renders for a user: the colour always derives from the id. */
 function seen(user: { userId: string; name: string }): PresenceUser {
   return { ...user, color: getPresenceColor(user.userId) }
 }
@@ -38,7 +37,6 @@ function createAwareness(): Awareness {
   return awareness
 }
 
-/** A remote client's current state, as the server would relay it. */
 function frameOf(awareness: Awareness, docId = DOC_ID): DocAwarenessPayload {
   return {
     workspaceId: WORKSPACE_ID,
@@ -53,14 +51,12 @@ function remoteFrame(user: unknown, docId = DOC_ID): DocAwarenessPayload {
   return frameOf(awareness, docId)
 }
 
-/** The local state a fresh peer holds for `presence` after receiving `frames`. */
 function stateSeenByPeer(presence: DocPresence, frames: DocAwarenessPayload[]) {
   const peer = createAwareness()
   for (const frame of frames) applyAwarenessUpdate(peer, base64ToBytes(frame.update), "test")
   return peer.getStates().get(presence.awareness.clientID)
 }
 
-/** Clients in one doc room: every frame reaches every other member once `settle` runs. */
 function createRoom() {
   const members: DocPresence[] = []
   const queue: Array<{ from: DocPresence; frame: DocAwarenessPayload }> = []
@@ -97,14 +93,12 @@ function createRoom() {
   return { members, join, settle, dropInFlight, framesSent, resetCounts: () => sentBy.clear() }
 }
 
-/** What y-protocols' 15 s renewal does; its clock is lib0's captured Date.now, which fake timers cannot move. */
 function renew(presence: DocPresence) {
   presence.awareness.setLocalState(presence.awareness.getLocalState())
 }
 
 const peerIds = (presence: DocPresence) => presence.peers().map((peer) => peer.userId)
 
-/** A caret in the shape y-prosemirror writes: both ends a Yjs relative position. */
 function caret(clock: number) {
   const at = { item: { client: 1, clock }, assoc: 0 }
   return { anchor: at, head: at }

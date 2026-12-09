@@ -2,11 +2,6 @@ import type { Pool } from "pg"
 import { SavedStatuses, type SavedStatus, type SavedMessageView } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
-// Side-effect import: preloads workspaces → public-api → schemas → messaging
-// so that the late-exported `messageMetadataSchema` is bound before this
-// module's own imports would trigger a partial messaging-barrel load and a
-// TDZ in public-api/schemas.ts. Activity's service relies on the same ordering
-// via its own workspaces import.
 import "../workspaces"
 import { OutboxRepository } from "../../lib/outbox"
 import { StreamRepository, listAccessibleStreamIds, type Stream } from "../streams"
@@ -25,16 +20,13 @@ interface SavedMessagesServiceDeps {
 
 export interface FiredReminderSource {
   savedId: string
-  /** Null for standalone (message-less) saved items. */
   messageId: string | null
   streamId: string | null
   conversationId: string | null
   title: string | null
   streamName: string | null
-  /** Null when the item is standalone or its message is unavailable. */
   contentMarkdown: string | null
   unavailableReason: SavedMessageView["unavailableReason"]
-  /** The message's stream root is end-to-end encrypted under the current policy (an old plaintext message included). */
   e2eRooted: boolean
 }
 
@@ -42,11 +34,6 @@ export interface SaveParams {
   workspaceId: string
   userId: string
   messageId: string
-  /**
-   * Conversation the save came from (board card / conversation panel). A
-   * display-origin hint validated against the message's access root before it's
-   * persisted; null (or a mismatch) means the row deep-links to the stream.
-   */
   conversationId?: string
   remindAt: Date | null
 }
@@ -89,7 +76,6 @@ export interface ListParams {
   cursor?: string
 }
 
-/** Service for saved-message lifecycle: upserts, status transitions, reminder enqueue/cancel. */
 export class SavedMessagesService {
   private readonly pool: Pool
 
@@ -97,15 +83,6 @@ export class SavedMessagesService {
     this.pool = deps.pool
   }
 
-  /**
-   * Save a message for the caller. If a row already exists in any status, the
-   * upsert resets it to `saved` and overwrites `remind_at`. This matches the
-   * product spec: saving a `done`/`archived` entry must bring it back to
-   * Saved.
-   *
-   * Past `remindAt` values are clamped to NOW() server-side so a reminder
-   * enqueued in the past fires immediately instead of being rejected.
-   */
   async save(params: SaveParams): Promise<SavedMessageView> {
     const clampedRemindAt = clampRemindAt(params.remindAt)
 
@@ -123,11 +100,6 @@ export class SavedMessagesService {
       await ensureStreamAccess(client, params.workspaceId, stream, params.userId)
       const accessStreamId = stream.rootStreamId ?? stream.id
 
-      // Validate the conversation origin before persisting it: it must be a
-      // conversation in this workspace whose root stream matches the message's
-      // access root (a conversation spans one root + its threads — INV-62). An
-      // absent or mismatched id is dropped to null so the row deep-links to the
-      // stream rather than a conversation the message doesn't belong to.
       const conversationId = await resolveConversationOrigin(client, {
         workspaceId: params.workspaceId,
         conversationId: params.conversationId,
@@ -143,9 +115,6 @@ export class SavedMessagesService {
         remindAt: clampedRemindAt,
       })
 
-      // Tombstone the previous queue row (if any) and enqueue a fresh one when
-      // a reminder was requested. Both operations run inside the same tx as
-      // the row write, so a rolled-back save can't leave a dangling reminder.
       if (upsert.previousReminderQueueMessageId) {
         await QueueRepository.cancelById(client, upsert.previousReminderQueueMessageId)
       }
@@ -156,8 +125,6 @@ export class SavedMessagesService {
           })
         : upsert.saved
 
-      // Saving is engagement: a provisional conversation placement the user just
-      // acted on stops being provisional (same transaction, INV-4/7).
       await settleMessagesOnEngagement(client, params.workspaceId, [params.messageId])
 
       const [view] = await resolveSavedView(client, params.workspaceId, params.userId, [finalRow])
@@ -172,11 +139,6 @@ export class SavedMessagesService {
     })
   }
 
-  /**
-   * Create a standalone (message-less) saved item — a manual to-do. No
-   * access checks: the item references nothing beyond its own text. Reminder
-   * handling matches `save()`: past values clamp to NOW().
-   */
   async createStandalone(params: CreateStandaloneParams): Promise<SavedMessageView> {
     const clampedRemindAt = clampRemindAt(params.remindAt)
 
@@ -205,11 +167,6 @@ export class SavedMessagesService {
     })
   }
 
-  /**
-   * Edit title and/or note. Titles are required on standalone items (their
-   * only display line), so clearing one is rejected at the schema level —
-   * only non-empty title updates reach this method.
-   */
   async updateContent(params: UpdateContentParams): Promise<SavedMessageView> {
     return withTransaction(this.pool, async (client) => {
       const updated = await SavedMessagesRepository.updateContent(
@@ -253,9 +210,6 @@ export class SavedMessagesService {
         throw new HttpError("Saved item not found", { status: 404, code: "SAVED_NOT_FOUND" })
       }
 
-      // Any pending reminder is invalidated by a status change away from
-      // 'saved'. The worker also checks status before firing, so even if the
-      // cancel lost a race with a claim, the reminder would no-op.
       if (params.status !== SavedStatuses.SAVED && existing.reminderQueueMessageId) {
         await QueueRepository.cancelById(client, existing.reminderQueueMessageId)
       }
@@ -287,8 +241,6 @@ export class SavedMessagesService {
         })
       }
 
-      // Tombstone any existing queue row and enqueue a new one. Running both
-      // inside the tx keeps the saved row and its scheduled reminder in sync.
       if (existing.reminderQueueMessageId) {
         await QueueRepository.cancelById(client, existing.reminderQueueMessageId)
       }
@@ -326,8 +278,6 @@ export class SavedMessagesService {
         throw new HttpError("Saved item not found", { status: 404, code: "SAVED_NOT_FOUND" })
       }
 
-      // A pending reminder on a deleted saved row must not fire. Tombstone it
-      // in the same tx as the DELETE.
       if (existing.reminderQueueMessageId) {
         await QueueRepository.cancelById(client, existing.reminderQueueMessageId)
       }
@@ -344,17 +294,6 @@ export class SavedMessagesService {
     })
   }
 
-  /**
-   * Worker entry point. Guards:
-   *   - row exists
-   *   - row is still in `saved` status (done/archived tombstoning may have
-   *     lost a race with queue claim)
-   *   - `reminder_sent_at` is still null (another worker instance may have
-   *     already fired)
-   *
-   * Emits `saved_reminder:fired` in the same tx as the update so the outbox
-   * payload reflects committed state.
-   */
   async markReminderFired(params: {
     workspaceId: string
     userId: string
@@ -386,11 +325,6 @@ export class SavedMessagesService {
     })
   }
 
-  /**
-   * Fresh source for a fired reminder's push, or null once the row left the
-   * pinned generation. A deleted or access-lost message stays valid with its
-   * reason and no content, as the saved view reports it.
-   */
   async resolveFiredReminder(params: {
     workspaceId: string
     userId: string
@@ -452,13 +386,6 @@ export class SavedMessagesService {
   }
 }
 
-/**
- * Enqueue a reminder fire job inside the current transaction and pin the
- * queue id back onto the saved row's `reminder_queue_message_id` pointer.
- * The insert + retry-on-PK-collision loop lives in `enqueueQueuedJob`; we
- * only do the table-specific write-back here so a later edit can cancel
- * the exact job we enqueued.
- */
 async function enqueueReminder(
   client: import("pg").PoolClient,
   params: { saved: SavedMessage; remindAt: Date }
@@ -486,20 +413,6 @@ async function enqueueReminder(
   return updated ?? params.saved
 }
 
-/**
- * Resolve the client-supplied conversation origin to a value safe to persist.
- * Returns the id only when it names a workspace conversation sharing the
- * message's effective root; otherwise null. Never throws — a stale or
- * mismatched hint must not block the save, it just falls back to the stream
- * deep-link.
- *
- * A conversation's `streamId` can itself be a thread — it's minted in the
- * message's own stream (`conversation-assigner.mintConversationForMessage`),
- * which may be a thread — so the guard compares EFFECTIVE roots, not raw ids
- * (INV-62), mirroring the assigner's own `effectiveRootId` equality check.
- * `accessStreamId` is already the message's effective root
- * (`stream.rootStreamId ?? stream.id`); resolve the conversation's the same way.
- */
 async function resolveConversationOrigin(
   client: import("pg").PoolClient,
   params: { workspaceId: string; conversationId: string | undefined; accessStreamId: string }

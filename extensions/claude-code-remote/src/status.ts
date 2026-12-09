@@ -18,8 +18,6 @@ function inlineCode(value: string): string {
 }
 
 function codeBlock(value: string): string {
-  // Threa's markdown parser closes a fence on any line starting with ``` regardless
-  // of fence length, so an inner fence is indented out of the way, not lengthened.
   const body = (value || "(pane is blank)")
     .split("\n")
     .map((line) => (line.startsWith("```") ? ` ${line}` : line))

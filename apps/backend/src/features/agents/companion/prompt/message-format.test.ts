@@ -48,8 +48,6 @@ describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
     expect(formatted).toHaveLength(1)
     const content = formatted[0].content as string
     expect(content).toContain("[msg:msg_user_1 author:user_alice]")
-    // Tag → date boundary → timestamp → content. The id tag comes first so it
-    // anchors the message even when a [Date: …] marker is interposed.
     expect(content).toMatch(/^\[msg:msg_user_1 author:user_alice\] \[Date: [\d-]+\]\n\(10:00\) Hello there/)
     expect(content).toContain("Hello there")
   })
@@ -81,8 +79,6 @@ describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
     const formatted = formatMessagesWithTemporal([msg], baseContext)
     const content = formatted[0].content as string
 
-    // First image attachment in conversation order is #1, second image is #2.
-    // Counter does not advance for non-image attachments.
     expect(content).toContain("[Image: diagram.png (attach:att_image_a #1)]")
     expect(content).toContain("[Attachment: report.pdf (application/pdf, attach:att_pdf_a)]")
     expect(content).toContain("[Image: chart.png (attach:att_image_b #2)]")

@@ -58,9 +58,7 @@ describe("FeatureFlagService.applySync", () => {
       overrides: { newComposer: "on" },
     })
 
-    // Storage keys on the workos id (decision 2), not the regional user id.
     expect(replace).toHaveBeenCalledWith({}, WORKSPACE_ID, "user", WORKOS_USER_ID, { newComposer: "on" })
-    // User-scoped broadcast carrying the raw user layer, routed to the regional user.
     expect(insert).toHaveBeenCalledWith({}, "feature_flags:updated", {
       workspaceId: WORKSPACE_ID,
       targetUserId: USER_ID,
@@ -87,7 +85,6 @@ describe("FeatureFlagService.applySync", () => {
       workspaceId: WORKSPACE_ID,
       overrides: { calls: "off" },
     })
-    // Workspace scope routes to the workspace room; no regional-user lookup happens.
     expect(findUser).not.toHaveBeenCalled()
   })
 

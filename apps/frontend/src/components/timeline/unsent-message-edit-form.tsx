@@ -31,7 +31,6 @@ const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Comman
 interface UnsentMessageEditFormProps {
   messageId: string
   workspaceId: string
-  /** The stream this message belongs to — scopes the `/memos` picker. */
   streamId: string
   initialContentJson?: JSONContent
   onDone: () => void
@@ -50,13 +49,8 @@ export function UnsentMessageEditForm({
   const streamContext = useMentionStreamContext(workspaceId, useStreamFromStore(workspaceId, streamId))
   const streamCommands = useStreamCommands(workspaceId, streamId)
   const enqueueAvailable = offersEnqueue(streamCommands)
-  // Latch the surface at mount: input mode is live, so reading it directly would
-  // flip drawer<->inline mid-edit and remount the editor, dropping unsaved text.
   const [isTouch] = useState(useInputMode() === "touch")
-  // The `data-inline-edit` wrapper below drives the mobile composer visibility
-  // through the body-level inline-edit presence attribute.
 
-  // A queued message opens with its `/enqueue`, so removing it sends the edit at once.
   const [initialContent] = useState(() => {
     const content = initialContentJson ?? EMPTY_DOC
     return isEditingEnqueued(messageId) ? withEnqueueDirective(content) : content
@@ -125,7 +119,6 @@ export function UnsentMessageEditForm({
       onDone()
       return
     }
-    // The Save button never reaches the editor's Enter path, where an emoticon at the caret converts.
     await saveEdit(editor?.commands.commitEmoticon() ? editor.getJSON() : contentJson)
   }, [contentJson, initialMarkdown, messageId, saveEdit, cancelEditing, onDone])
 

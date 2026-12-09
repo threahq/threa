@@ -1,27 +1,3 @@
-/**
- * Memorizer Evaluation Suite
- *
- * Tests memo generation quality from settled conversations: selectivity (only
- * durable knowledge, no banter/hot-takes), revision discipline (already-covered
- * topics are not re-emitted), and terseness. Runs the production Memorizer
- * (INV-45) with production config (INV-44).
- *
- * ## Usage
- *
- *   bun run eval -- -s memorizer
- *   bun run eval -- -s memorizer -c revision-all-covered-001
- *
- * ## Key Evaluators
- *
- * - memo-count: within expected min/max (0 = must return nothing)
- * - coverage: durable facts are captured
- * - exclusion: banter/hot-take words never appear in memos
- * - retirement: finished action items are retired with no successor memo
- * - knowledge-type: expected types are emitted, forbidden ones never are
- * - owner / due-date: an action item names the expected participant and calendar day, or none
- * - over-capture-rate (run-level): memos emitted where none were warranted
- */
-
 import { ulid } from "ulid"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { memorizerCases, MEMORIZER_EVAL_NOW } from "./cases"
@@ -45,10 +21,6 @@ import { MessageFormatter, Memorizer, MEMO_MEMORIZER_MODEL_ID, MEMO_TEMPERATURES
 import { formatEvalMessages, toMemo } from "../../fixtures/memo"
 import type { Message } from "../../../src/features/messaging"
 
-/**
- * Minimal Message rows matching the ids rendered into the prompt, so the
- * production source-citation resolution has real ids to validate against.
- */
 function toMessages(input: MemorizerInput, now: Date): { messages: Message[]; formatted: string } {
   const withIds = input.messages.map((m) => ({ ...m, id: m.id ?? `msg_${ulid()}` }))
   const formatted = formatEvalMessages(withIds, now)

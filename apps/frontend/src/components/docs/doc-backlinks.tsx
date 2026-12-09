@@ -14,7 +14,6 @@ interface DocBacklinksProps {
   docId: string
 }
 
-/** "Linked from": the docs whose text links to this one, each opening on the block that holds the link. */
 export function DocBacklinks({ workspaceId, docId }: DocBacklinksProps) {
   const backlinks = useDocBacklinks(workspaceId, docId)
   if (backlinks.length === 0) return null

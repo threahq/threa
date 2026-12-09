@@ -15,23 +15,16 @@ export interface AgentToolPolicyBinding {
   value: ToolPrivacyPolicy
   onChange: (next: ToolPrivacyPolicy) => void
   configuredCategories?: ToolPrivacyCategory[]
-  /** Encrypted scratchpad: non-web categories render disabled, with a reason. */
   e2e: boolean
   busy?: boolean
 }
 
 export interface AgentPersonaBinding {
   workspaceId: string
-  /** Roster to offer (built-ins + active customs). */
   personas: CompanionPersona[]
-  /** Select value: an explicit persona id, or the inherit sentinel (see
-   *  `companionPickerValue`). */
   selectedPersonaId: string | undefined
   onChange: (personaId: string) => void
-  /** The leading row following the default (creation-time surfaces only);
-   *  the caller maps its sentinel value back to unset. */
   defaultOption?: { persona: CompanionPersona | undefined; tag: string }
-  /** Row indicators marking the workspace/personal default personas. */
   defaultBadges?: CompanionDefaultBadges
   busy?: boolean
 }
@@ -40,23 +33,12 @@ interface AgentSettingsPanelProps {
   companionMode: CompanionMode
   onCompanionModeChange: (mode: CompanionMode) => void
   companionBusy?: boolean
-  /** Persona picker; omit to hide it (encrypted scratchpads always run the
-   *  enclave's built-in Ariadne). */
   personaPicker?: AgentPersonaBinding
-  /** Tool-access section; omit to hide it (e.g. the viewer isn't the owner). */
   toolPolicy?: AgentToolPolicyBinding
-  /** External agent attached to the scratchpad, surfaced above the mode radios. */
   externalAgent?: ActiveBotPresence | null
-  /** What shapes replies, under the controls. */
   contextSummary?: ReactNode
 }
 
-/**
- * The compact agent-settings panel shown from the scratchpad pill — companion
- * mode, (for the owner) tool access, and what the agent sees. One presentational surface for both
- * drafts (writes to the local draft) and live scratchpads (live mutations); the
- * caller wires the handlers.
- */
 export function AgentSettingsPanel({
   companionMode,
   onCompanionModeChange,
@@ -132,7 +114,6 @@ const REPLY_OPTIONS = [
   { value: CompanionModes.OFF, label: "Quiet" },
 ] as const
 
-/** New scratchpads start with the default; picking here changes only this one. */
 function DefaultAgentLink() {
   const href = useSettingHref("default-companion")
   if (!href) return null

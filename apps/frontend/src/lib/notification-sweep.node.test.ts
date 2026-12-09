@@ -11,11 +11,11 @@ function entry(tag: string, workspaceId: string | undefined = WS): DisplayedNoti
 
 describe("selectStaleStreamTags", () => {
   const notifications = [
-    entry("ws_1/stream_read"), // read stream — stale
-    entry("ws_1/stream_read:mention"), // mention group of the read stream — stale
-    entry("ws_1/stream_unread"), // still unread — kept
+    entry("ws_1/stream_read"),
+    entry("ws_1/stream_read:mention"),
+    entry("ws_1/stream_unread"),
     entry("ws_1/stream_unread:mention"),
-    entry("rewrap:ws_1/stream_read"), // non-stream tags are never swept
+    entry("rewrap:ws_1/stream_read"),
     entry("session-expired"),
     entry("threa-test"),
     entry("threa-notification"),

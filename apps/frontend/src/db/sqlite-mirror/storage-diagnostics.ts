@@ -6,7 +6,6 @@ export type StorageFailureKind = NonNullable<DiagnosticFields["kind"]>
 const SUMMARY_INTERVAL_MS = 5 * 60_000
 const MAX_SAMPLES = 10_000
 
-/** `read-write` runs on SQLite, `off` on IndexedDB. */
 type StorageEngine = Extract<SqliteStorageMode, "off" | "read-write">
 
 interface StorageContext {
@@ -23,12 +22,10 @@ function common(): DiagnosticFields {
   return { ...context }
 }
 
-/** The engine this session runs on; every later storage event carries it. */
 export function setStorageContext(storageMode: StorageEngine): void {
   context = { storageMode }
 }
 
-/** Every boot reports once: on IndexedDB with no role, on SQLite as the file's owner or a follower of it. */
 export function reportStorageBoot(role: "owner" | "follower" | null, fields: DiagnosticFields = {}): void {
   if (role) context = { ...context, role }
   recordConnectivityEvent("storage_boot", { ...common(), ...fields })
@@ -47,13 +44,11 @@ export function observeSqliteRead(ms: number): void {
   summarizeWhenDue()
 }
 
-/** A timeline range read, whichever engine answered: the latency the user waits on at a stream switch. */
 export function observeRangeRead(ms: number): void {
   if (rangeReadMs.length < MAX_SAMPLES) rangeReadMs.push(ms)
   summarizeWhenDue()
 }
 
-/** Summaries ride on observations rather than a timer: an idle session has nothing to summarize, and no timer outlives its page or test. */
 function summarizeWhenDue(): void {
   if (Date.now() - summarizedAt >= SUMMARY_INTERVAL_MS) flushStorageSummary()
 }

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { scoreMatch, rankMatches } from "./match-score"
 
-/** Labels that match `query`, best first. */
 const ranked = (query: string, labels: string[]) => rankMatches(labels, query, (label) => ({ labels: [label] }))
 
 describe("scoreMatch", () => {
@@ -22,8 +21,6 @@ describe("scoreMatch", () => {
   })
 
   it("ranks every whole-word hit above every partial one, in either field", () => {
-    // `sad` must reach 😞 sad_face before 😢 cry, which merely carries "sad"
-    // as a keyword — and both before 🎨 palette, which only contains it.
     const labelWholeWord = scoreMatch("sad", ["sad_face"], [])
     const keywordWholeWord = scoreMatch("sad", ["cry"], ["sad"])
     const labelPartial = scoreMatch("sad", ["saddle_up"], [])
@@ -40,8 +37,6 @@ describe("scoreMatch", () => {
   it("ranks label fuzzy above keyword fuzzy, and compact fuzzy above scattered", () => {
     const labelFuzzy = scoreMatch("thup", ["thumbs_up"])
     const keywordFuzzy = scoreMatch("thup", ["Something Else"], ["thumbs_up"])
-    // Both sides must be admitted matches — an Infinity on the right would
-    // let a broken fuzzy band pass a bare lessThan comparison.
     expect(keywordFuzzy).not.toBe(Infinity)
     expect(labelFuzzy).toBeLessThan(keywordFuzzy)
 
@@ -58,8 +53,6 @@ describe("scoreMatch", () => {
 
   describe("typo tolerance", () => {
     it("admits the edit classes a subsequence cannot represent", () => {
-      // Transposition and substitution each break subsequence matching
-      // outright; every one of these used to return Infinity.
       for (const [query, label] of [
         ["thubms", "thumbs_up"],
         ["desing", "design-review"],
@@ -103,13 +96,11 @@ describe("rankMatches", () => {
 
   it("preserves input order within a tier (stable)", () => {
     const items: Item[] = [{ label: "saver" }, { label: "saved" }]
-    // Both are mid-word label-prefix matches for "save"; definition order decides.
     expect(rankMatches(items, "save", text)).toEqual(items)
   })
 
   it("appends fuzzy matches after substring matches", () => {
     const items: Item[] = [{ label: "thumbs_up" }, { label: "setup" }, { label: "sun_with_face" }]
-    // "setup" contains "tup" raw; "thumbs_up" only matches as a subsequence.
     expect(rankMatches(items, "tup", text)).toEqual([{ label: "setup" }, { label: "thumbs_up" }])
   })
 })

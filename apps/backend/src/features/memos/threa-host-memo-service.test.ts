@@ -37,7 +37,6 @@ import { createThreaMemoryHost } from "./threa-host"
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
-/** The engine reads streams through record and the Threa capture hook through Threa's repository: both see the same rows. */
 function stubStreamLookup(lookup: (id: string) => Stream) {
   const findById = async (_db: unknown, _workspaceId: string, id: string) => lookup(id)
   spyOn(RecordStreamRepository, "findById").mockImplementation(findById as never)
@@ -260,7 +259,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
     const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
 
     expect(result.memosCreated).toBe(1)
-    // Insert transaction serializes same-stream batches via a per-stream advisory lock (INV-20).
     expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       `memo-batch:${STREAM_ID}`,
     ])
@@ -283,7 +281,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
       }),
     ])
 
-    // The full stream event rides the outbox row so clients append it without a fetch
     expect(outboxInsertMany).toHaveBeenCalledWith(expect.anything(), [
       {
         eventType: "stream:memos_captured",
@@ -295,7 +292,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
   it("drops a memo whose knowledge already exists in the stream from another conversation", async () => {
     const { service, streamEventInsertMany, outboxInsertMany } = setupService({ memoContents: [memoContent] })
 
-    // The same knowledge was already captured by a different conversation.
     const existing = { ...memoContent, id: "memo_existing", sourceConversationId: "conv_other" } as never
     spyOn(MemoRepository, "findNearDuplicate").mockResolvedValue({ memo: existing, distance: 0.02 })
     const insert = spyOn(MemoRepository, "insert").mockResolvedValue(undefined as never)
@@ -311,8 +307,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
   it("supersedes the conversation's prior memo when a revised capture lands near it", async () => {
     const { service } = setupService({ memoContents: [memoContent] })
 
-    // A paraphrased re-capture: outside the dedup gate (0.15) but inside the
-    // supersede band — the prod failure where rewordings stacked forever.
     const prior = fakeMemoRow("memo_prior", { sourceConversationId: CONVERSATION_ID, sourceMessageIds: ["msg_0"] })
     const findNear = spyOn(MemoRepository, "findSameConversationNear").mockResolvedValue([
       { memo: prior, distance: 0.22 },
@@ -341,7 +335,6 @@ describe("MemoService.processBatch — memos:captured timeline event (INV-69)", 
       expect.stringContaining("Superseded by revised capture"),
       (insert.mock.calls[0][1] as { id: string }).id
     )
-    // The new memo links back to the memo it replaced and keeps its sources.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ parentMemoId: "memo_prior", sourceMessageIds: ["msg_1", "msg_2", "msg_0"] })
@@ -364,7 +357,6 @@ describe("MemoService.processBatch — memo scope write policy (roadmap 6.4)", (
       expect.anything(),
       expect.objectContaining({ scope: "user", scopeUserId: "usr_owner" })
     )
-    // Dedup is scoped to the same tier so a private memo can't dedup against a shared one.
     expect(findNearDuplicate).toHaveBeenCalledWith(
       expect.anything(),
       memoryHost,
@@ -374,9 +366,6 @@ describe("MemoService.processBatch — memo scope write policy (roadmap 6.4)", (
 
   it("resolves the root stream so a thread inside a private scratchpad inherits user scope", async () => {
     const { service, outboxInsert } = setupService({ memoContents: [memoContent] })
-    // The batch's stream is a thread; its root is the owner's private scratchpad.
-    // Without root resolution the thread's own type (not SCRATCHPAD) would fall
-    // through to workspace scope, leaking the private memo.
     stubStreamLookup((id) =>
       id === STREAM_ID
         ? fakeStream({ type: "thread", rootStreamId: "stream_root" })
@@ -395,9 +384,6 @@ describe("MemoService.processBatch — memo scope write policy (roadmap 6.4)", (
       expect.anything(),
       expect.objectContaining({ scope: "user", scopeUserId: "usr_owner" })
     )
-    // The same resolved root carries the routing: memo:created names the root,
-    // never the thread, so it reaches the root's audience rather than whoever
-    // has the thread open.
     expect(outboxInsert).toHaveBeenCalledWith(
       expect.anything(),
       "memo:created",
@@ -427,7 +413,6 @@ describe("MemoService.processBatch — explicit supersession (reversed conclusio
     const result = await service.processBatch(WORKSPACE_ID, STREAM_ID)
 
     expect(result.memosCreated).toBe(1)
-    // The row inherits the retired memos' sources after its own; the capture event cites only this conversation's.
     expect({
       inserted: (insert.mock.calls[0][1] as { sourceMessageIds: string[] }).sourceMessageIds,
       captured: (
@@ -442,7 +427,6 @@ describe("MemoService.processBatch — explicit supersession (reversed conclusio
       (insert.mock.calls[0][1] as { id: string }).id
     )
     expect(insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ parentMemoId: "memo_old_a" }))
-    // The embedding fallback excludes the explicitly retired memos.
     expect(findNear).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ excludeIds: ["memo_old_a", "memo_old_b"] })
@@ -609,11 +593,9 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
     const result = await service.saveMemo(saveMemoInput)
 
     expect(result).toMatchObject({ ok: true, deduped: false })
-    // Serialized on the same per-stream lock the batch takes (INV-20).
     expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       `memo-batch:${STREAM_ID}`,
     ])
-    // Message-sourced, agent-authored, session provenance, participants from sources.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -626,13 +608,11 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
         status: "active",
       })
     )
-    // memo:created rides the outbox, carrying the source room and the id alone.
     expect(outboxInsert).toHaveBeenCalledWith(expect.anything(), "memo:created", {
       workspaceId: WORKSPACE_ID,
       streamId: STREAM_ID,
       memoId: expect.stringMatching(/^memo_/),
     })
-    // Visible in situ (INV-69): capture event on the stream, no conversationId.
     expect(streamEventInsertMany).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         streamId: STREAM_ID,
@@ -677,9 +657,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
   })
 
   it("suppresses the capture broadcast for a private save into a shared stream (no title leak)", async () => {
-    // Default fakeStream() is a public channel (natural tier workspace); an
-    // explicit user-scope override there must NOT broadcast the memo title to the
-    // channel via the per-stream memos:captured event (roadmap 6.4 privacy).
     const { service, streamEventInsertMany, outboxInsertMany, insert } = setupSaveMemo()
 
     const result = await service.saveMemo({ ...saveMemoInput, scope: "user", invokingUserId: "usr_human" })
@@ -710,9 +687,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
 
   it("drops a cited source id outside the turn's stream family (INV-62 — no access widening)", async () => {
     const { service, insert } = setupSaveMemo()
-    // Only msg_1 belongs to the turn's stream; msg_wide (a broader stream the user
-    // can also see) is not returned by the stream-family-scoped fetch, so it can't
-    // widen the memo's inherited retrieval access.
     spyOn(RecordMessageRepository, "findByIdsInStreams").mockResolvedValue(
       new Map([["msg_1", { id: "msg_1", authorId: "usr_1", authorType: "user" } as never]])
     )
@@ -720,7 +694,6 @@ describe("MemoService.saveMemo — agent-authored memo (roadmap 6.2)", () => {
     const result = await service.saveMemo({ ...saveMemoInput, sourceMessageIds: ["msg_1", "msg_wide"] })
 
     expect(result).toMatchObject({ ok: true, deduped: false })
-    // The out-of-family id is never persisted; only the in-stream id anchors the memo.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ sourceMessageId: "msg_1", sourceMessageIds: ["msg_1"], participantIds: ["usr_1"] })
@@ -834,11 +807,9 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
     const result = await service.captureSessionReflection(reflectionInput)
 
     expect(result).toEqual({ classified: true, captured: 1, deduped: 0 })
-    // Serialized on the same per-stream lock the batch/save_memo take (INV-20).
     expect(clientQuery).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       `memo-batch:${STREAM_ID}`,
     ])
-    // Message-sourced (anchored to the session's own message), agent-authored, session provenance.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -856,7 +827,6 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
       streamId: STREAM_ID,
       memoId: expect.stringMatching(/^memo_/),
     })
-    // Visible in situ (INV-69): capture event on the session's stream, no conversationId.
     expect(streamEventInsertMany).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         streamId: STREAM_ID,
@@ -903,7 +873,6 @@ describe("MemoService.captureSessionReflection — reflective capture (roadmap 6
       expect.anything(),
       expect.objectContaining({ title: "Self-minted ruling", knowledgeType: "learning" })
     )
-    // An allowed type passes through untouched.
     expect(insert).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ title: "Genuine finding", knowledgeType: "procedure" })
@@ -989,8 +958,6 @@ describe("MemoService.processBatch — re-classification change gate", () => {
   })
 
   it("skips the AI call when the conversation is unchanged since that pass", async () => {
-    // The digest the previous pass would have stored, derived from the same
-    // fakes this batch will load.
     const stored = classificationFingerprint(fakeConversation(), [...fakeMessages().values()], [], [])
     const { service, classifyConversation, recordReads } = setupService({
       memoContents: [memoContent],
@@ -1001,7 +968,6 @@ describe("MemoService.processBatch — re-classification change gate", () => {
 
     expect(classifyConversation).not.toHaveBeenCalled()
     expect(result.memosCreated).toBe(0)
-    // Nothing new was asked, so nothing new is recorded — the stored digest still stands.
     expect(recordReads.mock.calls[0]?.[2]).toEqual([])
   })
 })

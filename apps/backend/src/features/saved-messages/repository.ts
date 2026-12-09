@@ -23,21 +23,12 @@ interface SavedMessageRow {
   updated_at: Date
 }
 
-/**
- * A saved item: either anchored to a message (`messageId`/`streamId` set) or
- * a standalone to-do (`messageId`/`streamId` null, `title` set).
- */
 export interface SavedMessage {
   id: string
   workspaceId: string
   userId: string
   messageId: string | null
   streamId: string | null
-  /**
-   * The conversation a message-anchored row was saved from (board card /
-   * conversation panel). Null for stream-origin saves and standalone to-dos.
-   * A validated display-origin hint (see service.save), not a foreign key.
-   */
   conversationId: string | null
   status: SavedStatus
   title: string | null
@@ -45,7 +36,6 @@ export interface SavedMessage {
   remindAt: Date | null
   reminderSentAt: Date | null
   reminderQueueMessageId: string | null
-  /** Trigger-maintained; bumps whenever status, remind_at, reminder_sent_at or the reminder queue pointer changes. */
   reminderGeneration: number
   savedAt: Date
   statusChangedAt: Date
@@ -58,7 +48,6 @@ export interface UpsertSavedParams {
   userId: string
   messageId: string
   streamId: string
-  /** Validated conversation origin, or null for a stream-origin save. */
   conversationId: string | null
   remindAt: Date | null
 }
@@ -73,13 +62,7 @@ export interface InsertStandaloneParams {
 
 export interface SavedUpsertResult {
   saved: SavedMessage
-  /** True if a new row was inserted; false if an existing row was updated. */
   inserted: boolean
-  /**
-   * Previous reminder queue message id if the upsert overwrote an existing
-   * pending reminder. Callers use this to cancel the old queue row.
-   * Null when there was no previous queue row.
-   */
   previousReminderQueueMessageId: string | null
 }
 
@@ -115,20 +98,6 @@ function mapRow(row: SavedMessageRow): SavedMessage {
 }
 
 export const SavedMessagesRepository = {
-  /**
-   * Race-safe upsert (INV-20). If a row exists for (workspace, user, message):
-   *   - resets status to 'saved'
-   *   - updates remind_at (null clears it)
-   *   - clears reminder_sent_at so a new reminder can fire
-   *   - if previous status was done/archived, bumps saved_at and status_changed_at to NOW()
-   *     so the row surfaces at the top of the Saved tab
-   *   - clears reminder_queue_message_id so the service cancels the old queue row
-   *
-   * The `old` CTE captures the pre-update reminder_queue_message_id because
-   * RETURNING on INSERT ... ON CONFLICT DO UPDATE reads post-update values,
-   * and the UPDATE clause nulls that column. Without the CTE, the caller would
-   * never see the previous queue id and could not cancel the stale reminder.
-   */
   async upsert(db: Querier, params: UpsertSavedParams): Promise<SavedUpsertResult> {
     const id = savedMessageId()
     const result = await db.query<
@@ -185,11 +154,6 @@ export const SavedMessagesRepository = {
     }
   },
 
-  /**
-   * Insert a standalone (message-less) saved item. No conflict target — the
-   * partial unique index only covers message-anchored rows, so a user can
-   * hold any number of standalone to-dos.
-   */
   async insertStandalone(db: Querier, params: InsertStandaloneParams): Promise<SavedMessage> {
     const id = savedMessageId()
     const result = await db.query<SavedMessageRow>(sql`
@@ -210,11 +174,6 @@ export const SavedMessagesRepository = {
     return mapRow(result.rows[0]!)
   },
 
-  /**
-   * Update title and/or note. Undefined fields are left untouched; `note`
-   * accepts null to clear. A single guarded UPDATE (INV-20) — no
-   * select-then-update.
-   */
   async updateContent(
     db: Querier,
     workspaceId: string,
@@ -279,10 +238,6 @@ export const SavedMessagesRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * List saved rows for a user filtered by status. Saved tab orders by
-   * saved_at DESC; Done and Archived tabs order by status_changed_at DESC.
-   */
   async listByUser(db: Querier, workspaceId: string, userId: string, opts: ListSavedOpts): Promise<SavedMessage[]> {
     const limit = opts.limit ?? 50
     const hasCursor = opts.cursor !== undefined
@@ -322,11 +277,6 @@ export const SavedMessagesRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Transition status. Bumps status_changed_at whenever status actually changes.
-   * Returns the updated row, or null if the row doesn't exist or isn't owned
-   * by the user.
-   */
   async updateStatus(
     db: Querier,
     workspaceId: string,
@@ -350,11 +300,6 @@ export const SavedMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Set or clear the reminder and its queue-message pointer. Clears
-   * reminder_sent_at so a new reminder can fire if the user re-schedules
-   * after the original fired.
-   */
   async updateReminder(
     db: Querier,
     workspaceId: string,
@@ -376,13 +321,6 @@ export const SavedMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Idempotent reminder-sent marker used by the worker. The
-   * `reminder_sent_at IS NULL` predicate ensures at-most-once fire even if the
-   * queue re-delivers a claimed message. Returns the updated row so callers
-   * can build outbox payloads without a second SELECT; null when the update
-   * was a no-op (already sent, not in saved status, or missing).
-   */
   async markReminderSent(
     db: Querier,
     workspaceId: string,

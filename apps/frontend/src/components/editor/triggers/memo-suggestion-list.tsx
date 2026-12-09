@@ -39,10 +39,6 @@ function MemoSuggestionItem({ item }: { item: Memo }) {
   )
 }
 
-/**
- * Autocomplete list for the inline `/memos` search trigger. Shows matching memos
- * with their knowledge-type icon, title, and tags.
- */
 export const MemoSuggestionList = forwardRef<MemoSuggestionListRef, MemoSuggestionListProps>(
   function MemoSuggestionList({ items, clientRect, command, placement, emptyState = "No memos found" }, ref) {
     return (

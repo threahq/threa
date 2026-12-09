@@ -152,10 +152,6 @@ test("a row whose worktree no longer exists is refused, not recorded", () => {
 })
 
 test("a dry run reports the same dispositions and writes nothing", () => {
-  // Both passes run against the REAL store, in separate directories, over two
-  // subjects whose evidence resolves to ONE id. A stubbed `write` cannot catch
-  // this: with nothing persisted, the wet run's later subjects see exactly the
-  // store the dry run sees, so the equality holds for any divergence.
   const two = {
     inventory: () => [agent(), agent({ id: "claude-2", name: "other", worktree: "/repo/threa.other" })],
     links: () => [link(), link({ worktree: "/repo/threa.other" })],

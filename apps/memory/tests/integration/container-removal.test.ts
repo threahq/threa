@@ -30,7 +30,6 @@ const goneReply = message(GONE, 21, BEA, "Synthetic quarry survey needs a second
 })
 
 const recordIdOf = (result: IngestOpResult | undefined) => (result?.status === "applied" ? result.recordId : null)
-/** The stub embeddings rank every message near any query, so only the keyword's own hits say what search found. */
 const quarryHits = (hits: Array<{ content: string }>) =>
   hits
     .map((hit) => hit.content)
@@ -44,7 +43,6 @@ const hide = (hidden: boolean, seconds: number): IngestOp => ({
 })
 const purge = (externalId: string): IngestOp => ({ op: "container.purge", externalId })
 
-/** Holds every extraction until `open`, so a purge can land while one is in flight. */
 class GatedExtractor implements BoundaryExtractor {
   readonly started: string[] = []
   private readonly stub = new StubBoundaryExtractor()
@@ -122,7 +120,6 @@ describe("a purge during an extraction", () => {
   })
 })
 
-/** Holds every memorize call until `open`, so a hide can land while the model runs. */
 class GatedMemorizer implements ConversationMemorizer {
   started = 0
   private readonly stub = new StubMemorizer()
@@ -219,7 +216,6 @@ describe("removing a container", () => {
     let goneMemoIds: string[]
     let goneConversationIds: string[]
 
-    /** What Ada reads of the container on every read surface. */
     async function readGone() {
       const searched = await app.query(ws.key, "POST", ws.workspaceId, "/search", { query: "quarry survey" })
       const memoList = await app.query<{ data: WireMemoSearchResult[] }>(
@@ -359,7 +355,6 @@ describe("removing a container", () => {
     let ws: Awaited<ReturnType<typeof seed>>
     let goneStreamIds: string[]
 
-    /** Rows anywhere that belong to the purged streams or name one of their messages. */
     async function leftovers() {
       const count = async (query: ReturnType<typeof sql>) => Number((await app.db.pool.query(query)).rows[0].count)
       const ids = goneStreamIds
@@ -427,7 +422,6 @@ describe("removing a container", () => {
       `)
       goneStreamIds = streams.rows.map((row) => row.id)
       expect(goneStreamIds.length).toBe(2)
-      // A second memo from the kept channel that also cites a purged message: mixed memos go with the purge.
       await app.db.pool.query(sql`
         INSERT INTO memos (
           id, workspace_id, memo_type, source_message_id, source_conversation_id, title, abstract, source_message_ids,
@@ -498,7 +492,6 @@ describe("a purge beside a channel extraction's write", () => {
   })
 
   test("a reply whose id sorts before its anchor's cannot close a lock cycle", async () => {
-    // Ingest mints a reply's id before its parent's when the reply arrives first.
     const { workspaceId } = await app.createWorkspace()
     const [replyId, anchorId] = [messageId(), messageId()].toSorted()
     const seeded = { container_id: streamId(), thread_id: streamId(), anchor_id: anchorId!, reply_id: replyId! }
@@ -533,12 +526,10 @@ describe("a purge beside a channel extraction's write", () => {
       { id: seeded.reply_id, streamId: seeded.thread_id, sequence: 1, ...content(goneReply.markdown) },
     ])
 
-    // The extraction's write: the anchor it placed, then the replies that follow it.
     const extraction = await app.db.pool.connect()
     const purging = await app.db.pool.connect()
     try {
       await extraction.query("BEGIN")
-      // A cycle aborts this side within 10ms, before the purge's own check runs.
       await extraction.query("SET LOCAL deadlock_timeout = '10ms'")
       await extraction.query(sql`
         SELECT id FROM messages WHERE workspace_id = ${workspaceId} AND id = ${seeded.anchor_id} FOR UPDATE

@@ -26,8 +26,6 @@ import type { ExplorerFilters } from "./use-explorer-url-state"
 interface ExplorerFiltersProps {
   workspaceId: string
   filters: ExplorerFilters
-  /** When the explorer was opened from a thread, surface the parent so the
-   *  caller can offer a one-click "Include #parent" expansion. */
   parentStreamId: string | null
   onUpdate: (next: Partial<ExplorerFilters>) => void
 }
@@ -37,7 +35,6 @@ interface FilterChipProps {
   label: ReactNode
   removeLabel: string
   onRemove: () => void
-  /** When set, applies `${labelMaxWidth} truncate` so long labels clip. */
   labelMaxWidth?: string
 }
 
@@ -89,10 +86,6 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
     return users.find((u) => u.id === filters.uploadedBy) ?? null
   }, [filters.uploadedBy, users])
 
-  // Picker entries: scored + sorted with the same comparator the quick
-  // switcher uses, so naming and ordering stay aligned across surfaces.
-  // Threads stay out (the quick switcher hides them), as do archived
-  // streams unless they're already selected in the filter.
   const pickerEntries = useMemo(() => {
     const lowerQuery = streamSearch.trim().toLowerCase()
     const isSearching = lowerQuery.length > 0

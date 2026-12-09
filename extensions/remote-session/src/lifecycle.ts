@@ -64,8 +64,6 @@ export function wireLifecycle(
     if (shuttingDown) return
     shuttingDown = true
     host.stderr.write(`${logPrefix} shutting down (${reason})\n`)
-    // Bound teardown so a hung Threa request can't hold us past the host's
-    // SIGTERM→SIGKILL grace window — exit even if presence/fail never lands.
     const guard = setTimeout(() => host.exit(code), exitGuardMs)
     if (guard && typeof guard === "object" && "unref" in guard) (guard as { unref(): void }).unref()
     await server.shutdown(shutdown).catch(() => undefined)
@@ -76,10 +74,6 @@ export function wireLifecycle(
   host.on("SIGINT", () => void shutdownAndExit(0, "SIGINT"))
   host.on("SIGTERM", () => void shutdownAndExit(0, "SIGTERM"))
   host.on("SIGHUP", () => void shutdownAndExit(0, "SIGHUP"))
-  // A closed stdin looks the same whether the host died or quit and closed
-  // us on the way out, so the host's absence decides: only a dead host leaves
-  // claims to lapse. A signal is somebody stopping this runtime on purpose,
-  // and its turns fail loudly.
   const stdinClosed = () => {
     if (shuttingDown) return
     setTimeout(

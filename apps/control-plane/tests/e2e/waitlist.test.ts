@@ -20,9 +20,6 @@ describe("Waitlist", () => {
     expect(res.status).toBe(200)
     expect(res.data.ok).toBe(true)
 
-    // The announcement renders `source` inside a code span, so a backtick in it
-    // would close the span and turn the rest into a mention (INV-64). The row
-    // keeps the signup and drops the source.
     const pool = createTestPool()
     try {
       const rows = await pool.query<{ source: string | null }>("SELECT source FROM waitlist WHERE email = $1", [email])

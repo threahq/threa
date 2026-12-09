@@ -3,16 +3,6 @@ import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
 
-/**
- * Citation sources rendered under a decrypted E2E agent reply.
- *
- * For E2E streams the sources ride INSIDE the sealed message payload (the
- * server only ever holds ciphertext — E2EE-9), so the message bubble is the
- * surface that has them after decrypt: trace steps carry their own sealed
- * sources separately (E2EE-14). Plaintext replies surface sources through the
- * trace dialog's `SourceList`; this component is the sealed payload's
- * render-side counterpart, styled after it.
- */
 export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) {
   if (sources.length === 0) return null
   return (

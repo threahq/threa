@@ -19,21 +19,16 @@ export interface BufferedRange {
 
 export interface MediaPlayback {
   paused: boolean
-  /** True once playback has been started at least once. */
   started: boolean
-  /** Displayed position: follows a scrub or pending seek before the element lands. */
   time: number
   duration: number
   buffered: BufferedRange[]
-  /** Waiting or seeking for longer than BUSY_DELAY_MS. */
   busy: boolean
-  /** The source cannot be loaded or decoded. */
   failed: boolean
   scrubbing: boolean
   muted: boolean
   volume: number
   playbackRate: number
-  /** Last nudge chain; `nudgeVisible` drops NUDGE_CHAIN_MS after its last nudge. */
   nudge: NudgeChain | null
   nudgeVisible: boolean
   togglePlay(): void
@@ -63,12 +58,10 @@ function readBuffered(media: HTMLMediaElement): BufferedRange[] {
 }
 
 function startPlayback(media: HTMLMediaElement) {
-  // State follows the element's own play/pause events, so a refused play simply stays paused.
   void media.play().catch(() => {})
 }
 
 export interface MediaPlaybackOptions {
-  /** False when something else owns the element's rate and volume: the hook then only observes them. */
   appliesPreferences?: boolean
 }
 
@@ -102,7 +95,6 @@ export function useMediaPlayback(
   useEffect(() => {
     if (!media) return
     if (appliesPreferences) {
-      // Read at bind time: an element bound later than the hook mounted must not get stale preferences.
       const prefs = loadMediaPreferences()
       media.defaultPlaybackRate = prefs.playbackRate
       media.playbackRate = prefs.playbackRate
@@ -136,7 +128,6 @@ export function useMediaPlayback(
       setVolumeState(media.volume)
     }
     const onRate = () => setRateState(media.playbackRate)
-    // Neither a source swap nor a load failure fires `pause` or `seeked`.
     const resyncElementState = () => {
       coalescer.reset()
       setSeekTarget(null)
@@ -170,7 +161,6 @@ export function useMediaPlayback(
       ["error", onError],
     ]
     for (const [type, fn] of listeners) media.addEventListener(type, fn)
-    // The element can outlive this hook (a shared audio element), so bind to whatever state it is in.
     setPaused(media.paused)
     setFailed(Boolean(media.error))
     onVolume()

@@ -22,13 +22,6 @@ interface Dependencies {
 
 export function createCommandHandlers({ commandAvailabilityService, commandDispatchService }: Dependencies) {
   return {
-    /**
-     * Dispatch a slash command.
-     *
-     * This validates the command against the stream-effective command list,
-     * creates a command_dispatched event, and routes execution to either the
-     * server command worker or a targeted bot-runtime invocation.
-     */
     async dispatch(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -116,18 +109,10 @@ export function createCommandHandlers({ commandAvailabilityService, commandDispa
       })
     },
 
-    /**
-     * List workspace-level fallback commands with their metadata.
-     */
     list(_req: Request, res: Response) {
       res.json({ commands: commandAvailabilityService.listWorkspaceCommands() })
     },
 
-    /**
-     * List the commands available in a specific stream — the workspace set plus
-     * any session-control commands the stream's linked runtime advertises. This
-     * is what the composer's slash menu renders.
-     */
     async listForStream(req: Request, res: Response) {
       const commands = await commandAvailabilityService.listStreamCommands({
         workspaceId: req.workspaceId!,

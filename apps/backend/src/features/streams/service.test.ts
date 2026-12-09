@@ -51,14 +51,11 @@ spyOn(StreamMemberRepository, "lockMemberPairs").mockImplementation(
   async (_client, _workspaceId, pairs) => new Set(pairs.map(({ streamId, memberId }) => `${streamId}:${memberId}`))
 )
 spyOn(BotChannelAccessRepository, "lockGrants").mockResolvedValue(new Set())
-// Stands in for the browse lookup against the fake `{}` client: every user of an open root reads it.
 spyOn(access, "usersReadingWithoutMembership").mockImplementation(async (_client, _workspaceId, visibility, userIds) =>
   visibility === "public" || visibility === "guest_public" ? new Set(userIds) : new Set()
 )
 const mockIsGuestDmOpenForUsers = spyOn(guestDmPolicy, "isGuestDmOpenForUsers")
-// Stands in for the policy lookup against the fake `{}` client: no existing DM is closed by the guest DM policy.
 spyOn(guestDmPolicy, "findGuestPolicyClosedDmIds").mockResolvedValue(new Set())
-// Stands in for the browse lookup against the fake `{}` client: every channel manager here can browse.
 spyOn(workspaces, "findUserIdsWithoutBrowse").mockResolvedValue(new Set())
 const mockInsertOrFindByUniquenessKey = spyOn(StreamRepository, "insertOrFindByUniquenessKey")
 const mockInsertMember = spyOn(StreamMemberRepository, "insert")
@@ -70,14 +67,10 @@ const mockMarkStreamE2e = spyOn(E2eStreamsRepository, "markStreamE2e")
 const mockUpdate = spyOn(StreamRepository, "update")
 const mockUpdateDisplayName = spyOn(StreamRepository, "updateDisplayName")
 const mockUpdateSealedName = spyOn(E2eStreamsRepository, "updateSealedName")
-// Sparse read overlay pruning/listing runs inside the watermark write paths;
-// stub against the fake `{}` client so unit tests never touch a real DB.
 const mockPruneAtOrBelow = spyOn(SparseReadRepository, "pruneAtOrBelow").mockResolvedValue(undefined)
 const mockDeleteAtOrAbove = spyOn(SparseReadRepository, "deleteAtOrAbove").mockResolvedValue(undefined)
 const mockDeleteAllForStreams = spyOn(SparseReadRepository, "deleteAllForStreams").mockResolvedValue(undefined)
 spyOn(SparseReadRepository, "listOverlayIds").mockResolvedValue([])
-// Read-state shadow writes run inside every watermark write path; stub against
-// the fake `{}` client so unit tests never touch a real DB.
 const mockReadStateAdvance = spyOn(ReadStateRepository, "advance").mockResolvedValue({
   state: null,
   held: false,
@@ -93,11 +86,6 @@ spyOn(idModule, "streamId").mockReturnValue("stream_new")
 spyOn(db, "withClient").mockImplementation((_pool, fn) => fn({} as PoolClient))
 spyOn(db, "withTransaction").mockImplementation((_pool, fn) => fn({} as PoolClient))
 
-// Module-level spies (declared via `const x = spyOn(...)`) stay attached to the
-// target methods for the lifetime of this test file. Without this teardown the
-// spies leak into the next test file in the worker — since Bun's `spyOn`
-// returns the existing spy when a method is already patched, the next file
-// inherits the call history and breaks `expect(...).not.toHaveBeenCalled()`.
 afterAll(() => mock.restore())
 
 describe("StreamService.setNotificationLevel", () => {
@@ -467,8 +455,6 @@ describe("StreamService.createThread (via create)", () => {
   }
 
   const mockInsertThreadOrFind = spyOn(StreamRepository, "insertThreadOrFind")
-  // createThreadOn locks the msg anchor FOR UPDATE (INV-20), so the anchor lookup
-  // this describe drives is findByIdForUpdate.
   const mockMessageFindByIdForUpdate = spyOn(MessageRepository, "findByIdForUpdate")
   const mockIsMember = spyOn(StreamMemberRepository, "isMember")
   const mockFindByStreamAndMember = spyOn(StreamMemberRepository, "findByStreamAndMember")
@@ -533,8 +519,6 @@ describe("StreamService.createThread (via create)", () => {
   })
 
   test("seals a thread created under an E2E scratchpad root (INV-E1: inherit key, wraps, actors)", async () => {
-    // Root scratchpad is E2E; the thread must inherit its E2E state in the same
-    // transaction so replies can't land as server-readable plaintext.
     const e2eRoot = {
       id: "stream_root",
       workspaceId: "ws_1",
@@ -557,7 +541,6 @@ describe("StreamService.createThread (via create)", () => {
       createdAt: new Date("2026-05-01T00:00:00.000Z"),
       sequence: 1n,
     } as never)
-    // findById: parent/root → e2eRoot; the post-copy re-read of the thread → sealed.
     mockFindById
       .mockReset()
       .mockImplementation(((_c: unknown, _workspaceId: string, id: string) =>
@@ -594,16 +577,11 @@ describe("StreamService.createThread (via create)", () => {
         currentKeyGeneration: 2,
       })
     )
-    // Actors are copied (so the enclave-actor dispatch gate fires for the thread)
-    // but key-WRAPS are NOT — the thread shares the root's SSK and resolves it
-    // against the root's wraps (a copied wrap is HPKE-bound to the root id and
-    // can't be unwrapped under the thread id).
     expect(copyActors).toHaveBeenCalledWith(
       {},
       { workspaceId: "ws_1", fromStreamId: "stream_root", toStreamId: e2eThread.id }
     )
     expect(StreamE2eKeyWrapsRepository).not.toHaveProperty("copyToStream")
-    // The returned/broadcast thread reflects the sealed state.
     expect(result).toMatchObject({ id: e2eThread.id, e2eEnabled: true, e2eOwnerKeyId: "uik_owner" })
   })
 })
@@ -634,8 +612,6 @@ describe("StreamService.createThreadOn anchor routing", () => {
   }
 
   const mockInsertThreadOrFind = spyOn(StreamRepository, "insertThreadOrFind")
-  // createThreadOn locks the anchor message FOR UPDATE (INV-20) — the msg-anchor
-  // race guard — so the routing test spies the locking read, not plain findById.
   const mockMessageFindByIdForUpdate = spyOn(MessageRepository, "findByIdForUpdate")
   const mockEventFindById = spyOn(StreamEventRepository, "findById")
   const mockIsMember = spyOn(StreamMemberRepository, "isMember")
@@ -774,7 +750,6 @@ describe("StreamService.inviteActor", () => {
     mockAddActor.mockReset().mockResolvedValue(true)
     mockFindById.mockReset().mockResolvedValue(updatedStream)
     mockInsertOutbox.mockReset().mockResolvedValue({ id: 1n } as never)
-    // Default: one enclave actor, no live key → keyRoll null. Tests opt in.
     mockListForStream.mockReset().mockResolvedValue([{ kind: "enclave", actorId: "enclave", keyId: null }])
     mockListLiveEiks.mockReset().mockResolvedValue([])
     mockFindBot.mockReset().mockResolvedValue({ id: "bot_pi", archivedAt: null } as never)
@@ -916,8 +891,6 @@ describe("StreamService.rollStreamKey", () => {
   const mockInsertManyWraps = spyOn(StreamE2eKeyWrapsRepository, "insertMany")
   const mockBumpGeneration = spyOn(E2eStreamsRepository, "bumpKeyGeneration")
 
-  // A transaction client that answers the advisory-lock query rollStreamKey
-  // issues before any repo call.
   const lockClient = { query: mock(async () => ({ rows: [], rowCount: 0 })) } as never
 
   const ownedStream = {
@@ -945,8 +918,6 @@ describe("StreamService.rollStreamKey", () => {
     } as never)
   })
 
-  // Restore the shared `withTransaction` stub (plain `{}` client) so the
-  // lock-client impl set above doesn't leak into later describes.
   afterAll(() => {
     spyOn(db, "withTransaction").mockImplementation((_pool, fn) => fn({} as PoolClient))
   })
@@ -1020,8 +991,6 @@ describe("StreamService.reviveActorKeyWraps", () => {
   const mockListLiveEiks = spyOn(EnclaveRuntimesRepository, "listLive")
   const mockFindLiveBiks = spyOn(RuntimeE2eKeysRepository, "listLiveForBot")
 
-  // A transaction client that answers the advisory-lock query the revive
-  // issues before any repo call (same serialization as rollStreamKey).
   const lockClient = { query: mock(async () => ({ rows: [], rowCount: 0 })) } as never
 
   const ownedStream = {
@@ -1050,8 +1019,6 @@ describe("StreamService.reviveActorKeyWraps", () => {
   })
 
   test("stores re-wraps for live actor keys at the current generation, with no generation bump", async () => {
-    // `spyOn` returns the suite-shared spy (rollStreamKey's tests already called
-    // it) — clear so the assertion below sees only this test's calls.
     const mockBumpGeneration = spyOn(E2eStreamsRepository, "bumpKeyGeneration")
     mockBumpGeneration.mockClear()
 
@@ -1097,12 +1064,7 @@ describe("StreamService.reviveActorKeyWraps", () => {
     expect(mockInsertManyWraps).not.toHaveBeenCalled()
   })
 
-  // E2EE-7: an enclave restart that follows a key roll leaves the parked turn
-  // (and old history/digests) sealed under generations the fresh EIK has no
-  // wrap for — revive must be able to re-address those generations too.
   test("stores an older-generation wrap for the enclave when a prior enclave wrap proves it held that generation", async () => {
-    // The (dead) enclave EIK held generation 0; the owner's own gen-1 wrap is
-    // not an enclave row, so the scoped read returns only [0].
     mockEnclaveGenerations.mockResolvedValue([0])
 
     await service.reviveActorKeyWraps("ws_1", "stream_e2e", "usr_owner", {
@@ -1117,8 +1079,6 @@ describe("StreamService.reviveActorKeyWraps", () => {
   })
 
   test("throws 400 for an older generation no enclave wrap ever existed at", async () => {
-    // No enclave wrap exists at generation 0 (only the owner's user wrap), so
-    // the scoped read returns no held generations — the enclave never held it.
     mockEnclaveGenerations.mockResolvedValue([])
 
     const error = await service
@@ -1137,8 +1097,6 @@ describe("StreamService.reviveActorKeyWraps", () => {
     mockListActors.mockResolvedValue([{ kind: "bot", actorId: "bot_1", keyId: null }] as never)
     mockFindLiveBiks.mockResolvedValue([{ keyId: "bik_live", publicKey: "AA==", streamId: null }] as never)
     mockListLiveEiks.mockResolvedValue([] as never)
-    // The enclave genuinely held generation 0 — but that must not help a live
-    // bot key that merely relabels itself "enclave".
     mockEnclaveGenerations.mockResolvedValue([0])
 
     const error = await service
@@ -1156,9 +1114,6 @@ describe("StreamService.reviveActorKeyWraps", () => {
   })
 })
 
-// The stream:read / stream:read_all payloads carry absolute read positions
-// (sync phase 2c): clients derive unread as latestOrdinal - lastReadOrdinal,
-// so these events must say where the read lands in message-ordinal space.
 describe("StreamService.markAsRead", () => {
   let service: StreamService
   const mockGetMessageOrdinalForEvent = spyOn(StreamEventRepository, "getMessageOrdinalForEvent")
@@ -1177,11 +1132,6 @@ describe("StreamService.markAsRead", () => {
   })
 
   test("sources the stream:read payload from the post-write frontier when it sits above the sent event", async () => {
-    // Stale device: this mark-as-read carries evt_9 (seq 42), but the monotonic
-    // store already stands at evt_higher (seq 90) from another session. The
-    // advance is rejected, so the payload other sessions receive must carry the
-    // post-write frontier, and the overlay prune must absorb at it — not at the
-    // stale event.
     mockFindByStreamAndMember.mockResolvedValue({ streamId: "stream_1", memberId: "usr_1" } as never)
     mockGetMessageOrdinalForEvent.mockImplementation(async (_db, _workspaceId, _streamId, eventId) => {
       if (eventId === "evt_9") return { sequence: 42n, messageOrdinal: 7 } as never
@@ -1213,9 +1163,6 @@ describe("StreamService.markAsRead", () => {
   })
 
   test("advances the frontier and emits stream:read for a non-member — membership fetched read-only, never written", async () => {
-    // Access (validated in the handler) gates the read, not membership (INV-62):
-    // a non-member thread viewer gets the same watermark semantics. Membership is
-    // fetched for participation only and returns null here — never upserted.
     mockGetMessageOrdinalForEvent.mockResolvedValue({ sequence: 42n, messageOrdinal: 7 })
     mockFindByStreamAndMember.mockResolvedValue(null)
     mockReadStateAdvance.mockResolvedValueOnce({
@@ -1296,14 +1243,10 @@ describe("StreamService.markUnread", () => {
       readMessageIds: [],
     })
     expect(mockDeleteAtOrAbove).toHaveBeenCalledWith({}, "ws_1", "stream_1", "usr_1", 50n)
-    // The regress is the sole watermark write.
     expect(mockReadStateSet).toHaveBeenCalledWith({}, "ws_1", "stream_1", "usr_1", "evt_4")
   })
 
   test("sets the frontier and emits stream:read_set for a non-member — membership fetched read-only, never written", async () => {
-    // The same-class 404 is gone: a null membership is a successful unread by an
-    // access-only viewer, not a missing message. Membership is fetched for
-    // participation only and returns null here — never upserted (INV-62).
     mockFindByMessageId.mockResolvedValue({ id: "evt_5", sequence: 50n } as never)
     mockFindPreviousMessageEvent.mockResolvedValue({ id: "evt_4", sequence: 40n } as never)
     mockCountMessagesThrough.mockResolvedValue(4)
@@ -1367,13 +1310,10 @@ describe("StreamService.markAllAsRead", () => {
         ["stream_2", "evt_b"],
       ])
     )
-    // Both frontiers sit below their latest event, so both advance.
     mockReadStateGetBatch.mockResolvedValue([
       { streamId: "stream_1", lastReadEventId: null },
       { streamId: "stream_2", lastReadEventId: "evt_old" },
     ] as never)
-    // The batch advance returns the post-write standalone rows — the snapshot
-    // source (sourced post-write, never from membership).
     mockReadStateBatchAdvance.mockResolvedValue({
       states: [
         { streamId: "stream_1", lastReadEventId: "evt_a", lastReadAt: READ_ALL_AT },
@@ -1386,7 +1326,6 @@ describe("StreamService.markAllAsRead", () => {
         ["evt_b", "50"],
       ])
     )
-    // The ordinal is counted through each stored frontier's sequence.
     mockCountMessages.mockResolvedValue(
       new Map([
         ["stream_1", 12],
@@ -1446,11 +1385,6 @@ describe("StreamService.markAllAsRead", () => {
   })
 
   test("carries the higher standing frontier when the monotonic guard rejects a concurrent advance", async () => {
-    // stream_1's attempted advance loses a race: a concurrent read already
-    // moved the watermark past evt_a, so the batch upsert's guard rejects it.
-    // batchAdvance still returns the authoritative post-write row (evt_higher),
-    // and updatedStreamIds/reads/frontiers/outbox all carry IT — every
-    // attempted stream gets exactly one frontier.
     mockMemberList.mockResolvedValue([{ streamId: "stream_1", memberId: "usr_1" }] as never)
     mockStreamList.mockResolvedValue([{ id: "stream_1" }] as never)
     mockLatestEventIds.mockResolvedValue(new Map([["stream_1", "evt_a"]]))
@@ -1502,8 +1436,6 @@ describe("StreamService.updateStream sealed-name handling", () => {
     mockUpdateSealedName.mockResolvedValue(true)
     mockFindById.mockResolvedValue(stream)
 
-    // Even if a client sends a plaintext displayName alongside the seal, the
-    // server must not persist it — the sealed ciphertext is the only name.
     await service.updateStream(
       "stream_1",
       {
@@ -1528,7 +1460,6 @@ describe("StreamService.updateStream sealed-name handling", () => {
     mockUpdate.mockResolvedValue(stream)
     mockUpdateDisplayName.mockResolvedValue(stream)
     mockFindById.mockResolvedValue(stream)
-    // No e2e_streams row to update — the stream isn't E2E.
     mockUpdateSealedName.mockResolvedValue(false)
 
     await expect(
@@ -1541,7 +1472,6 @@ describe("StreamService.updateStream sealed-name handling", () => {
       )
     ).rejects.toMatchObject({ status: 400, code: "STREAM_NOT_E2E" })
 
-    // Transaction rolls back; no stream:updated event for a half-applied rename.
     expect(mockInsertOutbox).not.toHaveBeenCalled()
   })
 })
@@ -1650,8 +1580,6 @@ describe("StreamService.addBotToStream", () => {
       expect.objectContaining({
         streamId: "stream_dm",
         memberId: "bot_1",
-        // Serialized bot metadata rides the event so members whose roster
-        // doesn't hold this personal bot can render the new participant.
         bot: expect.objectContaining({
           id: "bot_1",
           type: "personal",

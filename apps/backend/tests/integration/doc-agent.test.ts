@@ -61,7 +61,6 @@ const paragraph = (text: string, id = blockId()): JSONContent => ({
   content: [{ type: "text", text }],
 })
 
-/** A client's update built from the doc as it stands now, posted later. */
 async function draftClientUpdate(docId: string, edit: (blocks: JSONContent[]) => JSONContent[]): Promise<string> {
   const { state } = await docService.get({ workspaceId: wsId, userId: owner, docId })
   const ydoc = new Y.Doc()

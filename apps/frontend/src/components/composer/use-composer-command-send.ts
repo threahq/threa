@@ -14,7 +14,6 @@ import { useCommandFailureRestore } from "@/hooks/use-command-failure-restore"
 import { useOpenAside } from "@/hooks/use-open-aside"
 import { useStreamCommands } from "@/hooks/use-stream-commands"
 
-/** A send that resolved to a slash command rather than a message. */
 export interface ComposerCommandPlan {
   kind: "command"
   commandName: string
@@ -27,28 +26,9 @@ export type ComposerSendPlan = ComposerCommandPlan | EnqueueDirective | null
 export const EMPTY_ENQUEUE_ERROR = "Write a message to go with /enqueue."
 export const SCHEDULED_ENQUEUE_ERROR = "Scheduled messages can't use /enqueue."
 
-/**
- * Send-time command routing, shared by every composer that can dispatch (the
- * timeline input and the board/panel conversation composers). Command detection
- * reads the SAME effective list the `/` palette does ({@link useStreamCommands}),
- * so a command the palette just offered is always dispatchable and nothing the
- * palette doesn't know is intercepted — unknown `/text` still sends as text.
- */
-export function useComposerCommandSend(
-  workspaceId: string,
-  streamId: string | undefined,
-  /**
-   * The conversation this composer writes into, stamped on the dispatch so the
-   * card can draw the chip. Absent for a stream-level composer (the timeline),
-   * whose commands stay off the board.
-   */
-  conversationId?: string
-) {
+export function useComposerCommandSend(workspaceId: string, streamId: string | undefined, conversationId?: string) {
   const availableCommands = useStreamCommands(workspaceId, streamId)
   const openAside = useOpenAside(workspaceId)
-  // A conversation composer can sit on the board page, where no timeline for
-  // the stream is mounted to take a published row back; its commands reach the
-  // card through the live query alone.
   const { queueCommand } = useCommandDispatchQueue(workspaceId, streamId ?? "", { publishToTimeline: !conversationId })
   const rememberDispatchedCommand = useCommandFailureRestore(workspaceId, streamId ?? "")
 
@@ -58,13 +38,6 @@ export function useComposerCommandSend(
     return map
   }, [availableCommands])
 
-  /**
-   * Classify a composed doc: a command dispatch, an enqueued message, an
-   * `/enqueue` with nothing to send, or `null` for an ordinary message.
-   * Dispatch covers both a materialized `slashCommand` node and raw text
-   * matching an available command (e.g. `/model ` typed with a trailing space,
-   * which never became a node).
-   */
   const planSend = useCallback(
     (content: JSONContent): ComposerSendPlan => {
       const enqueue = extractEnqueueDirective(content, { typed: offersEnqueue(availableCommands) })
@@ -89,17 +62,6 @@ export function useComposerCommandSend(
     [availableCommandByName, availableCommands]
   )
 
-  /**
-   * Run a planned command. Client-action commands route locally (`/aside`
-   * opens an aside beside this surface) and swallow their failure — the hook
-   * already toasts, so a second inline error would render the same failure
-   * twice. A runtime dispatch throws, leaving the surface to report.
-   *
-   * `content` is the doc the command was sent as, held so a later failure can
-   * hand it back to this composer. `null` declines the restore: the hand-off
-   * is keyed by stream, so only a stream-level composer can receive it — a
-   * conversation composer's restore would surface in the timeline instead.
-   */
   const dispatchCommand = useCallback(
     async (plan: ComposerCommandPlan, content: JSONContent | null) => {
       if (plan.clientActionId === ASIDE_COMMAND) {
@@ -110,14 +72,9 @@ export function useComposerCommandSend(
               ? { kind: "conversation", hostStreamId: streamId, conversationId }
               : { kind: "stream", hostStreamId: streamId }
           )
-        } catch {
-          /* hook already toasted; composer stays clean */
-        }
+        } catch {}
         return
       }
-      // A client action the composer no longer knows: a draft written before it
-      // was removed still carries the node. Queueing it would send a command the
-      // backend has no handler for, so it stops here and says so (INV-11).
       if (plan.clientActionId) {
         toast.error(`/${plan.commandName} isn't available any more.`)
         return
@@ -132,8 +89,6 @@ export function useComposerCommandSend(
     [conversationId, queueCommand, openAside, rememberDispatchedCommand, streamId]
   )
 
-  // The foot's aside button is the `/aside` command by another handle: it
-  // shows exactly when the palette would offer the command for this stream.
   const canOpenAside = !!streamId && availableCommands.some((cmd) => cmd.clientActionId === ASIDE_COMMAND)
   const openAsideHere = useCallback(async () => {
     if (!streamId) return
@@ -143,9 +98,7 @@ export function useComposerCommandSend(
           ? { kind: "conversation", hostStreamId: streamId, conversationId }
           : { kind: "stream", hostStreamId: streamId }
       )
-    } catch {
-      /* hook already toasted */
-    }
+    } catch {}
   }, [conversationId, openAside, streamId])
 
   return { availableCommands, planSend, dispatchCommand, canOpenAside, openAsideHere }

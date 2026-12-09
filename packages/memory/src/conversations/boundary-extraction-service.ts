@@ -44,8 +44,6 @@ import { logger } from "@threahq/backend-common"
 
 const MESSAGES_BEFORE = 5
 const MESSAGES_AFTER = 2
-// Newest replies of each nearby thread, by size so terse and long-form
-// writers both leave usable context; the conversation summary carries the rest.
 const THREAD_CONTEXT_WINDOW = { minReplies: 5, maxReplies: 30, maxChars: 4000 }
 
 interface ConversationDecision {
@@ -55,7 +53,6 @@ interface ConversationDecision {
   confidence: number
   reassignments: Reassignment[]
   completenessUpdates?: CompletenessUpdate[]
-  /** IDs of conversations that are valid targets for completeness updates / reassignment (security). */
   validUpdateTargets: Set<string>
 }
 
@@ -66,10 +63,6 @@ export class BoundaryExtractionService {
     private host: Pick<MemoryHost, "partner" | "context">
   ) {}
 
-  /**
-   * Takes a placed message out of its root stream's line and wakes the message now first in it. One transaction: a
-   * wake that fails takes the departure back with it, so the retry still has a row to leave by.
-   */
   async leaveLine(workspaceId: string, turn: PlacementTurn): Promise<void> {
     await withTransaction(this.pool, async (client) => {
       const next = await PendingPlacementRepository.leave(client, workspaceId, turn)
@@ -77,14 +70,6 @@ export class BoundaryExtractionService {
     })
   }
 
-  /**
-   * On-demand, read-only: ask the clustering model how an existing conversation
-   * should be split into smaller topics. Loads the conversation's messages,
-   * runs {@link BoundaryExtractor.splitConversation}, and returns the proposal —
-   * NO writes. The caller renders it for confirmation, then applies the confirmed
-   * groups via {@link ConversationService.applySplit}. A single returned group
-   * means the model judged the conversation focused (no split suggested).
-   */
   async proposeSplit(conversationId: string, workspaceId: string): Promise<SplitProposal & { conversationId: string }> {
     const { conversation, stream, messages } = await withClient(this.pool, async (client) => {
       const conversation = await ConversationRepository.findById(client, workspaceId, conversationId)
@@ -93,7 +78,6 @@ export class BoundaryExtractionService {
       }
       const stream = await RecordStreamRepository.findById(client, workspaceId, conversation.streamId)
       const messagesMap = await MessageRepository.findByIds(client, workspaceId, conversation.messageIds)
-      // Preserve the conversation's stored (chronological) order.
       const messages = conversation.messageIds
         .map((id) => messagesMap.get(id))
         .filter((m): m is Message => m !== undefined)
@@ -126,27 +110,9 @@ export class BoundaryExtractionService {
     return { conversationId: conversation.id, ...proposal }
   }
 
-  /**
-   * Three-phase pattern (INV-41) so the AI call holds no DB connection:
-   *   Phase 1: fetch all context (withClient)
-   *   Phase 2: AI extraction (no connection held)
-   *   Phase 3: persist assignments + reassignments + completeness updates in one
-   *            transaction; emit outbox events.
-   *
-   * Scratchpads take no AI call: the message joins the active conversation if one
-   * exists, otherwise creates a new one. Neither does a reply in a
-   * message-anchored thread, user or agent: it joins its anchor's conversation.
-   */
   async processMessage(messageId: string, streamId: string, workspaceId: string): Promise<Conversation | null> {
-    // Bounds this pass's out-of-window settle to rows that already existed when
-    // it looked (INV-20): a concurrent pass's fresh settling row must survive.
-    // Assigned inside Phase 1's withClient so it rides the already-held
-    // connection instead of a separate pool checkout.
     let passStartedAt!: Date
 
-    // Phase 1: fetch context; collect new-message attachment IDs so their
-    // processing can be awaited after the connection is released (INV-41), then
-    // fetch extractions on the pool — mirrors streams/naming-service.ts.
     const fetchedData = await withClient(this.pool, async (client) => {
       passStartedAt = await MessageConversationStateRepository.now(client)
       const message = await MessageRepository.findById(client, workspaceId, messageId)
@@ -159,9 +125,6 @@ export class BoundaryExtractionService {
         return { message: null, stream: null, extractionContextBase: null }
       }
 
-      // A message that DECLARED its conversation is human-assigned: the async
-      // pass never re-clusters or moves it (INV-20) — short-circuit with the
-      // conversation it already owns.
       if (message.conversationIntent !== null) {
         const declaredPrimary = await ConversationRepository.findPrimaryByMessageId(client, workspaceId, message.id)
         return {
@@ -184,11 +147,6 @@ export class BoundaryExtractionService {
         }
       }
 
-      // Agent replies (persona/bot) belong to a conversation too — invoking or
-      // DMing an agent is conversing with it. They're assigned deterministically
-      // (the stream's active conversation, created if none), NOT LLM-clustered:
-      // a reply continues the conversation it's posted within. Handled after the
-      // connection is released so the assignment runs in its own transaction.
       if (!isClusteredAuthorType(message.authorType)) {
         return {
           message,
@@ -210,11 +168,8 @@ export class BoundaryExtractionService {
         }
       }
 
-      // While the channel is shared, extraction reads it as the partner does, so
-      // the conversations it shapes can cross with it.
       const sharedTree = await this.host.partner.findSharedTree(client, workspaceId, stream.id)
       const [newMessage] = await this.host.partner.viewMessages(client, workspaceId, sharedTree, [message])
-      // Deleted, or moved out of the shared tree, since this job was queued.
       if (!newMessage) {
         return {
           message,
@@ -234,12 +189,6 @@ export class BoundaryExtractionService {
         MESSAGES_AFTER
       )
 
-      // Threadable card events (delegation:created, call_started) interleaved with
-      // the surrounding messages are also valid thread anchors — their replies must
-      // reach parent-stream extraction just like message-anchored ones. Bound the
-      // card query to the surrounding messages' sequence range (messages share the
-      // stream_events sequence space — a message's sequence is its message_created
-      // event's).
       const surroundingCardEventIds: string[] =
         surroundingMessages.length > 0
           ? await this.host.context.extraThreadAnchorIds(client, stream.workspaceId, stream.id, {
@@ -248,9 +197,6 @@ export class BoundaryExtractionService {
             })
           : []
 
-      // Which candidate anchors actually anchor a thread with live replies is read
-      // from the thread stream rows (streams.reply_count, the maintained source of
-      // truth), not the message's own shadow count (plan §Projections).
       const candidateAnchorIds = [...surroundingMessages.map((m) => m.id), ...surroundingCardEventIds]
       const anchorsWithReplies = await RecordStreamRepository.findAnchorsWithReplies(
         client,
@@ -259,15 +205,12 @@ export class BoundaryExtractionService {
         candidateAnchorIds
       )
       const threadRootIds = candidateAnchorIds.filter((id) => anchorsWithReplies.has(id))
-      // The model reads the stream as it stood when the message was sent: in a
-      // backfill everything after it is already stored.
       const sentBy = new Date(message.createdAt.getTime() + SAME_MOMENT_MS)
       const threadMessagesByParent = await MessageRepository.findThreadMessages(client, workspaceId, threadRootIds, {
         ...THREAD_CONTEXT_WINDOW,
         sentBy,
       })
       const allThreadMessages = Array.from(threadMessagesByParent.values()).flat()
-      // Read as context, never moved on their own: they follow their anchor.
       const structurallyPlacedIds = new Set(
         [...threadMessagesByParent]
           .filter(([anchorId]) => isMessageAnchorId(anchorId))
@@ -288,13 +231,6 @@ export class BoundaryExtractionService {
         await ConversationRepository.findByMessageIds(client, workspaceId, shownMessageIds)
       )
 
-      // Resolve explicit quote-replies to a strong continuity signal (INV-54:
-      // structural attrs, not markdown heuristics). A quote-reply is a
-      // deliberate user action, so the conversation that owns the quoted message
-      // must be a candidate even when it scrolled out of the surrounding-message
-      // window — otherwise the model can't assign to it. Scoped to this stream:
-      // conversations are per-stream, so a quote into another stream has no valid
-      // target here and is dropped.
       const { replyTargets, quotedConversations } = await this.resolveReplyTargets(
         client,
         workspaceId,
@@ -310,9 +246,6 @@ export class BoundaryExtractionService {
         new Set(shownMessageIds)
       )
 
-      // Await only new-message attachments: they're the payload most likely to
-      // change classification. Context attachments were processed by their own
-      // earlier boundary-extract runs.
       const newMessageAttachmentIds = await this.host.context.messageAttachmentIds(client, workspaceId, message.id)
 
       const extractionContextBase: Omit<ExtractionContext, "attachmentsByMessageId"> = {
@@ -382,8 +315,6 @@ export class BoundaryExtractionService {
       sharedRootStreamId,
     } = fetchedData
 
-    // Phase 1.5 (channels/threads only): await attachment processing with no DB
-    // connection held (INV-41), then fetch extractions on the pool (INV-30).
     let extractionContext: ExtractionContext | null = null
     if (extractionContextBase && attachmentTargetIds) {
       const { attachments: attachmentsByMessage, linkPreviews: linkPreviewsByMessageId } =
@@ -399,14 +330,9 @@ export class BoundaryExtractionService {
       extractionContext = { ...extractionContextBase, attachmentsByMessageId, linkPreviewsByMessageId }
     }
 
-    // Phase 2: determine conversation (AI call only for channels/threads).
     let decision: ConversationDecision
 
     if (!isClusteredStreamType(stream.type)) {
-      // Scratchpad/aside = one conversation, by decision.
-      // The staleness sweep may have faded it to stalled/resolved, so fall back
-      // to the most-recently-active conversation and let the assignment
-      // reactivation flip it — never mint a second same-named conversation.
       const existingConversation =
         scratchpadConversations?.find((c) => c.status === ConversationStatuses.ACTIVE) ?? scratchpadConversations?.[0]
       decision = existingConversation
@@ -430,9 +356,6 @@ export class BoundaryExtractionService {
 
       const result = await this.extractor.extract(extractionContext)
 
-      // INV-11 fail-loudly invariant: validateResult guarantees ≥1 assignment with
-      // exactly one primary. If that contract is broken upstream we want a hard
-      // error here, not a silent transaction that orphans the new message.
       const primaryCount = result.assignments.filter((a) => a.isPrimary).length
       if (result.assignments.length === 0 || primaryCount !== 1) {
         throw new Error(
@@ -451,10 +374,7 @@ export class BoundaryExtractionService {
       }
     }
 
-    // Phase 3: persist everything in one transaction.
     return withTransaction(this.pool, async (client) => {
-      // For scratchpads: race-safe re-check that the active conversation still
-      // exists / doesn't exist (another process may have created it).
       if (
         !isClusteredStreamType(stream.type) &&
         decision.assignments.length === 1 &&
@@ -484,11 +404,6 @@ export class BoundaryExtractionService {
         )
       }
 
-      // INV-20 race safety: lock the message rows we're about to (re)assign so
-      // two concurrent boundary extractions can't both write the same message
-      // into two different conversations. Taken before anything is written: a
-      // message deleted while the model ran gets nothing written back. By id, and
-      // their threads after them, the order a purge locks them in.
       const lockMessageIds = [messageId, ...candidateReassignments.map((r) => r.messageId)]
       const lockedMessages = await client.query<{ id: string }>(sql`
         SELECT id FROM messages
@@ -530,20 +445,12 @@ export class BoundaryExtractionService {
       const touchedConversationIds = new Set<string>()
       const reassignmentEvents: {
         messageId: string
-        // The stream where the reassigned message actually lives. May differ from
-        // the new message's `streamId` when a context-window message originated in
-        // another stream — the outbox event must route to that stream's room, not
-        // the new message's stream.
         streamId: string
         fromConversationId: string
         toConversationId: string
         reason: string
       }[] = []
 
-      // Apply reassignments first so the LLM-flagged messages have already moved
-      // out of their old conversation before we write the new message — that
-      // way `message_ids` is never transiently doubled when the same message
-      // appears in two conversations.
       const existingPrimariesByMessageId = await ConversationRepository.findPrimariesByMessageIds(
         client,
         workspaceId,
@@ -599,16 +506,11 @@ export class BoundaryExtractionService {
           }
         }
 
-        // A message with a declared conversation is human-assigned: the async
-        // pass never moves it out of the conversation it was placed in (INV-20).
         if (reassignedMessage?.conversationIntent != null) {
           logger.warn({ messageId: r.messageId }, "Skipping reassignment of a message with a declared conversation")
           continue
         }
 
-        // Engagement can freeze a send-time structural guess no model ever
-        // evaluated — accepted by design: the freeze binds the machine only, a
-        // human re-file remains available, and the pass itself always runs.
         if (isPlacementFrozenByHuman(stateByMessageId.get(r.messageId) ?? null)) {
           logger.debug({ messageId: r.messageId }, "Skipping reassignment of a human-settled message")
           continue
@@ -623,8 +525,6 @@ export class BoundaryExtractionService {
           reassignedMessage?.authorId ?? null
         )
 
-        // A still-settling row must follow its message, never keep pointing at
-        // the conversation the message just left.
         await MessageConversationStateRepository.moveConversation(client, workspaceId, [r.messageId], toConvId)
 
         touchedConversationIds.add(fromConvId)
@@ -639,20 +539,11 @@ export class BoundaryExtractionService {
         anchorPlacements.set(r.messageId, toConvId)
       }
 
-      // The triggering message may already hold a PROVISIONAL primary from its
-      // send transaction (structural guess, marked settling). If the pass lands
-      // it elsewhere, it must LEAVE that conversation — otherwise it would sit
-      // in two `message_ids` arrays and the guess would be permanent.
       const priorPrimary = await ConversationRepository.findPrimaryByMessageId(client, workspaceId, messageId)
       const triggerPlacementFrozen = isPlacementFrozenByHuman(
         await MessageConversationStateRepository.findByMessageId(client, workspaceId, messageId)
       )
 
-      // Engagement can freeze a send-time structural guess no model ever
-      // evaluated — accepted by design. The pass still ran and its other outputs
-      // (clustering, context reassignments, completeness, window settling) stand;
-      // only THIS message's placement is held against the machine, and a human
-      // re-file remains available.
       if (triggerPlacementFrozen && priorPrimary) {
         for (const a of resolvedAssignments) {
           if (a.isPrimary) a.conversationId = priorPrimary.id
@@ -663,15 +554,8 @@ export class BoundaryExtractionService {
       for (const a of resolvedAssignments) {
         if (a.isPrimary) {
           if (priorPrimary && priorPrimary.id !== a.conversationId) {
-            // Recomputed from who REMAINS in the LOCKED row (INV-20): a
-            // concurrent send's attach must not be dropped by a wholesale SET
-            // of participant_ids from a stale snapshot. One conversation row is
-            // locked at a time here and on the send path, so no lock cycle.
             const lockedPrior =
               (await ConversationRepository.findByIdForUpdate(client, workspaceId, priorPrimary.id)) ?? priorPrimary
-            // Participants are recomputed from who REMAINS: the send-time
-            // attach added this author to the guess, and an overturn must not
-            // leave them listed in a conversation they never spoke in.
             const remainingIds = lockedPrior.messageIds.filter((id) => id !== messageId)
             const remainingMessages = await MessageRepository.findByIds(client, workspaceId, remainingIds)
             await ConversationRepository.removePrimaryMessages(
@@ -682,7 +566,6 @@ export class BoundaryExtractionService {
               distinctAuthors(remainingIds, remainingMessages)
             )
             await ConversationRepository.resolveIfEmpty(client, workspaceId, priorPrimary.id)
-            // The still-settling row follows the message to its new home.
             await MessageConversationStateRepository.moveConversation(
               client,
               workspaceId,
@@ -705,8 +588,6 @@ export class BoundaryExtractionService {
             messageId,
             message.authorId
           )
-          // A stalled/resolved conversation gaining a message is live again
-          // (sweep fades must not stick to conversations that resume).
           const reopened = await ConversationRepository.reactivateIfInactive(client, workspaceId, a.conversationId)
           if (reopened) reopenedConversationIds.add(a.conversationId)
         } else {
@@ -723,10 +604,6 @@ export class BoundaryExtractionService {
         reassignmentEvents.push({ ...move, reason: "thread_follows_anchor" })
       }
 
-      // Settling (chunk 3): a DERIVED assignment the model wasn't confident about
-      // is provisional until a human engages or the window moves past it. The
-      // paths that never reach here — declared sends and agent replies — are
-      // never settling by construction.
       const contextWindowIds = validReassignmentMessageIds ?? new Set<string>()
       const newMessageSettling = primaryConversationId !== null && decision.confidence < SETTLING_CONFIDENCE_THRESHOLD
       if (newMessageSettling) {
@@ -737,8 +614,6 @@ export class BoundaryExtractionService {
           conversationId: primaryConversationId,
         })
       } else if (primaryConversationId) {
-        // A confident ruling on a message whose send-time attach was provisional
-        // settles that row where the pass put it. No-op when nothing is settling.
         await MessageConversationStateRepository.settleForConversationTarget(
           client,
           workspaceId,
@@ -748,8 +623,6 @@ export class BoundaryExtractionService {
         )
       }
 
-      // Anything of this stream the pass could no longer see will never be
-      // revisited by extraction — its placement is final.
       const windowSettled = await MessageConversationStateRepository.settleStreamOutsideWindow(
         client,
         workspaceId,
@@ -770,19 +643,10 @@ export class BoundaryExtractionService {
             continue
           }
 
-          // A conversation reopened this pass (a message just landed in it) must
-          // not be pinned closed by a same-pass status echoing its pre-reopen
-          // "resolved" — the model demonstrably echoes the stored status when it
-          // continues a just-resolved conversation, which would freeze the
-          // conversation closed while the discussion runs on. Keep score/summary, force active;
-          // if the discussion really is over, the next pass or the staleness
-          // sweep closes it again.
           const status = reopenedConversationIds.has(update.conversationId)
             ? ConversationStatuses.ACTIVE
             : update.status
 
-          // Refine completeness freely, but never override a status the user set
-          // (Mark resolved / Reopen) — user intent wins over the LLM (guarded in SQL).
           await ConversationRepository.applyExtractionUpdate(client, workspaceId, update.conversationId, {
             completenessScore: update.score,
             status,
@@ -793,23 +657,13 @@ export class BoundaryExtractionService {
         }
       }
 
-      // Activity is the time of a conversation's newest placed message, so only
-      // conversations that gained one advance. A completeness update, or a
-      // message leaving, is not activity: sort position and staleness stay put.
       await ConversationRepository.advanceActivityToPlacedMessages(client, workspaceId, [
         ...resolvedAssignments.map((a) => ({ conversationId: a.conversationId, messageId })),
         ...reassignmentEvents.map((ev) => ({ conversationId: ev.toConversationId, messageId: ev.messageId })),
       ])
 
-      // Parent channel (thread discoverability) + access-root visibility (INV-62)
-      // for the new message's stream — used by its per-message events below.
       const { parentStreamId } = await resolveConversationDelivery(client, stream)
 
-      // A touched conversation can live in a DIFFERENT stream than the triggering
-      // one (a reassigned context-window message from another channel), so each
-      // aggregate event must route by its OWN access root — using the triggering
-      // stream's visibility would broadcast a private conversation to the whole
-      // workspace (INV-62). Resolve per stream, memoized for the common case.
       const deliveryByStreamId = new Map<string, Awaited<ReturnType<typeof resolveConversationDelivery>>>()
       const deliveryFor = async (conversationStreamId: string) => {
         const cached = deliveryByStreamId.get(conversationStreamId)
@@ -845,10 +699,6 @@ export class BoundaryExtractionService {
         })
       }
 
-      // Emit per-assignment events for the new message (so the frontend knows
-      // which conv(s) the new message belongs to). `parentStreamId` mirrors the
-      // conversation:* events above so parent-channel subscribers receive the
-      // membership update for thread messages too.
       for (const a of resolvedAssignments) {
         await OutboxRepository.insert(client, "conversation:message_assigned", {
           workspaceId,
@@ -862,10 +712,6 @@ export class BoundaryExtractionService {
         })
       }
 
-      // Emit per-reassignment events. The reassigned message may live in a
-      // different stream than the new message that triggered this extraction
-      // (e.g. a context-window message from another channel), so the event is
-      // routed to that stream — `ev.streamId` — not the outer `streamId`.
       for (const ev of reassignmentEvents) {
         await OutboxRepository.insert(client, "conversation:message_reassigned", {
           workspaceId,
@@ -893,12 +739,6 @@ export class BoundaryExtractionService {
     })
   }
 
-  /**
-   * Assign a non-user (agent) reply to a conversation deterministically — no LLM.
-   * An agent reply continues the conversation it's posted within, so it joins the
-   * stream's most-recently-active conversation, minting one if the stream has
-   * none yet.
-   */
   private assignAgentReply(message: Message, stream: Stream, workspaceId: string): Promise<Conversation | null> {
     const lockStream = async (client: PoolClient) =>
       (
@@ -913,10 +753,6 @@ export class BoundaryExtractionService {
         stream,
         context: this.host.context,
         reason: "agent_reply",
-        // Scratchpads keep one conversation for the stream's lifetime, so a
-        // sweep-faded conversation is reused (and reactivated) rather than
-        // shadowed by a fresh mint; elsewhere a fully-faded stream means a new
-        // session and a new conversation is correct.
         findExisting: async () =>
           (await ConversationRepository.findActiveByStream(client, workspaceId, stream.id))[0] ??
           (!isClusteredStreamType(stream.type)
@@ -926,14 +762,6 @@ export class BoundaryExtractionService {
     )
   }
 
-  /**
-   * Runs a deterministic assignment unless the message already has a primary
-   * (re-delivery, or the send placed it). `lockPlacement` takes the locks that
-   * serialize placements in the message's stream, each before the message's own
-   * row, the order a purge takes them in, and reports whether its row still
-   * exists; the message lock keeps a concurrent re-delivery from double-assigning
-   * (INV-20). A row deleted since it was read gets nothing written.
-   */
   private async assignOnce(
     message: Message,
     workspaceId: string,
@@ -1031,7 +859,6 @@ export class BoundaryExtractionService {
   }
 }
 
-/** Append `extra` conversations not already present in `primary`, deduped by id. */
 function mergeConversationsById(primary: Conversation[], extra: Conversation[]): Conversation[] {
   if (extra.length === 0) return primary
   const byId = new Map<string, Conversation>(primary.map((c) => [c.id, c]))
@@ -1041,13 +868,6 @@ function mergeConversationsById(primary: Conversation[], extra: Conversation[]):
   return [...byId.values()]
 }
 
-/**
- * Build the per-message attachment-context map used by the LLM prompt. Only
- * the new message keeps its full extracted text; context messages drop
- * `fullText` (the prompt renderer falls back to `summary`, keeping the prompt
- * bounded). Attachments with neither a summary nor fullText are dropped so the
- * prompt does not get cluttered with empty entries.
- */
 function buildAttachmentContextMap(
   attachmentsByMessage: Map<string, AttachmentWithExtractionContext[]>,
   newMessageId: string
@@ -1059,8 +879,6 @@ function buildAttachmentContextMap(
       const isNewMessage = msgId === newMessageId
       const summary = a.extraction?.summary ?? null
       const fullText = isNewMessage ? (a.extraction?.fullText ?? null) : null
-      // Drop attachments with no extracted text at all (e.g. still pending or
-      // a type that produces no extraction) — there is nothing useful to add.
       if (!summary && !fullText) continue
       contexts.push({
         filename: a.filename,

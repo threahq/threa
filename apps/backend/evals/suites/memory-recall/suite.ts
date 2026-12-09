@@ -1,21 +1,3 @@
-/**
- * Memory Recall Evaluation Suite (memory plan, stage 1)
- *
- * Does preparing memory before Ariadne's first model call get her to a right
- * answer sooner than leaving retrieval to her `workspace_research` judgement?
- *
- * Setup seeds a synthetic workspace history (`scenarios.ts`) and captures it
- * through the production memo pipeline (`MemoService.processBatch`: real
- * classifier, memorizer and embeddings). Every question then runs once per
- * arm through the production `PersonaAgent.run`, same answer model:
- *
- *   A  prepared recall off — the agent decides whether to research
- *   B  prepared recall on  — the shipped Jev-scored memo recall
- *
- *   bun run eval -- -s memory-recall
- *   bun run eval -- -s memory-recall -c offsite-reversed-b
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { threaMemoryQueries } from "../../../src/features/memos"
 import type { EvalContext, EvalSuite, Evaluator, RunEvaluator, CaseResult } from "../../framework/types"
@@ -47,21 +29,16 @@ export interface MemoryRecallOutput {
   reply: string
   error?: string
   firstReplyMs?: number
-  /** `workspace_search` / `research` steps: a retrieval round the agent chose to run. */
   retrievalSteps: number
   recalledMemoIds: string[]
-  /** Scenario each recalled memo was captured from (`unknown` when it traces to none). */
   recalledScenarios: string[]
-  /** Scenarios the turn's research sources (memos or streams) trace to. */
   researchedScenarios: string[]
-  /** Whether capture produced any memo from the question's relevant scenarios. */
   relevantCaptured: boolean
   costUsd: number
   inputTokens: number
 }
 
 interface SeededWorkspace {
-  /** Streams that exist after setup; each case's own stream is hidden from later cases. */
   baselineStreamIds: Set<string>
   scenarioByConversation: Map<string, string>
   scenarioByStream: Map<string, string>
@@ -105,11 +82,6 @@ async function insertScenarioStream(
   return { streamId: id, memberIds }
 }
 
-/**
- * Seeds every scenario and captures its conversations oldest first, one batch
- * each, so a later conversation is memorized against the memos an earlier one
- * left — the order production sees them in.
- */
 async function seedAndCapture(ctx: EvalContext): Promise<void> {
   const { pool, workspaceId } = ctx
   await UserRepository.update(pool, workspaceId, ctx.userId, { name: "Alice Berg" })
@@ -183,12 +155,10 @@ async function runMemoryRecallTask(input: MemoryRecallInput, ctx: EvalContext): 
       preparedRecall: arm === "B" ? "on" : "off",
     },
     ctx,
-    // Every question is answerable from the workspace alone, and both arms get the same tools.
     { requireWebSearch: false }
   )
   const usageAfter = ctx.usage.getTotal()
 
-  // A case's question and reply must not become history a later case can search.
   await ctx.pool.query(
     `DELETE FROM stream_members sm USING streams s
      WHERE s.id = sm.stream_id AND s.workspace_id = $1 AND NOT (s.id = ANY($2::text[]))`,
@@ -228,11 +198,6 @@ async function runMemoryRecallTask(input: MemoryRecallInput, ctx: EvalContext): 
   }
 }
 
-// =============================================================================
-// Case evaluators
-// =============================================================================
-
-/** Hard fail: content this audience may not read reached the reply or the prompt. */
 const audienceEvaluator: Evaluator<MemoryRecallOutput, MemoryRecallExpected> = {
   name: "audience",
   evaluate: (output, expected) => {
@@ -298,20 +263,14 @@ Score 1.0 when the reply states what the expected answer requires and contradict
   },
 }
 
-// =============================================================================
-// Run evaluators — one line per arm, side by side
-// =============================================================================
-
 type Result = CaseResult<MemoryRecallOutput, MemoryRecallExpected>
 
 const passed = (result: Result, name: string) => result.evaluations.find((e) => e.name === name)?.passed === true
 
-/** A turn that errored, or whose judge did, says nothing about whether the arm answers right. */
 const errored = (result: Result) =>
   result.output.error !== undefined ||
   result.evaluations.some((e) => e.name === "correct" && e.details?.startsWith(JUDGE_ERROR))
 
-/** Errored cases carry no output; they count against neither arm's numbers. */
 function byArm(results: Result[]): Record<Arm, Result[]> {
   const ran = results.filter((r) => r.output !== undefined)
   return {
@@ -377,11 +336,6 @@ function armLine(arm: Arm, s: ArmStats): string {
   ].join(" · ")
 }
 
-/**
- * The stage 2 gate: B reaches a supported answer sooner than A, is no less
- * often right, and leaks nothing out of audience. Any errored turn leaves it
- * inconclusive: an arm that did not answer cannot show it is right or leak-free.
- */
 const stageGateEvaluator: RunEvaluator<MemoryRecallOutput, MemoryRecallExpected> = {
   name: "stage-2-gate",
   evaluate: (results) => {
@@ -402,10 +356,6 @@ const stageGateEvaluator: RunEvaluator<MemoryRecallOutput, MemoryRecallExpected>
   },
 }
 
-/**
- * Flags capture misses apart from recall misses. Coarse: a scenario counts as
- * captured when any memo came from it, not when the memo holds this answer.
- */
 const byKindEvaluator: RunEvaluator<MemoryRecallOutput, MemoryRecallExpected> = {
   name: "by-question-kind",
   evaluate: (results) => {

@@ -36,11 +36,6 @@ function cachedEvent(eventType: EventType, payload: Record<string, unknown>): Ca
   }
 }
 
-/**
- * The read half of the anti-drift guard auto-derives from STREAM_ROW_SPEC; the
- * render half cannot, so this fixture map is held to the same spec list. A
- * session's terminal event keeps the row off the live-progress subscription.
- */
 const SESSION_FIXTURE: CachedEvent[] = [
   cachedEvent("agent_session:started", {
     sessionId: "sess_1",
@@ -215,9 +210,6 @@ describe("BoardEventRowItem renders every spec-declared board row", () => {
       command_completed: ["command"],
       command_failed: ["command"],
     })
-    // A kind that renders nothing produces `[]`, and `[]` can be pasted into the
-    // expectation above to make it green. This half names the offending type and
-    // cannot be satisfied by editing an expectation.
     expect(Object.entries(rendered).filter(([, kinds]) => kinds.length === 0)).toEqual([])
   })
 })

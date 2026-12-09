@@ -45,7 +45,6 @@ describe("AICostService budget alerts", () => {
     return BigInt(result.rows[0]!.max_id)
   }
 
-  // ai_alerts.period_start is a DATE: the billing month's start instant lands on its UTC calendar day.
   function periodStartDay(timezone: string): string {
     return monthRangeInTimezone(timezone).start.toISOString().slice(0, 10)
   }

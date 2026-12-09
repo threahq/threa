@@ -3,24 +3,16 @@ import { VideoPreviewProviders, VideoPreviewTypes } from "@threahq/types"
 import { MAX_TITLE_LENGTH } from "./config"
 import type { UpdateLinkPreviewParams } from "./repository"
 
-/** Landscape 16:9, the default when a provider gives no dimensions. */
 const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9
 
-/** How long a completed video preview stays fresh before the worker refetches. */
 const VIDEO_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000
 
 export interface VideoProviderMatch {
   provider: VideoPreviewProvider
   videoId: string
-  /**
-   * Player URL on a trusted per-provider origin, built purely from `videoId`.
-   * Twitch players additionally require a `parent` query param matching the
-   * host — the frontend appends that at play time (it can't be known here).
-   */
   embedUrl: string
 }
 
-/** Metadata harvested from oEmbed or HTML, folded into the stored VideoPreview. */
 export interface VideoMetaSource {
   title: string | null
   posterUrl: string | null
@@ -31,8 +23,6 @@ export interface VideoMetaSource {
   faviconUrl: string | null
 }
 
-// YouTube ids are exactly 11 url-safe base64 chars; the tight shape stops a junk
-// path segment from being templated into an embed src.
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/
 const VIMEO_ID = /^\d+$/
 const LOOM_ID = /^[A-Za-z0-9]{16,64}$/
@@ -66,9 +56,6 @@ function detectYouTube(url: URL, host: string): VideoProviderMatch | null {
 function detectVimeo(url: URL, host: string): VideoProviderMatch | null {
   if (host !== "vimeo.com" && host !== "player.vimeo.com") return null
   const segments = url.pathname.split("/").filter(Boolean)
-  // Anchor to Vimeo's known video shapes so an unrelated numeric segment (a blog
-  // post id, a settings page) isn't misread as a video: /<id>, /video/<id>,
-  // /channels/<name>/<id>, /groups/<name>/videos/<id>.
   let id: string | undefined
   if (segments.length === 1) id = segments[0]
   else if (segments[0] === "video" && segments.length === 2) id = segments[1]
@@ -88,7 +75,6 @@ function detectLoom(url: URL, host: string): VideoProviderMatch | null {
 
 function detectTwitch(url: URL, host: string): VideoProviderMatch | null {
   if (host === "clips.twitch.tv") {
-    // /embed?clip=<slug> or /<slug>
     const slug = url.searchParams.get("clip") ?? url.pathname.split("/").filter(Boolean).pop()
     if (!slug || slug === "embed" || !TWITCH_CLIP_SLUG.test(slug)) return null
     return {
@@ -106,8 +92,6 @@ function detectTwitch(url: URL, host: string): VideoProviderMatch | null {
       embedUrl: `https://player.twitch.tv/?video=${segments[1]}`,
     }
   }
-  // /<channel>/clip/<slug> — anchored at position 1 so a channel named "clip"
-  // browsing its own VODs (/clip/videos/123) can't be misread as a clip.
   if (segments[1] === "clip" && segments[2] && TWITCH_CLIP_SLUG.test(segments[2])) {
     const slug = segments[2]
     return {
@@ -119,11 +103,6 @@ function detectTwitch(url: URL, host: string): VideoProviderMatch | null {
   return null
 }
 
-/**
- * Classify a URL as an embeddable video and return the trusted embed URL built
- * from the parsed id. Returns null for anything that isn't a supported video
- * link. The returned `embedUrl` never derives from provider-supplied markup.
- */
 export function detectVideoProvider(rawUrl: string): VideoProviderMatch | null {
   let url: URL
   try {
@@ -137,12 +116,6 @@ export function detectVideoProvider(rawUrl: string): VideoProviderMatch | null {
   return detectYouTube(url, host) ?? detectVimeo(url, host) ?? detectLoom(url, host) ?? detectTwitch(url, host) ?? null
 }
 
-/**
- * Build the `UpdateLinkPreviewParams` for a matched video link. `imageUrl`
- * mirrors the poster so non-video surfaces (that only read `imageUrl`) still
- * show a thumbnail. Aspect ratio comes from provider dimensions when present,
- * else falls back to 16:9 so the card can reserve a fixed box (INV-21).
- */
 export function buildVideoPreviewParams(
   match: VideoProviderMatch,
   url: string,

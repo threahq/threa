@@ -15,7 +15,6 @@ interface ComposePanelProps {
   className?: string
 }
 
-/** Where the composer owning `draftKey` lives, to open when no composer writes the draft. */
 function draftHome(draftKey: string): { title: string; label: string; panelId: string } {
   const board = parseBoardDraftKey(draftKey)
   if (board?.kind === "reply") {
@@ -29,21 +28,14 @@ function draftHome(draftKey: string): { title: string; label: string; panelId: s
   return { title: "This draft's stream isn't open", label: "Open stream", panelId: draftKey }
 }
 
-/**
- * A draft, written in a pane of its own (`compose:<draftKey>`). The composer
- * owning the draft renders into this pane, so it is the same draft, with the
- * same attachments and send, as the one it replaces inline.
- */
 export function ComposePanel({ workspaceId, draftKey, className }: ComposePanelProps) {
   const { getPanelUrl, layout, closeTab } = usePanel()
   const paneFocus = useContext(PaneFocusContext)
   const [node, setNode] = useState<HTMLDivElement | null>(null)
   const slot = useMemo(() => (node ? { node, paneFocus } : null), [node, paneFocus])
   const composing = useProvideComposeSlot(draftKey, slot)
-  // The composer portals in from the pane it lives in, which the reveal already waits on.
   useRevealReady(true)
   const home = draftHome(draftKey)
-  // A board draft whose home is already open has its card scrolled away or collapsed: closing the pane puts the draft back on it.
   const homeOpen = parseBoardDraftKey(draftKey) !== null && panelIdsOf(layout).includes(home.panelId)
 
   return (

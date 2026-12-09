@@ -8,13 +8,6 @@ export interface SearchResult {
   id: string
   streamId: string
   content: string
-  /**
-   * Canonical content, retained internally so slot pointers can be collected
-   * from search results (D5). Never serialized to the public wire — the search
-   * response exposes markdown `content` only (INV-58). Always populated on rows
-   * returned by this repository; optional only because out-of-feature consumers
-   * (the researcher's surrounding-context projection) build partial shapes.
-   */
   contentJson?: JSONContent
   authorId: string
   authorType: AuthorType
@@ -41,11 +34,6 @@ interface SearchResultRow {
   rank: number
 }
 
-/**
- * Non-deleted span of a conversation aliased `h` (needs `h.message_ids`):
- * count, opener id, first/last timestamps. A conversation whose messages
- * are all deleted yields count 0 and null bounds.
- */
 const CONVERSATION_SPAN_LATERAL = `
       CROSS JOIN LATERAL (
         SELECT
@@ -74,15 +62,11 @@ function mapRowToSearchResult(row: SearchResultRow): SearchResult {
   }
 }
 
-/**
- * Resolved filters with validated/looked-up values.
- * All user-provided strings have been resolved to safe IDs or validated values.
- */
 export interface ResolvedFilters {
-  authorId?: string // Single author (from:@user)
-  streamTypes?: StreamType[] // Stream types, OR logic (is:type)
-  before?: Date // Exclusive (<)
-  after?: Date // Inclusive (>=)
+  authorId?: string
+  streamTypes?: StreamType[]
+  before?: Date
+  after?: Date
 }
 
 export interface MessageSearchParams {
@@ -94,11 +78,6 @@ export interface MessageSearchParams {
   limit: number
 }
 
-/**
- * A conversation matched as a whole: extraction's topic summary and summary
- * plus the span of its primary messages, so a hit can open at its first
- * message and say how much discussion sits behind it.
- */
 export interface ConversationSearchResult {
   id: string
   streamId: string
@@ -110,7 +89,6 @@ export interface ConversationSearchResult {
   firstMessageId: string | null
   firstMessageAt: Date | null
   lastMessageAt: Date | null
-  /** Cosine distance to the query embedding; lower is closer. */
   distance: number
 }
 
@@ -137,13 +115,11 @@ export interface ConversationSearchParams {
   maxDistance: number
 }
 
-/** A conversation reached through one of its messages rather than by topic, so it carries no distance. */
 export type ConversationForMessage = Omit<ConversationSearchResult, "distance">
 
 export interface ConversationsForMessagesParams {
   workspaceId: string
   messageIds: string[]
-  /** Conversations outside these streams are not returned (INV-62). */
   streamIds: string[]
 }
 
@@ -174,7 +150,6 @@ function phrasePredicatesSql(phrases: string[]) {
   return predicates
 }
 
-/** Same quote characters the frontend's `parseSearchQuery` accepts; `"..."` in the query text means an exact phrase. */
 const QUOTED_PHRASE_RE = /["“]([^"“”]+)["”]/g
 
 function withQuotedPhrases(query: string, phrases: string[]): string[] {
@@ -182,26 +157,14 @@ function withQuotedPhrases(query: string, phrases: string[]): string[] {
   return Array.from(new Set([...phrases, ...quoted]))
 }
 
-/** `ts_rank` divides by log document length, so short exact hits beat long rambling ones. */
 const TS_RANK_LENGTH_NORMALIZATION = 1
 
-/**
- * The query parsed under every config (`tsqueryAcrossConfigsSql`).
- * `plainto_tsquery` ANDs every term; rewriting `&` to `|` makes any one
- * matching term surface a result.
- */
 function keywordTsquerySql(query: string) {
   const parsed = tsqueryAcrossConfigsSql("plainto_tsquery", query)
   return { text: `replace((${parsed.text})::text, ' & ', ' | ')::tsquery`, values: parsed.values }
 }
 
 export const MessageSearchRepository = {
-  /**
-   * Full-text search using PostgreSQL tsvector, OR-joined terms.
-   * Supports quoted phrases for exact matching: "chicken wingz"
-   * Results are ranked by ts_rank.
-   * If query is empty, returns recent messages matching filters.
-   */
   async fullTextSearch(db: Querier, params: MessageSearchParams): Promise<SearchResult[]> {
     const { workspaceId, query, streamIds, filters, limit } = params
     const phrases = withQuotedPhrases(query, params.phrases ?? [])
@@ -275,13 +238,6 @@ export const MessageSearchRepository = {
     return result.rows.map(mapRowToSearchResult)
   },
 
-  /**
-   * Hybrid search combining full-text and semantic search with RRF ranking.
-   * Supports quoted phrases for exact matching: "chicken wingz"
-   * All done in a single query using CTEs.
-   *
-   * RRF formula: score(d) = Σ(weight / (k + rank(d)))
-   */
   async hybridSearch(db: Querier, params: MessageHybridSearchParams): Promise<SearchResult[]> {
     const { workspaceId, query, embedding, streamIds, filters, limit, keywordWeight, semanticWeight, k = 60 } = params
     const phrases = withQuotedPhrases(query, params.phrases ?? [])
@@ -383,12 +339,6 @@ export const MessageSearchRepository = {
     return result.rows.map(mapRowToSearchResult)
   },
 
-  /**
-   * Semantic-only conversation leg: nearest conversation embeddings within the
-   * accessible streams, gated by `maxDistance`. Author filters match on
-   * `participant_ids`; `after` reads `last_activity_at` (a conversation still
-   * going counts) while `before` reads `created_at`.
-   */
   async conversationSearch(db: Querier, params: ConversationSearchParams): Promise<ConversationSearchResult[]> {
     const { workspaceId, embedding, streamIds, filters, limit, maxDistance } = params
     if (streamIds.length === 0 || embedding.length === 0) {
@@ -458,11 +408,6 @@ export const MessageSearchRepository = {
     }))
   },
 
-  /**
-   * The conversation that owns each message as primary, keyed by message id
-   * (a message belongs to at most one primary conversation). Messages with
-   * no conversation are absent from the map. Spans exclude deleted messages.
-   */
   async conversationsForMessages(
     db: Querier,
     params: ConversationsForMessagesParams
@@ -524,11 +469,6 @@ export const MessageSearchRepository = {
     return byMessageId
   },
 
-  /**
-   * Specific non-deleted messages as search rows (rank 0), restricted to the
-   * given streams so a caller cannot reach content outside its access scope.
-   * Ordered by sequence so a memo's source messages read in posting order.
-   */
   async messagesByIds(db: Querier, params: MessagesByIdsParams): Promise<SearchResult[]> {
     const { workspaceId, ids, streamIds } = params
     if (ids.length === 0 || streamIds.length === 0) {
@@ -559,13 +499,6 @@ export const MessageSearchRepository = {
     return result.rows.map(mapRowToSearchResult)
   },
 
-  /**
-   * Exact substring search using ILIKE.
-   * Finds messages containing the query as a literal substring.
-   * Results are ordered by recency (most recent first).
-   *
-   * Use this for error messages, IDs, or other literal text matching.
-   */
   async exactSearch(db: Querier, params: MessageSearchParams): Promise<SearchResult[]> {
     const { workspaceId, query, phrases = [], streamIds, filters, limit } = params
     const hasQuery = query.trim().length > 0

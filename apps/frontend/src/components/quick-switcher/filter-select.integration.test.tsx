@@ -22,9 +22,6 @@ describe("FilterSelect", () => {
 
     await user.type(screen.getByPlaceholderText("Search users..."), target.name.slice(0, 3))
 
-    // The rows are ranked by this component and rendered by cmdk. cmdk filters
-    // again by each item's `value`, which here is a ULID no query can match —
-    // so a second ranker silently empties a list its owner had already filtered.
     expect(screen.getByText(target.name)).toBeInTheDocument()
     expect(screen.queryByText("No users found.")).not.toBeInTheDocument()
   })

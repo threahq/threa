@@ -150,7 +150,6 @@ describe("downloadSealedInboundAttachments", () => {
         isSource: true,
       },
       {
-        // Wrong key for this ciphertext — the GCM tag check must reject it.
         ref: {
           attachmentId: "a_bad",
           key: good.key,

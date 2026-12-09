@@ -5,15 +5,6 @@ import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
 import { BackofficeService } from "../../src/features/backoffice/service"
 import { setupTestDatabase } from "./setup"
 
-/**
- * The Members tab's "Pending invitations" section reads through
- * `BackofficeService.listWorkspaceInvitations`. The contract:
- *   - only `status='pending'` and non-expired rows surface,
- *   - both `kind='email'` and `kind='link'` are returned (link rows have
- *     `email: null`),
- *   - `role_slug` is preserved on the wire,
- *   - inviter user is resolved via WorkOS, with graceful null fallback.
- */
 describe("BackofficeService.listWorkspaceInvitations", () => {
   let pool: Pool
   let workos: StubWorkosOrgService

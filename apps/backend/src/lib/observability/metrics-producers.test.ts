@@ -3,8 +3,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-/** A metric with no writer is exposed forever at zero, which reads as a real observation. */
-
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url)).replace(/\/$/, "")
 const METRICS_FILE = join(REPO_ROOT, "apps/backend/src/lib/observability/metrics.ts")
 const BARREL_FILE = join(REPO_ROOT, "apps/backend/src/lib/observability/index.ts")
@@ -18,9 +16,7 @@ function scanRoots(): string[] {
     const src = join(packagesDir, pkg, "src")
     try {
       if (statSync(src).isDirectory()) roots.push(src)
-    } catch {
-      // package without a src/ tree
-    }
+    } catch {}
   }
   return roots
 }
@@ -51,11 +47,6 @@ function definedMetrics(): string[] {
 const PRODUCER_CALL = "\\s*\\.\\s*(inc|dec|set|observe|startTimer)\\b"
 const BUNDLE_SLOT_CALL = "\\s*\\.\\s*(inc|dec|set|observe|startTimer|reset)\\b"
 
-/**
- * Metric bundles handed to a producer that lives elsewhere, e.g. the queue manager's injected `QueueMetrics`.
- * A member is produced only when the bundle is passed somewhere and its slot is written through a `metrics`
- * member inside the bundle's consumer tree; a bare slot name elsewhere (`this.pending.set`) is unrelated.
- */
 function injectedMetricBundles(metrics: string[]): Map<string, { slot: string; name: string }[]> {
   const source = readFileSync(METRICS_FILE, "utf8")
   const bundles = new Map<string, { slot: string; name: string }[]>()

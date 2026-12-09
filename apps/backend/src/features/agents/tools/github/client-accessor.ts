@@ -33,18 +33,6 @@ export async function withGithubClient<T>(
   }
 }
 
-/**
- * Memoize `WorkspaceIntegrationService.getGithubClient` per repository owner for the
- * lifetime of a single agent turn so chained GitHub tool calls against the same owner
- * share one DB fetch and (possibly) one token refresh. Different owners resolve
- * independently because owner-aware routing can pick a different installation. A
- * rejection clears only that owner's entry so a later call gets a fresh attempt
- * instead of inheriting a transient failure.
- *
- * Agent tools opt into the unauthenticated fallback: when the workspace has no GitHub
- * integration, the tools still work against public/open-source repositories instead of
- * reporting GITHUB_NOT_CONNECTED.
- */
 export function createMemoizedGithubClient(
   service: WorkspaceIntegrationService,
   workspaceId: string

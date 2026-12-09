@@ -1,5 +1,3 @@
--- The sandbox a stream's agent runs commands in. One per stream; the runner
--- owns the box, this row only says which one is current.
 
 CREATE TABLE stream_sandboxes (
   workspace_id TEXT NOT NULL,

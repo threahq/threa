@@ -1,4 +1,3 @@
--- Incoming webhooks: a secret URL bound to one bot and one stream.
 
 CREATE TABLE incoming_webhooks (
   id TEXT PRIMARY KEY,

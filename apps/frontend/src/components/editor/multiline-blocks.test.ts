@@ -16,8 +16,6 @@ import {
 } from "./multiline-blocks"
 
 function createTestEditor(content: string | JSONContent) {
-  // Enable mention + emoji extensions so tests can build docs with those atoms.
-  // The suggestion stubs are inert; we only need the schemas registered.
   const extensions = createEditorExtensions({
     placeholder: "Type a message...",
     mentionSuggestion: {
@@ -35,8 +33,6 @@ function createTestEditor(content: string | JSONContent) {
     toEmoji: (code) => (code === "rocket" ? "🚀" : null),
   })
 
-  // EditorBehaviors owns the Enter keymap that `handleBeforeInputNewline`
-  // re-dispatches into, mirroring how rich-editor registers it.
   return new Editor({
     element: document.createElement("div"),
     extensions: [...extensions, EditorBehaviors],
@@ -162,7 +158,6 @@ describe("multiline block paste handling", () => {
   it("preserves active marks when pasting plain text inside a styled span", () => {
     const editor = createTestEditor("**bold** text")
 
-    // Place the cursor in the middle of the bold word ("bol|d")
     setCursor(editor, "d")
     insertPastedText(
       editor,
@@ -247,10 +242,6 @@ describe("multiline beforeinput enter handling", () => {
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
     const view = editor.view as unknown as typeof editor.view & { domObserver: { flushSoon: () => void } }
 
-    // Enter-and-pick as traced on Chrome Android: the IME deletes the word and
-    // inserts the correction straight into the DOM, its `deleteContentBackward`
-    // makes ProseMirror schedule a deferred flush (plain `flush()` is then a
-    // no-op), and `insertParagraph` arrives before anything was read back.
     const textNode = Array.from(view.dom.querySelectorAll("li p"))
       .flatMap((p) => Array.from(p.childNodes))
       .find((node): node is Text => node instanceof Text && node.data === "Fish and chops")
@@ -413,7 +404,6 @@ describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
 
     expect(handled).toBe(true)
     expect(event.prevented).toBe(true)
-    // The raw payload survives as text — never an empty composer.
     expect(editor.state.doc.textContent).toContain("hello @user")
     expect(editor.state.doc.textContent).toContain("world")
     editor.destroy()
@@ -434,7 +424,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
 
   it("deletes the inline atom on deleteContentBackward when caret sits right after it", () => {
     const editor = createTestEditor(emojiDoc("hi ", " end"))
-    // Caret at the start of " end" — i.e. immediately after the emoji atom.
     editor.commands.setTextSelection(findTextPosition(editor, " end"))
 
     const event = makeBeforeInput("deleteContentBackward")
@@ -464,8 +453,6 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
 
   it("deletes a NodeSelection on an inline atom in one keystroke (Firefox Android)", () => {
     const editor = createTestEditor(emojiDoc("hi ", " end"))
-    // Simulate Firefox Android promoting the selection to a NodeSelection on
-    // first Backspace. Position is the open-pos of the emoji atom.
     const atomPos = findTextPosition(editor, " end") - 1
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, atomPos)))
 
@@ -574,8 +561,6 @@ describe("markdown table input rule", () => {
   }
 
   it("converts header + separator paragraphs into a table when Enter is pressed", () => {
-    // Build the doc as raw paragraphs so the input rule (not the markdown
-    // parser at editor-construction time) is what produces the table.
     const editor = createTestEditor({
       type: "doc",
       content: [
@@ -594,8 +579,6 @@ describe("markdown table input rule", () => {
   })
 
   it("does not convert a paragraph that just happens to contain a pipe", () => {
-    // Without outer pipes and with only a single internal `|`, we can't
-    // confidently say this is a table header — leave the paragraph alone.
     const editor = createTestEditor({
       type: "doc",
       content: [{ type: "paragraph", content: [{ type: "text", text: "pipe | only" }] }],

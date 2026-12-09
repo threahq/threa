@@ -162,8 +162,6 @@ export function createSearchMessagesTool(deps: WorkspaceToolDeps) {
                 message: "No matching messages found",
               }),
             }
-          // Replies live in thread streams under the resolved stream (INV-62);
-          // filtering by the bare id would silently exclude them.
           filterStreamIds = await SearchRepository.expandStreamIdsWithThreads(db, workspaceId, [resolved.id])
         }
 
@@ -362,7 +360,6 @@ async function findStreamsByName(
 
   const rankedResults: RankedStreamSearchResult[] = [
     ...nameMatches.map((stream, index): RankedStreamSearchResult => {
-      // Rank DMs against the viewer-resolved name so ranking aligns with what users see.
       const searchText =
         stream.type === StreamTypes.DM
           ? (dmDisplayNamesById.get(stream.id) ?? stream.displayName ?? stream.slug ?? "")

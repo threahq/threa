@@ -8,15 +8,6 @@ import { InAppLinkChip } from "./in-app-link-chip"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 
-/**
- * Posted-message rendering of an in-app stream/message link: the same chip the
- * composer shows, but navigable. Swapped in for the plain underlined link by
- * `MarkdownLink` when the href classifies as an in-app stream/message URL, so
- * old and new messages alike render the link as a compact named text chip
- * instead of a raw URL. Resolution goes through the shared `useInAppLinkChip`
- * (local cache → access-tiered backend); a message link's rich preview (author
- * face, snippet) renders in the below-message card, not here.
- */
 export function InAppLinkInline({
   href,
   workspaceId,
@@ -33,9 +24,6 @@ export function InAppLinkInline({
   const navigate = useNavigate()
   const state = useInAppLinkChip({ workspaceId, streamId, messageId, isMessage: Boolean(messageId), url: href })
 
-  // A message keeps its glyph while pending (the label is the baked text, already
-  // correct) so resolving never swaps the leading icon; a stream pending stays
-  // glyphless and resolves its name synchronously from cache.
   const pendingIcon = messageId ? MessageSquare : undefined
   const icon = state.status === "pending" ? pendingIcon : state.icon
   const label = state.status === "pending" ? fallbackLabel || "Link" : state.label
@@ -58,15 +46,6 @@ export function InAppLinkInline({
   )
 }
 
-/**
- * Posted-message rendering of an in-app conversation link as a compact chip
- * (`💬 {topicSummary}`), the inline sibling of the below-message conversation
- * card. Resolves its title through the same access-tiered resolver the card uses
- * (shared query cache), so the chip and card never round-trip twice. A restricted
- * tier (cross-workspace / private) renders a non-navigable placeholder chip; a
- * cold resolve shows the generic "Conversation" label behind the same glyph, so
- * resolving only swaps the text, never the icon (INV-21).
- */
 export function ConversationLinkInline({ href, workspaceId }: { href: string; workspaceId: string }) {
   const navigate = useNavigate()
   const { data } = useResolvedInAppLink(workspaceId, undefined, href, true)
@@ -104,15 +83,6 @@ export function ConversationLinkInline({ href, workspaceId }: { href: string; wo
   )
 }
 
-/**
- * Posted-message rendering of an in-app delegation link as a compact chip
- * (`▢ {title}`), the inline sibling of the below-message delegation card.
- * Resolves its title through the same access-tiered resolver the card uses
- * (shared query cache), so the chip and card never round-trip twice. A restricted
- * tier (cross-workspace / private) renders a non-navigable placeholder chip; a
- * cold resolve shows the generic "Delegation" label behind the same glyph, so
- * resolving only swaps the text, never the icon (INV-21).
- */
 export function DelegationLinkInline({ href, workspaceId }: { href: string; workspaceId: string }) {
   const navigate = useNavigate()
   const { data } = useResolvedInAppLink(workspaceId, undefined, href, true)
@@ -127,10 +97,6 @@ export function DelegationLinkInline({ href, workspaceId }: { href: string; work
   const label = (data?.kind === "delegation" && data.title) || "Delegation"
   const chip = <InAppLinkChip icon={TerminalSquare} label={label} />
 
-  // Once resolved, navigate straight to the card's timeline row — the same
-  // deep-link the preview card uses — instead of bouncing through the
-  // /delegations/:id redirect (route loader + an uncached fetch). The
-  // canonical href stays on the anchor for copy/open-in-new-tab.
   let internalPath = resolveInternalAppPath(href)
   if (data?.kind === "delegation" && data.streamId) {
     const base = `/w/${workspaceId}/s/${data.streamId}`

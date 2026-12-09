@@ -3,16 +3,6 @@ import { logger } from "@threahq/backend-common"
 import type { RelevanceScorerLike } from "./relevance-scorer"
 import type { RerankCandidate, RerankContext } from "./reranker"
 
-/**
- * Picks the scoring path by the workspace's AI residency pin, the same way
- * `ResidencyRoutedMemoClassifier` picks the classification path.
- *
- * A pinned workspace is left unscored rather than routed to an inference model.
- * Scoring a whole candidate pool on every search is affordable only at the
- * decision model's price, so the pinned path is not a cheaper judgment — it is
- * no judgment, and the caller keeps fusion order. A spend denial is not a path
- * failure and is rethrown.
- */
 export class ResidencyRoutedRelevanceScorer implements RelevanceScorerLike {
   private readonly residency: AIResidencyPolicy
   private readonly decisions: RelevanceScorerLike

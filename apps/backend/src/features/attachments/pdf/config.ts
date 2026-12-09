@@ -5,36 +5,22 @@ export const PDF_LAYOUT_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const PDF_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
 export const PDF_TEMPERATURES = {
-  layout: 0.1, // Low for consistent extraction
-  summary: 0.3, // Slightly higher for creative summarization
+  layout: 0.1,
+  summary: 0.3,
 } as const
 
-// ============================================================================
-// Size Thresholds
-// ============================================================================
-
-/**
- * Page count thresholds for determining size tier.
- * Affects context injection strategy.
- */
 export const PDF_SIZE_THRESHOLDS = {
-  /** Small PDFs (<8 pages): full content injected */
   small: 8,
-  /** Medium PDFs (8-25 pages): full content + size note */
   medium: 25,
-  /** Large PDFs (>25 pages): summary + sections + read_attachment tool */
 } as const
 
 export const PDF_TEXT_THRESHOLDS = {
-  /** Minimum chars for text_rich classification */
   textRich: 100,
-  /** Maximum chars for scanned classification */
   scanned: 50,
 } as const
 
 export const PDF_MIME_TYPES = ["application/pdf"] as const
 
-/** PDF file extensions, checked when mime_type is application/octet-stream. */
 export const PDF_EXTENSIONS = [".pdf"] as const
 
 export function isPdfAttachment(mimeType: string, filename: string): boolean {

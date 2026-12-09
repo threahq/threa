@@ -45,8 +45,6 @@ export function usePageActivity(): PageActivityState {
       updateFocus()
     }
 
-    // Some mobile resumes fire none of the lifecycle events above, so live
-    // interaction is the only reliable signal that the page is back.
     const resampleFromInteraction = () => {
       const now = Date.now()
       if (now - lastInteractionResampleRef.current < INTERACTION_RESAMPLE_THROTTLE_MS) return

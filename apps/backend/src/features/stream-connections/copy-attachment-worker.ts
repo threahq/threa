@@ -10,10 +10,8 @@ import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository } from "./repository"
 
 const DOWNLOAD_TIMEOUT_FLOOR_MS = 60_000
-/** ~256 KB/s. A transfer slower than this counts as stalled, so a large file gets a proportionally longer budget. */
 const MIN_DOWNLOAD_BYTES_PER_MS = 256
 
-/** How long one copy of a file this size may take. The other side signs its download URL to outlive it. */
 export function copyDownloadBudgetMs(sizeBytes: number): number {
   return DOWNLOAD_TIMEOUT_FLOOR_MS + Math.ceil(sizeBytes / MIN_DOWNLOAD_BYTES_PER_MS)
 }
@@ -25,13 +23,6 @@ interface Dependencies {
   storage: StorageProvider
 }
 
-/**
- * Copies one file the other side of a connection holds into this region's own
- * storage: a host's file into the partner's copy, or a partner member's file
- * into the host's channel. The bridge call and the download run outside any
- * transaction (INV-41); the row settles in a short one afterwards. A file the
- * other side has not finished with yet fails the job so the queue retries it.
- */
 export function createStreamConnectionCopyAttachmentWorker(
   deps: Dependencies
 ): JobHandler<StreamConnectionCopyAttachmentJobData> {
@@ -86,7 +77,6 @@ export function createStreamConnectionCopyAttachmentWorker(
   }
 }
 
-/** A copy that ran out of retries shows as failed rather than uploading forever. */
 export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
   attachmentService: AttachmentService
 }): OnDLQHook<StreamConnectionCopyAttachmentJobData> {
@@ -95,7 +85,6 @@ export function createStreamConnectionCopyAttachmentOnDLQ(deps: {
   }
 }
 
-/** Throws on any length but the declared one, so a wrong-size source never completes an upload. */
 function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array> {
   const signal = AbortSignal.timeout(copyDownloadBudgetMs(sizeBytes))
   const wrongSize = (found: number) =>
@@ -104,7 +93,6 @@ function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array>
         ? `Remote file is larger than the ${sizeBytes} bytes its message declares`
         : `Remote file is ${found} bytes, not the ${sizeBytes} its message declares`
     )
-  // Pinned to the first window's version: a source replaced mid-copy fails the job instead of mixing bytes.
   let etag: string | null = null
   const request = async (range?: string) => {
     const headers: Record<string, string> = {}
@@ -121,7 +109,6 @@ function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array>
     throw new Error(`Remote storage answered ${res.status}${range ? " to a range request" : ""}`)
   }
   return (async function* () {
-    // An empty file has no byte range to ask for.
     const chunks =
       sizeBytes === 0
         ? await request()
@@ -135,7 +122,6 @@ function openDownload(url: string, sizeBytes: number): AsyncIterable<Uint8Array>
   })()
 }
 
-// Not `for await` over the body: Bun's ReadableStream async iterator intermittently throws while the consumer awaits a part upload.
 async function* readBody(res: Response): AsyncGenerator<Uint8Array> {
   const reader = res.body?.getReader()
   try {

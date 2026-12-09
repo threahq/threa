@@ -26,17 +26,9 @@ export interface PushSubscription {
   auth: string
   deviceKey: string
   userAgent: string | null
-  /** Trigger-maintained; bumps only when the device binding (endpoint, keys, device key, owner) changes. */
   generation: number
-  /** Receipt protocol of the device's active service worker at its last handshake; null = unknown, never issued a capability. */
   receiptVersion: number | null
   createdAt: Date
-  /**
-   * Bumped on every (idempotent) re-registration via {@link insert}, which is
-   * the only write path to this table. Push delivery reads it as "last time an
-   * authenticated client confirmed this device" so a subscription survives a
-   * backend socket-session timeout and only expires after genuine inactivity.
-   */
   updatedAt: Date
 }
 
@@ -48,7 +40,6 @@ export interface InsertPushSubscriptionParams {
   auth: string
   deviceKey: string
   userAgent?: string
-  /** Omitted by old frontends and by handshakes whose active worker predates receipts: stored as unknown. */
   receiptVersion?: number
 }
 
@@ -110,11 +101,6 @@ export const PushSubscriptionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Delete only rows still at the observed generation, so a delayed eviction
-   * cannot remove a registration that was re-keyed after it was read.
-   * Returns the ids actually deleted.
-   */
   async deleteByIdsAtGeneration(
     db: Querier,
     workspaceId: string,
@@ -132,12 +118,6 @@ export const PushSubscriptionRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Delete one registration only while it is at `generation` and still stale:
-   * not re-registered and no heartbeat for its device key within `staleForMs`
-   * (the session-liveness rule, evaluated by this statement, so a sign-in that
-   * lands while the caller works keeps the row). Returns whether it was deleted.
-   */
   async deleteStaleAtGeneration(
     db: Querier,
     params: { workspaceId: string; id: string; generation: number; staleForMs: number }
@@ -160,7 +140,6 @@ export const PushSubscriptionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Check if a subscription already exists for this user+endpoint (used for cap-safe upserts). */
   async existsByEndpoint(db: Querier, workspaceId: string, userId: string, endpoint: string): Promise<boolean> {
     const result = await db.query<{ exists: boolean }>(sql`
       SELECT EXISTS(
@@ -171,11 +150,6 @@ export const PushSubscriptionRepository = {
     return result.rows[0].exists
   },
 
-  /**
-   * Lock and count user subscriptions to prevent concurrent cap violations (INV-20).
-   * FOR UPDATE can't be combined with aggregate functions in PostgreSQL,
-   * so we lock the rows first and count in application code.
-   */
   async countByUserForUpdate(db: Querier, workspaceId: string, userId: string): Promise<number> {
     const result = await db.query<{ id: string }>(sql`
       SELECT id FROM push_subscriptions
@@ -197,12 +171,6 @@ export const PushSubscriptionRepository = {
     `)
   },
 
-  /**
-   * Delete all push subscriptions matching an endpoint for a given user across all workspaces.
-   * Used during logout to clean up backend records for a browser-scoped subscription.
-   * Scoped to the user via workos_user_id → users join to maintain authorization boundaries
-   * (INV-8 infra exception: same pattern as cross-workspace session cleanup).
-   */
   async deleteByEndpointForUser(db: Querier, endpoint: string, workosUserId: string): Promise<number> {
     const result = await db.query(
       sql`

@@ -9,10 +9,8 @@ import { SETTING_ICON_BUTTON } from "@/components/settings/setting-text"
 
 const COPIED_SHOWN_MS = 2000
 
-/** A one-time secret: the input frame, since it's text to select and copy. */
 export const SECRET_FRAME = "rounded-lg border border-input bg-background p-3"
 
-/** The one moment a freshly created key's secret is visible, for personal and bot keys alike. */
 export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; value: string; onDismiss: () => void }) {
   const [shown, setShown] = useState(true)
   const [copied, setCopied] = useState(false)

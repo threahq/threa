@@ -83,12 +83,9 @@ interface FakeSocket extends CallSocket {
     mediaTransport: "sfu" | "p2p"
     transportGeneration: number
   }
-  /** When true, `call:join` stores its ack on `pendingJoinAck` instead of resolving it. */
   deferJoin: boolean
   pendingJoinAck: ((result: unknown) => void) | null
-  /** When true, `call:join` acks with a failure so the join promise rejects. */
   failJoin: boolean
-  /** The ack `call:lease:renew` replies with. */
   leaseRenewAck: unknown
   fire(event: string, ...args: unknown[]): void
 }
@@ -138,16 +135,11 @@ function makeSocket(): FakeSocket {
 
 interface FakeMediaSession extends CallMediaSession {
   handlers: CallMediaSessionHandlers | null
-  /** Which actions each `setHandlers` registered, in order — the gesture set, then the session set. */
   registered: Array<Record<keyof CallMediaSessionHandlers, boolean>>
   releases: number
   activations: Array<{ title: string; subtitle: string }>
 }
 
-/**
- * A media session that records into the transport's event log, so a test can pin
- * `activate` against `connect`/`publish:mic` in one ordering (INV-24).
- */
 function makeMediaSession(events: string[]): FakeMediaSession {
   const fake: FakeMediaSession = {
     handlers: null,
@@ -294,9 +286,6 @@ function participant(overrides: Partial<CallRosterParticipant>): CallRosterParti
   }
 }
 
-// Every manager built by a test, so the afterEach can hang up the ones a test
-// left connected. A live session keeps its document/window lifecycle listeners
-// attached, and those write into the shared lifecycle log from later tests.
 const managers: CallManager[] = []
 
 function newManager(deps: CallManagerDeps, audioContainer: HTMLElement | null): CallManager {
@@ -341,7 +330,6 @@ describe("CallManager", () => {
     const transport = makeTransport()
     const manager = newManager(makeDeps(socket, transport), null)
     await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "video" })
-    // Plan §In-call features: join is mic-on, camera-off — no camera capture yet.
     expect(transport._events).toContain("publish:mic")
     expect(transport._events).not.toContain("publish:camera")
     expect(getCallState().local.cameraOn).toBe(false)
@@ -355,8 +343,6 @@ describe("CallManager", () => {
     const socket = makeSocket()
     const transport = makeTransport()
     const deps = makeDeps(socket, transport)
-    // The launch surface hardcodes "video", but this stream already hosts an
-    // audio_only call — the server returns audio_only and the client must adopt it.
     ;(deps.startCallRest as ReturnType<typeof vi.fn>).mockResolvedValue({
       call: {
         id: "call_1",
@@ -378,7 +364,6 @@ describe("CallManager", () => {
     await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "video" })
 
     expect(getCallState().mode).toBe("audio_only")
-    // The adopted mode caps the camera: setCameraOn is a no-op, never tripping the server gate.
     await manager.setCameraOn(true)
     expect(transport._events).not.toContain("publish:camera")
   })
@@ -389,12 +374,10 @@ describe("CallManager", () => {
     const manager = newManager(makeDeps(socket, transport), null)
     await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
 
-    // Newer version applies.
     socket.fire("call:roster", { callId: "call_1", rosterVersion: 5, roster: [participant({ userId: "usr_1" })] })
     expect(getCallState().rosterVersion).toBe(5)
     expect(getCallState().roster).toHaveLength(1)
 
-    // Stale (lower) version is dropped.
     socket.fire("call:roster", { callId: "call_1", rosterVersion: 2, roster: [] })
     expect(getCallState().rosterVersion).toBe(5)
     expect(getCallState().roster).toHaveLength(1)
@@ -457,7 +440,6 @@ describe("CallManager", () => {
       publicationId: "cf-peer:peer:mic",
     })
 
-    // Peer leaves the roster → stopPull.
     socket.fire("call:roster", { callId: "call_1", rosterVersion: 3, roster: [] })
     expect(transport.stopPull).toHaveBeenCalledWith({
       endpointId: "ep_peer",
@@ -489,8 +471,6 @@ describe("CallManager", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(transport.pull).toHaveBeenCalledTimes(1)
 
-    // No further roster event arrives — the track didn't change. The retry
-    // timer re-diffs against the store's roster and pulls again.
     await vi.advanceTimersByTimeAsync(PULL_RETRY_DELAY_MS)
     expect(transport.pull).toHaveBeenCalledTimes(2)
     expect(transport.pull).toHaveBeenLastCalledWith({
@@ -579,13 +559,9 @@ describe("CallManager", () => {
     socket.fire("call:endpoint:closed", { callId: "call_1", endpointId: "ep_1", reason: "taken_over" })
     await vi.waitFor(() => expect(getCallState().phase).toBe("idle"))
 
-    // No leave of any kind: `call:leave` would cancel this user's own outgoing
-    // ring, and the REST self-leave closes EVERY endpoint — including the device
-    // that just took over.
     expect(socket.emitted.some((e) => e.event === "call:leave")).toBe(false)
     expect(deps.leaveCallRest).not.toHaveBeenCalled()
     expect(transport.close).toHaveBeenCalled()
-    // The notice outlives the teardown that cleared the rest of the call state.
     expect(getCallState().displacedCall).toEqual({
       callId: "call_1",
       workspaceId: "ws_1",
@@ -835,7 +811,6 @@ describe("CallManager", () => {
 
     const rejoin = socket.emitted.find((e) => e.event === "call:join")
     expect(rejoin?.payload).toMatchObject({ mediaIncarnation: "inc-1" })
-    // A transient reconnect must NOT mint a new incarnation.
     expect(deps.mintIncarnation).toHaveBeenCalledTimes(1)
   })
 
@@ -849,7 +824,6 @@ describe("CallManager", () => {
 
     const socket2 = makeSocket()
     const transport2 = makeTransport()
-    // Reuse the same deps identity for mintIncarnation continuity.
     ;(deps.connectSocket as ReturnType<typeof vi.fn>).mockReturnValue(socket2)
     ;(deps.createTransport as ReturnType<typeof vi.fn>).mockReturnValue(transport2)
 
@@ -859,23 +833,18 @@ describe("CallManager", () => {
     expect(join?.payload).toMatchObject({ mediaIncarnation: "inc-2" })
   })
 
-  // ── session-generation guard (findings 1-6) ─────────────────────────────────
-
   it("double startCall throws synchronously while the first is joining (in-flight guard)", async () => {
     const socket = makeSocket()
     const transport = makeTransport()
     const manager = newManager(makeDeps(socket, transport), null)
 
-    // The first start suspends at its first await with the `starting` sentinel set.
     const first = manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
-    // A second start must throw in the caller's stack, not leak a parallel session.
     expect(() => manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })).toThrow(
       /already active/
     )
 
     await first
     expect(manager.isActive()).toBe(true)
-    // Exactly one session was ever minted (one incarnation, one socket).
     expect(socket.emitted.filter((e) => e.event === "call:join")).toHaveLength(1)
   })
 
@@ -883,8 +852,6 @@ describe("CallManager", () => {
     const socket = makeSocket()
     const transport = makeTransport()
     const deps = makeDeps(socket, transport)
-    // Park the start at acquireWakeLock — one await past the mic capture — so the
-    // cancel lands with a live capture already in place.
     let releaseWake: () => void = () => {}
     ;(deps.requestWakeLock as ReturnType<typeof vi.fn>).mockImplementationOnce(
       () =>
@@ -895,13 +862,11 @@ describe("CallManager", () => {
     const manager = newManager(deps, null)
 
     const start = manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
-    // Drain all microtasks so runStart reaches the parked wake-lock request.
     await new Promise((r) => setTimeout(r, 0))
     const micTrack = getMicTrack(transport)
     expect(micTrack).toBeTruthy()
     expect(manager.isActive()).toBe(true)
 
-    // User cancels mid-join; the in-flight start must roll back.
     const leaving = manager.leaveCall()
     releaseWake()
     await expect(start).rejects.toBeInstanceOf(CallStartCancelledError)
@@ -931,18 +896,13 @@ describe("CallManager", () => {
     const manager = newManager(deps, null)
     await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
 
-    // Fire two switches without awaiting the first — the chain must serialize them.
     const a = manager.switchInputDevice("dev-a")
     const b = manager.switchInputDevice("dev-b")
     await Promise.all([a, b])
 
-    // A concurrent second capture would be fatal on iOS single-active-capture.
     expect(maxConcurrent).toBe(1)
-    // Serialized in request order → settles at the last requested device.
     expect(getCallState().local.devices.selectedInputId).toBe("dev-b")
   })
-
-  // ── camera selection + mobile flip ──────────────────────────────────────────
 
   it("iOS mid-call recapture failure rolls back to the prior capture with a typed error", async () => {
     const socket = makeSocket()
@@ -952,7 +912,6 @@ describe("CallManager", () => {
     let calls = 0
     ;(deps.acquireUserMedia as ReturnType<typeof vi.fn>).mockImplementation(async (c: MediaStreamConstraints) => {
       calls++
-      // The device-switch acquire fails (NotReadableError); the rollback re-acquire succeeds.
       if (calls === 2) throw Object.assign(new Error("device busy"), { name: "NotReadableError" })
       const kinds: Array<"audio" | "video"> = ["audio"]
       if (c.video) kinds.push("video")
@@ -965,14 +924,10 @@ describe("CallManager", () => {
     expect(err).toBeInstanceOf(CallCaptureError)
     expect(err.code).toBe("capture_failed")
 
-    // Startup + failed switch + rollback re-acquire = 3 getUserMedia calls; audio restored.
     expect(deps.acquireUserMedia).toHaveBeenCalledTimes(3)
     expect(manager.isActive()).toBe(true)
-    // The store surfaces the typed failure with its taxonomy class for the UI.
     expect(getCallState().captureError).toMatchObject({ code: "capture_failed", kind: "device_busy" })
   })
-
-  // ── F1: a failed/cancelled start settles the server (no ghost endpoint / ring) ──
 
   it("F1: a socket-join failure after the REST start settles the server via REST self-leave", async () => {
     const socket = makeSocket()
@@ -984,9 +939,6 @@ describe("CallManager", () => {
     await expect(manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })).rejects.toThrow()
 
     expect(manager.isActive()).toBe(false)
-    // The REST start admitted the participant + leased the endpoint before the join
-    // failed; the self-leave closes it so the endpoint isn't a ~45s zombie / the DM
-    // peer keeps ringing.
     expect(deps.leaveCallRest).toHaveBeenCalledWith({ workspaceId: "ws_1", callId: "call_1" })
   })
 
@@ -1029,8 +981,6 @@ describe("CallManager", () => {
     expect(manager.isActive()).toBe(false)
     expect(deps.leaveCallRest).not.toHaveBeenCalled()
   })
-
-  // ── F2: account switch cancels an in-flight start (no hot mic under new account) ──
 
   it("should start a new call when an earlier start failed before its session existed", async () => {
     const socket = makeSocket()
@@ -1124,25 +1074,18 @@ describe("CallManager", () => {
     const manager = newManager(deps, null)
 
     const start = manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
-    // Park at the socket join — `starting` is true with no session yet.
     await new Promise((r) => setTimeout(r, 0))
     expect(socket.pendingJoinAck).not.toBeNull()
     expect(manager.isActive()).toBe(false)
 
-    // Account switch / logout flush → hangupSync during the joining window.
     resetCallStoreCache()
 
-    // The parked join resolves late; the gen bump makes its continuation roll back
-    // rather than create a session under the just-switched-to account.
     socket.pendingJoinAck?.({ ok: true, data: socket.joinAck })
     await expect(start).rejects.toBeInstanceOf(CallStartCancelledError)
 
     expect(manager.isActive()).toBe(false)
-    // Capture is downstream of the cancelled join — the mic is never acquired.
     expect(deps.acquireUserMedia).not.toHaveBeenCalled()
   })
-
-  // ── F3: a reconnect that returns a different endpoint id must not stay connected ──
 
   it("F3: a reconnect returning a NEW endpoint id tears down and says the connection was lost", async () => {
     const socket = makeSocket()
@@ -1151,19 +1094,14 @@ describe("CallManager", () => {
     await manager.startCall({ workspaceId: "ws_1", streamId: "stream_1", mode: "audio_only" })
     expect(getCallState().phase).toBe("connected")
 
-    // The old endpoint was reaped during the drop; the reconnect mints a fresh id.
     socket.joinAck = { ...socket.joinAck, endpointId: "ep_2" }
     socket.fire("disconnect")
     expect(getCallState().phase).toBe("reconnecting")
     socket.fire("connect")
     await new Promise((r) => setTimeout(r, 0))
 
-    // The transport is bound to the old endpoint — a changed id is unrecoverable.
     expect(manager.isActive()).toBe(false)
     expect(getCallState().phase).toBe("idle")
-    // Never a silent vanish — and never a takeover claim: the page never froze, so
-    // the lease most likely lapsed across a network gap. Only the endpoint-closed
-    // push can name another device.
     expect(getCallState().displacedCall).toEqual({
       callId: "call_1",
       workspaceId: "ws_1",
@@ -1248,14 +1186,10 @@ describe("CallManager", () => {
     expect(transport.setPublishEncoding).not.toHaveBeenCalled()
   })
 
-  // ── F4: a failed camera publish must not leave a live undisclosed camera track ──
-
   it("F4: a failed camera publish stops the camera track, keeps camera off, and leaves the mic live", async () => {
     const socket = makeSocket()
     const transport = makeTransport()
     const deps = makeDeps(socket, transport)
-    // Holder object (not `let`): property reads aren't CFA-narrowed to null across
-    // the closure assignment, so the assertions below stay typed as the track.
     const captured: { mic: MediaStreamTrack | null; camera: MediaStreamTrack | null } = { mic: null, camera: null }
     ;(deps.acquireUserMedia as ReturnType<typeof vi.fn>).mockImplementation(async (c: MediaStreamConstraints) => {
       const kinds: Array<"audio" | "video"> = ["audio"]
@@ -1276,16 +1210,12 @@ describe("CallManager", () => {
     expect(err).toBeInstanceOf(CallCaptureError)
     expect(err.code).toBe("capture_failed")
 
-    // The live camera track is stopped, so the UI's camera-off truth matches the LED.
     expect(captured.camera?.stop).toHaveBeenCalled()
     expect(getCallState().local.cameraOn).toBe(false)
     expect(getCallState().captureError).toMatchObject({ code: "capture_failed" })
-    // The mic published in the same recapture survives — only the camera was rolled back.
     expect(captured.mic?.stop).not.toHaveBeenCalled()
     expect(manager.isActive()).toBe(true)
   })
-
-  // ── F5: ring acceptance binds to the invitation's call (expectedCallId) ──
 
   it("F5: a 409 CALL_ENDED from the bound start leaves no session and does not self-leave", async () => {
     const socket = makeSocket()
@@ -1302,11 +1232,8 @@ describe("CallManager", () => {
     expect((err as ApiError).code).toBe("CALL_ENDED")
     expect(manager.isActive()).toBe(false)
     expect(getCallState().phase).toBe("idle")
-    // The bound start 409'd before admitting us — there is nothing to self-leave.
     expect(deps.leaveCallRest).not.toHaveBeenCalled()
   })
-
-  // ── lock-screen media session ──────────────────────────────────────────────
 
   describe("media session", () => {
     async function startedWithMediaSession(overrides: { mode?: "audio_only" | "video" } = {}) {
@@ -1327,7 +1254,6 @@ describe("CallManager", () => {
       const { transport, mediaSession } = await startedWithMediaSession()
 
       expect(mediaSession.activate).toHaveBeenCalledWith({ title: "Call", subtitle: "Threa" })
-      // Activation precedes both the transport connect and the first capture.
       expect(transport._events.indexOf("mediaSession:activate")).toBe(0)
       expect(transport._events.slice(0, 3)).toEqual(["mediaSession:activate", "connect", "publish:mic"])
     })
@@ -1373,8 +1299,6 @@ describe("CallManager", () => {
     })
   })
 
-  // ── lifecycle log (diagnostic only — no behavior reads it) ─────────────────
-
   describe("lifecycle log", () => {
     async function startedManager(socket: FakeSocket, transport: MediaTransport) {
       const manager = newManager(makeDeps(socket, transport), null)
@@ -1405,8 +1329,6 @@ describe("CallManager", () => {
 
       await manager.leaveCall()
 
-      // Same handler identity, not just the same event name — a listener left on
-      // `document` retains the session closure and stacks per call.
       const detached = [...docRemove.mock.calls, ...winRemove.mock.calls]
       for (const binding of attached) expect(detached).toContainEqual(binding)
 
@@ -1526,7 +1448,6 @@ describe("CallManager", () => {
   })
 })
 
-/** The mic track the manager published — reach it through the publish spy. */
 function getMicTrack(transport: MediaTransport): MediaStreamTrack {
   const publish = transport.publish as unknown as ReturnType<typeof vi.fn>
   const micCall = publish.mock.calls.find((c: unknown[]) => c[0] === "mic")

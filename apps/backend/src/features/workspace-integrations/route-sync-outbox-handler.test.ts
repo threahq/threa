@@ -20,7 +20,6 @@ function fakeControlPlaneClient() {
   }
 }
 
-/** processEvent is protected; the handler dispatches on it per outbox event. */
 function processEvent(handler: GithubRouteSyncHandler, evt: OutboxEvent): Promise<void> {
   return (handler as unknown as { processEvent(e: OutboxEvent): Promise<void> }).processEvent(evt)
 }

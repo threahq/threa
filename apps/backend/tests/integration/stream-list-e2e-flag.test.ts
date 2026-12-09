@@ -1,13 +1,3 @@
-/**
- * A stream list has to report sealed-ness, not only a single-stream read.
- *
- * The public API's `e2eEnabled` is what a client checks before it composes a
- * message, so a list that omitted it would tell a caller a sealed stream is
- * plaintext — and the plaintext body would reach the server once before the
- * write gate rejected it. `listByIds` only carries the flag while its query
- * joins `e2e_streams`, which is what this pins.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes } from "@threahq/types"

@@ -39,14 +39,12 @@ function fakeDelegation(overrides: Partial<DelegatedTask> = {}): DelegatedTask {
   }
 }
 
-/** Stub the in-transaction timeline append; returns spies for INV-23 presence asserts. */
 function stubEventAppend() {
   const insertEvent = spyOn(StreamEventRepository, "insert").mockResolvedValue({} as never)
   const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as never)
   return { insertEvent, insertOutbox }
 }
 
-/** Stub the stream lookup + "In this stream" projection write the create path performs. */
 function stubContextIndex(stream: Record<string, unknown> = { id: "stream_1", rootStreamId: null }) {
   spyOn(StreamRepository, "findById").mockResolvedValue(stream as never)
   return spyOn(StreamContextRepository, "insertMany").mockResolvedValue(0)
@@ -200,7 +198,6 @@ describe("DelegationService.claim idempotent recovery", () => {
     const reclaimParams = reclaim.mock.calls[0]?.[1] as { claimIdempotencyKey: string; claimTokenHash: string }
     expect(reclaimParams.claimIdempotencyKey).toBe("runner-key-1")
     expect(reclaimParams.claimTokenHash).toBe(hashCallbackToken(result.claimToken))
-    // Re-keying is not a status change — no patch lands on the card.
     expect(insertEvent).not.toHaveBeenCalled()
   })
 })
@@ -219,7 +216,6 @@ describe("DelegationService.claim", () => {
 
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error("unreachable")
-    // The repo never sees the cleartext — only its sha256.
     const repoParams = repoClaim.mock.calls[0]?.[1] as { claimTokenHash: string }
     expect(repoParams.claimTokenHash).toBe(hashCallbackToken(result.claimToken))
     expect(repoParams.claimTokenHash).not.toBe(result.claimToken)

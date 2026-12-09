@@ -1,13 +1,3 @@
-/**
- * Subagent threads inherit access, they never carry it (INV-62).
- *
- * The card lives in the parent stream and the conversation lives in a thread
- * anchored on it, so "who can see the subagent" is decided entirely by the root:
- * a private channel's non-member reaches neither, and a channel member reaches
- * the thread WITHOUT a `stream_members` row on it — the case the invariant
- * requires a test for, and the one a membership-based filter silently breaks.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { StreamMemberRepository, checkStreamAccess, listAccessibleStreamIds } from "../../src/features/streams"
@@ -41,8 +31,6 @@ describe("private channel", () => {
     })
     const { threadStreamId } = await subagentService.create(createParams(ctx, channel.id))
 
-    // The delegating user created the thread and is a member of it; `member` is
-    // only in the channel — access must come from the root, not the thread.
     expect(await StreamMemberRepository.isMember(pool, ctx.workspaceId, threadStreamId, ctx.member)).toBe(false)
     expect(await checkStreamAccess(pool, threadStreamId, ctx.workspaceId, ctx.member)).toMatchObject({
       id: threadStreamId,

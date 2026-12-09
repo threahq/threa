@@ -22,11 +22,6 @@ interface InjectionScreenContext {
   sessionId?: string
 }
 
-/**
- * Asks the decision model whether web tool output carries text aimed at the
- * agent, in any language. A workspace that pinned its AI residency is not
- * screened: the output goes to the model marked untrusted, without a verdict.
- */
 export class InjectionScreen {
   private readonly ai: AI
   private readonly residency: AIResidencyPolicy

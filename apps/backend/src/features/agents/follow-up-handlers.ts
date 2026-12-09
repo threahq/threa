@@ -10,14 +10,6 @@ interface Dependencies {
   agentFollowUpService: AgentFollowUpService
 }
 
-/**
- * HTTP surface for agent follow-ups (roadmap 1.3). Only cancel is exposed to
- * first-party clients — the timeline card's Cancel button. Scheduling and
- * listing stay agent-only (the persona's tools); a member's sole affordance is
- * to drop a follow-up they can see. Access is gated on stream access, not
- * ownership: any member who can see the follow-up's stream can cancel it, since
- * the card is shared surface (INV-62 via `checkStreamAccess`).
- */
 export function createAgentFollowUpHandlers({ pool, agentFollowUpService }: Dependencies) {
   return {
     async cancel(req: Request, res: Response) {
@@ -42,9 +34,6 @@ export function createAgentFollowUpHandlers({ pool, agentFollowUpService }: Depe
         cancelledBy: { actorId: userId, actorType: AuthorTypes.USER },
       })
 
-      // `null` means the cancel lost the race to the fire worker (already
-      // fired/cancelled). Idempotent from the caller's view: report which
-      // happened rather than erroring, so a double-click is harmless.
       res.json({ cancelled: cancelled !== null })
     },
   }

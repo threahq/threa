@@ -1,26 +1,9 @@
-/**
- * Debug Callback for LangChain/LangGraph
- *
- * Logs timing information for LLM calls, tool executions, and chain steps.
- * Enabled via LANGGRAPH_DEBUG=true environment variable.
- *
- * Usage:
- * ```typescript
- * const result = await compiledGraph.invoke(input, {
- *   callbacks: [
- *     ...getDebugCallbacks(),
- *   ],
- * })
- * ```
- */
-
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base"
 import type { LLMResult } from "@langchain/core/outputs"
 import type { ChainValues } from "@langchain/core/utils/types"
 import type { Serialized } from "@langchain/core/load/serializable"
 import { logger } from "../logger"
 
-// Track start times for duration calculation
 const startTimes = new Map<string, number>()
 
 function formatDuration(ms: number): string {
@@ -29,16 +12,10 @@ function formatDuration(ms: number): string {
   return `${(ms / 60000).toFixed(1)}m`
 }
 
-/**
- * Check if debug logging is enabled.
- */
 export function isDebugEnabled(): boolean {
   return process.env.LANGGRAPH_DEBUG === "true"
 }
 
-/**
- * LangChain callback handler that logs timing for all operations.
- */
 export class DebugCallback extends BaseCallbackHandler {
   name = "debug-timing"
 
@@ -116,7 +93,6 @@ export class DebugCallback extends BaseCallbackHandler {
     )
   }
 
-  // Chain Events (includes graph nodes)
   async handleChainStart(chain: Serialized, inputs: ChainValues, runId: string): Promise<void> {
     startTimes.set(`chain:${runId}`, Date.now())
     const chainName = chain.id?.[chain.id.length - 1] ?? "unknown"
@@ -146,12 +122,6 @@ export class DebugCallback extends BaseCallbackHandler {
   }
 }
 
-/**
- * Create debug callbacks array for LangChain/LangGraph.
- *
- * Returns empty array if LANGGRAPH_DEBUG is not set to "true".
- * Safe to spread into callbacks array unconditionally.
- */
 export function getDebugCallbacks(): DebugCallback[] {
   if (!isDebugEnabled()) {
     return []

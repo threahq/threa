@@ -22,10 +22,6 @@ export function RunFoldProvider({
   return <RunFoldContext.Provider value={value}>{children}</RunFoldContext.Provider>
 }
 
-/**
- * Wires one message body into its run's fold: reports the body's height to the
- * store, and hands the body the run's state and control in place of its own.
- */
 export function useRunFoldBody(messageId: string): {
   onHeight: ((heightPx: number) => void) | undefined
   group: CollapsibleBodyGroup | undefined

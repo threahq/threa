@@ -27,27 +27,10 @@ interface CallCardProps {
   event: StreamEvent
   workspaceId: string
   streamId: string
-  /**
-   * The `call_ended` patch for this call within the loaded window — the
-   * authoritative end summary, so every viewer sees the same historical card and
-   * it survives a reload. Absent while the call is (or was last seen) live.
-   */
   endedPatch?: CallEndedEventPayload
-  /**
-   * True when this card is pinned atop its OWN thread panel as the thread parent.
-   * Its thread affordance (footer chip + Chat) would loop back to the panel
-   * already open, so it's suppressed here.
-   */
   isThreadParent?: boolean
 }
 
-/**
- * Self-ticking duration leaf (the RelativeTime pattern): owns its own 1s
- * interval and re-renders ONLY itself, so a live call never busts the memoized
- * Virtuoso row (`timelineRowPropsEqual`) or re-measures the list every second.
- * `tabular-nums` + a reserved min-width keep the ticking digits from shifting
- * neighbours (INV-21).
- */
 function CallDurationTicker({ startedAt }: { startedAt: string }) {
   const start = Date.parse(startedAt)
   const [now, setNow] = useState(() => Date.now())
@@ -88,21 +71,7 @@ function ParticipantAvatars({ userIds, workspaceId }: { userIds: string[]; works
   )
 }
 
-/**
- * Timeline card for `call_started` (roadmap 1.4). LIVENESS DEFAULTS DEAD: the
- * card renders its live face — joined avatars, a ticking duration, a Join button
- * — ONLY when the active-calls cache confirms a live call with this id. A
- * `call_started` row whose call is no longer live (or was never seen live on this
- * client) renders the ENDED face from the `call_ended` payload, with zero fetch.
- * This inverts the delegation card's "absent patch = still open" default: a stale
- * live card with a Join button on a dead call is an interactive lie.
- *
- * The full card is not a link — the Join button acts (INV-40). Success is silent
- * (INV-63): joining just brings up the dock.
- */
 export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadParent }: CallCardProps) {
-  // Chunk-2 healing lands thread stats on this event's payload once a thread
-  // exists, keyed on the event id — the anchor the call chat threads on.
   const payload = event.payload as
     | (CallStartedEventPayload & { threadId?: string; replyCount?: number; threadSummary?: ThreadSummary })
     | undefined
@@ -110,18 +79,12 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
   const { launch, callActive } = useCallLaunch()
   const callPhase = useCallPhase()
   const inCallStreamId = useCallStreamId()
-  // Shared thread affordance keyed on the card's event id: `replyPanelId` is the
-  // real thread when one exists, else the draft panel to start the call chat.
   const { effectiveThreadId, draftPanelId, replyPanelId } = useThreadAnchor(workspaceId, streamId, event.id, {
     threadId: payload?.threadId,
   })
-  // The viewer's unsent reply on this card's thread — shown on the slot before
-  // the thread stream exists too (keyed on the anchor until promotion).
   const threadDraft = useThreadDraft(workspaceId, event.id, effectiveThreadId)
   const hostArchived = useHostArchived()
   const { getPanelUrl } = usePanel()
-  // Known before the click, so the affordance says what will actually happen
-  // instead of a Join that 409s and then asks.
   const onAnotherDevice = useCallOnAnotherDevice(workspaceId, payload?.callId)
   const actionSurface = useTimelineCardActionSurface()
 
@@ -129,11 +92,8 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
 
   const ModeIcon = payload.mode === "audio_only" ? Phone : Video
   const isLive = live !== null
-  // The viewer is already in THIS call (one active call per stream) when a call
-  // is up and their local session is on this stream.
   const selfInThisCall = callPhase !== "idle" && inCallStreamId === streamId
 
-  // One live call per stream, so "already in it elsewhere" needs no id match.
   const joinLabel = onAnotherDevice ? "Take over" : "Join"
   const joinTitle = onAnotherDevice ? "Move this call to this device" : undefined
   const join = () =>
@@ -263,11 +223,6 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
         </div>
       </div>
 
-      {/* Thread anchored on this card — the call's discussion (and future call
-          summary) surfaces as a footer chip once replies land. Keyed on the
-          event id via `useThreadAnchor`; healed payload drives the count.
-          Suppressed when the card IS the thread parent (chip would link to the
-          panel already open). */}
       {!isThreadParent && (
         <ThreadSlot
           anchorId={event.id}

@@ -26,14 +26,6 @@ export interface ConversationSummaryServiceDeps {
   temperature: number
 }
 
-/**
- * Maintains rolling summaries for conversation segments dropped from active
- * context windows. The fold itself — prompt, bounds, per-message formatting — is
- * the shared `foldRollingSummary` (`@threahq/agent-runtime`) the in-enclave
- * summarizer runs too, so a summary built on either surface reads identically
- * (no drift, INV-35/37). This service owns only the plaintext orchestration: the
- * incremental cursor, batching, and the repository upsert.
- */
 export class ConversationSummaryService {
   constructor(private readonly deps: ConversationSummaryServiceDeps) {}
 
@@ -45,12 +37,6 @@ export class ConversationSummaryService {
     const existing = await ConversationSummaryRepository.findByStreamAndPersona(db, workspaceId, streamId, personaId)
 
     if (existing?.sealed) {
-      // A sealed row is owned by the enclave/E2E path, which computes its rolling
-      // summary in-enclave. The companion path must never overwrite it — that would
-      // flip an E2E row to plaintext and destroy the sealed context. Unreachable by
-      // construction today (a stream is E2E xor not, and the companion never runs on
-      // E2E streams), so reaching it means that invariant broke: refuse loudly
-      // rather than silently corrupt sealed data (INV-11).
       logger.error(
         { workspaceId, streamId, personaId },
         "Companion summary update found a sealed (E2E) summary row; refusing to overwrite"

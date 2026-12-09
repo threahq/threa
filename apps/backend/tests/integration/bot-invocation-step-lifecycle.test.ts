@@ -212,7 +212,6 @@ describe("recordSteps plaintext tool step lifecycle", () => {
         clientStepId: "call-racing",
         durationMs: 7,
       })
-      // Let the finish miss the uncommitted row and block on the insert before the start commits.
       await Bun.sleep(300)
       await holder.query("COMMIT")
       const finish = await finishing

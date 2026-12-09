@@ -27,17 +27,11 @@ import { addFilterToQuery, type FilterType } from "@/lib/search-query-parser"
 import { getStreamName, streamLabel } from "@/lib/streams"
 import { cn } from "@/lib/utils"
 
-/**
- * One menu entry per filter the query syntax supports. `in:` appears twice
- * because the syntax distinguishes channels (`in:#slug`) from DMs (`in:@slug`)
- * and the two need different value pickers.
- */
 export type FilterKind = "from" | "with" | "in-channel" | "in-dm" | "type" | "status" | "after" | "before"
 
 interface FilterKindDef {
   kind: FilterKind
   label: string
-  /** The typed syntax this entry teaches (shown as a hint). */
   syntax: string
   icon: LucideIcon
 }
@@ -53,7 +47,6 @@ const FILTER_KINDS: FilterKindDef[] = [
   { kind: "before", label: "Before date", syntax: `before:${new Date().getFullYear()}-01-01`, icon: CalendarIcon },
 ]
 
-/** Cap on rows rendered in the searchable pickers; a hint row says how to narrow. */
 const PICKER_RESULT_CAP = 20
 
 interface SearchFilterMenuProps {
@@ -61,33 +54,10 @@ interface SearchFilterMenuProps {
   query: string
   onQueryChange: (query: string) => void
   className?: string
-  /**
-   * Restrict the offered filters, in this order. Surfaces whose scope makes a
-   * filter meaningless (the stream-scoped context panel has no `in:`/`type:`)
-   * narrow the menu rather than forking it. Defaults to every kind.
-   */
   kinds?: readonly FilterKind[]
-  /**
-   * Restrict the `from:`/`with:`/`in:@` user picker to these workspace user ids.
-   * A stream-scoped surface offers only the people whose messages that scope can
-   * contain — a DM's context feed can never hold anything from a third party, so
-   * offering them is a filter that always returns nothing. Omit to offer every
-   * workspace user (the global search's scope).
-   */
   userIds?: ReadonlySet<string>
 }
 
-/**
- * Discoverable counterpart to the typed filter syntax: a small "Add filter"
- * trigger that walks the user through filter kind → value without requiring
- * them to know `from:@`/`in:#`/… up front. Committing a value rewrites the
- * query string via `addFilterToQuery`, so the query stays the single source
- * of truth and the result renders as a normal removable chip.
- *
- * Popover for mouse input, bottom drawer when a finger is active (same split as
- * `SearchableSelect`) — typing filter syntax on a touch keyboard is exactly
- * the flow this menu replaces. A mouse on a touchscreen laptop gets the popover.
- */
 export function SearchFilterMenu({
   workspaceId,
   query,
@@ -101,14 +71,11 @@ export function SearchFilterMenu({
   const [step, setStep] = useState<FilterKind | null>(null)
   const offered = useMemo(() => (kinds ? FILTER_KINDS.filter((f) => kinds.includes(f.kind)) : FILTER_KINDS), [kinds])
 
-  // Reopening always starts at the kind list, never a stale value picker.
   useEffect(() => {
     if (!open) setStep(null)
   }, [open])
 
   const commitFilter = (type: FilterType, value: string) => {
-    // Trailing space keeps the cursor out of the filter token when the user
-    // resumes typing in the search input.
     onQueryChange(addFilterToQuery(query, type, value) + " ")
     setOpen(false)
   }
@@ -116,10 +83,6 @@ export function SearchFilterMenu({
   const activeKind = step !== null ? offered.find((f) => f.kind === step) : undefined
 
   const content = (
-    // The search surfaces listen for ArrowUp/ArrowDown/Escape to drive result
-    // navigation; keys pressed inside the menu must not leak up to them.
-    // (Radix's own Escape-dismiss listens on the document in capture phase,
-    // so stopping bubble propagation here does not break closing the menu.)
     <div onKeyDown={(event) => event.stopPropagation()}>
       {step === null || !activeKind ? (
         <FilterKindList kinds={offered} onPick={setStep} />
@@ -198,12 +161,6 @@ function FilterKindList({ kinds, onPick }: { kinds: FilterKindDef[]; onPick: (ki
   )
 }
 
-/**
- * Focus the cmdk root on mount so arrow/Enter navigation works in pickers
- * that have no text input (the input-bearing pickers get focus through the
- * input's autoFocus instead). Without focus inside the root, cmdk never sees
- * the keydown events.
- */
 function useCommandFocusOnMount() {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -242,12 +199,6 @@ function FilterValuePicker({
   }
 }
 
-/**
- * User picker for `from:`/`with:`/`in:@`. Users only: `useMessageSearch`
- * resolves these slugs against workspace users exclusively, so offering
- * personas/bots here would commit a chip whose filter silently never applies.
- * Keeps the "me" shortcut matching the current user.
- */
 function UserPicker({
   onSelect,
   userIds,
@@ -284,7 +235,6 @@ function UserPicker({
   )
 }
 
-/** Channel picker for `in:#` — only streams with slugs are addressable. */
 function ChannelPicker({ workspaceId, onSelect }: { workspaceId: string; onSelect: (slug: string) => void }) {
   const streams = useWorkspaceStreams(workspaceId)
   const [search, setSearch] = useState("")
@@ -304,8 +254,6 @@ function ChannelPicker({ workspaceId, onSelect }: { workspaceId: string; onSelec
         <CommandEmpty>No channels found.</CommandEmpty>
         <CommandGroup>
           {channels.slice(0, PICKER_RESULT_CAP).map((stream) => {
-            // streamLabel is "#slug" for channels; slugged non-channels (e.g.
-            // scratchpads) label by display name, so surface the slug alongside
             const label = streamLabel(stream)
             return (
               <CommandItem key={stream.id} value={stream.id} onSelect={() => onSelect(stream.slug)}>
@@ -360,10 +308,6 @@ function StaticOptionPicker<T extends string>({
   )
 }
 
-/**
- * Date picker for `after:`/`before:` — the same relative presets as the typed
- * autocomplete, plus a calendar for an arbitrary date.
- */
 function DateValuePicker({ type, onSelect }: { type: "after" | "before"; onSelect: (isoDate: string) => void }) {
   const commandRef = useCommandFocusOnMount()
   const [showCalendar, setShowCalendar] = useState(false)

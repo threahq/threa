@@ -5,12 +5,6 @@ import * as os from "os"
 import * as path from "path"
 
 const POSTGRES_HOST = "localhost"
-// Overridable because 3000 is a popular port and another project on the machine
-// may hold it. Deliberately not `VITE_PORT`: the dev stack runs several Vite
-// apps and spreads its own environment into all of them, so a `VITE_PORT` set
-// here is read by whichever one starts first — the backoffice takes the port,
-// the frontend silently falls back to the next one, and the Tailscale proxy
-// then serves the wrong app.
 const FRONTEND_PORT = resolveFrontendPort()
 
 function resolveFrontendPort(): string {
@@ -21,14 +15,11 @@ function resolveFrontendPort(): string {
     console.error(`Invalid DEV_FRONTEND_PORT: ${raw}`)
     process.exit(1)
   }
-  // Canonical decimal, so every consumer below and Vite itself agree on one
-  // spelling of the same port.
   return String(port)
 }
 
 const POSTGRES_PORT = 5454
 const MINIO_HOST = "localhost"
-// Host-side port; docker-compose maps it to the S3 port 9000 inside the container.
 const MINIO_PORT = 9099
 
 function loadEnvFile(filePath: string): Record<string, string> {
@@ -89,7 +80,6 @@ function getMainWorktree(worktrees: WorktreeInfo[]): WorktreeInfo | undefined {
   if (bare) return bare
   const mainBranch = worktrees.find((w) => w.branch.endsWith("/main") || w.branch.endsWith("/master"))
   if (mainBranch) return mainBranch
-  // Worktrees are conventionally named "threa.feature"; the main one has no dot suffix.
   const primary = worktrees.find((w) => !path.basename(w.path).includes("."))
   if (primary) return primary
   return worktrees[0]
@@ -97,7 +87,6 @@ function getMainWorktree(worktrees: WorktreeInfo[]): WorktreeInfo | undefined {
 
 function deriveDatabaseName(dirPath: string): string {
   const dirName = path.basename(dirPath)
-  // Sanitize to a valid postgres identifier.
   const sanitized = dirName
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "_")
@@ -130,11 +119,6 @@ interface TailscaleNode {
   host: string
 }
 
-/**
- * Best-effort Tailscale node discovery so mobile mode can include the
- * MagicDNS hostname and remote mode can launch `tailscale serve`. Tries the
- * CLI on PATH first, then the macOS app-bundle binary.
- */
 async function getTailscaleNode(): Promise<TailscaleNode | undefined> {
   const candidates = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
   for (const bin of candidates) {
@@ -144,12 +128,9 @@ async function getTailscaleNode(): Promise<TailscaleNode | undefined> {
       const status = JSON.parse(result.stdout.toString())
       const dnsName: unknown = status?.Self?.DNSName
       if (status?.BackendState === "Running" && typeof dnsName === "string" && dnsName.length > 0) {
-        // MagicDNS names come back fully qualified with a trailing dot.
         return { bin, host: dnsName.replace(/\.$/, "") }
       }
-    } catch {
-      // Unparseable output — try the next candidate.
-    }
+    } catch {}
   }
   return undefined
 }
@@ -206,7 +187,6 @@ async function ensureWorktreeEnv(): Promise<void> {
       console.log(`Creating database '${dbName}'...`)
       await $`docker exec threa-postgres-1 psql -U threa -d postgres -c "CREATE DATABASE ${dbName}"`.quiet()
 
-      // Duplicate schema errors are expected and harmless (migrations will reconcile).
       console.log(`Copying data from main database...`)
       const lockWaitTimeout = "10s"
       const copyResult =
@@ -233,7 +213,6 @@ async function ensureWorktreeEnv(): Promise<void> {
   }
 }
 
-/** The same server and credentials as `base`, with `suffix` appended to the database name. */
 function siblingDatabaseUrl(base: string, suffix: string): string {
   return base.replace(/\/([^/?]+)(\?.*)?$/, `/$1${suffix}$2`)
 }
@@ -303,7 +282,6 @@ async function waitForMinio(maxAttempts = 30): Promise<boolean> {
 }
 
 async function main() {
-  // Check if postgres is already running (e.g., started from main worktree)
   const postgresRunning = await isPostgresReachable()
   const minioRunning = await isMinioReachable()
 
@@ -352,7 +330,6 @@ async function main() {
 
   console.log("Starting control-plane, workspace-router, backend, enclave and frontend...")
 
-  // Load .env files (worktree-specific DATABASE_URL, etc.)
   const backendEnvPath = path.join(process.cwd(), "apps/backend/.env")
   const backendEnv = loadEnvFile(backendEnvPath)
   const cpEnvPath = path.join(process.cwd(), "apps/control-plane/.env")
@@ -361,10 +338,6 @@ async function main() {
   const dbBase = backendEnv.DATABASE_URL ?? process.env.DATABASE_URL ?? "postgresql://threa:threa@localhost:5454/threa"
   const useStubAuth = backendEnv.USE_STUB_AUTH ?? process.env.USE_STUB_AUTH ?? "false"
 
-  // Shared internal secret. The backend mounts /internal/* only when this is
-  // set. The enclave channel runs on its own dedicated secret (Phase 2.4c,
-  // E2EE-22) — distinct values in dev so local runs exercise the real
-  // credential boundary.
   const internalApiKey = backendEnv.INTERNAL_API_KEY ?? "dev-internal-key"
   const enclaveInternalApiKey = backendEnv.ENCLAVE_INTERNAL_API_KEY ?? "dev-enclave-internal-key"
   const bridgeApiKey = backendEnv.BRIDGE_API_KEY ?? "dev-bridge-key"
@@ -372,15 +345,10 @@ async function main() {
   const cpDbUrl = siblingDatabaseUrl(dbBase, "_cp")
   await ensureDatabase(cpDbUrl, "control-plane")
 
-  // Mobile mode exposes the ordinary HTTP dev ports to LAN/tailnet devices.
-  // Remote mode adds a temporary HTTPS Tailscale Serve origin and routes the
-  // browser-facing socket through the frontend proxy.
   const explicitLanHost = getExplicitLanHost()
   const remoteMode = process.env.TAILSCALE_MODE === "true" || process.argv.includes("--remote")
   const secondRegion = process.env.SECOND_REGION === "true" || process.argv.includes("--second-region")
   if (secondRegion && remoteMode) {
-    // Remote mode serves every socket through the one Tailscale origin, which
-    // proxies to the first region's backend only.
     console.error("--second-region can't run in remote mode")
     process.exit(1)
   }
@@ -431,8 +399,6 @@ async function main() {
   for (const host of lanHosts) corsOrigins.push(`http://${host}:${FRONTEND_PORT}`)
   if (remoteOrigin) corsOrigins.push(remoteOrigin)
 
-  // The second region is for work that crosses regions, such as shared
-  // channels. Its backend starts on an empty database and has no enclave.
   const regions = [{ id: "local", port: "3002", databaseUrl: dbBase }]
   const routerPort = "3001"
   if (secondRegion) {
@@ -451,8 +417,6 @@ async function main() {
 
   if (remoteMode) {
     console.log("Building frontend for reliable Tailscale delivery...")
-    // Force a production build: Bun auto-loads .env, and a dev NODE_ENV there
-    // leaves the bundle unminified.
     const build = await $`bun run --cwd apps/frontend build`.env({ ...process.env, NODE_ENV: "production" }).nothrow()
     if (build.exitCode !== 0) {
       console.error("Frontend build failed")
@@ -460,9 +424,6 @@ async function main() {
     }
   }
 
-  // Dev convenience: auto-seed a platform admin for the default stub email so
-  // the backoffice works out of the box after logging in as "admin@threa.io".
-  // Stub user IDs are deterministic: `workos_test_${base64url(email)}`.
   const DEV_PLATFORM_ADMIN_EMAIL = "admin@threa.io"
   const devPlatformAdminId = `workos_test_${Buffer.from(DEV_PLATFORM_ADMIN_EMAIL).toString("base64url")}`
   const platformAdminIds =
@@ -549,9 +510,6 @@ async function main() {
     env: {
       ...process.env,
       VITE_PORT: FRONTEND_PORT,
-      // Vite rejects unknown Host headers for non-IP hostnames, so every
-      // LAN-mode host (Tailscale name included) must be allowlisted or the
-      // phone's request bounces with "Blocked request".
       VITE_ALLOWED_HOSTS: [...new Set([...(process.env.VITE_ALLOWED_HOSTS?.split(",") ?? []), ...lanHosts])]
         .map((host) => host.trim())
         .filter(Boolean)
@@ -565,12 +523,6 @@ async function main() {
     stderr: "inherit",
   })
 
-  // Enclave (Ariadne E2E). It runs on Node, not Bun — Bun 1.3.x's WebCrypto
-  // lacks X25519 `deriveBits`, which the enclave needs to unwrap the per-stream
-  // key. Bun only bundles it. Build once up front so `node --watch` has a file
-  // to load, then run a rebuild-watcher beside the Node process. It registers
-  // with the backend at :3002 (not the :3001 router) using the dedicated
-  // ENCLAVE_INTERNAL_API_KEY.
   const enclaveDir = path.join(process.cwd(), "apps/enclave")
   console.log("Building enclave bundle...")
   await $`bun build src/index.ts --target=node --format=esm --outfile dist/index.mjs`.cwd(enclaveDir).quiet()
@@ -589,24 +541,15 @@ async function main() {
     stdout: "inherit",
     stderr: "inherit",
     env: {
-      // The enclave requires OPENROUTER_API_KEY. In the main checkout Bun
-      // auto-loads it from the root `.env`, but worktrees only get
-      // `apps/backend/.env` (ensureWorktreeEnv / setup-worktree copy that
-      // one), so fall back to it — listed first so real process env wins.
       ...(backendEnv.OPENROUTER_API_KEY ? { OPENROUTER_API_KEY: backendEnv.OPENROUTER_API_KEY } : {}),
       ...process.env,
       PORT: "3011",
       BACKEND_BASE_URL: "http://localhost:3002",
       ENCLAVE_INTERNAL_API_KEY: enclaveInternalApiKey,
-      // Dev only: persist the EIK across `node --watch` restarts so a code
-      // change doesn't mint a fresh key and silently break every E2E stream's
-      // wraps. Prod never sets this — the key stays ephemeral.
       ENCLAVE_KEY_PERSIST_PATH: path.join(enclaveDir, ".enclave-key.dev.json"),
     },
   })
 
-  // Foreground Serve removes its temporary HTTPS listener when the dev stack
-  // exits, unlike `tailscale serve --bg`, which strands a proxy to dead ports.
   const tailscaleServe =
     remoteOrigin && tailscale
       ? Bun.spawn([tailscale.bin, "serve", `--https=${tailscaleHttpsPort}`, `http://127.0.0.1:${FRONTEND_PORT}`], {
@@ -628,14 +571,6 @@ async function main() {
   ]
   installDevLifecycle(processes)
 
-  // Printed LAST, and only once the frontend actually answers. Ordering is the
-  // whole point: Vite prints its own `Local:`/`Network:` URLs during startup,
-  // and in remote mode those are the raw port BEHIND the Tailscale proxy. They
-  // serve HTML, so they look right, but the app cannot work there — auth
-  // callbacks are registered against the HTTPS origin and the CSP's
-  // `upgrade-insecure-requests` rewrites the API/socket calls an http page
-  // makes. Anyone reading the last URL on screen would pick the wrong one, so
-  // the correct one has to be the last URL on screen.
   if (remoteOrigin) {
     void announceRemoteReady(remoteOrigin)
   }
@@ -643,13 +578,6 @@ async function main() {
   await Promise.all(processes.map((child) => child.exited))
 }
 
-/**
- * Wait for the frontend to answer, then print the one URL to open.
- *
- * `tailscale serve status` reports "No serve config" while this is running —
- * foreground Serve keeps its listener in-process and only `--bg` writes config.
- * That reads as broken, so the banner says otherwise before anyone checks.
- */
 async function announceRemoteReady(origin: string): Promise<void> {
   const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {

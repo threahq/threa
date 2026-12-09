@@ -8,12 +8,6 @@ import { WorkosAuthzRepository } from "../../src/features/workos-authz"
 import { WorkspaceRegistryRepository } from "../../src/features/workspaces"
 import { CONTROL_PLANE_LISTENER_ID } from "../../src/lib/outbox-listeners"
 
-/**
- * Opens a short-lived pool to seed a platform-admin row directly. Tests run in
- * the same process as the control-plane (see setup.ts), so going through the
- * repository is the most direct way to grant admin without a dedicated
- * internal API for it.
- */
 async function grantAdmin(workosUserId: string): Promise<void> {
   const pool = new Pool({
     connectionString:
@@ -26,11 +20,6 @@ async function grantAdmin(workosUserId: string): Promise<void> {
   }
 }
 
-/**
- * Seed a single membership row into the mirror so the members endpoint has
- * something to return. Mirrors the backfill path — `last_event_id` is null and
- * `last_event_at` is the observed timestamp.
- */
 async function seedMembership(input: {
   workspaceId: string
   workosUserId: string
@@ -61,7 +50,6 @@ async function seedMembership(input: {
   }
 }
 
-/** Insert a single waitlist signup directly, mirroring the public signup path. */
 async function seedWaitlistEntry(email: string, source: string | null): Promise<void> {
   const pool = new Pool({
     connectionString:
@@ -168,16 +156,12 @@ describe("Backoffice", () => {
       expect(res.status).toBe(200)
       expect(res.data.members).toHaveLength(1)
       const [row] = res.data.members
-      // Mirror-derived fields are exact.
       expect(row.workosUserId).toBe(seedUserId)
       expect(row.status).toBe("active")
       expect(row.roleSlugs).toEqual(["admin", "member"])
-      // Best-effort enrichment: stub doesn't know this user, so email/name are null.
-      // The contract is "nullable", not "always present" — assert the type, not a value.
       expect(row.email === null || typeof row.email === "string").toBe(true)
       expect(row.firstName === null || typeof row.firstName === "string").toBe(true)
       expect(row.lastName === null || typeof row.lastName === "string").toBe(true)
-      // lastEventAt is an ISO string round-trippable to the seeded Date.
       expect(typeof row.lastEventAt).toBe("string")
       expect(new Date(row.lastEventAt).toISOString()).toBe(lastEventAt.toISOString())
     })
@@ -189,9 +173,6 @@ describe("Backoffice", () => {
       const user = await loginAs(client, "outbox-status-admin@example.com", "Outbox Status Admin")
       await grantAdmin(user.id)
 
-      // The control-plane listener bootstrap runs `ensureListenerFromLatest`,
-      // so anything inserted before will sit at or below `last_processed_id`
-      // and read back as `processed` — a low-fidelity but stable signal.
       const pool = new Pool({
         connectionString:
           process.env.TEST_DATABASE_URL || "postgresql://threa:threa@localhost:5454/threa_control_plane_test",
@@ -240,10 +221,8 @@ describe("Backoffice", () => {
       const seeded = res.data.waitlist.entries.find((e) => e.email === seededEmail)
       expect(seeded).toBeTruthy()
       expect(seeded?.source).toBe("marketing-hero")
-      // New signups default to pending and carry a round-trippable ISO timestamp.
       expect(seeded?.status).toBe("pending")
       expect(new Date(seeded!.createdAt).toISOString()).toBe(seeded!.createdAt)
-      // Counts are computed in the DB, so they cover at least the row we seeded.
       expect(res.data.waitlist.stats.total).toBeGreaterThanOrEqual(1)
       expect(res.data.waitlist.stats.pending).toBeGreaterThanOrEqual(1)
       expect(typeof res.data.waitlist.truncated).toBe("boolean")

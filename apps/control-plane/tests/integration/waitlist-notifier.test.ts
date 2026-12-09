@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { ThreaWaitlistNotifier } from "../../src/features/waitlist"
 
-/**
- * ThreaWaitlistNotifier against a real HTTP server rather than a stubbed fetch,
- * so the assertions cover what actually goes over the wire: the message path
- * built from the configured ids, the bearer header, and the row-keyed
- * clientMessageId the backend dedupes on.
- */
 describe("ThreaWaitlistNotifier", () => {
   let server: ReturnType<typeof Bun.serve> | null = null
 

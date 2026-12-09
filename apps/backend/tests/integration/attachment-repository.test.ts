@@ -1,10 +1,3 @@
-/**
- * Attachment Repository Integration Tests
- *
- * Tests verify:
- * 1. searchWithExtractions: search by filename, summary, full_text with optional content type filter
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction, addTestMember } from "./setup"
@@ -171,7 +164,6 @@ describe("AttachmentRepository", () => {
           storagePath: "/test/secret2",
         })
 
-        // Search only in stream1
         const results = await AttachmentRepository.searchWithExtractions(client, {
           workspaceId: testWorkspaceId,
           streamIds: [stream1Id],

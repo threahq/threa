@@ -115,7 +115,6 @@ describe("awaitAttachmentProcessing", () => {
 
     AttachmentRepository.findByIds = mock(() => Promise.resolve([mockAttachment]))
 
-    // Use very short timeout to speed up test
     const result = await awaitAttachmentProcessing(mockPool, "ws_1", ["attach_1"], 100)
 
     expect(result.allCompleted).toBe(false)

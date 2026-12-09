@@ -8,11 +8,6 @@ import { AvatarFallbackText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 import type { AgentBlockAttrs } from "./agent-block-extension"
 
-/**
- * The agent block inside a composer: a gold frame with the agent's name, and
- * the body as ordinary editable content. Removing the frame is one control —
- * dropping the block also drops the text, which is the honest pairing.
- */
 export function AgentBlockView({ node, deleteNode, selected }: NodeViewProps) {
   const attrs = node.attrs as AgentBlockAttrs
   const { workspaceId } = useParams<{ workspaceId: string }>()

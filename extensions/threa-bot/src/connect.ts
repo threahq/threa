@@ -53,7 +53,6 @@ export function assertSecureBaseUrl(raw: string): string {
 const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 const CLIENT_ID = "threa-bot"
 
-/** RFC 8628 §3.2. */
 interface DeviceAuthorization {
   device_code: string
   user_code: string
@@ -62,7 +61,6 @@ interface DeviceAuthorization {
   interval: number
 }
 
-/** RFC 8628 §3.5: a token, or one of the grant's error codes. */
 type TokenResponse =
   | { error: string }
   | {
@@ -100,7 +98,6 @@ async function postForm<T>(fetchImpl: typeof fetch, url: string, fields: Record<
   } catch {
     throw new Error(`Threa answered ${response.status} without a JSON body`)
   }
-  // Token errors are 400s with an `error` code the caller reads; anything else is a failure.
   if (!response.ok && !(response.status === 400 && body && typeof body === "object" && "error" in body)) {
     throw new Error(`Threa API ${response.status}`)
   }
@@ -113,7 +110,6 @@ class RateLimited extends Error {
   }
 }
 
-/** A network failure or 5xx during polling: back off and keep polling until the code expires (RFC 8628 §3.5). */
 class Transient extends Error {}
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -160,10 +156,6 @@ export async function runConnect(
         client_id: CLIENT_ID,
       })
     } catch (error) {
-      // The edge rate limiter answers 429 before the grant does; RFC 8628 §3.5
-      // spells the same instruction as `slow_down`. A dropped connection, a
-      // timeout or a 5xx gets the same back-off; the token is replayable for a
-      // minute after issue, so a lost response is recovered by the next poll.
       const transient = error instanceof RateLimited || error instanceof Transient || isNetworkError(error)
       if (!transient) throw error
       deps.log(`token poll failed (${error instanceof Error ? error.message : error}); retrying`)

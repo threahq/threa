@@ -8,12 +8,6 @@ interface OverrideRow {
 }
 
 export const FeatureFlagOverrideRepository = {
-  /**
-   * The workspace layer and this user's layer in one query (INV-30/INV-56):
-   * the workspace's own rows (`subject_id = workspace_id`) plus the user's rows
-   * (`subject_id = workos_user_id`). Partitioned into the two records by
-   * subject_type; merge with registry defaults in the service.
-   */
   async findLayers(db: Querier, workspaceId: string, workosUserId: string): Promise<FeatureFlagLayers> {
     const result = await db.query<OverrideRow>(sql`
       SELECT subject_type, flag_key, value
@@ -32,7 +26,6 @@ export const FeatureFlagOverrideRepository = {
     return layers
   },
 
-  /** The workspace layer alone, for workspace-scoped reads that carry no user. */
   async findWorkspaceOverrides(db: Querier, workspaceId: string): Promise<Record<string, string>> {
     const result = await db.query<OverrideRow>(sql`
       SELECT subject_type, flag_key, value
@@ -42,12 +35,6 @@ export const FeatureFlagOverrideRepository = {
     return Object.fromEntries(result.rows.map((row) => [row.flag_key, row.value]))
   },
 
-  /**
-   * Replace one subject's flag rows with a control-plane snapshot: upsert every
-   * key in the snapshot, delete the rest. Two set-based statements (INV-56),
-   * race-safe via ON CONFLICT (INV-20) — concurrent syncs converge on the
-   * last writer without check-then-act.
-   */
   async replaceForSubject(
     db: Querier,
     workspaceId: string,

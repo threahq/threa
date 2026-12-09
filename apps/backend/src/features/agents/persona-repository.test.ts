@@ -146,11 +146,9 @@ describe("PersonaRepository built-in agent config", () => {
     const db = createDb([[], [workspacePersonaRow, personalPersonaRow]])
     const personas = await PersonaRepository.listForWorkspace(db, "workspace_1", "user_owner")
 
-    // The overrides read runs first; the personas read is the second query.
     const personasQuery = db.queries[1] as { text: string; values: unknown[] }
     expect(personasQuery.text).toContain("managed_by <> 'user' OR owner_user_id =")
     expect(personasQuery.values).toContain("user_owner")
-    // The repo trusts the SQL filter; both rows the DB returned are mapped through.
     expect(personas.map((p) => p.id)).toEqual([ARIADNE_AGENT_ID, "persona_workspace_helper", "persona_personal_helper"])
     expect(personas[2]).toMatchObject({ managedBy: "user", ownerUserId: "user_owner" })
   })
@@ -158,7 +156,7 @@ describe("PersonaRepository built-in agent config", () => {
 
 describe("PersonaRepository custom write layer", () => {
   test("updateWorkspacePersona conflicts when expectedUpdatedAt mismatches the locked row", async () => {
-    const db = createDb([[workspacePersonaRow]]) // FOR UPDATE select returns the row
+    const db = createDb([[workspacePersonaRow]])
     const result = await PersonaRepository.updateWorkspacePersona(db, {
       workspaceId: "workspace_1",
       personaId: "persona_workspace_helper",
@@ -166,7 +164,6 @@ describe("PersonaRepository custom write layer", () => {
       config: customConfig,
     })
     expect(result.outcome).toBe("conflict")
-    // Only the FOR UPDATE select ran — no UPDATE on a conflict.
     expect(db.queries).toHaveLength(1)
   })
 })
@@ -190,8 +187,6 @@ describe("PersonaRepository personal-persona visibility (user-scoped-personas)",
   }
 
   test("findBySlugs: the owner's own personal row shadows a same-slug workspace custom (order-independent)", async () => {
-    // Both rows come back from the one personas query; JS precedence, not SQL
-    // order, decides the winner, so it must hold whichever order the DB returns.
     const wsFirst = createDb([[], [coachWorkspaceRow, coachPersonalRow]])
     const a = await PersonaRepository.findBySlugs(wsFirst, ["coach"], "workspace_1", "user_owner")
     expect(a.map((p) => p.id)).toEqual(["persona_personal_coach"])

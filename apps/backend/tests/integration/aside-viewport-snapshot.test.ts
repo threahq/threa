@@ -16,7 +16,6 @@ describe("Aside viewport snapshot", () => {
   let creator: string
   let other: string
   let sequence = 1n
-  // Never invoked: the aside intent inlines the bounded window, so no summarizer runs.
   const ai = {} as AI
 
   beforeAll(async () => {
@@ -132,8 +131,6 @@ describe("Aside viewport snapshot", () => {
     })
     const replies = await insertMessages(thread.id, other, 5)
 
-    // The thread is the host (a first-class aside host); the creator is a channel
-    // member but never joined the thread.
     const aside = await createAsideWithBag(thread.id, [viewportRef(thread.id, replies.slice(2, 4))])
     const resolved = await resolve(aside.id)
 
@@ -153,8 +150,6 @@ describe("Aside viewport snapshot", () => {
     })
     const foreignIds = await insertMessages(privateChannel.id, other, 2)
 
-    // The viewport ref is bound to the host (create-contract refinement), so
-    // host access is the ref's access: the create transaction rejects it.
     await expect(
       createAsideWithBag(privateChannel.id, [viewportRef(privateChannel.id, foreignIds)])
     ).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })

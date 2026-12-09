@@ -56,7 +56,6 @@ function isBotKey(req: Request): boolean {
 function publicApiKeyScopeKey(req: Request): string {
   const token = bearerToken(req)
   if (!token) return getClientIp(req, "unknown")
-  // Hash the token to avoid storing raw credentials in memory
   const hash = createHash("sha256").update(token).digest("hex").slice(0, 16)
   return `apikey:${hash}`
 }
@@ -68,10 +67,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       windowMs: 60_000,
       max: config.globalMax,
       key: (req) => getClientIp(req, "unknown"),
-      // Inbound webhooks have their own per-IP ceiling. The baseline would answer first,
-      // in JSON, where a Slack sender expects text/plain `rate_limited`.
-      // Push receipts have their own per-IP ceiling too: a device reports every
-      // notification it shows, so the baseline would drop them in a burst.
       skip: (req) =>
         isInboundWebhookUrl(req.originalUrl) || (req.method === "POST" && isRoutablePushReceiptPath(req.path)),
     }),
@@ -93,16 +88,10 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
     upload: createRateLimit({
       name: "upload",
       windowMs: 60_000,
-      // Every file costs two requests (reserve + content), so this is a
-      // 30-file-per-minute budget — the composer tray is designed around
-      // ~20-attachment batches, and the client paces itself (3 concurrent
-      // transfers, 429-aware backoff) rather than bursting.
       max: 60,
-      // Bearer callers (API keys, sandbox tokens) share egress IPs, so each token gets its own budget.
       key: (req) => req.workosUserId || publicApiKeyScopeKey(req),
     }),
 
-    // One import queues up to 500 downloads of up to 50 MB each from hosts the member names.
     emojiImport: createRateLimit({
       name: "emoji-import",
       windowMs: 10 * 60_000,
@@ -131,9 +120,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: userScopeKey,
     }),
 
-    // The test push triggers up to MAX_SUBSCRIPTIONS_PER_USER outbound webpush
-    // calls per request, so cap aggressively — a user shouldn't need to test
-    // more than a few times a minute, and this prevents hammering FCM/Mozilla.
     pushTest: createRateLimit({
       name: "push-test",
       windowMs: 60_000,
@@ -141,8 +127,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: userScopeKey,
     }),
 
-    // Unauthenticated service worker receipts: at most two per notification
-    // (received + terminal). Per IP, since there is no user to key on.
     pushReceipt: createRateLimit({
       name: "push-receipt",
       windowMs: 60_000,
@@ -150,8 +134,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: (req) => getClientIp(req, "unknown"),
     }),
 
-    // CF media-proxy pass-throughs: renegotiation + track pulls churn on a bad
-    // network, so the ceiling is generous; it only trips a runaway client.
     calls: createRateLimit({
       name: "calls",
       windowMs: 60_000,
@@ -159,9 +141,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: userScopeKey,
     }),
 
-    // Ring-capable call creation (POST /calls) is high-urgency push spam if abused,
-    // so it gets its own tight budget instead of sharing the generous proxy limiter
-    // (S9). 12/min covers legit start + leave-retry churn and kills spam.
     callsStart: createRateLimit({
       name: "calls-start",
       windowMs: 60_000,
@@ -169,8 +148,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: userScopeKey,
     }),
 
-    // User-triggered diagnostics upload: a handful of sends a minute is the
-    // whole legitimate pattern, and each row is up to 512KB of JSONB.
     perfCapture: createRateLimit({
       name: "perf-capture",
       windowMs: 60_000,
@@ -178,9 +155,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       key: userScopeKey,
     }),
 
-    // Public API rate limiters run BEFORE auth middleware, so use
-    // req.params (populated by Express route matching) and the raw
-    // Authorization header instead of req.workspaceId / req.apiKey.
     publicApiWorkspace: createRateLimit({
       name: "public-api-workspace",
       windowMs: 60_000,
@@ -196,8 +170,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       skip: isBotKey,
     }),
 
-    // Agent sessions poll and post on their own clock, not a human's — a
-    // single busy session already burns the shared 60/min budget above.
     publicApiBotKey: createRateLimit({
       name: "public-api-bot-key",
       windowMs: 60_000,
@@ -206,8 +178,6 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       skip: (req) => !isBotKey(req),
     }),
 
-    // The per-IP ceiling runs before authentication and caps secret-guessing; the per-hook
-    // one caps a single noisy sender once the hook is known.
     incomingWebhookIp: createRateLimit({
       name: "incoming-webhook-ip",
       windowMs: 60_000,

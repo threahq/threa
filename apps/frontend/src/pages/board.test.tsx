@@ -56,8 +56,6 @@ function makeOpeningMessage(overrides: Partial<BoardPostMessage> = {}): BoardPos
   return {
     id: "msg_1",
     streamId: "stream_1",
-    // usr_me isn't in the mocked user cache, so the author renders as a short id
-    // — distinct from any DM-peer name asserted on elsewhere.
     authorId: "usr_me",
     authorType: "user",
     contentMarkdown: "Opening message body.",
@@ -84,9 +82,7 @@ function makePost(
     conversation,
     openingMessage,
     recentMessages,
-    // Default mirrors a non-thread post: every message after the origin is a reply.
     totalReplies: totalReplies ?? Math.max(0, conversation.messageIds.length - 1),
-    // The streams the card reads — anchor plus any opening/recent message's stream.
     streamIds: [
       ...new Set([
         conversation.streamId,
@@ -127,11 +123,8 @@ function mountBoard(
     nextCursor?: string | null
     fail?: boolean
     failMessages?: boolean
-    /** URL to mount at — set `/w/<ws>/board?lens=<lens>` to exercise a lens. */
     entry?: string
-    /** Seeds the saved-view list into the bootstrap cache (what `useBoardViews` reads). */
     boardViews?: BoardView[]
-    /** What the server backfill returns for a card whose rail misses members. */
     boardMessages?: BoardPostMessage[]
   } = {}
 ) {
@@ -151,13 +144,8 @@ function mountBoard(
     if (failMessages) throw new Error("boom")
     return boardMessages
   })
-  // The board reads its feed reactively from the conversations IDB store; mock
-  // that store hook to return the test's posts (the IDB read/sort/merge path is
-  // covered directly in board-store.test). The query still seeds IDB and drives
-  // pagination/loading/error, so `listByWorkspace` is exercised as before.
   vi.spyOn(boardStoreModule, "useBoardPosts").mockReturnValue(posts as never)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  // `boardViews` seeds the saved-view list `useBoardViews` reads from bootstrap.
   queryClient.setQueryData(workspaceKeys.bootstrap(WORKSPACE_ID), {
     boardViews: boardViews ?? [],
   })
@@ -184,8 +172,6 @@ function mountBoard(
     </QueryClientProvider>
   )
   const { rerender } = render(buildTree())
-  // Re-render with a FRESH element tree: handing `rerender` the same element
-  // object bails out of reconciliation, so the new feed would never be read.
   const rerenderWith = (nextPosts: BoardPost[]) => {
     vi.spyOn(boardStoreModule, "useBoardPosts").mockReturnValue(nextPosts as never)
     rerender(buildTree())
@@ -194,55 +180,37 @@ function mountBoard(
 }
 
 beforeEach(async () => {
-  // The rail reads real IDB — a seeded event must not leak into the next test.
   await db.events.clear()
   await db.conversationMessages.clear()
   resetConversationMessageSnapshots()
-  // `virtua` renders zero items under jsdom's zero-height, no-op-ResizeObserver
-  // layout, so swap the board's virtualization seam for a passthrough that renders
-  // every child — these integration tests exercise the real cards; the windowing
-  // itself is verified in a browser.
   vi.spyOn(boardFeedListModule, "BoardFeedList").mockImplementation(({ children }) =>
     createElement(Fragment, null, children)
   )
-  // BoardCard resolves the stream label + author + emoji via the workspace caches.
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspacePersonas").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
-  // BoardCard reads the viewer id for reaction state; sourced from auth, which
-  // isn't mounted in this harness.
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // BoardCard hosts the inline branch composer, whose queue hook needs the
-  // pending-messages provider — stub the hook so the harness stays lean.
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage: vi.fn().mockResolvedValue({ clientId: "client_1" }),
     currentUserId: "usr_me",
   } as unknown as ReturnType<typeof queueDraftModule.useQueueDraftMessage>)
-  // Reactions reuse the timeline's <MessageReactions>, whose toggle hook reaches
-  // for the SyncEngine. Stub the hook so the real component still renders.
   vi.spyOn(messageReactionsModule, "useMessageReactions").mockReturnValue({
     addReaction: vi.fn(),
     removeReaction: vi.fn(),
     toggleReaction: vi.fn(),
     toggleByEmoji: vi.fn(),
   } as unknown as ReturnType<typeof messageReactionsModule.useMessageReactions>)
-  // The board declares its on-screen card streams to the SyncEngine to keep them
-  // live; the engine isn't wired in this harness, so stub the hook.
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({
     setBoardStreamIds: vi.fn(),
     setPanelStreamIds: vi.fn(),
   } as unknown as ReturnType<typeof syncEngineModule.useSyncEngine>)
-  // Author names open the profile via UserProfileProvider, not mounted here.
   vi.spyOn(userProfileModule, "useUserProfile").mockReturnValue({ openUserProfile: vi.fn(), openBotProfile: vi.fn() })
-  // RelativeTime reads timezone/locale from the preferences context.
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: { timezone: "UTC", locale: "en-US" },
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
-  // BoardPage resolves the home (bare `/board` entry alias) from the
-  // preferences context; default to All.
   vi.spyOn(contextsModule, "usePreferencesOptional").mockReturnValue({
     preferences: { boardDefaultLens: "all" },
   } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
@@ -255,9 +223,6 @@ afterEach(() => {
 
 describe("BoardPage", () => {
   it("shows only the viewer's own conversations on the Mine lens", async () => {
-    // Server precomputes `isMine`; the Mine lens is wired into the same
-    // client filter (`matchesBoardLens`) the other lenses ride, keyed off the
-    // `?lens=mine` query param.
     const mine = { ...makePost({ id: "conv_mine" }, { contentMarkdown: "My own topic." }), isMine: true }
     const notMine = { ...makePost({ id: "conv_other" }, { contentMarkdown: "Someone else's topic." }), isMine: false }
     mountBoard([mine, notMine], { entry: `/w/${WORKSPACE_ID}/board?lens=mine` })
@@ -267,9 +232,6 @@ describe("BoardPage", () => {
   })
 
   it("lands the bare `/board` entry alias on the viewer's home-lens preference", async () => {
-    // boardDefaultLens picks where the query-less entry redirects; here Mine, so
-    // the entry resolves to `?lens=mine` and filters down to the viewer's own
-    // conversations.
     vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
       preferences: { boardDefaultLens: "mine" },
     } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
@@ -282,8 +244,6 @@ describe("BoardPage", () => {
   })
 
   it("bounces bare `/board` to the saved-view home when one is set", async () => {
-    // boardDefaultViewId names a saved view; the bare `/board` resolves it to the
-    // view's canonical filtered URL (base lens segment + `?is=channel`).
     vi.mocked(contextsModule.usePreferencesOptional).mockReturnValue({
       preferences: { boardDefaultLens: "all", boardDefaultViewId: "boardview_1" },
     } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
@@ -293,11 +253,6 @@ describe("BoardPage", () => {
   })
 
   it("has the backfilled older leads in the card's FIRST revealed frame", async () => {
-    // The warm-reload shape from the pop-in report: the projection window carries
-    // only the newest reply, the rail has read but doesn't cover membership, and
-    // the older leads live in the backfill store. Their per-card liveQuery can't
-    // emit until a tick after the rail resolves, so without the primed snapshot
-    // the card paints its projection window first and the leads pop in after.
     const older = [
       makeOpeningMessage({ id: "m3", contentMarkdown: "Older lead three." }),
       makeOpeningMessage({ id: "m4", contentMarkdown: "Older lead four." }),
@@ -322,8 +277,6 @@ describe("BoardPage", () => {
       boardMessages: [...older, newest],
     })
 
-    // The reveal is all-or-nothing: the frame that first shows the card must
-    // already carry the leads. No second wait — that's the whole assertion.
     await screen.findByText("Newest reply body.")
     expect(screen.getByText("Older lead three.")).toBeTruthy()
     expect(screen.getByText("Older lead four.")).toBeTruthy()
@@ -454,11 +407,9 @@ describe("BoardPage unread view", () => {
     const { rerenderWith } = mountBoard([makePost()], { entry: UNREAD_ENTRY })
     expect(await screen.findByText("CC Teams tokens")).toBeTruthy()
 
-    // Reading the card clears its stream's unread…
     unreadCounts = {}
     rerenderWith([makePost()])
 
-    // …and the card stays, because reading it is why the viewer is here.
     expect(screen.getByText("CC Teams tokens")).toBeTruthy()
   })
 
@@ -471,7 +422,6 @@ describe("BoardPage unread view", () => {
     })
     expect(screen.queryByText("CC Teams tokens")).toBeNull()
 
-    // Still unread — clearing is view membership only.
     expect(unreadCounts).toEqual({ stream_1: 2 })
     rerenderWith([makePost()])
     expect(screen.queryByText("CC Teams tokens")).toBeNull()
@@ -482,8 +432,6 @@ describe("BoardPage unread view", () => {
     await screen.findByText("CC Teams tokens")
     first.rerender(<Fragment />)
 
-    // A new visit with nothing unread shows nothing — the floor is per-visit,
-    // never a module-level latch that outlives the page.
     unreadCounts = {}
     mountBoard([makePost()], { entry: UNREAD_ENTRY })
     expect(screen.queryByText("CC Teams tokens")).toBeNull()
@@ -558,8 +506,6 @@ describe("BoardPage drafts view", () => {
 
     await db.drafts.delete("draft_reply")
 
-    // Shed through the removal path: the card keeps its slot (and its mounted
-    // composer subtree) under the removed overlay, which names the reason.
     await waitFor(() => expect(screen.getByText("No longer a draft.")).toBeTruthy())
     expect(screen.getByText("Reply draft card")).toBeTruthy()
   })

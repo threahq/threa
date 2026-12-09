@@ -40,9 +40,6 @@ import type {
   WorkspaceBootstrap,
 } from "@threahq/types"
 
-// With fake-indexeddb loaded in test setup, Dexie works against a real
-// in-memory IndexedDB. No mocks needed — tests exercise actual queries.
-
 function makeEvent(overrides: Partial<StreamEvent> & { id: string; streamId: string; sequence: string }): StreamEvent {
   return {
     eventType: "message_created",
@@ -98,11 +95,9 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   it("preserves a socket-delivered event that arrived during the bootstrap fetch (race condition)", async () => {
     const streamId = "stream_race"
 
-    // Simulate: socket handler wrote event X to IDB while bootstrap was in flight
     const socketEvent = makeEvent({ id: "evt_X", streamId, sequence: "200" })
     await db.events.put({ ...socketEvent, workspaceId: "ws_1", _sequenceNum: 200, _cachedAt: Date.now() })
 
-    // Bootstrap returns events A(100) and B(150) — snapshot taken before X existed
     const bootstrapEvents = [
       makeEvent({ id: "evt_A", streamId, sequence: "100" }),
       makeEvent({ id: "evt_B", streamId, sequence: "150" }),
@@ -111,7 +106,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
 
     await applyStreamBootstrap("ws_1", streamId, bootstrap)
 
-    // All three events must be in IDB
     const allEvents = await db.events.where("[workspaceId+streamId]").equals(["ws_1", streamId]).toArray()
     const ids = allEvents.map((e) => e.id).sort()
     expect(ids).toEqual(["evt_A", "evt_B", "evt_X"])
@@ -173,7 +167,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   it("preserves events from previous sessions (IDB is append-only)", async () => {
     const streamId = "stream_prev"
 
-    // Old event from a previous session
     const oldEvent = makeEvent({ id: "evt_old", streamId, sequence: "50" })
     await db.events.put({ ...oldEvent, workspaceId: "ws_1", _sequenceNum: 50, _cachedAt: Date.now() - 86400000 })
 
@@ -231,7 +224,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   it("removes stale optimistic events (temp_*) not in the send queue", async () => {
     const streamId = "stream_stale"
 
-    // Stale optimistic event — NOT in pendingMessages
     await db.events.put({
       id: "temp_stale",
       workspaceId: "ws_1",
@@ -281,12 +273,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   })
 
   it("preserves payload fields from a socket update when the bootstrap omits them", async () => {
-    // Backend bootstrap takes getThreadsWithReplyCounts and getThreadSummaries
-    // as separate non-transactional snapshots. If a reply commits between
-    // them, the bootstrap can include threadId+replyCount but omit
-    // threadSummary. Meanwhile the thread:updated socket handler has already
-    // written the full threadSummary into IDB. Per-field merge must keep the
-    // socket-written threadSummary in place.
     const streamId = "stream_merge_omit"
 
     const threadSummary = {
@@ -327,7 +313,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
             contentMarkdown: "parent",
             threadId: "stream_thread",
             replyCount: 1,
-            // threadSummary deliberately missing — snapshot race
           },
         }),
       ],
@@ -345,17 +330,10 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   })
 
   it("preserves a row whose _patchedAt is newer than the bootstrap snapshot (stale-but-present field)", async () => {
-    // CodeRabbit's race: bootstrap CARRIES a value for a field that the
-    // socket already updated more recently (e.g. reactions enrichment ran
-    // before a reaction:added committed; bootstrap therefore ships an
-    // older reactions map than what's in IDB). Per-field merge alone would
-    // overwrite the fresher value because bootstrap "wins" on the spread.
-    // The freshness watermark catches this case: existing._patchedAt is
-    // greater than snapshotMs, so the merge is skipped entirely.
     const streamId = "stream_freshness_skip"
 
     const snapshotAt = new Date(Date.now() - 1000).toISOString()
-    const fresherPatchAt = Date.now() // socket patch happened after the snapshot
+    const fresherPatchAt = Date.now()
 
     await db.events.put({
       ...makeEvent({
@@ -365,7 +343,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
         payload: {
           messageId: "evt_M",
           contentMarkdown: "react to me",
-          // The reaction the socket just added — bootstrap doesn't know yet.
           reactions: { "🎉": ["user_2"] },
         },
       }),
@@ -385,7 +362,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
             payload: {
               messageId: "evt_M",
               contentMarkdown: "react to me",
-              // Stale enrichment — empty reactions, taken before the patch.
               reactions: {},
             },
           }),
@@ -404,7 +380,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   it("preserves optimistic events that are still in the send queue", async () => {
     const streamId = "stream_pending"
 
-    // Optimistic event — still in pendingMessages
     await db.events.put({
       id: "temp_pending",
       workspaceId: "ws_1",
@@ -442,16 +417,11 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   it("collapses an optimistic row when the bootstrap carries its server copy (reload-during-send race)", async () => {
     const streamId = "stream_reload_race"
 
-    // State a reload leaves behind when it interrupts the send pipeline after
-    // the server committed: the optimistic event AND its outbox row survive in
-    // IDB, the message:created echo was lost with the old page, and the
-    // queue's re-send hits the backend's idempotent replay (no new event → no
-    // echo ever). The bootstrap is the only remaining reconciliation point.
     await db.events.put({
       id: "temp_reload",
       workspaceId: "ws_1",
       streamId,
-      sequence: "1752350000000", // optimistic rows use Date.now() — sorts after every real event
+      sequence: "1752350000000",
       _sequenceNum: 1752350000000,
       eventType: "message_created",
       payload: { messageId: "temp_reload", contentMarkdown: "hello" },
@@ -501,10 +471,6 @@ describe("applyStreamBootstrap (real IndexedDB)", () => {
   })
 
   it("keeps E2E ciphertext + envelope at rest in IDB (no sync-time decrypt)", async () => {
-    // Phase 3.5: bootstrap no longer decrypts E2E payloads at write time. The
-    // wire shape (placeholder + ciphertext + envelope) must round-trip into
-    // db.events unchanged so the render-time cache is the only surface that
-    // ever holds plaintext.
     const streamId = "stream_e2e_atrest"
     const e2eEvent = makeEvent({
       id: "evt_e2e",
@@ -618,12 +584,6 @@ describe("applyStreamBootstrap — per-stream unread count", () => {
 })
 
 describe("applyStreamBootstrap — read-state freshness (stale response guard)", () => {
-  // A bootstrap snapshot begun at T0 may apply its `readState` only when the
-  // local frontier row was NOT touched at/after T0 (socket echo or optimistic
-  // mutation). Operation order — not max(sequence) — decides, so an explicit
-  // unread (a sanctioned downward move) can never be resurrected by a stale
-  // response that was in flight when it landed.
-
   beforeEach(async () => {
     await Promise.all([db.events.clear(), db.streams.clear(), db.streamReadState.clear(), db.streamMemberships.clear()])
   })
@@ -641,8 +601,6 @@ describe("applyStreamBootstrap — read-state freshness (stale response guard)",
     const streamId = "stream_stale_restore"
     const fetchStartedAt = Date.now() - 5000
 
-    // While the request was in flight, a stream:read_set echo SET the frontier
-    // back to E50 and stamped the touched time.
     await db.streamReadState.put({
       id: `ws_1:${streamId}`,
       workspaceId: "ws_1",
@@ -650,7 +608,7 @@ describe("applyStreamBootstrap — read-state freshness (stale response guard)",
       lastReadEventId: "evt_50",
       lastReadSequence: "50",
       lastReadAt: "2026-01-01T00:00:05.000Z",
-      _cachedAt: Date.now() - 1000, // touched inside the fetch window
+      _cachedAt: Date.now() - 1000,
     })
 
     const bootstrap = {
@@ -665,14 +623,11 @@ describe("applyStreamBootstrap — read-state freshness (stale response guard)",
 
     await applyStreamBootstrap("ws_1", streamId, bootstrap, { fetchStartedAt })
 
-    // Preserved EXACTLY — max(sequence) alone would have "restored" E100 (100 > 50).
     expect(await db.streamReadState.get(`ws_1:${streamId}`)).toMatchObject({
       lastReadEventId: "evt_50",
       lastReadSequence: "50",
       lastReadAt: "2026-01-01T00:00:05.000Z",
     })
-    // The envelope carries the preserved row, so the per-stream query cache the
-    // caller writes (toCachedStreamBootstrap) never publishes the stale snapshot.
     expect(bootstrap.readState).toEqual({
       lastReadEventId: "evt_50",
       lastReadSequence: "50",
@@ -697,12 +652,11 @@ describe("applyStreamBootstrap — read-state freshness (stale response guard)",
     const bootstrap = {
       ...makeBootstrap([], streamId),
       membership: membership(streamId),
-      readState: null, // server snapshot predates the row: "no standalone row"
+      readState: null,
     }
 
     await applyStreamBootstrap("ws_1", streamId, bootstrap, { fetchStartedAt })
 
-    // The member absence-delete semantics do NOT apply — the touched row stays.
     expect(await db.streamReadState.get(`ws_1:${streamId}`)).toMatchObject({
       lastReadEventId: "evt_50",
       lastReadSequence: "50",
@@ -788,10 +742,6 @@ describe("updateMessageEvent", () => {
       _cachedAt: Date.now(),
     })
 
-    // Simulate the race that happens when messages:moved, stream:created and
-    // thread:updated socket handlers all update the same parent message
-    // concurrently. With the old read-then-update implementation the last
-    // write would overwrite earlier ones and lose fields.
     await Promise.all([
       updateMessageEvent("ws_1", streamId, messageId, (p) => ({
         ...p,
@@ -941,17 +891,7 @@ describe("optimisticReplyCountUpdate", () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Read-side filtering (the logic inside useEvents useMemo)
-// ---------------------------------------------------------------------------
-
 describe("registerStreamSocketHandlers — bot_runtime:presence cache patching", () => {
-  // Active Pi runtimes touch presence on every poll/step (multiple times per
-  // second). The bootstrap cache must not be patched when only `lastSeenAt`
-  // advanced, or every active session bursts cascade re-renders through
-  // StreamContent and the composer subtree — that's what was making mobile
-  // typing feel laggy.
-
   function createTestSocket() {
     const handlers = new Map<string, Set<(payload: unknown) => void>>()
     const socket = {
@@ -1021,8 +961,6 @@ describe("registerStreamSocketHandlers — bot_runtime:presence cache patching",
       presence: makePresence({ lastSeenAt: new Date(1700000001000).toISOString() }),
     })
 
-    // Same reference both ways — the cache value must stay identical so
-    // downstream `useStreamBootstrap` consumers don't re-render.
     const after = queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap("ws_1", streamId))
     expect(after).toBe(before)
     expect(after).toBe(initial)
@@ -1056,11 +994,6 @@ describe("registerStreamSocketHandlers — bot_runtime:presence cache patching",
     cleanup()
   })
 
-  // The stream's command set is computed server-side at bootstrap time, so a
-  // runtime liveness edge (coming online / going away / instance swap) must
-  // refetch it — otherwise a scratchpad opened before its agent connected keeps
-  // an empty slash menu until the next full bootstrap. Available↔busy flips
-  // happen on every turn and must NOT refetch.
   describe("command-set refresh on liveness edges", () => {
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -1150,7 +1083,6 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
     const streamId = "stream_e2e_echo"
     const plaintextJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "secret" }] }] }
 
-    // Optimistic (self-sent) event holds the plaintext we just encrypted.
     await db.events.put({
       id: "temp_1",
       workspaceId: "ws_1",
@@ -1179,7 +1111,6 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
     const queryClient = new QueryClient()
     const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, queryClient)
 
-    // Server echoes the message back as ciphertext + envelope, with clientMessageId.
     await emit("message:created", {
       workspaceId: "ws_1",
       streamId,
@@ -1202,8 +1133,6 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
       },
     })
 
-    // Optimistic row swapped for the server row, and the decrypt cache is
-    // pre-seeded so the encrypted server event never flashes "decrypting".
     expect(await db.events.get(["ws_1", "temp_1"])).toBeUndefined()
     expect(await db.events.get(["ws_1", "evt_server"])).toBeDefined()
     expect(getCachedDecryption("evt_server")).toMatchObject({
@@ -1277,10 +1206,6 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
   })
 })
 
-// ---------------------------------------------------------------------------
-// Board reply: the swap carries the optimistic conversationId onto the real event
-// ---------------------------------------------------------------------------
-
 describe("registerStreamSocketHandlers — board reply conversationId carry-forward", () => {
   function createTestSocket() {
     const handlers = new Map<string, Set<(payload: unknown) => void>>()
@@ -1312,7 +1237,6 @@ describe("registerStreamSocketHandlers — board reply conversationId carry-forw
   it("carries the optimistic event's conversationId onto the real event so the board card doesn't blink the reply out", async () => {
     const streamId = "stream_board_reply"
 
-    // The optimistic board reply tags its event with the target conversation.
     await db.events.put({
       id: "temp_reply",
       workspaceId: "ws_1",
@@ -1336,8 +1260,6 @@ describe("registerStreamSocketHandlers — board reply conversationId carry-forw
     const { socket, emit } = createTestSocket()
     const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
 
-    // The server echo carries clientMessageId but NOT conversationId (that rides a
-    // separate conversation:updated). The swap must carry it forward.
     await emit("message:created", {
       workspaceId: "ws_1",
       streamId,
@@ -1366,16 +1288,7 @@ describe("registerStreamSocketHandlers — board reply conversationId carry-forw
   })
 })
 
-// ---------------------------------------------------------------------------
-// Sequence gap detection — live events that skip past the cached tail
-// ---------------------------------------------------------------------------
-
 describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () => {
-  // A live event whose sequence leaves a hole behind the latest persisted one
-  // means events were missed (zombie socket, server bounce, failed catch-up).
-  // The handler must report the pre-write latest sequence so the caller can
-  // fetch the hole — without it the gap is permanent until a full reload.
-
   function createTestSocket() {
     const handlers = new Map<string, Set<(payload: unknown) => void>>()
     const socket = {
@@ -1436,7 +1349,6 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
     await emit("message:created", { workspaceId: "ws_1", streamId, event: makeWireEvent("evt_102", streamId, "102") })
 
     expect(onSequenceGap).toHaveBeenCalledWith({ streamId, afterSequence: "100" })
-    // The gap-revealing event itself is still written.
     expect(await db.events.get(["ws_1", "evt_102"])).toBeDefined()
     cleanup()
   })
@@ -1472,10 +1384,6 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
     cleanup()
   })
 
-  // -------------------------------------------------------------------------
-  // Broadcast-chain detection (INV-61) — exact, no command-event phantoms
-  // -------------------------------------------------------------------------
-
   async function seedStamped(streamId: string, id: string, sequence: number, broadcastSequence: string | null) {
     await db.events.put({
       ...makeEvent({ id, streamId, sequence: String(sequence) }),
@@ -1488,8 +1396,6 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
 
   it("does not report a gap when skipped global slots belong to viewer-invisible events (INV-61)", async () => {
     const streamId = "stream_bcast_clean"
-    // Persisted tail: message at global 100, broadcast 50. Another user's
-    // command events consumed global 101-102 but were never delivered here.
     await seedStamped(streamId, "evt_100", 100, "50")
     const onSequenceGap = vi.fn()
     const { socket, emit } = createTestSocket()
@@ -1501,8 +1407,6 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
       event: { ...makeWireEvent("evt_103", streamId, "103"), broadcastSequence: "51" },
     })
 
-    // The pre-INV-61 global heuristic would have flagged this as a gap and
-    // fired a futile backfill; the dense broadcast chain proves it's contiguous.
     expect(onSequenceGap).not.toHaveBeenCalled()
     cleanup()
   })
@@ -1510,9 +1414,6 @@ describe("registerStreamSocketHandlers — sequence gap detection (INV-53)", () 
   it("reports a broadcast-chain gap with the latest GLOBAL sequence as cursor", async () => {
     const streamId = "stream_bcast_gap"
     await seedStamped(streamId, "evt_100", 100, "50")
-    // Own command event sits on the global tail without a broadcast slot —
-    // the cursor must still be the global latest so `bootstrap?after=`
-    // fetches everything missed.
     await seedStamped(streamId, "cmd_101", 101, null)
     const onSequenceGap = vi.fn()
     const { socket, emit } = createTestSocket()
@@ -1775,7 +1676,6 @@ describe("registerStreamSocketHandlers — thread:updated patch (anchor-agnostic
 
   it("heals a card anchor (event_) live, located by event id", async () => {
     const streamId = "stream_tu_card"
-    // A threadable card row (e.g. delegation:created) — anchored by its own id.
     await db.events.put({
       ...makeEvent({ id: "event_card1", streamId, sequence: "12", eventType: "delegation:created" }),
       payload: { delegationId: "dlg_1", title: "Do the thing" },
@@ -1820,7 +1720,6 @@ describe("registerStreamSocketHandlers — thread:updated patch (anchor-agnostic
     const { socket, emit } = createTestSocket()
     const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
 
-    // The patch carries an ABSOLUTE count — re-delivery is idempotent (last-write-wins).
     await emit("thread:updated", {
       workspaceId: "ws_1",
       streamId,
@@ -1862,7 +1761,6 @@ describe("applyStreamBootstrap — threadStates healing (append mode)", () => {
   it("heals a stale parent row behind the append cursor from threadStates", async () => {
     const streamId = "stream_heal"
 
-    // Parent row persisted long ago; every live thread patch for it was missed.
     await db.events.put({
       ...makeEvent({ id: "evt_stale_parent", streamId, sequence: "10" }),
       payload: { messageId: "msg_stale_parent", contentMarkdown: "parent" },
@@ -1871,7 +1769,6 @@ describe("applyStreamBootstrap — threadStates healing (append mode)", () => {
       _cachedAt: Date.now() - 60_000,
     })
 
-    // Append response: only a newer unrelated event, plus the threadStates map.
     const bootstrap: StreamBootstrap = {
       ...makeBootstrap([makeEvent({ id: "evt_new", streamId, sequence: "20" })], streamId),
       syncMode: "append",
@@ -1895,7 +1792,6 @@ describe("applyStreamBootstrap — threadStates healing (append mode)", () => {
       replyCount: 6,
       threadSummary: healSummary,
     })
-    // Bootstrap data, not a socket patch — the freshness watermark stays unset.
     expect(row?._patchedAt).toBeUndefined()
   })
 
@@ -1903,7 +1799,6 @@ describe("applyStreamBootstrap — threadStates healing (append mode)", () => {
     const streamId = "stream_heal_fresh"
     const snapshotAt = new Date(Date.now() - 5_000).toISOString()
 
-    // Socket patch landed AFTER the bootstrap snapshot — it is fresher.
     await db.events.put({
       ...makeEvent({ id: "evt_fresh_parent", streamId, sequence: "10" }),
       payload: { messageId: "msg_fresh_parent", contentMarkdown: "parent", threadId: "stream_thread_2", replyCount: 7 },
@@ -1935,11 +1830,6 @@ describe("applyStreamBootstrap — threadStates healing (append mode)", () => {
 })
 
 describe("registerStreamSocketHandlers — shared-message slot ingestion (Amendment A)", () => {
-  // Live events carry the slot carrier; handlers merge it into `db.slots` in the
-  // same transaction as the event write. The bootstrap query cache is never
-  // touched. The invalidate-refetch survives only as the deploy-skew fallback
-  // for share-bearing events that arrive with NEITHER map.
-
   function createTestSocket() {
     const handlers = new Map<string, Set<(payload: unknown) => void>>()
     const socket = {
@@ -2077,9 +1967,6 @@ describe("registerStreamSocketHandlers — shared-message slot ingestion (Amendm
     cleanup()
   })
 
-  // The card renders from this array and never fetches, so a live edit that
-  // swaps or drops a memo has to rewrite it here. Nothing else would: the stale
-  // row survives the whole session otherwise.
   it("message:edited replaces the cached memo summaries, including with an empty set", async () => {
     const streamId = "stream_memo_edit"
     const queryClient = new QueryClient()
@@ -2129,10 +2016,6 @@ describe("registerStreamSocketHandlers — shared-message slot ingestion (Amendm
     }
   })
 
-  // An edit event can arrive AFTER a memo:updated patch it predates — the edit
-  // resolved its summaries before the memo changed. Per memo, the strictly
-  // newer updatedAt wins, so the card never repaints backwards; the edit still
-  // decides WHICH memos have cards at all.
   it("message:edited does not repaint a summary backwards past a newer memo:updated patch", async () => {
     const streamId = "stream_memo_edit_race"
     const queryClient = new QueryClient()
@@ -2222,7 +2105,6 @@ describe("registerStreamSocketHandlers — shared-message slot ingestion (Amendm
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries")
 
     const { socket, emit } = createTestSocket()
-    // The handler registered for the DESTINATION room applies the destination leg.
     const cleanup = registerStreamSocketHandlers(socket, "ws_1", destinationStreamId, queryClient)
 
     await emit("messages:moved", {
@@ -2263,7 +2145,6 @@ describe("registerStreamSocketHandlers — shared-message slot ingestion (Amendm
     expect(await readSlotMap(destinationStreamId)).toEqual({
       [sharedMessageSlotKey("msg_src")]: okEntry("moved hydration"),
     })
-    // The source leg carries no carrier — nothing lands under the source stream.
     expect(await readSlotMap(sourceStreamId)).toEqual({})
     expect(invalidateQueries).not.toHaveBeenCalled()
 
@@ -2312,7 +2193,6 @@ describe("applyStreamBootstrap — slot store ingestion (Amendment A)", () => {
         value: okSlot("msg_fresh", "stale snapshot"),
         _cachedAt: 1,
       },
-      // Merged by an older page whose events sit OUTSIDE the bootstrap window.
       {
         workspaceId: "ws_1",
         streamId,
@@ -2409,7 +2289,6 @@ describe("applyStreamBootstrap standalone frontier persistence (non-member unloc
       _cachedAt: Date.now(),
     })
 
-    // A snapshot with no row (null) must not wipe a fresher locally-written row.
     await applyStreamBootstrap("ws_1", streamId, { ...makeBootstrap([], streamId), readState: null })
 
     expect(await db.streamReadState.get(`ws_1:${streamId}`)).toMatchObject({ lastReadEventId: "evt_9" })
@@ -2643,8 +2522,6 @@ describe("registerStreamSocketHandlers — stream context rows", () => {
     })
 
     const keys = (await db.streamContextItems.toArray()).map((r) => r.key).sort()
-    // The attachment row survives (the edit payload doesn't carry attachments);
-    // the removed link is gone and the new one is there.
     expect(keys).toEqual(["link:https://example.com/new:msg_1", "media:att_1:msg_1"])
   })
 
@@ -2672,7 +2549,6 @@ describe("registerStreamSocketHandlers — stream context rows", () => {
       },
     })
 
-    // Anchored on the source message's own time, not the debounced capture time.
     expect(await db.streamContextItems.get(["ws_1", "memo:memo_1:msg_9"])).toMatchObject({
       category: "memo",
       sourceMessageId: "msg_9",
@@ -2706,9 +2582,6 @@ describe("registerStreamSocketHandlers — stream context rows", () => {
       archivedAt: null,
     } as unknown as Stream
 
-    // Emitted on the SOURCE stream's handler only: the destination is a
-    // brand-new thread with no subscription at move time, so the destination leg
-    // does not exist in the real fan-out.
     await harness.emit("messages:moved", {
       workspaceId: "ws_1",
       streamId: STREAM_ID,
@@ -2823,7 +2696,6 @@ describe("registerStreamSocketHandlers — one handler set per (event source, st
     } as never)
 
     const { socket, emit } = createCountingSocket()
-    // One scope read per apply — two bindings would read twice.
     const scopeReads = vi.spyOn(db.streams, "get")
     const queryClient = new QueryClient()
 

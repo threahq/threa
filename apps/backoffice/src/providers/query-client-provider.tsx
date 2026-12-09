@@ -12,12 +12,6 @@ const AUTH_REDIRECT_TIMESTAMP_KEY = "auth_redirect_ts"
 const MAX_REDIRECTS = 3
 const REDIRECT_WINDOW_MS = 30_000
 
-/**
- * Global error interceptor. Redirects to WorkOS login when a 401 bubbles up
- * from any query/mutation. Loop protection matches the main frontend: if the
- * browser bounces through login more than MAX_REDIRECTS times in a
- * REDIRECT_WINDOW_MS window we stop redirecting and log instead.
- */
 function handleGlobalError(error: Error) {
   if (!ApiError.isApiError(error) || error.status !== 401) return
 

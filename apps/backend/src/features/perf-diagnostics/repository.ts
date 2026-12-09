@@ -72,8 +72,6 @@ export const PerformanceCaptureRepository = {
     `)
   },
 
-  /** A user's captures, newest first. Workspace-scoped (INV-8). */
-  /** Exists solely for INV-68 integration readback of the real INSERT; no route exposes it. */
   async listForUser(db: Querier, workspaceId: string, userId: string, limit: number): Promise<PerformanceCaptureRow[]> {
     const result = await db.query<PerformanceCaptureDbRow>(sql`
       SELECT id, workspace_id, user_id, capture_id, app_version, device_class,
@@ -87,11 +85,6 @@ export const PerformanceCaptureRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Deletes one bounded batch of captures created before `cutoff`. Bounded
-   * rather than one sweeping DELETE so a first run over a backlog never holds a
-   * long transaction; the eligible set only shrinks, so re-running converges.
-   */
   async pruneOlderThan(db: Querier, params: { cutoff: Date; limit: number }): Promise<{ deletedCount: number }> {
     const result = await db.query(
       sql`

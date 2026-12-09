@@ -50,7 +50,6 @@ class FakeDocServer {
     postUpdate: vi.fn(async (_ws: string, _doc: string, update: string) => {
       const error = this.postErrors.shift()
       if (error) throw error
-      // As the server does: bytes whose dependencies it lacks are refused.
       const trial = new Y.Doc()
       Y.applyUpdate(trial, Y.encodeStateAsUpdate(this.doc))
       Y.applyUpdate(trial, base64ToBytes(update))
@@ -76,7 +75,6 @@ class FakeDocServer {
     this.postErrors.push(new ApiError(status, code, code))
   }
 
-  /** The next POST waits until released (then stores) or failed. */
   holdNextPost(): Hold {
     const real = this.api.postUpdate.getMockImplementation()!
     const hold = deferred()
@@ -87,7 +85,6 @@ class FakeDocServer {
     return hold
   }
 
-  /** The next listUpdates reads the log at once but answers only when released. */
   holdNextListUpdates(): Hold {
     const real = this.api.listUpdates.getMockImplementation()!
     const hold = deferred()
@@ -99,7 +96,6 @@ class FakeDocServer {
     return hold
   }
 
-  /** Another writer's edit, stored but not broadcast; returns its payload for delivery by hand. */
   writeElsewhere(text: string): DocUpdatedPayload {
     const other = new Y.Doc()
     Y.applyUpdate(other, Y.encodeStateAsUpdate(this.doc))
@@ -109,7 +105,6 @@ class FakeDocServer {
     return this.payload(seq)
   }
 
-  /** An agent's rewrite as the server writes it: `staging` first forces fresh elements, as a move does. */
   writeContent(json: JSONContent, staging?: JSONContent): DocUpdatedPayload {
     const other = new Y.Doc()
     Y.applyUpdate(other, Y.encodeStateAsUpdate(this.doc))
@@ -126,7 +121,6 @@ class FakeDocServer {
     for (const client of this.clients) client.receive(this.payload(seq))
   }
 
-  /** Stores and logs the update; `null` when the doc already held every byte of it. */
   private store(update: string): number | null {
     const before = Y.snapshot(this.doc)
     Y.applyUpdate(this.doc, base64ToBytes(update))
@@ -165,10 +159,8 @@ function deferred(): Hold & { promise: Promise<void> } {
   return { promise, release, fail }
 }
 
-/** What reached the operation queue, as the text each self-contained update produces. */
 let enqueued: { docId: string; text: string }[] = []
 
-/** This device's store, shared by every client a test connects; `queued` stands in for the queue's rows for the doc. */
 class MemoryLocalCopies implements DocLocalCopies {
   copy: Omit<DocLocalCopy, "queuedIds"> | null = null
   queued: { id: string; update: Uint8Array }[] = []
@@ -226,7 +218,6 @@ function type(ydoc: Y.Doc, text: string): void {
   ytext.insert(ytext.length, text)
 }
 
-/** The text a self-contained update produces on an empty doc. */
 function textOf(update: string): string {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, base64ToBytes(update))
@@ -259,7 +250,6 @@ const alpha = block(blockIds.a, "alpha")
 const beta = block(blockIds.b, "beta")
 const gamma = block(blockIds.c, "gamma")
 
-/** Each top-level block as `type: text`, the shape a reader sees. */
 function blocksOf(ydoc: Y.Doc): string[] {
   const json = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(DOC_FRAGMENT)) as JSONContent
   return (json.content ?? []).map(
@@ -267,7 +257,6 @@ function blocksOf(ydoc: Y.Doc): string[] {
   )
 }
 
-/** Web Locks as one browser grants them to its tabs: shared or exclusive, queued in order, `ifAvailable`, abortable. */
 class FakeLocks {
   private readonly held = new Map<string, { exclusive: boolean; count: number }>()
   private readonly waiting = new Map<string, (() => boolean)[]>()
@@ -649,7 +638,6 @@ describe("DocSync", () => {
   describe("local copy", () => {
     const offline = new TypeError("Failed to fetch")
 
-    /** Opens, types, and closes the doc, leaving its local copy behind. */
     async function closeAfterTyping(text: string, options: { online: boolean }) {
       const client = connect(server)
       await client.sync.start()
@@ -807,7 +795,6 @@ describe("DocSync", () => {
       Reflect.deleteProperty(navigator, "locks")
     })
 
-    /** Lets the tabs' messages, each a microtask, run to the end of every chain they start. */
     async function settle(): Promise<void> {
       for (let round = 0; round < 50; round++) await Promise.resolve()
       await vi.advanceTimersByTimeAsync(0)
@@ -884,7 +871,6 @@ describe("DocSync", () => {
   })
 
   describe("offline edits in a block the server replaces", () => {
-    /** Opens the doc, then edits `beta` to `edited` while offline, leaving the edit unacked. */
     async function editBetaOffline(edited: JSONContent) {
       server.writeContent(doc(alpha, beta, gamma))
       const client = connect(server)
@@ -917,7 +903,6 @@ describe("DocSync", () => {
       await client.sync.catchUp()
       await client.sync.flush()
 
-      // Two inserts at the same spot are ordered by Yjs client id, which is random.
       const [moved, ...rest] = blocksOf(client.ydoc)
       expect({
         moved: ["paragraph: beta theirs mine", "paragraph: beta mine theirs"].includes(moved!),

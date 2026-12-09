@@ -17,12 +17,10 @@ function colorFor(id: string): (typeof COLORS)[number] {
   return COLORS[Math.abs(hash) % COLORS.length]
 }
 
-/** Deterministic avatar background and text classes for a user id. */
 export function getAvatarColor(id: string): string {
   return colorFor(id).avatar
 }
 
-/** The same hue as `getAvatarColor`, as hex `#rrggbb` (y-prosemirror appends an alpha byte for selections). */
 export function getPresenceColor(id: string): string {
   return colorFor(id).presence
 }

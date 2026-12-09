@@ -9,24 +9,14 @@ interface Connection {
 
 export interface FakeSocketMode {
   baseUrl: string
-  /** `apps.connections.open` calls made with the app-level token. */
   opens: () => number
-  /** Every socket the bridge opened, oldest first, with whether it has closed. */
   connections: () => Array<{ closed: boolean }>
-  /** Every `envelope_id` the bridge acknowledged, in arrival order. */
   acks: string[]
-  /** Sends `frame` as JSON on the newest socket. */
   sendFrame: (frame: Record<string, unknown>) => void
-  /** Sends an `events_api` envelope carrying `payload`, as Slack does. */
   sendEvent: (envelopeId: string, payload: unknown) => void
   stop: () => Promise<void>
 }
 
-/**
- * A real HTTP and WebSocket server on an ephemeral port standing in for Slack's Socket Mode
- * (/apis/events-api/using-socket-mode): `apps.connections.open` answers a `ws://` URL on this server, and each socket
- * opened on it is greeted with `hello`.
- */
 export function startFakeSocketMode(): FakeSocketMode {
   let opens = 0
   const connections: Connection[] = []
@@ -85,7 +75,6 @@ export function startFakeSocketMode(): FakeSocketMode {
   }
 }
 
-/** Polls `condition` until it holds; throws naming `what` after `timeoutMs`. */
 export async function waitUntil(what: string, condition: () => boolean, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!condition()) {

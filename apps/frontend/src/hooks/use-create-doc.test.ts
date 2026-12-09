@@ -30,7 +30,6 @@ beforeEach(() => {
   rootWriteAccess = true
   mutateAsync = vi.fn(async () => ({ id: "stream_doc" }))
   openPanel = vi.fn()
-  // `spyOnExport` replaces the module getter, so the value IS the hook.
   spyOnExport(streamsModule, "useCreateStream").mockReturnValue((() => ({ mutateAsync, isPending })) as never)
   spyOnExport(contextsModule, "usePanel").mockReturnValue((() => ({ openPanel })) as never)
   spyOnExport(docCanWrite, "useRootWriteAccess").mockImplementation(

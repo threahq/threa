@@ -41,11 +41,6 @@ function mapRow(row: AttachmentReferenceRow): AttachmentReference {
 const SELECT_FIELDS = `id, workspace_id, attachment_id, message_id, stream_id, created_at`
 
 export const AttachmentReferenceRepository = {
-  /**
-   * Insert one row per (attachment, referencing message) pair. Idempotent so
-   * repeat sends of the same payload during a retry don't error out and the
-   * backfill can coexist with application-level inserts.
-   */
   async insertMany(client: Querier, params: InsertAttachmentReferenceParams[]): Promise<number> {
     if (params.length === 0) return 0
     const ids = params.map((p) => p.id)
@@ -67,13 +62,6 @@ export const AttachmentReferenceRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * Wipe every reference row owned by a single message. Used by the edit
-   * path so it can rewrite the projection from the new contentJson without
-   * leaving stale rows behind when the author removed (or swapped) an
-   * `attachment:` link. Workspace-scoped (INV-8) so a stranger's message id
-   * can never collateral-delete another workspace's rows.
-   */
   async deleteByMessageId(client: Querier, workspaceId: string, messageId: string): Promise<number> {
     const result = await client.query(sql`
       DELETE FROM attachment_references
@@ -93,15 +81,6 @@ export const AttachmentReferenceRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Distinct stream IDs that contain a message referencing the attachment.
-   * The shared primitive both access-control paths build on:
-   * `AttachmentService.getAccessible` intersects this with the caller's
-   * pre-resolved `accessibleStreamIds`; `hasViewerAccessByReference` runs
-   * `listAccessibleStreamIds` over it to resolve the viewer's reach.
-   * Keeping the projection in one place means the access rule can't drift
-   * between the two callers.
-   */
   async findReferencingStreamIds(db: Querier, workspaceId: string, attachmentId: string): Promise<string[]> {
     const refs = await this.findByAttachmentId(db, workspaceId, attachmentId)
     return [...new Set(refs.map((r) => r.streamId))]

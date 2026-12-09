@@ -8,7 +8,6 @@ const DEFAULT_LIMIT = 50
 const MAX_LIMIT = 100
 
 const listQuerySchema = z.object({
-  /** Comma-separated stream ids; under the default `tree` scope each also matches its threads. */
   streams: z.string().min(1).optional(),
   scope: z.enum(AGENT_OUTCOME_SCOPES).default("tree"),
   state: z.enum(AGENT_OUTCOME_STATES).default("all"),
@@ -23,12 +22,6 @@ interface Dependencies {
   agentOutcomeService: AgentOutcomeService
 }
 
-/**
- * Cross-stream read over follow-ups and delegations. No stream access check
- * here: scope is a filter, not a gate — the statement's own access predicate
- * decides what a viewer can see, so an unreadable `?streams=` id narrows to
- * nothing instead of 404ing (and cannot probe for existence).
- */
 export function createAgentOutcomeHandlers({ agentOutcomeService }: Dependencies) {
   return {
     async list(req: Request, res: Response) {

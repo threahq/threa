@@ -1,31 +1,11 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, expectApiOk } from "./helpers"
 
-/**
- * INV-70 for the board conversation panel (Mechanism B, `?panel=conv:<id>`).
- * The panel rides the shared timeline engine (`useTimelineScroll` +
- * `VirtualizedScroller`), so its open must decide a landing once and paint
- * there: tail by default, the `?m=` row when deep-linked. The regression this
- * guards is the one the shared engine exists to kill — a tail flash followed by
- * a visible jump, or (before virtualization) a top-anchored first frame that
- * scrolls down to the tail after every row has mounted.
- *
- * Every revealed frame is sampled, so "it ended up right" is not enough: a
- * frame painted outside the mask at the wrong position fails the test.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
-/** The panel's scroller. Scoped by `:has()` — the composer handle also carries
- *  `data-suppress-pull-refresh`, and on `/board` there is no stream timeline. */
 const SCROLLER = "[data-suppress-pull-refresh]:has([data-message-id])"
 const MESSAGE_COUNT = 40
 
-/** Six filler paragraphs per message. `bufferSize` is PIXELS, not rows (2000 in
- *  `virtualized-scroller.tsx`), so 40 single-line rows — ~1100px all told — stay
- *  mounted and the "row 1 is not in the DOM" assertion below cannot fail. Tall
- *  rows put the list past 5000px, which is what makes this a virtualization
- *  test rather than a row-count test. */
 const BODY_FILLER = Array.from(
   { length: 6 },
   (_, i) => `Filler line ${i + 1} — height so the window has something to leave behind.`
@@ -38,8 +18,6 @@ interface Sample {
   masked: boolean
 }
 
-/** rAF sampler installed before every navigation: records the panel scroller's
- *  distance from the tail and whether the settle mask still covers it. */
 async function installFrameSampler(page: Page): Promise<void> {
   await page.addInitScript(
     ({ scroller }) => {
@@ -90,13 +68,6 @@ function rowByNum(page: Page, prefix: string, num: number) {
     .first()
 }
 
-/**
- * One conversation spanning `count` messages. The stub boundary extractor gives
- * every channel message its own conversation, so the run is declared instead:
- * `{ intent: "new" }` mints the id, the rest join it by id. Sequential — a
- * parallel batch would land in an arbitrary sequence order and the landing
- * assertions are positional.
- */
 async function seedConversation(page: Page, workspaceId: string, streamId: string, count: number, prefix: string) {
   const post = async (num: number, conversation: Record<string, string>) => {
     const res = await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
@@ -120,8 +91,6 @@ async function seedConversation(page: Page, workspaceId: string, streamId: strin
 async function setUpConversation(page: Page) {
   const { testId } = await loginAndCreateWorkspace(page, "panel-landing")
   await createChannel(page, `panel-landing-${testId}`)
-  // Short viewport → genuine virtualization, same rationale as the
-  // infinite-scroll specs. Shrunk after createChannel (sidebar overlap).
   await page.setViewportSize({ width: 1024, height: 420 })
   const { workspaceId, streamId } = extractIds(page)
   const prefix = `[${testId}]`
@@ -145,8 +114,6 @@ test.describe("Conversation panel landing", () => {
     const scrollerBox = await scroller.boundingBox()
     expect(scrollerBox).not.toBeNull()
 
-    // The deep-linked row is inside the viewport, and the panel is detached
-    // well clear of the tail (34 rows below it).
     await expect
       .poll(
         async () => {
@@ -168,13 +135,11 @@ test.describe("Conversation panel landing", () => {
     }, SCROLLER)
     expect(distance, "deep link should not park at the tail").toBeGreaterThan(400)
 
-    // Holds: the refine loop settles onto the row and stays.
     const posA = (await targetRow.boundingBox())!.y
     await page.waitForTimeout(1000)
     const posB = (await targetRow.boundingBox())!.y
     expect(Math.abs(posB - posA)).toBeLessThanOrEqual(3)
 
-    // First paint: the tail was never revealed on the way to the deep link.
     const frames = await revealedFrames(page)
     expect(frames.length, "sampler should have seen revealed frames").toBeGreaterThan(0)
     const atTail = frames.filter((s) => s.distanceFromBottom <= 8)

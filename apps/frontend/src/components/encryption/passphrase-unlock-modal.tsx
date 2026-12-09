@@ -20,17 +20,11 @@ interface PassphraseUnlockModalProps {
   open: boolean
   workspaceId: string
   userId: string
-  /** Initial checked state of "keep me unlocked on this device". */
   defaultTrustDevice?: boolean
   onOpenChange: (open: boolean) => void
   onUnlocked?: () => void
 }
 
-/**
- * Per-session unlock for an existing UIK. The derivation is the expensive
- * step (Argon2id) so this modal stays busy while it runs — the button label
- * reflects that so the user doesn't double-click thinking it hung.
- */
 export function PassphraseUnlockModal({
   open,
   workspaceId,
@@ -46,13 +40,10 @@ export function PassphraseUnlockModal({
   const [fingerprint, setFingerprint] = useState<string | null>(null)
   const [trustDevice, setTrustDevice] = useState(defaultTrustDevice)
 
-  // Reset the toggle to the caller's default each time the modal opens.
   useEffect(() => {
     if (open) setTrustDevice(defaultTrustDevice)
   }, [open, defaultTrustDevice])
 
-  // Recompute the fingerprint whenever the active public key changes
-  // (cross-device rotation can swap it under us while the modal is open).
   useEffect(() => {
     let cancelled = false
     if (!session.publicKey) {

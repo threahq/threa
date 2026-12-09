@@ -43,37 +43,16 @@ export interface ScheduledMessage {
   contentMarkdown: string
   attachmentIds: string[]
   metadata: Record<string, string> | null
-  /**
-   * Declared conversation for the delivered message ("Reply in conversation"
-   * armed at schedule time), forwarded to `EventService.createMessage` at fire
-   * time. Null → the async extractor infers the conversation, same as a live
-   * send with no directive.
-   */
   conversationDirective: ConversationDirective | null
-  /** Share sources whose exposure the author confirmed when scheduling. */
   consentedShareSourceIds: string[]
   scheduledFor: Date
   status: ScheduledMessageStatus
   sentMessageId: string | null
   lastError: string | null
   queueMessageId: string | null
-  /**
-   * Worker fence — the worker won't fire while this is in the future. Bumped
-   * by `lockForEdit` when a user opens the edit dialog. Anonymous (no owner):
-   * multiple editors share the fence and any of them keeps the worker out.
-   * First save wins via `version` CAS, not via this fence.
-   */
   editActiveUntil: Date | null
   clientMessageId: string | null
   retryCount: number
-  /**
-   * Optimistic-concurrency version. Starts at 1; every UPDATE that represents
-   * a logical state change increments it. The `update` CAS rejects when the
-   * caller's `expectedVersion` doesn't match the stored value — first save
-   * wins, second save 409s STALE_VERSION. Fence bumps (`edit_active_until`)
-   * deliberately do NOT touch this so heartbeats can't invalidate an open
-   * editor's expected version.
-   */
   version: number
   createdAt: Date
   updatedAt: Date
@@ -135,13 +114,6 @@ function mapRow(row: ScheduledMessageRow): ScheduledMessage {
 }
 
 export const ScheduledMessagesRepository = {
-  /**
-   * Insert a new scheduled message. The (workspace_id, user_id,
-   * client_message_id) unique index makes the create idempotent across
-   * optimistic retries — if the same client_message_id was already inserted,
-   * this throws a unique violation and the service catches it to return the
-   * existing row.
-   */
   async insert(db: Querier, params: InsertScheduledMessageParams): Promise<ScheduledMessage> {
     const result = await db.query<ScheduledMessageRow>(sql`
       INSERT INTO scheduled_messages (
@@ -179,11 +151,6 @@ export const ScheduledMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Worker entry point — looks up a row by (workspaceId, id). Used by the
-   * fire worker which receives both ids in the queue payload (INV-8: every
-   * read filters on workspace_id even when the primary key is unique).
-   */
   async findByIdScoped(db: Querier, workspaceId: string, id: string): Promise<ScheduledMessage | null> {
     const result = await db.query<ScheduledMessageRow>(sql`
       SELECT ${sql.raw(COLUMNS)}
@@ -209,11 +176,6 @@ export const ScheduledMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * List rows for a user filtered by status. `pending` orders by scheduled_for
-   * ASC; everything else by status_changed_at DESC. Cursor uses tuple
-   * comparison so two rows that share the order column don't get skipped.
-   */
   async listByUser(
     db: Querier,
     workspaceId: string,
@@ -247,21 +209,6 @@ export const ScheduledMessagesRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Optimistic concurrency update. Caller passes the `version` it last saw;
-   * the CAS rejects when the row has moved on (another save / worker fire /
-   * cancel landed). On rejection the caller surfaces a 409 STALE_VERSION so
-   * the client can refresh and prompt the user.
-   *
-   * Multiple editors are supported — only the first save lands; the second
-   * gets STALE_VERSION instead of an exclusive-lock 409. The status guard
-   * keeps the worker from racing the editor in this same path; the worker
-   * holds `status = 'sending'` once it claims the row.
-   *
-   * `scheduledFor`, `contentJson`, `contentMarkdown`, `attachmentIds`, and
-   * `metadata` are all optional; passing `undefined` leaves the column
-   * untouched. Passing `null` (where allowed) clears it.
-   */
   async update(
     db: Querier,
     params: {
@@ -304,18 +251,6 @@ export const ScheduledMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Bump the worker fence so an editor session keeps the worker out for the
-   * next `ttlSeconds`. Anonymous — any caller (any device, any tab) can bump
-   * it; the fence is purely "is anyone editing right now?" not "who owns the
-   * row?". Returns the row when the bump landed, null when the row was no
-   * longer pending (worker won, user cancelled).
-   *
-   * Critically does NOT touch `version` — the optimistic CAS in `update()`.
-   * If the fence bump bumped it, heartbeats from any device would invalidate
-   * the editor's `expectedVersion` and the next save would 409 STALE_VERSION
-   * even though no content actually changed.
-   */
   async bumpEditFence(
     db: Querier,
     params: { workspaceId: string; id: string; ttlSeconds: number }
@@ -334,14 +269,6 @@ export const ScheduledMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Clear the worker fence so the worker can fire immediately. Called by
-   * the dialog's close handler so cancelling out doesn't strand the row
-   * behind a 10-minute fence the user no longer cares about. Idempotent
-   * and tolerant of post-pending rows (it's a no-op if the row is no
-   * longer pending). Like `bumpEditFence`, does NOT touch `version` —
-   * the fence is metadata.
-   */
   async releaseEditFence(db: Querier, workspaceId: string, id: string): Promise<void> {
     await db.query(sql`
       UPDATE scheduled_messages SET
@@ -352,35 +279,6 @@ export const ScheduledMessagesRepository = {
     `)
   },
 
-  /**
-   * Race-safe worker CAS (INV-20). Flips status to `sending` when the row is
-   * still pending, due now, and no editor session is currently active (the
-   * fence has expired).
-   *
-   * The fence (`edit_active_until`) blocks the WORKER from firing while a
-   * user has the edit dialog open — that's the only thing it's for.
-   * User-initiated transitions (a save with past `scheduled_for`, or a
-   * `sendNow`) pass `bypassFence: true` so the user's own dialog lock
-   * doesn't block their own send. Without that, the row gets stuck: the
-   * worker defers because of the fence, and the user's PATCH 409s with
-   * NOT_PENDING because of the same fence.
-   *
-   * `force: true` additionally drops the `scheduled_for <= NOW()` guard so a
-   * user-initiated Send Now fires a still-future row immediately. This anchors
-   * the send on the DB clock (the CAS) rather than a JS `new Date()`: forcing
-   * a future row by rewriting `scheduled_for = new Date()` and re-running the
-   * guard raced app↔DB clock skew — an app clock a few hundred ms ahead of
-   * Postgres put the rewritten time just past the DB's NOW() and the send
-   * silently 409'd. Only the user-initiated `sendNow` path forces; the worker
-   * and the past-time save keep the guard.
-   *
-   * Returns null on:
-   *  - status not pending (cancelled, already sending/sent, failed)
-   *  - scheduled_for in the future AND `force` is false (stale leased queue
-   *    row that survived a reschedule cancel — see service.fire's pre-check)
-   *  - edit_active_until in the future AND `bypassFence` is false (worker
-   *    path only; an editor is active, defer)
-   */
   async tryStartSend(
     db: Querier,
     params: { workspaceId: string; id: string; ttlSeconds: number; bypassFence?: boolean; force?: boolean }
@@ -408,11 +306,6 @@ export const ScheduledMessagesRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Mark a row sent. The `sending` status guard makes the transition idempotent
-   * — two competing finalizers (worker + atomic-PATCH-when-past-time) can both
-   * run their own CAS-to-sending and only one will land.
-   */
   async markSent(
     db: Querier,
     params: { workspaceId: string; id: string; sentMessageId: string }

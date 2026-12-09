@@ -10,53 +10,19 @@ import { withSpacedQuery } from "./spaced-query-match"
 import { currentSuggestionRange } from "./suggestion-range"
 import { withClassName } from "./with-class-name"
 
-/**
- * Configuration for creating a trigger extension.
- */
 export interface TriggerExtensionConfig<TItem, TAttrs extends object> {
-  /** Shared schema node the trigger inserts */
   node: Node
-  /** Unique plugin key for the suggestion plugin */
   pluginKey: PluginKey
-  /** Character that triggers the autocomplete (e.g., "@", "#", "/") */
   char: string
-  /** Whether trigger only works at start of line (default: false) */
   startOfLine?: boolean
-  /**
-   * Let the query contain the trigger char, so a doubled sigil stays one match
-   * (`##pi` → query `#pi`) instead of the second char starting a fresh match the
-   * `allowedPrefixes` check then rejects — which is what closes the popup.
-   */
   allowToIncludeChar?: boolean
-  /**
-   * Let a space extend the query while it still matches, so a multi-word target
-   * is reachable (see `withSpacedQuery`). Off by default: for most triggers a
-   * space ends the mention, and only a synchronous item source can answer
-   * mid-transaction whether the query still matches.
-   */
   spacedQuery?: boolean
-  /** Returns the CSS class(es) for the rendered node */
   getClassName: (attrs: TAttrs) => string
-  /** Maps the selected autocomplete item to node attributes */
   mapPropsToAttrs: (item: TItem) => TAttrs
-  /**
-   * Optional React node view. A chip whose label is baked into `attrs` renders
-   * fine from `renderHTML`; one that has to read live state — a `#` chip
-   * resolving its target's current name from the id — needs a component.
-   * `renderHTML` stays the fallback for the copy/paste and export paths.
-   */
   nodeView?: ComponentType<ReactNodeViewProps>
-  /**
-   * Optional selection override. Return `true` to fully handle the pick and
-   * skip the default "insert node chip" behavior — e.g. a slash item that
-   * hands off to another trigger by inserting plain text instead of a node.
-   */
   onSelectItem?: (ctx: { editor: Editor; range: { from: number; to: number }; item: TItem }) => boolean
 }
 
-/**
- * Options passed to the extension at runtime.
- */
 export interface TriggerExtensionOptions<TItem> {
   suggestion: {
     items: (props: { query: string }) => TItem[] | Promise<TItem[]>
@@ -69,15 +35,8 @@ export interface TriggerExtensionOptions<TItem> {
   }
 }
 
-// No text-sm - inherit font size from parent (important for headers)
-// No font-medium - inherit font weight from parent (important for bold)
-// Use inline (not inline-flex) to properly propagate text-decoration (strikethrough, underline)
 export const pillBaseClassName = "inline rounded px-1 py-0.5"
 
-/**
- * `setAttribute` stringifies, so an unset attribute would land on the element as
- * the literal text "null".
- */
 export function definedAttributes(attrs: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(attrs)
@@ -86,20 +45,11 @@ export function definedAttributes(attrs: Record<string, unknown>): Record<string
   )
 }
 
-/**
- * Whether a query would fill the popup. Only a synchronous item source can
- * answer inside a transaction; an async one (server-backed search) hands back a
- * promise, and firing a request per keystroke to decide a match is not worth it.
- */
 function hasItems<TItem>(items: (props: { query: string }) => TItem[] | Promise<TItem[]>, query: string): boolean {
   const result = items({ query })
   return Array.isArray(result) && result.length > 0
 }
 
-/**
- * Factory function to create TipTap trigger extensions.
- * Reduces boilerplate for @mentions, #channels, /commands, and future triggers.
- */
 export function createTriggerExtension<TItem, TAttrs extends object>(config: TriggerExtensionConfig<TItem, TAttrs>) {
   const {
     node,
@@ -139,10 +89,6 @@ export function createTriggerExtension<TItem, TAttrs extends object>(config: Tri
       return withClassName(this.parent!(props), `${pillBaseClassName} ${getClassName(props.node.attrs as TAttrs)}`)
     },
 
-    // A node view replaces the editor DOM, so `renderHTML`'s attributes never
-    // reach it. They go on the outer element TipTap builds, the same one
-    // `selectNode()` marks, so the `[data-type=…].ProseMirror-selectednode`
-    // styling, `pillFromDom` and the paste specs' `data-id` all find one element.
     ...(nodeView
       ? {
           addNodeView: () =>
@@ -168,7 +114,6 @@ export function createTriggerExtension<TItem, TAttrs extends object>(config: Tri
             ? withSpacedQuery(matchSuggestion, (query) => hasItems(items, query))
             : matchSuggestion,
           shouldShow: showOnTypingOnly(pluginKey, this.editor),
-          // Disable suggestions in code contexts (code blocks and inline code)
           allow: ({ state, range }) => {
             const $from = state.doc.resolve(range.from)
 
@@ -184,14 +129,11 @@ export function createTriggerExtension<TItem, TAttrs extends object>(config: Tri
               return false
             }
 
-            // The trigger character itself can land inside a code mark via
-            // stored marks even when the resolved position carries none.
             const storedMarks = state.storedMarks || $from.marks()
             if (storedMarks.some((mark) => mark.type.name === "code")) {
               return false
             }
 
-            // Suppress inside an unclosed inline-code word (see markdown-guards).
             if (currentWordContainsBacktick($from)) {
               return false
             }
@@ -205,7 +147,6 @@ export function createTriggerExtension<TItem, TAttrs extends object>(config: Tri
             if (onSelectItem?.({ editor, range: liveRange, item })) return
             const attrs = mapPropsToAttrs(item)
 
-            // Preserve marks at the caret so a chip inserted mid-styled-run keeps the formatting.
             const { $from } = editor.state.selection
             const { storedMarks } = editor.state
             const currentMarks = storedMarks || $from.marks()

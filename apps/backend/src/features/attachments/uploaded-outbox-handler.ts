@@ -16,13 +16,6 @@ import { exceedsExtractionCeiling } from "./extraction-config"
 
 export type AttachmentUploadedHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Handler that processes attachment:uploaded events.
- *
- * For images: enqueues IMAGE_CAPTION job for AI processing
- * For PDFs: enqueues PDF_PREPARE job for document extraction
- * For others: enqueues TEXT_PROCESS job (binary detection decides skip vs process)
- */
 export class AttachmentUploadedHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: ThreaQueueManager
 
@@ -38,8 +31,6 @@ export class AttachmentUploadedHandler extends DebouncedOutboxHandler<OutboxEven
 
     const { attachmentId, workspaceId, filename, mimeType, storagePath, sizeBytes } = event.payload
 
-    // Only what the switch below sends to audio or video processing streams from storage. A
-    // document named like a video still goes to its document processor, which reads it whole.
     const readsWholeFile =
       isImageAttachment(mimeType, filename) ||
       isPdfAttachment(mimeType, filename) ||
@@ -122,7 +113,6 @@ export class AttachmentUploadedHandler extends DebouncedOutboxHandler<OutboxEven
         break
 
       default:
-        // Route everything else to text processing — binary detection decides skip vs process
         await this.jobQueue.send(JobQueues.TEXT_PROCESS, {
           attachmentId,
           workspaceId,

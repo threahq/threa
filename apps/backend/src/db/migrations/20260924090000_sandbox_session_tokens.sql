@@ -1,7 +1,3 @@
--- Credentials for code running in an agent's sandbox. One per command run:
--- minted before the command starts, revoked when it ends. Reach is the
--- agent's for that turn (captured_stream_ids), narrowed on every request to
--- what the invoking user can still read.
 
 CREATE TABLE sandbox_session_tokens (
   id TEXT PRIMARY KEY,

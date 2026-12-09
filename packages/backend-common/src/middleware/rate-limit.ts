@@ -17,7 +17,6 @@ export interface RateLimitOptions {
   max: number
   key: (req: Request) => string
   skip?: (req: Request) => boolean
-  /** Writes the 429 for callers that cannot read the default JSON body (Slack wants text/plain). */
   respond?: (req: Request, res: Response, rejection: RateLimitRejection) => void
 }
 

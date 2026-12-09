@@ -29,7 +29,6 @@ interface PassphraseSetupModalProps {
   open: boolean
   workspaceId: string
   userId: string
-  /** Initial checked state of "keep me unlocked on this device". */
   defaultTrustDevice?: boolean
   onOpenChange: (open: boolean) => void
   onSetupComplete?: () => void
@@ -63,13 +62,6 @@ function PassphraseStrengthMeter({ score }: { score: PassphraseScore }) {
   )
 }
 
-/**
- * First-time setup flow: collects a passphrase + confirmation, derives the
- * KEK, generates a fresh UIK, and persists the wrapped bundle to the server.
- * The unwrapped key stays in memory only — making the warning copy explicit
- * about the "we can't recover this" trade-off is the whole point of this
- * modal, so don't soften the language without good reason.
- */
 export function PassphraseSetupModal({
   open,
   workspaceId,
@@ -86,17 +78,12 @@ export function PassphraseSetupModal({
   const [biometric, setBiometric] = useState<PrfRegistration | null>(null)
   const [registeringBiometric, setRegisteringBiometric] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  // Offer biometric only when a real platform authenticator exists (UX-30) —
-  // probed async on open, so the option never appears as a button that can
-  // only fail on devices that merely expose the WebAuthn API.
   const [biometricAvailable, setBiometricAvailable] = useState(false)
 
-  // Reset the toggle to the caller's default each time the modal opens.
   useEffect(() => {
     if (open) setTrustDevice(defaultTrustDevice)
   }, [open, defaultTrustDevice])
 
-  // Probe platform-authenticator availability when the modal opens.
   useEffect(() => {
     if (!open) return
     let cancelled = false
@@ -110,8 +97,6 @@ export function PassphraseSetupModal({
 
   const passphraseTooShort = passphrase.length > 0 && passphrase.length < MIN_PASSPHRASE_LENGTH
   const mismatched = confirm.length > 0 && passphrase !== confirm
-  // The PIN is optional, but a partial/invalid entry blocks submit so it can't
-  // be silently dropped. Only offered alongside device trust.
   const pinInvalid = trustDevice && !biometric && pin.length > 0 && !isValidPin(pin)
   const strength = useMemo(() => scorePassphrase(passphrase), [passphrase])
   const canSubmit =

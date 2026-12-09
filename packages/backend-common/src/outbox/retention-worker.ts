@@ -18,11 +18,6 @@ const DEFAULT_CONFIG: Omit<OutboxRetentionWorkerConfig, "listenerIds"> = {
   maxBatchesPerRun: 10,
 }
 
-/**
- * Periodically purges outbox rows that are:
- * 1) Older than retention window, and
- * 2) At or below the minimum listener cursor.
- */
 export class OutboxRetentionWorker {
   private readonly ticker: Ticker
   private readonly config: OutboxRetentionWorkerConfig

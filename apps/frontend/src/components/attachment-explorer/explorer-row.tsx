@@ -15,12 +15,6 @@ interface ExplorerRowProps {
   item: AttachmentSearchItem
   isSelected: boolean
   onSelect: (id: string) => void
-  /**
-   * Picker override: when set, a row click hands back the whole attachment
-   * instead of driving the explorer's URL-state selection (`onSelect`). Lets a
-   * host (the persona Attach-existing dialog) reuse the row rendering as a
-   * one-shot chooser without forking it (INV-35/37).
-   */
   onSelectAttachment?: (item: AttachmentSearchItem) => void
 }
 
@@ -40,10 +34,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       .then((url) => {
         if (!cancelled) setThumbnailUrl(url)
       })
-      .catch(() => {
-        // Thumbnail failures fall back to the category icon — the preview
-        // pane retries and surfaces the error there.
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }

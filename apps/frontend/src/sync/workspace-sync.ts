@@ -183,7 +183,6 @@ import {
   toStreamReadFrontier,
 } from "./read-state"
 
-/** Workspace user shape from backend user repository. */
 interface WorkspaceUserPayload {
   id: string
   workspaceId: string
@@ -219,9 +218,7 @@ interface StreamPayload {
   streamId: string
   stream: Stream
   dmUserIds?: [string, string]
-  /** On create: the creator's Meet Ariadne scratchpad. */
   onboarding?: true
-  /** On archive/unarchive: the live descendants sealed or released with the stream. */
   threadStreamIds?: string[]
 }
 
@@ -240,31 +237,17 @@ interface WorkspaceUserUpdatedPayload {
   user: WorkspaceUserPayload
 }
 
-// The unread counter payloads carry absolute fields (sync phase 2c): the
-// backend always emits them, so clients set counters from
-// latestOrdinal − lastReadOrdinal instead of incrementing and replayed or
-// duplicated events converge.
 interface StreamReadPayload {
   workspaceId: string
   authorId: string
   streamId: string
   lastReadEventId: string
-  /** The read event's per-stream sequence (bigint as string). */
   lastReadSequence?: string
-  /** Message ordinal of the read position. */
   lastReadOrdinal: number
-  /** Post-write sparse overlay for this stream (usually shrunk by compaction).
-   *  Absent = not carried (rollout) → leave the client set unchanged; `[]` =
-   *  overlay now empty. */
   readMessageIds?: string[]
-  /** Post-write inbox_held, server-authoritative. Absent (older backend) →
-   *  leave held membership unchanged. */
   inboxHeld?: boolean
 }
 
-// The absolute post-write read-state snapshot for one stream from a
-// conversation-surface read. readMessageIds
-// is the ENTIRE overlay after the write (post-compaction), applied as a SET.
 interface StreamReadMessagesPayload {
   workspaceId: string
   authorId: string
@@ -280,18 +263,10 @@ interface StreamsReadAllPayload {
   workspaceId: string
   authorId: string
   streamIds: string[]
-  /** Absolute read position per updated stream. */
   reads: Array<{ streamId: string; lastReadOrdinal: number }>
-  /**
-   * The canonical post-write frontier per updated stream (additive). Absent on
-   * legacy events from before the field shipped — the handler leaves existing
-   * frontiers untouched and relies on the next bootstrap to reconcile.
-   */
   frontiers?: StreamReadFrontierSnapshot[]
 }
 
-// Sidebar Inbox hold membership flip — from `clearInbox` or a read/unread that
-// crosses the server's inbox_held threshold, this or another session.
 interface StreamInboxUpdatedPayload {
   workspaceId: string
   authorId: string
@@ -299,10 +274,6 @@ interface StreamInboxUpdatedPayload {
   held: boolean
 }
 
-// Read-pointer SET from an explicit "mark as unread". Unlike stream:read, the
-// ordinal is applied as a plain set (not max-merged) so the pointer can move
-// backward and unread can rise. lastReadEventId is null when the pointer lands
-// before the first message.
 interface StreamReadSetPayload {
   workspaceId: string
   authorId: string
@@ -310,14 +281,9 @@ interface StreamReadSetPayload {
   lastReadEventId: string | null
   lastReadSequence?: string
   lastReadOrdinal: number
-  /** Post-write sparse overlay for this stream (deleted ids above the pointer
-   *  on a re-unread). Absent = not carried; `[]` = overlay now empty. */
   readMessageIds?: string[]
 }
 
-// Author-scoped: the user's own mute/notify choice for one stream, mirrored to
-// their other sessions so the badge updates live instead of waiting for a
-// reconnect merge.
 interface StreamNotificationLevelUpdatedPayload {
   workspaceId: string
   authorId: string
@@ -329,9 +295,7 @@ interface StreamActivityPayload {
   workspaceId: string
   streamId: string
   authorId: string
-  /** The message event's per-stream sequence (bigint as string). */
   sequence?: string
-  /** Count of message_created events with sequence ≤ this one. */
   messageOrdinal: number
   lastMessagePreview: LastMessagePreview
 }
@@ -371,26 +335,14 @@ interface WorkspaceSettingsUpdatedPayload {
 interface FeatureFlagsUpdatedPayload {
   workspaceId: string
   targetUserId: string
-  /** The user layer's raw overrides; the client re-resolves against its own workspace layer. */
   overrides: Record<string, string>
 }
 
 interface FeatureFlagsWorkspaceUpdatedPayload {
   workspaceId: string
-  /** The workspace layer's raw overrides; the client re-resolves against its own user layer. */
   overrides: Record<string, string>
 }
 
-/**
- * Update the workspace bootstrap cache, or invalidate if it's not cached yet.
- *
- * Socket events can arrive before the bootstrap queryFn completes (the member
- * room is joined before the fetch finishes). Without this guard, setQueryData
- * sees `old === undefined` and silently drops the update. Invalidating triggers
- * a re-fetch that will include the event's state from the DB.
- *
- * Returns true if the update was applied, false if invalidated instead.
- */
 function updateBootstrapOrInvalidate(
   queryClient: QueryClient,
   workspaceId: string,
@@ -410,10 +362,6 @@ function updateBootstrapOrInvalidate(
 
 const latestIconPatch = new Map<string, number>()
 
-/**
- * Decodes an icon's tiles, then says whether this is still the newest icon patch for `key`. A patch that lost the
- * race must not be applied: it would undo the newer one. Without urls (no icon) there is nothing to wait for.
- */
 async function decodeIconIfLatest(key: string, urls: string[]): Promise<boolean> {
   const call = (latestIconPatch.get(key) ?? 0) + 1
   latestIconPatch.set(key, call)
@@ -421,12 +369,6 @@ async function decodeIconIfLatest(key: string, urls: string[]): Promise<boolean>
   return latestIconPatch.get(key) === call
 }
 
-/**
- * A workspace's new name or icon, written everywhere the client keeps it: the store row the
- * in-workspace UI reads, the bootstrap cache, and the workspace list. Shared by the rename and icon
- * responses and the `workspace:name_updated` / `workspace:icon_updated` broadcasts. A new icon's tiles are
- * decoded first, so every surface swaps old for new in one frame.
- */
 export async function applyWorkspaceIdentity(
   queryClient: QueryClient,
   workspaceId: string,
@@ -452,11 +394,6 @@ export async function applyWorkspaceIdentity(
   await db.workspaces.update(workspaceId, patch)
 }
 
-/**
- * A partner workspace's name and icon, replaced by id (or added) in the persisted workspace metadata's
- * `otherWorkspaces`, the one copy partner identity is read from. A new icon's tile is decoded first, so badges and
- * profiles swap old for new in one frame.
- */
 export async function applyOtherWorkspace(
   queryClient: QueryClient,
   workspaceId: string,
@@ -477,13 +414,9 @@ export async function applyOtherWorkspace(
     await db.workspaceMetadata.update(workspaceId, { otherWorkspaces: upsert(row.otherWorkspaces) })
     return true
   })
-  // No metadata row means no bootstrap has landed yet; refetching lists this partner as the server now has it.
   if (!stored) void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
 }
 
-/**
- * Adds or replaces (by id) and removes custom emoji in the cached bootstrap and workspace metadata, in one write.
- */
 export async function changeCachedCustomEmojis(
   queryClient: QueryClient,
   workspaceId: string,
@@ -550,7 +483,6 @@ function toWorkspaceBootstrapMembership(membership: CachedStreamMembership): Str
   }
 }
 
-/** The bootstrap's additive `streamReadState` map → IDB/seed rows (read cutover). */
 function toCachedReadStates(
   workspaceId: string,
   streamReadState: WorkspaceBootstrap["streamReadState"],
@@ -568,12 +500,6 @@ function toCachedReadStates(
   }))
 }
 
-/**
- * The in-memory seed mirror of IDB after a bootstrap apply: every local row
- * (nonmember thread lazy state included — the member-only bootstrap map never
- * enumerates it) with the applied server rows winning per stream. Keeps the
- * first synchronous render from dropping frontiers IDB still holds.
- */
 function mergeLocalAndServerReadStates(
   localReadStates: CachedStreamReadState[],
   serverRows: CachedStreamReadState[]
@@ -600,7 +526,6 @@ function mergeSidebarStream(
   }
 }
 
-/** The bootstrap with `mutedStreamIds` re-derived for `changedStreamIds` and the streams inheriting through them. */
 function withRefreshedMutes(bootstrap: WorkspaceBootstrap, changedStreamIds: string[]): WorkspaceBootstrap {
   const mutedStreamIds = new Set(bootstrap.mutedStreamIds)
   const refreshed = refreshMutedStreams(
@@ -611,12 +536,6 @@ function withRefreshedMutes(bootstrap: WorkspaceBootstrap, changedStreamIds: str
   return refreshed.length > 0 ? { ...bootstrap, mutedStreamIds: Array.from(mutedStreamIds) } : bootstrap
 }
 
-/**
- * The IDB counterpart of {@link withRefreshedMutes}: `db.unreadState` is the
- * live source the Inbox and badge hooks read. Stamps `mutedTouchedAt` so an
- * in-flight bootstrap's merge keeps these streams' local mute membership
- * without freezing their counter triple.
- */
 async function persistRefreshedMutes(workspaceId: string, changedStreamIds: string[]): Promise<void> {
   await db.transaction("rw", [db.streams, db.streamMemberships, db.unreadState], async () => {
     const unread = await db.unreadState.get(workspaceId)
@@ -666,49 +585,20 @@ export function mergeReconnectWorkspaceBootstrap({
   const membershipsByStreamId = new Map(
     workspaceBootstrap.streamMemberships.map((membership) => [membership.streamId, membership])
   )
-  // Standalone read frontier (read cutover): merged with the same freshness
-  // rules as the membership mirror it shadows — server snapshot as the base,
-  // local rows winning where they were touched during the fetch window or the
-  // stream went stale, deleted for terminal streams. An OMITTED map (old
-  // server / payload cached before the field shipped) is not authoritative:
-  // the omission is propagated so the downstream stale-sweep never reads a
-  // fabricated empty map as "the server says no frontiers" and deletes every
-  // standalone IDB row. A present map — explicit `{}` included — IS
-  // authoritative and merges normally.
   const readStateOmitted = workspaceBootstrap.streamReadState === undefined
   const readStateByStreamId = new Map<string, StreamReadFrontier>(
     Object.entries(workspaceBootstrap.streamReadState ?? {})
   )
   const localReadStateByStreamId = new Map(localReadStates.map((row) => [row.streamId, row]))
   const unreadCounts = { ...workspaceBootstrap.unreadCounts }
-  // The latest message ordinals (sync phase 2c). A stream's ordinal must
-  // stay paired with whichever unreadCounts source wins for it — the implied
-  // read position is latestOrdinal − unreadCount, so mixing a local unread
-  // with the server ordinal (or vice versa) would shift it. Streams whose
-  // local unread state wins but that have no local ordinal lose their
-  // baseline (handlers re-seed from the next absolute event).
   const messageCounts = { ...workspaceBootstrap.messageCounts }
-  // The sparse read overlay is the third
-  // leg of the per-stream triple: effective unread = latest − read − |overlay|,
-  // so a stream's overlay must stay paired with whichever unread/ordinal source
-  // wins for it, exactly as messageCounts does.
   const readMessageIds = { ...workspaceBootstrap.readMessageIds }
   const mutedStreamIds = new Set(workspaceBootstrap.mutedStreamIds)
-  // Held membership rides the same touched-set as the counter triple, matching
-  // `mergeBootstrapUnreadFields`: a stream keeping its local unread also keeps
-  // its local hold, or a stale server snapshot would un-hold it.
   const inboxHeldStreamIds = new Set(workspaceBootstrap.inboxHeldStreamIds ?? [])
-  // Arrival rides the same touched-set as the counter/held triple, for the
-  // same reason `inboxHeldStreamIds` does above.
   const inboxArrivedAt = new Map(Object.entries(workspaceBootstrap.inboxArrivedAt ?? {}))
   const localStreamById = new Map(localStreams.map((stream) => [stream.id, stream]))
   const localMembershipByStreamId = new Map(localMemberships.map((membership) => [membership.streamId, membership]))
 
-  // One override per stream, shared by the touched loop and the stale loop so
-  // the two field lists can't drift apart. Counters and mute membership merge
-  // on SEPARATE freshness (counterTouchedAt vs mutedTouchedAt): a mute-only
-  // write must not freeze that stream's counter triple against a fresher
-  // server snapshot — the stream-scoped recurrence of the row-level bug.
   const applyLocalCounterOverride = (streamId: string): void => {
     if (!localUnreadState) return
     unreadCounts[streamId] = localUnreadState.unreadCounts[streamId] ?? 0
@@ -750,9 +640,6 @@ export function mergeReconnectWorkspaceBootstrap({
     for (const stream of localStreams) {
       if (effectiveFreshness(mergeWorkspaceId, "streams", stream.id, stream._cachedAt) < fetchStartedAt) continue
       if (successfulStreamIds.has(stream.id)) continue
-      // Archived rows persist in db.streams (they ride bootstrap.archivedStreams),
-      // so a fresh _cachedAt no longer implies active — promoting one here would
-      // leak it into the active-only streams cache the sidebar seeds from.
       if (stream.archivedAt) continue
       streamsById.set(stream.id, toWorkspaceBootstrapStream(stream))
     }
@@ -772,10 +659,6 @@ export function mergeReconnectWorkspaceBootstrap({
       readStateByStreamId.set(row.streamId, toStreamReadFrontier(row))
     }
 
-    // Per-stream: local counter state wins only for streams actually touched
-    // during the fetch window (see `counterTouchedAt`). The previous row-level
-    // `_cachedAt` check let any one stream's write keep EVERY stream's local
-    // count, so a drifted count survived reconnects indefinitely.
     if (localUnreadState) {
       for (const [streamId, touchedAt] of Object.entries(localUnreadState.counterTouchedAt ?? {})) {
         if (touchedAt < fetchStartedAt) continue
@@ -792,8 +675,6 @@ export function mergeReconnectWorkspaceBootstrap({
 
   for (const streamId of staleStreamIds) {
     const localStream = localStreamById.get(streamId)
-    // Same archived guard as the locally-fresher loop above: archived rows
-    // persist in db.streams now, and this list must stay active-only.
     if (localStream && !localStream.archivedAt) {
       streamsById.set(streamId, toWorkspaceBootstrapStream(localStream))
     }
@@ -831,10 +712,6 @@ export function mergeReconnectWorkspaceBootstrap({
       membershipsByStreamId.delete(streamId)
     }
 
-    // The per-stream bootstrap carries the viewer's frontier (the field the
-    // membership watermark used to ride). A present row overrides; a confirmed
-    // absent row (null) is the never-read frontier. Absent field (payloads
-    // cached before it shipped) leaves whatever the workspace map holds.
     if (bootstrap.readState !== undefined) {
       readStateByStreamId.set(
         streamId,
@@ -869,9 +746,6 @@ export function mergeReconnectWorkspaceBootstrap({
     streamMemberships: Array.from(membershipsByStreamId.values()),
     streamReadState: readStateOmitted ? undefined : Object.fromEntries(readStateByStreamId),
     unreadCounts,
-    // Activities are user-scoped: the reconnect bootstrap carries the viewer's
-    // full unread set, so it is authoritative (no per-stream merge). The count
-    // fields derive from it.
     ...bootstrapActivityCacheFields(workspaceBootstrap),
     messageCounts,
     readMessageIds,
@@ -886,13 +760,6 @@ function resolveDmPeerUserId(dmUserIds: [string, string] | undefined, currentUse
   return dmUserIds.find((userId) => userId !== currentUserId) ?? null
 }
 
-/**
- * Registers all workspace-level socket event handlers and returns a cleanup
- * function that unregisters them.
- *
- * Lives outside React so the SyncEngine can own handler lifecycle
- * independently of component mount/unmount cycles.
- */
 export function registerWorkspaceSocketHandlers(
   socket: SyncEventSource,
   workspaceId: string,
@@ -902,28 +769,14 @@ export function registerWorkspaceSocketHandlers(
     getCurrentUser: () => { id: string } | null
     subscribeStream: (streamId: string) => void
     refreshWorkspace: () => void
-    /** Active only during a sync catch-up replay. When present, counter and
-     *  preview updates fold into the batch instead of writing per-entry; the
-     *  engine flushes the final state once when the window closes, so the badges
-     *  and sidebar order never flicker through intermediate replay values.
-     *  Absent → live, write-immediately. */
     getCatchUpBatch?: () => CatchUpBatch | null
-    /** The engine's live-commit batch: one task's counter and preview writes
-     *  fold into one transaction and one cache publication instead of two of
-     *  each per event. Absent only for handlers built without an engine. */
     getLiveCommitBatch?: () => LiveCommitBatch | null
   }
 ): () => void {
   const abortController = new AbortController()
 
-  // The seams every flickering write routes through: fold into the catch-up
-  // batch when one is active, else commit immediately (live). Read-pointer
-  // mirrors and feed invalidations are not coalesced — they stay on their own
-  // immediate paths in the handlers below.
   const liveBatch = (): LiveCommitBatch | null => refs.getLiveCommitBatch?.() ?? null
 
-  // `streamId` names the stream the mutation is about, so a background stream's
-  // counter waits for its live write window instead of committing on its own.
   const commitCounter = (mutate: CounterMutator, streamId?: string): void => {
     const catchUp = refs.getCatchUpBatch?.()
     if (catchUp) {
@@ -947,11 +800,6 @@ export function registerWorkspaceSocketHandlers(
     commitStreamPreview(queryClient, workspaceId, streamId, preview)
   }
 
-  // Activity-feed invalidation seam. During catch-up it marks the feed stale on
-  // the batch (one invalidation at flush) instead of refetching per replayed
-  // entry; the batch path ignores `live` because the per-entry `hadActivity`
-  // gate reads the not-yet-committed cache and is unreliable mid-replay — the
-  // single flush settles it. Live path keeps the gate to avoid needless fetches.
   const invalidateActivityFeed = (live: boolean): void => {
     const batch = refs.getCatchUpBatch?.() ?? null
     if (batch) {
@@ -963,18 +811,8 @@ export function registerWorkspaceSocketHandlers(
     }
   }
 
-  // The reconnect event gap for saved/scheduled rows (INV-53) is closed by the
-  // workspace catch-up cursor, which replays the missed user-scoped sync-log
-  // entries through these same handlers — so no blanket `savedKeys`/
-  // `scheduledKeys` invalidation is needed here.
-
   const handleStreamCreated = async (payload: StreamPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    // A system-purpose stream (e.g. a persona-editor test scratchpad) is a real,
-    // fully-functional stream, but not a sidebar entry: the editor mounts it
-    // directly (StreamContent runs its own subscribe+bootstrap), so the workspace
-    // layer must neither list it in the sidebar cache nor persist it to IDB. The
-    // bootstrap query applies the same exclusion; both must agree (D6 revision).
     if (payload.stream.purpose === StreamPurposes.PERSONA_TEST) return
 
     let shouldJoinStreamRoom = false
@@ -1022,13 +860,8 @@ export function registerWorkspaceSocketHandlers(
         payload.stream.type === StreamTypes.DOC && old.streams.some((s) => s.id === payload.stream.parentStreamId)
       const shouldAddStream =
         !streamExists &&
-        (payload.stream.type === StreamTypes.DM
-          ? isDmParticipant
-          : // Private streams (scratchpads, private channels) — only add to sidebar for the creator.
-            // Other members are added via stream:member_added; docs take their access from the host.
-            !isPrivate || isCreator || hostCached)
+        (payload.stream.type === StreamTypes.DM ? isDmParticipant : !isPrivate || isCreator || hostCached)
 
-      // Ensure members are subscribed immediately for follow-up stream activity.
       shouldJoinStreamRoom = hasMembership || shouldAddMembership
       shouldCacheStream =
         payload.stream.type === StreamTypes.DM ? isDmParticipant : !isPrivate || isCreator || hostCached
@@ -1068,15 +901,12 @@ export function registerWorkspaceSocketHandlers(
         await db.workspaceMetadata.update(workspaceId, { onboardingStreamId: payload.stream.id })
       }
 
-      // Cache to IndexedDB — skip other users' scratchpads to avoid stale
-      // entries resurfacing on hydration if the event leaks during a deploy race.
       if (shouldCacheStream) {
         const existingStream = await db.streams.get([workspaceId, payload.stream.id])
         const mergedStream = existingStream ? mergeStreamByRevision(existingStream, cachedStream) : cachedStream
         await db.streams.put({ ...mergedStream, _cachedAt: now })
       }
 
-      // Persist membership to IDB so sidebar correctly filters public channels.
       if (shouldAddMembership && currentUserId) {
         await db.streamMemberships.put({
           id: `${workspaceId}:${payload.stream.id}`,
@@ -1104,8 +934,6 @@ export function registerWorkspaceSocketHandlers(
 
   const handleStreamUpdated = async (payload: StreamPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    // For DMs the backend sends displayName: null (the name is derived from
-    // the peer user on the frontend). Preserve whatever name is already cached.
     const isDmWithNullName = payload.stream.type === StreamTypes.DM && payload.stream.displayName == null
 
     queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, payload.stream.id), (old) => {
@@ -1114,7 +942,6 @@ export function registerWorkspaceSocketHandlers(
       return isDmWithNullName && old.displayName ? { ...merged, displayName: old.displayName } : merged
     })
 
-    // Update stream bootstrap cache (preserves events, members, etc.)
     const bootstrapKey = streamKeys.bootstrap(workspaceId, payload.stream.id)
     const disconnectedBefore = queryClient.getQueryData<StreamBootstrap>(bootstrapKey)?.stream.disconnectedAt ?? null
     queryClient.setQueryData<StreamBootstrap>(bootstrapKey, (old) => {
@@ -1124,20 +951,16 @@ export function registerWorkspaceSocketHandlers(
         isDmWithNullName && old.stream.displayName ? { ...merged, displayName: old.stream.displayName } : merged
       return { ...old, stream }
     })
-    // A copy's connectedWorkspaces ends and restarts with its share, and only admins hear stream_connection:updated.
-    // Stream bootstraps never refetch on mount, so a cached one that is not on screen refetches now too.
     const bootstrap = queryClient.getQueryData<StreamBootstrap>(bootstrapKey)
     if (bootstrap && (bootstrap.stream.disconnectedAt ?? null) !== disconnectedBefore) {
       void queryClient.invalidateQueries({ queryKey: bootstrapKey, refetchType: "all" })
     }
 
-    // Update workspace bootstrap cache (sidebar) - handle visibility changes
     queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
       if (!old?.streams) return old
       const exists = old.streams.some((s) => s.id === payload.stream.id)
       if (exists) {
         const isMember = old.streamMemberships?.some((m) => m.streamId === payload.stream.id)
-        // Stream went private and user isn't a member — remove from sidebar
         if (payload.stream.visibility === "private" && !isMember) {
           return { ...old, streams: old.streams.filter((s) => s.id !== payload.stream.id) }
         }
@@ -1153,17 +976,12 @@ export function registerWorkspaceSocketHandlers(
           ),
         }
       }
-      // Stream not in list — add if now visible (e.g. became public)
       if (isOpenVisibility(payload.stream.visibility)) {
         return { ...old, streams: [...old.streams, { ...payload.stream, lastMessagePreview: null }] }
       }
       return old
     })
 
-    // Update IndexedDB — use update() (partial merge) instead of put() (full replace)
-    // to preserve cached fields not carried by the Stream payload, notably the
-    // last-message preview and notification level. For DMs, also preserve the
-    // resolved displayName since the backend sends null.
     await db.transaction("rw", db.streams, async () => {
       const old = await db.streams.get([workspaceId, payload.stream.id])
       if (!old) return
@@ -1176,7 +994,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Both lists come from the server's archival verdict, which covers descendants the cache cannot see.
   const invalidateArchivalLists = () => {
     void queryClient.invalidateQueries({ queryKey: docKeys.list(workspaceId) })
     void queryClient.invalidateQueries({ queryKey: streamKeys.archived(workspaceId) })
@@ -1191,9 +1008,6 @@ export function registerWorkspaceSocketHandlers(
       const bootstrap = old as StreamBootstrap
       return { ...bootstrap, stream: mergeStreamByRevision(bootstrap.stream, payload.stream) }
     })
-    // A descendant's open timeline reads its sealing ancestor off its own
-    // bootstrap when the chain isn't in the stream cache; a nearer archived
-    // ancestor already recorded there stays the answer.
     const archivedAt = payload.stream.archivedAt
     if (archivedAt) {
       for (const id of descendantIds) {
@@ -1206,7 +1020,6 @@ export function registerWorkspaceSocketHandlers(
       }
     }
 
-    // Remove from workspace bootstrap cache (sidebar - sealed streams don't show)
     queryClient.setQueryData(workspaceKeys.bootstrap(workspaceId), (old: unknown) => {
       if (!old || typeof old !== "object") return old
       const bootstrap = old as { streams?: Stream[] }
@@ -1217,18 +1030,11 @@ export function registerWorkspaceSocketHandlers(
       }
     })
 
-    // The server drops a sealed stream's rows from the feed and the badge
-    // counts; the held set follows so the badges fall with the sidebar entry.
     commitCounter((state) => sealedIds.reduce(dropActivitiesForStream, state))
     invalidateActivityFeed(true)
     invalidateArchivalLists()
 
-    // Upsert IndexedDB — partial merge preserves lastMessagePreview etc.; a
-    // missing row (swept while archived) is restored rather than silently lost.
     await upsertStreamRow(payload.stream)
-    // The board gates on each card's own `rootArchived`, so the cards this
-    // stream and its sealed descendants cover must carry the new verdict or
-    // they keep showing until a refetch.
     await setBoardRootArchived(workspaceId, sealedIds, true)
   }
 
@@ -1246,7 +1052,6 @@ export function registerWorkspaceSocketHandlers(
       const bootstrap = old as { streams?: Stream[] }
       if (!bootstrap.streams) return old
       if (bootstrap.streams.some((s) => s.id === payload.stream.id)) {
-        // Merge to preserve lastMessagePreview.
         return {
           ...bootstrap,
           streams: bootstrap.streams.map((s) =>
@@ -1260,15 +1065,8 @@ export function registerWorkspaceSocketHandlers(
       }
     })
 
-    // Upsert IndexedDB — partial merge preserves lastMessagePreview etc.; a
-    // missing row (swept while archived) is restored rather than silently lost.
     await upsertStreamRow(payload.stream)
-    // Unarchiving under a still-archived ancestor is inert: the stream and its
-    // descendants stay sealed, so the board verdicts and the descendants'
-    // sealing-ancestor pointers keep standing.
     if (await hasArchivedAncestorInCache(workspaceId, payload.stream)) return
-    // Released rows come back through the feed refetch; the held set has no
-    // local copy of them, so badges for the released streams wait on it.
     invalidateActivityFeed(true)
     const descendantIds = payload.threadStreamIds ?? []
     for (const id of descendantIds) {
@@ -1282,8 +1080,6 @@ export function registerWorkspaceSocketHandlers(
     await setBoardRootArchived(workspaceId, [payload.stream.id, ...descendantIds], false)
   }
 
-  // A guest's roster holds only the people of what they read, so someone who
-  // appears later stays unknown until the roster is fetched again.
   let rosterInFlight = false
   let rosterRerun = false
   const rosterWanted = new Set<string>()
@@ -1299,13 +1095,10 @@ export function registerWorkspaceSocketHandlers(
     try {
       users = await workspacesApi.listUsers(workspaceId)
     } catch (error) {
-      // Requested ids stay eligible, so the next trigger retries.
       console.warn("Failed to fetch the people roster", error)
       return
     }
     if (abortController.signal.aborted) return
-    // A workspace_user event or bootstrap refetch landing in flight is newer than
-    // this response, which could resurrect a removed user or undo a newer profile.
     if (cachedRoster() !== before) {
       rosterRerun = true
       return
@@ -1313,8 +1106,6 @@ export function registerWorkspaceSocketHandlers(
 
     const fetchedIds = new Set(users.map((u) => u.id))
     const now = Date.now()
-    // IDB commits before any cache sees the roster, so a failed write leaves the
-    // requested ids eligible and the caches unchanged.
     const merged = await db.transaction("rw", db.workspaceUsers, async () => {
       const existing = await db.workspaceUsers.where("workspaceId").equals(workspaceId).toArray()
       const diff = diffRows(
@@ -1428,15 +1219,11 @@ export function registerWorkspaceSocketHandlers(
       return withWorkspaceUsers(bootstrap, updatedUsers)
     })
 
-    // Update IndexedDB and the in-memory cache so a freshly-mounted reader's
-    // first synchronous render (before useLiveQuery resolves) sees this update.
     const cachedUser = { ...toWorkspaceUser(user), _cachedAt: now }
     await db.workspaceUsers.put(cachedUser)
     upsertWorkspaceUserInCache(workspaceId, cachedUser)
   }
 
-  // Handle stream read (from other sessions of the same user)
-  // Backend marks ALL stream activity as read (mentions + message notifications)
   const handleStreamRead = async (payload: StreamReadPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -1453,13 +1240,6 @@ export function registerWorkspaceSocketHandlers(
       )
     )
 
-    // Read frontier (sole source): the payload carries the server's post-write
-    // frontier, applied immediately so the unread divider tracks even mid
-    // catch-up. Advance semantics — a replayed/stale event never moves it
-    // backward. Legacy payloads may omit lastReadSequence: event ids are NOT
-    // order-comparable, so a sequence-less event can never be safely merged over
-    // an EXISTING frontier — skip the mutation and rely on the next bootstrap to
-    // reconcile. Seeding a row where no frontier exists is allowed.
     const existingFrontier = current?.streamReadState?.[payload.streamId]
     const sequenceLess = payload.lastReadSequence === undefined
     const advanceFrontier = {
@@ -1482,8 +1262,6 @@ export function registerWorkspaceSocketHandlers(
     await db.transaction("rw", [db.streamReadState], async () => {
       const now = Date.now()
       const existingRow = await db.streamReadState.get(`${workspaceId}:${payload.streamId}`)
-      // Same legacy guard as the cache merge above: a sequence-less event never
-      // overwrites an EXISTING row — it may only seed one.
       if (!sequenceLess || existingRow === undefined) {
         const rowSeq = advanceFrontier.lastReadSequence != null ? BigInt(advanceFrontier.lastReadSequence) : null
         const storedSeq = existingRow?.lastReadSequence != null ? BigInt(existingRow.lastReadSequence) : null
@@ -1495,13 +1273,9 @@ export function registerWorkspaceSocketHandlers(
 
     invalidateActivityFeed(hadActivity)
 
-    // Dismiss push notification for this stream (fast path when the app is open)
     postClearNotifications(workspaceId, payload.streamId)
   }
 
-  // Handle a read-pointer SET ("mark as unread") — from this or another session
-  // of the same user. Mirrors the pointer backward and SETs the unread count;
-  // never dismisses notifications (this re-unreads, it doesn't clear).
   const handleStreamReadSet = async (payload: StreamReadSetPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -1509,9 +1283,6 @@ export function registerWorkspaceSocketHandlers(
       applyStreamReadSet(state, payload.streamId, payload.lastReadOrdinal, payload.readMessageIds)
     )
 
-    // Read frontier (sole source): explicit unread is one of the few authorized
-    // downward moves — SET, not max-merge (a null watermark parks before the
-    // first message and must beat any stale stored value).
     const current = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
     const existingFrontier = current?.streamReadState?.[payload.streamId]
     const frontier = {
@@ -1541,10 +1312,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle a sparse-read snapshot (`stream:read_messages`) from a conversation
-  // surface — this or another session of the same user. Mirrors the read
-  // watermark, SETs the overlay to the absolute post-write snapshot, and
-  // dismisses this stream's push notification (the user read here).
   const handleStreamReadMessages = (payload: StreamReadMessagesPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -1565,20 +1332,9 @@ export function registerWorkspaceSocketHandlers(
     postClearNotifications(workspaceId, payload.streamId)
   }
 
-  // Handle all streams read (from other sessions of the same user)
   const handleStreamReadAll = async (payload: StreamsReadAllPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
-    // Counter fold (absolute read positions + overlay clearing) and the
-    // canonical frontier rows persist in ONE transaction: folded into the
-    // catch-up batch when one is active (its flush covers every table the
-    // replay touched), else committed live through commitReadAll. The additive
-    // `frontiers` snapshot carries each updated stream's post-write watermark;
-    // legacy payloads omit it — counter behavior only, frontier rows untouched.
-    // The live batch takes the same pair, so a read-all and the events before it
-    // commit from ONE ordered buffer: routing it around the batch would open its
-    // transaction at handler time and drop held rows BEFORE the buffered fold
-    // inserts them, resurrecting an already-read mention.
     const batch = refs.getCatchUpBatch?.() ?? liveBatch()
     if (batch) {
       batch.applyCounter((state) => applyStreamsReadAllOrdinals(state, payload.reads))
@@ -1587,12 +1343,6 @@ export function registerWorkspaceSocketHandlers(
       await commitReadAll(queryClient, workspaceId, payload.reads, payload.frontiers)
     }
 
-    // Standalone frontier (read cutover): read_all carries ordinals, no event
-    // ids, so the frontier VALUES can't move here — but stamp the rows so an
-    // in-flight bootstrap's per-stream merge keeps this stream's local row
-    // instead of restoring a pre-read_all snapshot (same touched-at rule the
-    // counter triple gets via commitCounter). Without the stamp the snapshot
-    // regresses the frontier until the next bootstrap re-fetches it.
     await db.transaction("rw", [db.streamReadState], async () => {
       const now = Date.now()
       const rowIds = payload.streamIds.map((streamId) => `${workspaceId}:${streamId}`)
@@ -1602,30 +1352,17 @@ export function registerWorkspaceSocketHandlers(
 
     invalidateActivityFeed(true)
 
-    // Dismiss push notifications for all read streams (fast path when the app is open)
     for (const streamId of payload.streamIds) postClearNotifications(workspaceId, streamId)
   }
 
-  // Handle a sidebar Inbox hold-membership flip (this or another session):
-  // `clearInbox`, or the server crossing its own inbox_held threshold on a
-  // read. Routes through the same commitCounter seam as every other counter
-  // event, so a catch-up replay folds it with the rest instead of writing
-  // per-entry.
   const handleStreamInboxUpdated = (payload: StreamInboxUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     commitCounter((state) => applyInboxHeld(state, payload.streamIds, payload.held))
   }
 
-  // Handle a notification-level change made in another session of this user.
-  // Keeps the mute/notify badge live across tabs/devices (otherwise it stays
-  // stale until the next reconnect merge).
   const handleStreamNotificationLevelUpdated = async (payload: StreamNotificationLevelUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
-    // The Inbox, unread and mute badges read `unreadState.mutedStreamIds`, a
-    // derived set — NOT the membership row's notificationLevel — so the muted
-    // set moves alongside the membership caches, for this stream and the
-    // threads inheriting its level.
     queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
       if (!old) return old
       return withRefreshedMutes(
@@ -1641,7 +1378,6 @@ export function registerWorkspaceSocketHandlers(
       )
     })
 
-    // Stream bootstrap membership mirror — drives the settings dialog's level.
     queryClient.setQueryData<import("@threahq/types").StreamBootstrap | undefined>(
       streamKeys.bootstrap(workspaceId, payload.streamId),
       (old) => {
@@ -1653,8 +1389,6 @@ export function registerWorkspaceSocketHandlers(
       }
     )
 
-    // Persist to IDB so both the membership and the muted set survive a remount
-    // without a re-bootstrap; `db.streamMemberships` backs the settings dialog.
     await db.transaction("rw", [db.streamMemberships, db.streams, db.unreadState], async () => {
       const membershipId = `${workspaceId}:${payload.streamId}`
       const membership = await db.streamMemberships.get(membershipId)
@@ -1669,9 +1403,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle stream activity (when a new message is created in any stream)
-  // Always updates the preview; sets unread from the absolute message ordinal
-  // (own messages and viewing advance the read position instead of raising it).
   const handleStreamActivity = (payload: StreamActivityPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -1680,10 +1411,6 @@ export function registerWorkspaceSocketHandlers(
       if (payload.lastMessagePreview.authorType === "user") refreshGuestRosterForUnknown(payload.authorId)
       const isViewingStream = refs.getCurrentStreamId() === payload.streamId
 
-      // If not viewing this stream and it has an active bootstrap observer,
-      // invalidate so it refetches. Dormant queries are not touched — IDB
-      // already has the latest data via socket writes, so navigation will
-      // read from useLiveQuery without a redundant HTTP refetch.
       if (!isViewingStream) {
         queryClient.invalidateQueries({
           queryKey: streamKeys.bootstrap(workspaceId, payload.streamId),
@@ -1691,17 +1418,8 @@ export function registerWorkspaceSocketHandlers(
         })
       }
 
-      // Preview (cache + IDB) drives the activity-ordered sidebar. Coalesced
-      // during catch-up so the list re-sorts once on the final order instead of
-      // jumping as every replayed message advances a stream's preview time.
       commitPreview(payload.streamId, payload.lastMessagePreview)
 
-      // Counter: membership and author identity resolve from the workspace
-      // bootstrap, then the absolute ordinal apply folds through commitCounter.
-      // Own messages never raise unread because the server advances the author's
-      // pointer in the send transaction. An open route is not evidence that an
-      // incoming message crossed the viewport frontier, so other authors always
-      // raise unread until the read commit acknowledges it.
       const old = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
       if (!old) return
       const isMember = old.streamMemberships.some((m: StreamMember) => m.streamId === payload.streamId)
@@ -1723,9 +1441,6 @@ export function registerWorkspaceSocketHandlers(
     }
   }
 
-  // Runs workspace-wide so streams the viewer isn't looking at stay live. Indicators
-  // key on the exact stream and on the timeline row the session hangs under, never
-  // on the root.
   const resolveStreamAnchor = async (streamId: string): Promise<AgentActivityStreamContext | null> => {
     const stream = await db.streams.get([workspaceId, streamId])
     if (!stream) return null
@@ -1761,10 +1476,6 @@ export function registerWorkspaceSocketHandlers(
   const handleAgentSessionProgressActivity = (payload: AgentSessionProgressPayload) =>
     enqueueAgentActivity(async () => {
       if (payload.workspaceId !== workspaceId) return
-      // Progress arrives per step, but only for the stream/parent rooms this viewer
-      // has joined (trace-emitter emits to streamRoom + parentRoom, never workspace-
-      // wide). Once the session is tracked only the live counts change, so fold them
-      // in without paying the IDB lookup per step.
       if (hasAgentSession(workspaceId, payload.sessionId)) {
         updateAgentSessionProgress(workspaceId, payload.sessionId, {
           stepCount: payload.stepCount,
@@ -1773,8 +1484,6 @@ export function registerWorkspaceSocketHandlers(
         })
         return
       }
-      // Same race as `activity_started`: a thread's row can still be missing from
-      // IDB here, and the payload's own anchor is the only one we get.
       const anchor = await resolveStreamAnchor(payload.streamId)
       upsertAgentSession(workspaceId, {
         sessionId: payload.sessionId,
@@ -1783,7 +1492,6 @@ export function registerWorkspaceSocketHandlers(
         parentAnchorId: anchor?.parentAnchorId ?? payload.parentMessageId ?? null,
         triggerMessageId: payload.triggerMessageId,
         personaName: payload.personaName,
-        // Progress carries no start time; anchor sort order to arrival.
         startedAt: new Date().toISOString(),
         currentStepType: payload.currentStepType,
         stepCount: payload.stepCount,
@@ -1793,9 +1501,6 @@ export function registerWorkspaceSocketHandlers(
 
   const handleAgentActivityStarted = (payload: AgentActivityStartedPayload) =>
     enqueueAgentActivity(async () => {
-      // This event is emitted ahead of `stream:created` so the parent timeline can
-      // light up immediately — the thread's row is regularly not in IDB yet, so the
-      // payload's own ids stand in rather than dropping the only start signal.
       const anchor = await resolveStreamAnchor(payload.threadStreamId)
       upsertAgentSession(workspaceId, {
         sessionId: payload.sessionId,
@@ -1808,9 +1513,6 @@ export function registerWorkspaceSocketHandlers(
       })
     })
 
-  // `updatedAt` of the substep currently applied per session. Decrypts run outside
-  // the queue and therefore race each other, so this stamp — not arrival order —
-  // decides: an older-or-equal stamp is dropped rather than applied.
   const appliedSubstepAt = new Map<string, string>()
 
   const applySubstepText = (sessionId: string, text: string, updatedAt: string): void => {
@@ -1820,14 +1522,6 @@ export function registerWorkspaceSocketHandlers(
     updateAgentSessionProgress(workspaceId, sessionId, { substep: text })
   }
 
-  // Ephemeral phase text for the current step. An E2E session's substep is sealed
-  // under the stream key, so decrypt it the same way the trace hook does; a locked
-  // session or a failed open just skips (the substep is ephemeral).
-  // The decrypt runs OUTSIDE `agentActivityQueue`: a chatty tool loop would
-  // otherwise backlog the serial queue and leave a terminal
-  // `agent_session:completed` waiting behind pending opens (spinner still lit
-  // after the agent finished). Only the synchronous apply is enqueued. An
-  // untracked session bails before any crypto.
   const handleAgentSessionSubstep = async (payload: AgentSessionSubstepPayload): Promise<void> => {
     if (!hasAgentSession(workspaceId, payload.sessionId)) return
     const plaintext = payload.substep
@@ -1860,7 +1554,6 @@ export function registerWorkspaceSocketHandlers(
       removeAgentSession(workspaceId, sessionId)
     })
 
-  // Handle stream display name updated (from auto-naming service)
   const handleStreamDisplayNameUpdated = async (payload: StreamDisplayNameUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     await mergeIntoStreamCaches(queryClient, workspaceId, payload.streamId, {
@@ -1890,9 +1583,6 @@ export function registerWorkspaceSocketHandlers(
     bot?: Bot
   }) => {
     if (payload.workspaceId !== workspaceId) return
-    // Same exclusion as handleStreamCreated: the creator's own member_added for a
-    // system-purpose stream must not add it to the sidebar/IDB either — this was
-    // the second add path and the one that leaked the test scratchpad.
     if (payload.stream.purpose === StreamPurposes.PERSONA_TEST) return
     let shouldSubscribeStream = false
     let hostArrived = false
@@ -1904,16 +1594,11 @@ export function registerWorkspaceSocketHandlers(
       const currentMember = currentUser && guestRoster.find((u) => u.workosUserId === currentUser.id)
       if (currentMember && payload.memberId === currentMember.id) startRosterRefresh()
       else if (payload.event.actorType !== "bot") {
-        // Joining a room the guest reads is new evidence they share it, so an
-        // earlier miss no longer stands.
         rosterUnresolved.delete(payload.memberId)
         refreshRosterForUnknown(guestRoster, payload.memberId)
       }
     }
 
-    // A bot joining may be a personal bot the viewer's roster doesn't hold
-    // (visibility-scoped) — upsert the carried metadata so the new participant
-    // renders with its name/avatar instead of the generic bot fallback.
     if (payload.bot) {
       const bot = payload.bot
       updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => {
@@ -1924,7 +1609,6 @@ export function registerWorkspaceSocketHandlers(
       await db.bots.put({ ...bot, _cachedAt: Date.now() })
     }
 
-    // Update stream bootstrap members list (humans) or botMemberIds (bots)
     queryClient.setQueryData(streamKeys.bootstrap(workspaceId, payload.streamId), (old: unknown) => {
       if (!old || typeof old !== "object") return old
       const bootstrap = old as { members?: StreamMember[]; botMemberIds?: string[] }
@@ -1952,7 +1636,6 @@ export function registerWorkspaceSocketHandlers(
       }
     })
 
-    // If the added member is the current user, add to streamMemberships + sidebar
     const writes: Promise<unknown>[] = []
     updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => {
       const currentUser = refs.getCurrentUser()
@@ -2004,8 +1687,6 @@ export function registerWorkspaceSocketHandlers(
     if (shouldSubscribeStream) {
       refs.subscribeStream(payload.streamId)
     }
-    // A host this viewer could not see before arrives without its docs (their stream:created went to the host's
-    // room) or the activity hidden while it was unreadable; the bootstrap lists both through the root's access.
     if (hostArrived && streamTypeCapabilities(payload.stream.type).hostsDocs) {
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
       invalidateActivityFeed(true)
@@ -2020,7 +1701,6 @@ export function registerWorkspaceSocketHandlers(
     refreshGuestRosterForUnknown(payload.event.actorId)
   }
 
-  // Archived threads live only in IndexedDB and `archivedStreams`, so the active cache alone would miss them.
   const pruneUnreadableStreams = async (
     isUnreadable: (stream: { id: string; rootStreamId?: string | null }) => boolean
   ) => {
@@ -2041,7 +1721,6 @@ export function registerWorkspaceSocketHandlers(
           }
         : current
     )
-    // The server hides an unreadable stream's rows from the feed and the badge counts.
     commitCounter((state) => {
       const dropped = [...unreadableIds].reduce(dropActivitiesForStream, state)
       const unreadCounts = Object.fromEntries(
@@ -2074,7 +1753,6 @@ export function registerWorkspaceSocketHandlers(
         old ? { ...old, docs: old.docs.filter((item) => !movedIds.has(item.id)) } : old
       )
       await pruneUnreadableStreams((s) => movedIds.has(s.id))
-      // The cached bootstrap observers do not fetch; ask the SyncEngine to reload through its canonical owner.
       refs.refreshWorkspace()
       void queryClient.invalidateQueries({ queryKey: docKeys.list(workspaceId) })
       return
@@ -2086,7 +1764,6 @@ export function registerWorkspaceSocketHandlers(
   const handleStreamMemberRemoved = async (payload: { workspaceId: string; streamId: string; memberId: string }) => {
     if (payload.workspaceId !== workspaceId) return
 
-    // Update stream bootstrap members list (humans) and botMemberIds (bots)
     queryClient.setQueryData(streamKeys.bootstrap(workspaceId, payload.streamId), (old: unknown) => {
       if (!old || typeof old !== "object") return old
       const bootstrap = old as { members?: StreamMember[]; botMemberIds?: string[] }
@@ -2113,8 +1790,6 @@ export function registerWorkspaceSocketHandlers(
       return changed ? next : old
     })
 
-    // If the removed member is the current user, remove from streamMemberships
-    // and remove private streams from sidebar (no longer visible)
     const old = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
     if (!old) return
     const currentUser = refs.getCurrentUser()
@@ -2122,7 +1797,6 @@ export function registerWorkspaceSocketHandlers(
     if (!currentMember || payload.memberId !== currentMember.id) return
 
     const removedStream = old.streams?.find((s) => s.id === payload.streamId)
-    // Threads carry no access of their own (INV-62): leaving one revokes nothing.
     const shouldRemoveFromSidebar = removedStream?.visibility === "private" && removedStream.type !== StreamTypes.THREAD
     queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (current) =>
       current
@@ -2135,17 +1809,13 @@ export function registerWorkspaceSocketHandlers(
 
     await Promise.all([
       db.streamMemberships.delete(`${workspaceId}:${payload.streamId}`),
-      // Threads carry no access of their own (INV-62): a private root's revocation takes them along.
       ...(shouldRemoveFromSidebar
         ? [pruneUnreadableStreams((s) => s.id === payload.streamId || s.rootStreamId === payload.streamId)]
         : []),
-      // The cards this stream contributed are unreadable now — drop them
-      // rather than leave them rendering off the cache.
       ...(shouldRemoveFromSidebar ? [removeBoardConversationsForStream(workspaceId, payload.streamId)] : []),
     ])
   }
 
-  // Handle user preferences updated (from other sessions of the same user)
   const handleUserPreferencesUpdated = async (payload: UserPreferencesUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -2165,13 +1835,9 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle sidebar config updated (from other sessions of the same user)
   const handleSidebarConfigUpdated = async (payload: SidebarConfigUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
-    // Normalize at the write boundary so an event from a not-yet-upgraded
-    // backend (missing quickLinks) can't seed an incomplete document into the
-    // query cache / IDB for any reader that bypasses useSidebarConfig.
     const config = normalizeSidebarConfig(payload.sidebarConfig)
 
     queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
@@ -2179,7 +1845,6 @@ export function registerWorkspaceSocketHandlers(
       return { ...old, sidebarConfig: config }
     })
 
-    // Write to IDB so the IDB-backed sidebar store hook reacts immediately.
     await db.sidebarConfigs.put({
       id: workspaceId,
       workspaceId,
@@ -2188,14 +1853,9 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle workspace settings updated (an admin changed the workspace default
-  // schedule). Workspace-scoped, so every member receives it. Lives only in the
-  // bootstrap query cache — no IDB table — matching how it's read.
   const handleWorkspaceSettingsUpdated = (payload: WorkspaceSettingsUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
-    // Invalidate (forcing a refetch) when the bootstrap isn't cached yet so the
-    // event isn't dropped if it lands before the bootstrap fetch settles (INV-53).
     updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({ ...old, workspaceSettings: payload.settings }))
   }
 
@@ -2214,12 +1874,6 @@ export function registerWorkspaceSocketHandlers(
     await applyOtherWorkspace(queryClient, workspaceId, payload.otherWorkspace)
   }
 
-  // Handle feature flags updated (a platform admin toggled a flag from the
-  // backoffice). Two scope-routed events, each patching only its own raw layer
-  // and leaving the other intact; the hook re-resolves (INV-53 via the guard).
-  // The patched layers are also written back to the persisted metadata row so a
-  // warm restart before the next bootstrap repaints the live value, not a stale
-  // one — the whole point of persisting layers is first-render correctness.
   const patchFeatureFlagLayers = async (nextLayers: (old: WorkspaceBootstrap) => FeatureFlagLayers) => {
     const patched = updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({
       ...old,
@@ -2283,14 +1937,6 @@ export function registerWorkspaceSocketHandlers(
     await db.actorCopies.put({ ...payload.actorCopy, _cachedAt: Date.now() })
   }
 
-  // An admin committed a persona (built-in agent) config override. Workspace-
-  // scoped — every member inherits the built-in — carrying the resolved light
-  // persona so display-name/avatar caches update without a refetch. The light
-  // payload lacks systemPrompt/tools/etc., so merge its fields onto the existing
-  // rows rather than replacing them: the timeline reads name/avatar from
-  // `db.personas` via `useWorkspacePersonas`, and the bootstrap cache keeps the
-  // list in sync for the next seed. The editor's own config query is refetched
-  // so a concurrent admin's change is reflected.
   const handleAgentConfigUpdated = async (payload: {
     workspaceId: string
     agentId: string
@@ -2299,14 +1945,7 @@ export function registerWorkspaceSocketHandlers(
     if (payload.workspaceId !== workspaceId) return
 
     const { id, slug, name, description, avatarEmoji, avatarUrl, model, status } = payload.persona
-    // status rides along so an archive/unarchive flips the cached row — the
-    // store-backed companion roster filters on it without a refetch.
     const patch = { slug, name, description, avatarEmoji, avatarUrl, model, status }
-    // A fork broadcasts a NEW custom/personal row that no existing row covers —
-    // upsert it so the roster and actor rendering reflect it live (the list
-    // payload lacks the full row, so synthesize the non-display fields; a
-    // bootstrap resync fills them in). A personal (`kind: "personal"`) row is
-    // workspace-scoped and owned; only its owner ever receives the broadcast.
     const synthesized = cachedPersonaFromListItem(payload.persona, workspaceId)
     updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => {
       const personas = old.personas ?? []
@@ -2315,7 +1954,6 @@ export function registerWorkspaceSocketHandlers(
       }
       return { ...old, personas: [...personas, synthesized] }
     })
-    // Upsert into IDB: update the display fields if present, else insert the synthesized row.
     const existing = await db.personas.get([workspaceId, id])
     if (existing) await db.personas.update([workspaceId, id], { ...patch, _cachedAt: Date.now() })
     else await db.personas.put(synthesized)
@@ -2324,19 +1962,10 @@ export function registerWorkspaceSocketHandlers(
     queryClient.invalidateQueries({ queryKey: personaKeys.list(workspaceId) })
   }
 
-  // Handle activity created (mentions, notification-level activities, reactions, self rows)
   const handleActivityCreated = (payload: ActivityCreatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
 
     const a = payload.activity
-    // Route focus alone cannot dismiss an activity: the viewer may be detached
-    // above the tail or have the timeline covered. Hold the row until a concrete
-    // viewport frontier produces the coupled read commit.
-    // The held set is the source of truth (D3/D4): upsert the row by its stable
-    // id so a replayed event (sync-log catch-up, INV-53) updates in place rather
-    // than duplicating; the derived counts follow. Self rows are skipped inside
-    // upsertActivity. The badge derives from the held rows, never a separately
-    // maintained number.
     const held: Activity = {
       id: a.id,
       workspaceId: payload.workspaceId,
@@ -2354,18 +1983,9 @@ export function registerWorkspaceSocketHandlers(
     }
     commitCounter((state) => upsertActivity(state, held), a.streamId)
 
-    // Invalidate activity feed so it refetches when the page is mounted
-    // (coalesced to one invalidation at flush during catch-up).
     invalidateActivityFeed(true)
   }
 
-  // Cross-device activity-read propagation: rows flipped to read in another
-  // session (per-row click, stream open, mark-all). Drop by id — idempotent
-  // with this device's own optimistic mutations — and always invalidate the
-  // feed: a mounted feed page can show rows the 200-cap held set doesn't.
-  // Push banners dismiss per distinct stream only when the server populated
-  // streamIds (stream/all scope); per-row reads carry none so a grouped
-  // banner representing sibling unread rows stays.
   const handleActivityRead = (payload: ActivityReadPayload) => {
     if (payload.workspaceId !== workspaceId) return
     if (payload.activityIds.length === 0) return
@@ -2376,37 +1996,16 @@ export function registerWorkspaceSocketHandlers(
     for (const streamId of new Set(payload.streamIds)) postClearNotifications(workspaceId, streamId)
   }
 
-  // GAM memo extraction: surface new memos in the memory explorer without a
-  // manual refresh. memo:created is routed to the memo's source root (or its
-  // owner, for a user-scoped memo) — never workspace-wide — but registration
-  // is per event type on the one workspace socket/gate, so a room-delivered
-  // event and its catch-up replay both land here. Registering per stream would
-  // only duplicate the invalidation. The in-situ timeline row rides the
-  // separate stream:memos_captured event (stream-sync).
   const handleMemoCreated = (payload: { workspaceId: string; memoId: string }) => {
     if (payload.workspaceId !== workspaceId) return
     queryClient.invalidateQueries({ queryKey: memoKeys.searches(workspaceId) })
   }
 
-  // Invitation lifecycle (sent / accepted / revoked / link-created /
-  // link-claimed): heal the settings → users invitation list for every admin,
-  // not just the one who performed the mutation. The five events are
-  // permission-scoped to members:write holders (delivery-groups.ts) — logged and
-  // emitted to that group only — so registering here both updates an open list
-  // live and replays through the sync catch-up cursor on reconnect, the same
-  // query a viewer's own send/revoke/resend mutation already invalidates. Every
-  // payload carries workspaceId; the differing per-event fields are unused since
-  // we only invalidate.
   const handleInvitationChanged = (payload: { workspaceId: string }) => {
     if (payload.workspaceId !== workspaceId) return
     queryClient.invalidateQueries({ queryKey: invitationKeys.list(workspaceId) })
   }
 
-  // Shared write path for attachment-state socket events (transcoded,
-  // thumbnailed, upload status): apply `transform` to the matching attachment
-  // summary in the message's cached `attachments` array, in both IDB and the
-  // live bootstrap query. Falls back to an active-bootstrap invalidation when
-  // the event row isn't cached yet.
   const patchCachedMessageAttachment = async (
     streamId: string,
     messageId: string,
@@ -2420,7 +2019,6 @@ export function registerWorkspaceSocketHandlers(
       return { ...p, attachments: updatedAttachments }
     }
 
-    // The message row may still be waiting in a background stream's write window.
     const pending = liveBatch()?.settle(streamId)
     if (pending) await pending
     if (!(await updateMessageEvent(workspaceId, streamId, messageId, updatePayload))) {
@@ -2445,7 +2043,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Handle attachment transcoded (video processing completed or failed)
   const handleAttachmentTranscoded = async (payload: {
     workspaceId: string
     attachmentId: string
@@ -2461,9 +2058,6 @@ export function registerWorkspaceSocketHandlers(
     }))
   }
 
-  // Image thumbnail ready — patch the attachment's intrinsic dimensions into
-  // cached message events so the inline image box reserves the right size even
-  // when the message was sent before the thumbnail worker finished.
   const handleAttachmentThumbnailed = async (payload: {
     workspaceId: string
     attachmentId: string
@@ -2481,7 +2075,6 @@ export function registerWorkspaceSocketHandlers(
     }))
   }
 
-  // Audio processing settled — the card turns playable and picks up its waveform and duration.
   const handleAttachmentAudioProcessed = async (payload: {
     workspaceId: string
     attachmentId: string
@@ -2497,11 +2090,6 @@ export function registerWorkspaceSocketHandlers(
     }))
   }
 
-  // Reserved upload state changed (settled clean/blocked, failed, abandoned) —
-  // a message binds an attachment while its bytes are still uploading and the
-  // stored content is never revisited, so this event is what flips an
-  // already-rendered timeline chip. Settled-safe state is encoded by REMOVING
-  // the pending markers, matching the summary wire shape (absence = safe).
   const handleAttachmentUploadStatusChanged = async (payload: {
     workspaceId: string
     attachmentId: string
@@ -2519,8 +2107,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Saved messages — write-through to IDB and invalidate TanStack caches so
-  // cross-device saves reflect on every open tab without a refresh.
   const handleSavedUpserted = async (payload: SavedUpsertedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     await persistSavedRows(workspaceId, [payload.saved])
@@ -2537,8 +2123,6 @@ export function registerWorkspaceSocketHandlers(
     queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "archived") })
   }
 
-  // Board hide/mute changed on another device — patch the exclusion store so the
-  // reactive board re-filters with no refetch.
   const handleBoardHideChanged = async (payload: BoardConversationHideChangedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     if (payload.active)
@@ -2555,7 +2139,6 @@ export function registerWorkspaceSocketHandlers(
   const handleStreamConnectionUpdated = async (payload: StreamConnectionUpdatedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     await putStreamConnection(workspaceId, payload.connection)
-    // The bootstrap's connectedWorkspaces names the channel's partners in its header and mention picker.
     void queryClient.invalidateQueries({
       queryKey: streamKeys.bootstrap(workspaceId, payload.connection.streamId),
       refetchType: "all",
@@ -2564,32 +2147,17 @@ export function registerWorkspaceSocketHandlers(
 
   const handleSavedReminderFired = async (payload: SavedReminderFiredPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    // Update the cached row so the badge flips to "reminded" immediately. The
-    // persistent surface is the Activity feed (backend emits `activity:created`
-    // for the saved_reminder row) — we deliberately don't pop a toast here so
-    // there's one canonical notification path.
     await persistSavedRows(workspaceId, [payload.saved])
     queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "saved") })
   }
 
-  // Saved suggestions — pull-only pile. Any upsert (new suggestion, accept, or
-  // dismiss elsewhere) just invalidates the suggested list; the query refetches
-  // the authoritative page. No IDB: suggestions are low-volume and never the
-  // offline-critical surface.
   const handleSavedSuggestionUpserted = (payload: SavedSuggestionUpsertedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     queryClient.invalidateQueries({ queryKey: savedSuggestionKeys.list(workspaceId, "suggested") })
   }
 
-  // Scheduled messages — write-through to IDB and invalidate TanStack lists
-  // so the To send / Sent tabs and the per-stream composer popover reflect
-  // cross-tab and cross-device state without a refresh.
   const handleScheduledUpserted = async (payload: ScheduledMessageUpsertedPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    // If the row carries a clientMessageId, sweep any optimistic placeholder
-    // sharing that key — the operation queue's `replaceLocalScheduledRow`
-    // already does this when the POST returns, but a socket event can race
-    // ahead of the executor and we don't want both rows visible briefly.
     const cmid = payload.scheduled.clientMessageId
     if (cmid) {
       const stale = await db.scheduledMessages
@@ -2607,9 +2175,6 @@ export function registerWorkspaceSocketHandlers(
 
   const handleScheduledSent = async (payload: ScheduledMessageSentPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    // Persist the (now status='sent') row so the Sent tab picks it up; the
-    // live message itself has already been broadcast through the standard
-    // message:created path so the in-stream timeline updates separately.
     await persistScheduledRows([payload.scheduled])
     queryClient.invalidateQueries({ queryKey: scheduledKeys.all })
     queryClient.invalidateQueries({ queryKey: unsharedReferenceKeys.list(workspaceId) })
@@ -2636,8 +2201,6 @@ export function registerWorkspaceSocketHandlers(
     await changeCachedCustomEmojis(queryClient, workspaceId, { removedIds: [payload.emojiId] })
   }
 
-  // Labels — every label is owner-scoped, so these arrive only in the owning
-  // actor's user room. The receiving client just writes the row.
   const handleLabelUpserted = async (payload: LabelUpsertedPayload) => {
     if (payload.workspaceId !== workspaceId) return
     const { label } = payload
@@ -2662,9 +2225,6 @@ export function registerWorkspaceSocketHandlers(
     updateBootstrapOrInvalidate(queryClient, workspaceId, (old) => ({
       ...old,
       labels: (old.labels ?? []).filter((l) => l.id !== labelId),
-      // Backend archive drops assignments in the same transaction without
-      // per-row unassign events (see label service) — mirror that here so a
-      // deleted label's chips disappear immediately.
       labelAssignments: (old.labelAssignments ?? []).filter((a) => a.labelId !== labelId),
     }))
 
@@ -2677,9 +2237,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Assignments are owner-scoped — they reach only the applying actor's user
-  // room. Generic over resourceType: the
-  // handler never special-cases what kind of resource was labeled.
   const sameAssignment = (
     a: { labelId: string; resourceType: string; resourceId: string; userId: string },
     b: { labelId: string; resourceType: string; resourceId: string; userId: string }
@@ -2721,10 +2278,6 @@ export function registerWorkspaceSocketHandlers(
     await db.labelAssignments.delete(assignmentId(workspaceId, resourceType, resourceId, labelId, userId))
   }
 
-  // Drafts (Stage 3) — user-scoped, so these arrive only in the author's own
-  // room. Apply is drift-aware (splits locally on a collision with unpushed
-  // edits); see draft-sync.ts. The store layer (IDB + draft-store cache), not
-  // the TanStack workspace bootstrap, is the draft read model.
   const handleDraftUpserted = async (payload: DraftUpsertedPayload) => {
     await applyDraftUpserted(payload, workspaceId)
   }
@@ -2733,17 +2286,6 @@ export function registerWorkspaceSocketHandlers(
     await applyDraftDeleted(payload, workspaceId)
   }
 
-  // Conversation events feed the board's IDB store, the board's read authority
-  // (it reads reactively from it, like the timeline reads `events`). The
-  // created/updated events carry the conversation aggregate for every touched
-  // conversation, so merging them re-sorts the board in place on
-  // `lastActivityAt` without a refetch — the live half of the board's rails.
-  // A card we don't have cached can't be rendered from the aggregate alone (the
-  // message bodies aren't in the event), so refresh the board head to hydrate it.
-  // Mark every matching board-list query stale (so a closed board refetches on
-  // reopen) but only refetch the ones with active observers now. The viewer's own
-  // sends are already reflected optimistically, and reconcile when their echo
-  // merges here.
   const handleConversationUpserted = async (payload: {
     workspaceId: string
     conversation: ConversationWithStaleness
@@ -2761,17 +2303,8 @@ export function registerWorkspaceSocketHandlers(
         queryKey: [...conversationKeys.all, "workspaceList", workspaceId],
         refetchType: "active",
       })
-      // A post fetched by id (deep link, search, in-stream list, past the board
-      // cursor) has no IDB row, so the merge above reached nothing and the
-      // panel would sit on its 60s-stale copy — the settling mark would never
-      // appear or fade. Patch the by-id cache in place when it holds the row
-      // (no refetch, panel stays live); otherwise mark it stale.
       const boardPostKey = conversationKeys.boardPost(workspaceId, payload.conversation.id)
       const cached = queryClient.getQueryData<BoardPost>(boardPostKey)
-      // A patched post must stay internally consistent, like
-      // mergeBoardConversation: prune rendered rows to the new membership, and
-      // if the OPENER left the membership the post's shape can't be patched —
-      // refetch instead of rendering a non-member opening.
       const memberIds =
         cached && new Set([...payload.conversation.messageIds, ...payload.conversation.secondaryMessageIds])
       if (cached && memberIds && (!cached.openingMessage || memberIds.has(cached.openingMessage.id))) {
@@ -2791,15 +2324,6 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // A conversation can span its root + the root's threads (one root).
-  // When a reply lands in a stream the card's snapshot
-  // didn't list (a convert-to-thread, or a cross-stream continuation), record
-  // that stream on the board row so the card subscribes to its rail and draws the
-  // member live — no board refetch. The aggregate `conversation:updated` re-sorts
-  // the card; this only widens its stream set.
-  // Incoming DM call ring (user-scoped: lands in the account's user room, so it
-  // reaches every device this user has open). One attempt id = one ring across
-  // devices; the store drops a ring already past its deadline (stale replay).
   const handleCallInvitationCreated = (payload: {
     workspaceId: string
     attemptId: string
@@ -2822,17 +2346,11 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  // Ring settled anywhere (accept on another device, decline, cancel, expire) →
-  // drop the overlay on this device too.
   const handleCallInvitationSettled = (payload: { workspaceId: string; attemptId: string }) => {
     if (payload.workspaceId !== workspaceId) return
     settleIncomingCall(payload.attemptId)
   }
 
-  // Live-call presence for the sidebar dot (roadmap 1.4). These reach the
-  // workspace room (public channels) or the viewer's user room (private/DM),
-  // which the sidebar renders from even when the stream room isn't joined. Calls
-  // live only on non-thread roots today, so rootStreamId equals streamId.
   const handleCallStarted = (payload: {
     workspaceId: string
     streamId: string
@@ -2946,8 +2464,6 @@ export function registerWorkspaceSocketHandlers(
 
   return () => {
     abortController.abort()
-    // Do NOT leave workspace room here. Multiple hooks perform ws joins and Socket.io
-    // rooms are not reference-counted; one leave can drop member-scoped delivery.
     socket.off("stream:created", handleStreamCreated)
     socket.off("stream:updated", handleStreamUpdated)
     socket.off("stream:archived", handleStreamArchived)
@@ -3030,29 +2546,6 @@ export function registerWorkspaceSocketHandlers(
   }
 }
 
-/**
- * Shred a WorkspaceBootstrap response into individual IDB tables.
- *
- * For workspace-scoped entities (streams, users, memberships, etc.), this
- * is a REPLACE: entities not in the bootstrap snapshot are deleted if they
- * were written before this bootstrap (`_cachedAt < now`). Entities written
- * concurrently by socket handlers (`_cachedAt >= now`) are preserved.
- *
- * This prevents stale data from accumulating across environments or DB resets.
- */
-/**
- * Upsert a stream row into IDB. Partial-merges onto an existing row so the
- * socket payload doesn't clobber fields it never carries (lastMessagePreview,
- * membership). When no row exists — an archived root swept before it was
- * unarchived live — a fully-mapped row is put instead, so a live
- * archive/unarchive can't silently drop the local row (INV-11: no silent loss).
- */
-/**
- * Whether a cached stream above `stream` along `parentStreamId` is archived.
- * Reads the whole workspace's stream rows once (one indexed query) rather than
- * one `get` per hop. A missing link resolves as not archived: the server sent
- * the unarchive, so absent contrary evidence the release is applied.
- */
 async function hasArchivedAncestorInCache(workspaceId: string, stream: Stream): Promise<boolean> {
   if (!stream.parentStreamId) return false
   const rows = await db.streams.where("workspaceId").equals(workspaceId).toArray()
@@ -3060,10 +2553,6 @@ async function hasArchivedAncestorInCache(workspaceId: string, stream: Stream): 
   return findArchivedAncestor(stream, (id) => byId.get(id)).sealedBy !== null
 }
 
-/**
- * Merge a stream change into every cache that holds the stream, by revision. `incoming` may derive the change from
- * the cached row, for a change that depends on the stream's type.
- */
 async function mergeIntoStreamCaches(
   queryClient: QueryClient,
   workspaceId: string,
@@ -3104,14 +2593,9 @@ async function mergeIntoStreamCaches(
 export interface MovedDocSubtree {
   doc: Stream
   movedStreamIds: string[]
-  /** The companion every moved thread takes; absent when only the doc itself is known to have moved. */
   threadCompanion?: { companionMode: CompanionMode; companionPersonaId: string | null }
 }
 
-/**
- * Re-home a moved doc and its subtree in every stream cache: the doc takes the server's row, the streams below it the
- * new root's access settings. Idempotent, so the mover's own response and the later socket event apply alike.
- */
 export async function applyDocMove(
   queryClient: QueryClient,
   workspaceId: string,
@@ -3158,25 +2642,11 @@ function dedupeById<T extends { id: string }>(rows: T[]): T[] {
   return Array.from(byId(rows).values())
 }
 
-/**
- * Map slim archived-root `Stream` rows (bootstrap.archivedStreams — no preview
- * or membership joins) to `CachedStream` rows, merging onto any existing row so
- * a live-archived row's `lastMessagePreview`/membership/`contextBag` survive a
- * reload's bootstrap apply. When no local row exists, the result is just the
- * plain stream fields stamped with `_cachedAt`.
- */
 export interface AppliedWorkspaceBootstrap {
   bootstrap: WorkspaceBootstrap
-  /** True when the apply wrote at least one row (or singleton) to IDB. */
   anyChanged: boolean
 }
 
-// The top-level `WorkspaceBootstrap` fields the 14-table row diff DOES cover:
-// `anyChanged` already answers for them, and comparing them below would
-// re-introduce the deep walk this gate exists to avoid. That delegation is
-// sound only while every writer that mutates these rows in IDB also patches
-// the bootstrap query cache — an IDB-only writer would leave the query cache
-// permanently stale behind an anyChanged=false apply.
 type BootstrapRowCoveredField =
   | "workspace"
   | "users"
@@ -3224,17 +2694,10 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "otherWorkspaces",
 ] as const satisfies readonly BootstrapNonRowField[]
 
-// A new `WorkspaceBootstrap` field must be classified: either add it to
-// BootstrapRowCoveredField or list it above, or this assignment fails to compile.
 type UnclassifiedBootstrapField = Exclude<BootstrapNonRowField, (typeof BOOTSTRAP_NON_ROW_FIELDS)[number]>
 const _bootstrapFieldsExhaustive: UnclassifiedBootstrapField extends never ? true : false = true
 void _bootstrapFieldsExhaustive
 
-/**
- * Whether two bootstraps agree on every field the row diff cannot speak for.
- * `workspaceSettings` carries server-synthesized stamps like the preferences
- * row, so it compares under the same ignore set.
- */
 export function bootstrapNonRowFieldsEqual(a: WorkspaceBootstrap, b: WorkspaceBootstrap): boolean {
   return BOOTSTRAP_NON_ROW_FIELDS.every((field) =>
     field === "workspaceSettings"
@@ -3243,16 +2706,6 @@ export function bootstrapNonRowFieldsEqual(a: WorkspaceBootstrap, b: WorkspaceBo
   )
 }
 
-/**
- * The seed array for a table: the array the in-memory cache already holds when
- * the diff wrote nothing for that table, so the store can skip the `set` and
- * every downstream memo keeps its input identity (D11). The length guard covers
- * the one zero-write shape that still changes the list: a row the payload
- * dropped is merged away without any write, and the sweep's per-table deleted
- * count covers the case where a socket add and a sweep delete balance lengths.
- * A socket write landing between the merge and this seed still drifts the reused
- * array; that window is bounded by the next liveQuery emission.
- */
 function reuseIfUnchanged<T>(previous: T[] | undefined, merged: T[], writeCount: number, tableDeleted: number): T[] {
   return writeCount === 0 && tableDeleted === 0 && previous !== undefined && previous.length === merged.length
     ? previous
@@ -3318,25 +2771,12 @@ async function applyWorkspaceBootstrapOnce(
   const now = Date.now()
   const capture = getPerfCapture()
 
-  // Build membership lookup for O(1) access when merging onto streams
   const membershipByStream = new Map(bootstrap.streamMemberships.map((sm) => [sm.streamId, sm]))
 
-  // Effective sidebar config for the in-memory seed below. If a newer
-  // `sidebar_config:updated` landed during the fetch window we keep the local
-  // row (the IDB write is skipped) and must seed that value, not the older
-  // snapshot, so the in-memory cache doesn't briefly regress to the old preset.
   let effectiveSidebarConfig = bootstrap.sidebarConfig
 
-  // The merged (server ⊕ fresh-local) counter fields, assigned inside the
-  // transaction; seeded into the in-memory cache and returned so the query
-  // cache carries the same values as IDB.
   let effectiveUnread = mergeBootstrapUnreadFields(bootstrap, undefined, fetchStartedAt)
 
-  // The standalone read-frontier map the caller writes to the query cache and
-  // the in-memory seed rows — assigned inside the transaction so a frontier
-  // touched during the fetch window is preserved in ALL three surfaces (IDB,
-  // cache, seed) instead of regressing to the snapshot. `undefined` until the
-  // bootstrap carries a map; an omitted map leaves every surface untouched.
   let effectiveReadStateMap = bootstrap.streamReadState
   let seedReadStates: CachedStreamReadState[] | undefined
 
@@ -3386,8 +2826,6 @@ async function applyWorkspaceBootstrapOnce(
   let mergedLabels: CachedLabel[] = labelRows
   let mergedLabelAssignments: CachedLabelAssignment[] = labelAssignmentRows
 
-  // Per-table write counts, so the in-memory seed can hand back the array the
-  // cache already holds for every table that wrote nothing (D11).
   const writeCounts = {
     users: 0,
     streams: 0,
@@ -3401,16 +2839,6 @@ async function applyWorkspaceBootstrapOnce(
     labelAssignments: 0,
   }
 
-  // One transaction over every table so they commit together and each table's
-  // `useLiveQuery` fires once — one settle, not a per-table trickle. Parallel
-  // independent writes (the previous shape) commit a micro-transaction each, so
-  // the sidebar / badges / memberships re-render table-by-table; that is visible
-  // on a reconnect-collapse that lands here with no apply window held (and on a
-  // cold first connect). Mirrors applyReconnectBootstrapBatch. The conditional
-  // unread/prefs/sidebar writes are inlined (read→check→write stays atomic,
-  // INV-20) rather than nested transactions.
-  // Stale-entity deletes ride the same transaction as the upserts so a rename
-  // and an archive land in one commit, never as two visible states.
   let deletions = NO_TABLE_DELETIONS
   const stopTx = capture.time("bootstrap.tx")
   await db.transaction(
@@ -3476,10 +2904,6 @@ async function applyWorkspaceBootstrapOnce(
           }
           return existing ? mergeStreamByRevision(existing, incoming) : incoming
         }),
-        // Archived roots ship slim (no preview/membership) but must persist so
-        // every `useWorkspaceStreams` consumer (drafts, name resolution) keeps
-        // seeing them across a reload. Not added to the TanStack bootstrap
-        // `streams` cache — that list stays active-only.
         ...mapArchivedStreamRows(bootstrap.archivedStreams ?? [], existingByStreamId, now),
       ])
 
@@ -3493,7 +2917,6 @@ async function applyWorkspaceBootstrapOnce(
       const actorCopiesDiff = diffRows(byId(existingActorCopies), actorCopyRows)
       const labelsDiff = diffRows(byId(existingLabels), labelRows)
       const labelAssignmentsDiff = diffRows(byId(existingLabelAssignments), labelAssignmentRows)
-      // Meet Ariadne never un-happens: a snapshot fetched before the click must not clear it.
       metadataRow.onboardingStreamId ??= existingMetadata?.onboardingStreamId ?? null
       const metadataDiff = diffSingleton(existingMetadata, metadataRow)
       stopDiff()
@@ -3560,11 +2983,6 @@ async function applyWorkspaceBootstrapOnce(
         metadataDiff.write ? db.workspaceMetadata.put(metadataRow) : Promise.resolve(),
       ])
 
-      // Per-stream merge with concurrent socket writes (INV-20): the server
-      // snapshot wins except for streams whose local counter state was touched
-      // during the fetch window. The previous row-level `_cachedAt` skip let
-      // one busy stream veto the whole server snapshot, so a drifted local
-      // count never healed.
       const existingUnread = await db.unreadState.get(workspaceId)
       effectiveUnread = mergeBootstrapUnreadFields(bootstrap, existingUnread, fetchStartedAt)
       const unreadRow = { id: workspaceId, workspaceId, ...effectiveUnread, _cachedAt: now }
@@ -3576,17 +2994,6 @@ async function applyWorkspaceBootstrapOnce(
         rowsSkipped += 1
       }
 
-      // Standalone read frontier (read cutover), same per-stream freshness rule
-      // as the counter triple above: the server snapshot wins except for
-      // streams whose local row was touched during the fetch window (a live
-      // read/read_set/read_messages/read_all or an optimistic mutation stamped
-      // its `_cachedAt`). Restoring the snapshot there could regress a frontier
-      // the snapshot predates — INCLUDING an explicit unread, a sanctioned
-      // downward move no max(sequence) rule can represent, so freshness (not
-      // sequence) decides. The map enumerates member streams only; rows it
-      // omits (nonmember thread lazy state) are never touched here — upsert,
-      // no sweep. Absent map (pre-cutover payload) → no write at all; frontier
-      // readers fall back to the membership mirror.
       if (bootstrap.streamReadState !== undefined) {
         const existingRows = await db.streamReadState.where("workspaceId").equals(workspaceId).toArray()
         const existingByStreamId = new Map(existingRows.map((row) => [row.streamId, row]))
@@ -3599,9 +3006,6 @@ async function applyWorkspaceBootstrapOnce(
             local &&
             effectiveFreshness(workspaceId, "streamReadState", local.id, local._cachedAt) >= fetchStartedAt
           ) {
-            // Touched during the fetch window: preserve the local cache+IDB row
-            // exactly, and carry its frontier into the returned map so the
-            // query cache the caller writes doesn't regress either.
             effectiveReadStateMap[streamId] = toStreamReadFrontier(local)
             continue
           }
@@ -3660,9 +3064,6 @@ async function applyWorkspaceBootstrapOnce(
         effectiveSidebarConfig = existingSidebar.config
       }
 
-      // Rows absent from the bootstrap and written before the fetch started
-      // are stale; rows socket handlers wrote during the fetch survive. With
-      // no fetchStartedAt nothing is swept.
       if (fetchStartedAt !== undefined) {
         const stopCleanup = capture.time("bootstrap.cleanup")
         deletions = await cleanupStaleEntities(workspaceId, bootstrap, fetchStartedAt, db)
@@ -3677,9 +3078,6 @@ async function applyWorkspaceBootstrapOnce(
 
   if (getAccountGeneration() !== account.generation) return { anyChanged: rowsWritten > 0, bootstrap }
 
-  // Populate in-memory cache so useLiveQuery hooks return real data on first
-  // synchronous render (the default value). Without this, every component sees
-  // empty arrays for one render cycle until the async IDB read resolves.
   const stopSeed = capture.time("bootstrap.seed")
   const anyChanged = rowsWritten > 0 || deletions.total > 0
   const previousTables = getCachedWorkspaceTables(workspaceId)
@@ -3688,9 +3086,6 @@ async function applyWorkspaceBootstrapOnce(
     {
       workspace: mergedWorkspace,
       users: reuseIfUnchanged(previousTables.users, mergedUsers, writeCounts.users, deletions.users),
-      // Archived roots must be in the synchronous seed too, or the first paint
-      // can't tell a stream is archived until the IDB read resolves — a
-      // one-frame flash of archived-root drafts (INV-21-adjacent).
       streams: reuseIfUnchanged(previousTables.streams, mergedStreams, writeCounts.streams, deletions.streams),
       memberships: reuseIfUnchanged(
         previousTables.memberships,
@@ -3698,10 +3093,6 @@ async function applyWorkspaceBootstrapOnce(
         writeCounts.memberships,
         deletions.memberships
       ),
-      // An omitted map leaves the in-memory rows in place (nothing was written);
-      // a present map seeds IDB's effective contents — server rows plus every
-      // local row the member-only map omits (nonmember thread lazy state) and
-      // every frontier preserved as touched during the fetch window.
       readStates:
         seedReadStates &&
         reuseIfUnchanged(previousTables.readStates, seedReadStates, writeCounts.readStates, deletions.readStates),
@@ -3757,15 +3148,9 @@ async function applyWorkspaceBootstrapOnce(
   stopSeed()
   if (anyChanged) capture.mark("bootstrap.storePublish", 1)
 
-  // Seed the sidebar agent-activity store so a session already running on cold
-  // load paints its stream row without waiting for a live event.
   seedAgentActivity(workspaceId, bootstrap.activeAgentSessions ?? [])
-  // Same for the sidebar live-call dot (roadmap 1.4).
   seedActiveCalls(workspaceId, bootstrap.activeCalls ?? [])
 
-  // The caller writes the returned bootstrap to the query cache — reflect the
-  // merged counter fields and the preserved frontiers so cache and IDB never
-  // disagree on unread state.
   return {
     anyChanged,
     bootstrap: {
@@ -3831,9 +3216,6 @@ export async function applyReconnectBootstrapBatch(
 
   const membershipByStream = new Map(finalBootstrap.streamMemberships.map((sm) => [sm.streamId, sm]))
 
-  // See applyWorkspaceBootstrap: preserve a sidebar config written by a
-  // `sidebar_config:updated` event during the fetch window rather than seeding
-  // (and returning) the older snapshot.
   let effectiveSidebarConfig = finalBootstrap.sidebarConfig
 
   const workspaceRow = { ...finalBootstrap.workspace, _cachedAt: now }
@@ -3846,15 +3228,11 @@ export async function applyReconnectBootstrapBatch(
       return {
         ...stream,
         notificationLevel: membership?.notificationLevel,
-        // Preserve fields workspace-bootstrap doesn't carry but
-        // stream-bootstrap mirrors locally (`contextBag` is the
-        // canonical example — see `applyStreamBootstrap`).
         contextBag: local?.contextBag,
         connectedWorkspaceIds: local?.connectedWorkspaceIds,
         _cachedAt: now,
       }
     }),
-    // Persist archived roots on reconnect too (mirrors applyWorkspaceBootstrap).
     ...mapArchivedStreamRows(finalBootstrap.archivedStreams ?? [], localStreamById, now),
   ])
   const membershipRows = finalBootstrap.streamMemberships.map((membership) => ({
@@ -4000,7 +3378,6 @@ export async function applyReconnectBootstrapBatch(
       const labelsDiff = diffRows(byId(existingLabels), labelRows)
       const labelAssignmentsDiff = diffRows(byId(existingLabelAssignments), labelAssignmentRows)
       const unreadDiff = diffSingleton(existingUnread, unreadRow)
-      // Meet Ariadne never un-happens: a snapshot fetched before the click must not clear it.
       metadataRow.onboardingStreamId ??= existingMetadata?.onboardingStreamId ?? null
       const metadataDiff = diffSingleton(existingMetadata, metadataRow)
       stopDiff()
@@ -4110,9 +3487,6 @@ export async function applyReconnectBootstrapBatch(
       }
 
       for (const [streamId, bootstrap] of streamBootstraps) {
-        // Carry the fetch window so a per-stream envelope's stale `readState`
-        // never clobbers a frontier touched during the reconnect (same rule
-        // the workspace map merge above applies).
         await applyStreamBootstrapInCurrentTransaction(workspaceId, streamId, bootstrap, now, fetchStartedAt, account)
       }
 
@@ -4153,9 +3527,6 @@ export async function applyReconnectBootstrapBatch(
     total: swept.total + terminalCount,
   }
 
-  // Per-stream bootstraps and terminal deletes write `db.streams` inside the
-  // same transaction without going through the workspace diff, so either one
-  // means the cached arrays can no longer be assumed current.
   const anyChanged = rowsWritten > 0 || streamBootstraps.size > 0 || deletions.total > 0
   const stopSeed = capture.time("bootstrap.seed")
   const previousTables = getCachedWorkspaceTables(workspaceId)
@@ -4171,9 +3542,6 @@ export async function applyReconnectBootstrapBatch(
     {
       workspace: mergedWorkspace,
       users: reuseIfUnchanged(previousTables.users, mergedUsers, writeCounts.users, deletions.users),
-      // Archived roots ride the seed (mirrors applyWorkspaceBootstrap) so the
-      // first paint after reconnect knows they're archived (no draft flash) —
-      // they are already deduped into the merged streams list.
       streams: reuseIfUnchanged(previousTables.streams, mergedStreams, writeCounts.streams, deletions.streams),
       memberships: reuseIfUnchanged(
         previousTables.memberships,
@@ -4181,11 +3549,6 @@ export async function applyReconnectBootstrapBatch(
         writeCounts.memberships,
         deletions.memberships
       ),
-      // A present map seeds IDB's effective contents: the merged map's rows win
-      // per stream, but local rows the member-only map omits (nonmember thread
-      // lazy state) stay seeded — the apply upserts, it never sweeps. Terminal
-      // streams' rows are bulkDeleted in this same transaction, so they must not
-      // be re-seeded from the pre-transaction snapshot.
       readStates:
         seedReadStates &&
         reuseIfUnchanged(previousTables.readStates, seedReadStates, writeCounts.readStates, deletions.readStates),
@@ -4249,36 +3612,22 @@ export async function applyReconnectBootstrapBatch(
   stopSeed()
   if (anyChanged) capture.mark("bootstrap.storePublish", 1)
 
-  // The returned bootstrap is written to the bootstrap query cache by the
-  // caller; reflect the preserved local config so it doesn't carry the stale
-  // snapshot value.
   finalBootstrap.sidebarConfig = effectiveSidebarConfig
-  // ...and the revision-merged stream rows, so a stale snapshot can't roll the
-  // query cache back past a newer title or count IDB kept.
   const mergedStreamById = byId(mergedStreams)
   finalBootstrap.streams = finalBootstrap.streams.map((stream) => {
     const merged = mergedStreamById.get(stream.id)
     return merged ? { ...merged, lastMessagePreview: stream.lastMessagePreview } : stream
   })
 
-  // Re-seed the sidebar agent-activity store with the reconnect's running set —
-  // the authority that drops any entry whose end signal was missed (INV-53).
   seedAgentActivity(workspaceId, finalBootstrap.activeAgentSessions ?? [])
   for (const bootstrap of streamBootstraps.values()) {
     reconcileAgentActivityFromStreamEvents(workspaceId, agentActivityStreamContext(bootstrap.stream), bootstrap.events)
   }
-  // Same authoritative re-seed for the sidebar live-call dot (INV-53).
   seedActiveCalls(workspaceId, finalBootstrap.activeCalls ?? [])
 
   return { workspaceBootstrap: finalBootstrap, streamBootstraps }
 }
 
-// Every keep-set below derives from the BOOTSTRAP PAYLOAD, never from the set of
-// rows the apply actually wrote: a row present in the
-// payload can be skipped and keep an old `_cachedAt` — narrowing these sets to
-// "the ids we wrote" would sweep exactly those rows. Presence in the payload is
-// the protection; `_cachedAt >= now` only shields rows the payload never
-// enumerated (concurrent socket writes during the fetch window).
 async function cleanupStaleEntities(
   workspaceId: string,
   bootstrap: WorkspaceBootstrap,
@@ -4286,9 +3635,6 @@ async function cleanupStaleEntities(
   database: ThreaDatabase = getActiveDb()
 ): Promise<TableDeletions> {
   const db = database
-  // Archived roots ride in bootstrap.archivedStreams (absent from .streams);
-  // keep them so the absence-sweep doesn't delete rows every consumer still
-  // needs (drafts hiding, name resolution) across a reload.
   const bootstrapStreamIds = new Set([
     ...bootstrap.streams.map((s) => s.id),
     ...(bootstrap.archivedStreams ?? []).map((s) => s.id),
@@ -4305,15 +3651,9 @@ async function cleanupStaleEntities(
     )
   )
 
-  // Derive the stream ids the absence-sweep will remove BEFORE deleting, then
-  // drop their slot rows too. Slots are keyed per stream, and the workspace
-  // bootstrap enumerates streams — not each stream's valid slot keys — so they
-  // can't ride the generic deleteStale (Amendment A4).
   const staleStreamIds = await staleEntityIds(db.streams, "workspaceId", workspaceId, bootstrapStreamIds, now)
   const staleUserIds = await staleEntityIds(db.workspaceUsers, "workspaceId", workspaceId, bootstrapUserIds, now)
   const stalePersonaIds = await staleEntityIds(db.personas, "workspaceId", workspaceId, bootstrapPersonaIds, now)
-  // A bootstrap from a server older than actor copies omits them; that is no
-  // authority to delete the copies a newer server already sent.
   const staleActorCopyIds = bootstrap.actorCopies
     ? await staleEntityIds(
         db.actorCopies,
@@ -4334,13 +3674,6 @@ async function cleanupStaleEntities(
         ? db.workspaceUsers.bulkDelete(staleUserIds.map((userId) => [workspaceId, userId]))
         : Promise.resolve(),
       deleteStale(db.streamMemberships, "workspaceId", workspaceId, bootstrapMembershipIds, now),
-      // NO streamReadState sweep: the bootstrap map enumerates MEMBER streams
-      // only, so a row omitted from it is usually a nonmember thread's lazy
-      // frontier — not stale data. Neither an omitted map (old server / cached
-      // pre-cutover payload) nor a present one (explicit `{}` included) is a
-      // deletion authority over rows it never enumerated. Standalone rows are
-      // deleted only by explicit lifecycle cleanup: terminal-stream deletes in
-      // applyReconnectBootstrapBatch, stream removal, and account DB teardown.
       deleteStale(db.dmPeers, "workspaceId", workspaceId, bootstrapDmPeerIds, now),
       stalePersonaIds.length > 0
         ? db.personas.bulkDelete(stalePersonaIds.map((personaId) => [workspaceId, personaId]))

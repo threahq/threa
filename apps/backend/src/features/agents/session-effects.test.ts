@@ -18,8 +18,6 @@ describe("collectSessionEffects", () => {
     ])
   })
 
-  // "Switch me to dark — actually, put it back." Keeping only the first write
-  // would report light → dark while the stored value is light.
   test("spans the turn when the same thing is written twice", () => {
     expect(
       collectSessionEffects([
@@ -38,9 +36,6 @@ describe("collectSessionEffects", () => {
     ).toEqual([{ kind: "settings", target: "theme" }])
   })
 
-  // Three writes to the same key where the middle pair cancels: the session
-  // still went from light to system, and folding the drop into the loop would
-  // have erased the starting value before the third write merged.
   test("keeps the true starting value across an intermediate round-trip", () => {
     expect(
       collectSessionEffects([

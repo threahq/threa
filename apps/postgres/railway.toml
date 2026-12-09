@@ -1,7 +1,6 @@
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile.postgres"
-# Only rebuild when the Dockerfile itself changes, not on every push
 watchPatterns = ["Dockerfile.postgres"]
 
 [deploy]

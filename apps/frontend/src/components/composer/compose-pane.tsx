@@ -15,9 +15,7 @@ import type { JSONContent } from "@threahq/types"
 
 export interface ComposePane {
   id: string
-  /** The draft's pane is open: its composer renders there, and a bar holds its place here. */
   open: boolean
-  /** Where this composer renders while the pane is open, or null while another composer writes the draft. */
   slot: ComposeSlot | null
   close: () => void
   goTo: () => void
@@ -25,21 +23,17 @@ export interface ComposePane {
   sideHref: string | undefined
 }
 
-/** `draftKey`'s draft is open in a pane of its own: whatever hosts its composer keeps it mounted meanwhile. */
 export function useComposePaneOpen(draftKey: string): boolean {
   const { layout } = usePanel()
   return panelIdsOf(layout).includes(createComposePanelId(draftKey))
 }
 
-/** The draft keys open in panes of their own, for a host of several composers to keep each one mounted. */
 export function useComposePaneDraftKeys(): ReadonlySet<string> {
   const { layout } = usePanel()
-  // Keyed on the keys, not the layout, so a pane resized or switched leaves the hosts' callbacks alone.
   const keys = JSON.stringify(panelIdsOf(layout).flatMap((id) => parseComposeDraft(id) ?? []))
   return useMemo(() => new Set<string>(JSON.parse(keys)), [keys])
 }
 
-/** Links that open `draftKey`'s pane in focus or beside, where the page lays panes out and nothing covers them. */
 export function useComposePaneLinks(
   draftKey: string,
   offer: boolean
@@ -54,7 +48,6 @@ export function useComposePaneLinks(
   }
 }
 
-/** `draftKey`'s draft in a pane of its own (`compose:<draftKey>`), for the composer that owns the draft. */
 export function useComposePane(draftKey: string, { claim, offer }: { claim: boolean; offer: boolean }): ComposePane {
   const { closeTab, setCurrentPane } = usePanel()
   const paneLanding = usePaneFocusLanding()
@@ -71,12 +64,10 @@ export function useComposePane(draftKey: string, { claim, offer }: { claim: bool
   return { id, open, slot, close, goTo, ...useComposePaneLinks(draftKey, offer) }
 }
 
-/** Renders the composer into its draft's pane, reading pane state from there rather than from where it is mounted. */
 export function ComposePanePortal({ id, slot, children }: { id: string; slot: ComposeSlot; children: ReactNode }) {
   const { setCurrentPane } = usePanel()
   return createPortal(
     <PaneFocusContext.Provider value={slot.paneFocus}>
-      {/* Its events bubble through the pane it is mounted in, which claims them first; the draft's pane takes them back. */}
       <div
         className="flex min-h-0 flex-1 flex-col"
         onClickCapture={() => setCurrentPane(id)}
@@ -89,7 +80,6 @@ export function ComposePanePortal({ id, slot, children }: { id: string; slot: Co
   )
 }
 
-/** Holds the composer's place while its draft is open in a pane: one line of the draft, leading to it. */
 export function ComposingInPaneBar({
   draft,
   onGoTo,

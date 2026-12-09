@@ -12,7 +12,6 @@ const WS = "ws_1"
 const STREAM = "stream_root"
 const THREAD = "stream_thread"
 
-/** A stand-in for the real gallery chrome: this test is about the item SET. */
 function GalleryProbe({ isOpen, items }: { isOpen: boolean; items: { attachmentId: string }[] }) {
   return (
     <div data-testid="gallery" data-open={String(isOpen)}>
@@ -53,8 +52,6 @@ beforeEach(async () => {
 
 describe("StreamContextGallery — indexed", () => {
   it("opens on an indexed row whose message is outside the loaded event window", async () => {
-    // A thread's image, indexed under the root's tree scope — never present in
-    // `useStreamEvents(STREAM)`, so the derive path could not open it.
     await db.streamContextItems.put({
       key: "media:att_old:msg_old",
       workspaceId: WS,
@@ -82,8 +79,6 @@ describe("StreamContextGallery — indexed", () => {
   })
 
   it("stays on the derive path when the stream is sealed", async () => {
-    // No server index exists for an E2E stream, so its index rows must be ignored
-    // even when some are cached — the gallery derives from the loaded window.
     await db.streams.put({ id: STREAM, workspaceId: WS, rootStreamId: null, e2eEnabled: true } as never)
     await db.streamContextItems.put({
       key: "media:att_old:msg_old",

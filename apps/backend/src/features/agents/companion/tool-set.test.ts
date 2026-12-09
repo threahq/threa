@@ -16,13 +16,6 @@ function toolNames(config: Partial<ToolSetConfig>): string[] {
   return buildToolSet({ enabledTools: null, ...config }).map((tool) => tool.name)
 }
 
-/**
- * `update_user_settings` is available exactly when its deps were constructed —
- * there is no second condition inside `buildToolSet` to drift from the one in
- * `persona-agent`. These assert the seam: deps present → tool offered, deps
- * absent → tool does not exist, so the model is never told about a capability
- * it would only be refused.
- */
 describe("update_user_settings availability", () => {
   const settings = { updateSettings: async () => ({ before: preferences, after: preferences }) }
 

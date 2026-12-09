@@ -11,42 +11,16 @@ import { useWorkspaceStreams, useWorkspaceUsers, useWorkspaceDmPeers } from "@/s
 
 type ChipIcon = ComponentType<{ className?: string }>
 
-/**
- * Resolved state for an in-app stream/message chip. `resolved` carries a real
- * name (local cache or full-access backend resolve); `restricted` is a tiered
- * placeholder the viewer can't see past (cross-workspace / private / deleted);
- * `pending` means the backend resolve is in flight and the caller should fall
- * back to its cached label rather than flashing a placeholder (INV-21).
- *
- * `prefix` is the channel sigil (`#`): inline (mention-style) surfaces render it
- * as text in front of the bare name, matching a `#channel` mention; the pill
- * surface ignores it and shows the `icon` instead. `label` is always the bare
- * name (no sigil) so neither surface doubles the `#`.
- */
 export type InAppLinkChipState =
   | { status: "resolved"; icon: ChipIcon; label: string; prefix?: string }
   | { status: "restricted"; icon: ChipIcon; label: string }
   | { status: "pending" }
 
-/**
- * A message chip's author (`lead`) and location suffix (`tail`, e.g. " in
- * #channel" / " to Pierre"); `buildMessageChipLabel` joins them into the single
- * label string the inline chip renders and the link node serializes.
- */
 export interface ChipMessageParts {
   lead: string
   tail: string
 }
 
-/**
- * Split a resolved message link into author (`lead`) and location (`tail`) the
- * way the surrounding chat reads it: " to {recipient}" for a DM, " in #channel"
- * or " in {name}" otherwise. Full names on both sides (no viewer-relative "You"),
- * so the label is identical for every reader — it's also what gets serialized
- * back into the link's markdown. Returns null when the author couldn't be
- * resolved (e.g. a bot/persona author the backend doesn't name yet); the caller
- * then settles the fully-resolved chip on the generic "Message".
- */
 export function buildMessageChipParts(data: MessageLinkPreviewData): ChipMessageParts | null {
   const lead = data.authorName
   if (!lead) return null
@@ -60,20 +34,11 @@ export function buildMessageChipParts(data: MessageLinkPreviewData): ChipMessage
   return { lead, tail: "" }
 }
 
-/** The joined message label, for serialization and the pending fallback. */
 export function buildMessageChipLabel(data: MessageLinkPreviewData): string | null {
   const parts = buildMessageChipParts(data)
   return parts ? `${parts.lead}${parts.tail}` : null
 }
 
-/**
- * Build a message chip's parts from locally-known data (the cached timeline
- * event + workspace stores), so a link to a message in a stream the viewer can
- * see resolves with no backend round-trip. DM → "{author} to {recipient}" (the
- * other participant — the peer, or the viewer when the viewer authored it);
- * otherwise "{author} in {streamLabel}". `resolveName` maps a user id to its
- * display name (the live actor resolver).
- */
 export function buildLocalMessageParts(params: {
   authorId: string
   authorName: string
@@ -92,15 +57,6 @@ export function buildLocalMessageParts(params: {
   return { lead: authorName, tail: localName ? ` in ${localName}` : "" }
 }
 
-/**
- * Resolve a stream/message in-app link to a chip icon + label. Local workspace
- * cache first (the canonical name source — handles channels, scratchpads, DM
- * peers, decrypted E2E names, and any stream the viewer can see without a
- * round-trip); the access-tiered backend resolve is the fallback only when the
- * stream isn't cached (no access / cross-workspace / thread). Shared by the
- * composer chip, the editor node-view, and the timeline renderer so all three
- * name an in-app link the same way.
- */
 export function useInAppLinkChip({
   workspaceId,
   streamId,
@@ -114,9 +70,6 @@ export function useInAppLinkChip({
   isMessage: boolean
   url: string
 }): InAppLinkChipState {
-  // Resolve name and type from one set of store reads: `useStreamName` would
-  // subscribe to the streams cache internally and the type lookup would scan it
-  // again, so go through the pure `resolveStreamName` over the shared array.
   const streams = useWorkspaceStreams(workspaceId)
   const users = useWorkspaceUsers(workspaceId)
   const dmPeers = useWorkspaceDmPeers(workspaceId)
@@ -128,12 +81,6 @@ export function useInAppLinkChip({
   )
   const cachedType = useMemo(() => streams.find((s) => s.id === streamId)?.type, [streams, streamId])
 
-  // Message links resolve local-first: the target message is almost always
-  // already in the timeline cache (it's a message in a stream the viewer can
-  // see), so its author and context resolve with no round-trip and stay behind
-  // the same coordinated-loading gate as the rest of the surface. `undefined`
-  // means the IDB read is still in flight; `null` is a genuine miss (a message
-  // in another stream / not synced) that falls back to the backend resolve.
   const cachedMessageEvent = useLiveQuery(
     async () => {
       if (!isMessage || !streamId || !messageId) return null
@@ -148,14 +95,10 @@ export function useInAppLinkChip({
     undefined
   )
 
-  // Hit the access-tiered backend resolve only when the target isn't already
-  // local: a message that isn't cached here, or an uncached stream link.
   const needsResolve = isMessage ? cachedMessageEvent === null : !localName
   const { data, loading } = useResolvedInAppLink(workspaceId, undefined, needsResolve ? url : undefined, true)
 
   return useMemo<InAppLinkChipState>(() => {
-    // Restricted/deleted tiers (backend) win over the cached name so a deleted
-    // or out-of-reach target never renders as a normal, navigable chip.
     if (data?.accessTier === "cross_workspace") {
       return { status: "restricted", icon: Globe, label: "Another workspace" }
     }
@@ -166,29 +109,16 @@ export function useInAppLinkChip({
       return { status: "restricted", icon: MessageSquare, label: "Deleted message" }
     }
 
-    // A message reads as "{author} in #channel" / "{author} to {peer}".
     if (isMessage) {
-      // A delete is a patch-style event that stamps `deletedAt` onto the cached
-      // create row (see stream-sync `handleMessageDeleted`), so the tombstone is
-      // local too — gate on it before the live chip, matching the backend
-      // `data.deleted` branch above, so a cached-then-deleted message never
-      // renders as a normal, navigable chip.
       if ((cachedMessageEvent?.payload as { deletedAt?: string } | null)?.deletedAt) {
         return { status: "restricted", icon: MessageSquare, label: "Deleted message" }
       }
 
-      // 1) Local-first: name the author + context straight from the cached
-      //    timeline event. A locally-cached message is by definition one the
-      //    viewer can read, so no access tier or round-trip is needed.
       const authorId = cachedMessageEvent?.actorId
       if (authorId) {
         const authorType = cachedMessageEvent.actorType ?? "user"
         const peerUserId = findDmPeerUserId(streamId, dmPeers)
         const isDmStream = cachedType === "dm" || peerUserId !== undefined
-        // A DM chip names the other participant (viewer id + peer row). Until both
-        // load, stay pending — which renders the baked label, not a skeleton — so
-        // a half-resolved "author only" / "… in {peer}" label never flashes. No
-        // wedge: a permanently-missing peer just keeps showing the baked label.
         if (isDmStream && (currentUserId === null || peerUserId === undefined)) {
           return { status: "pending" }
         }
@@ -205,23 +135,17 @@ export function useInAppLinkChip({
         return { status: "resolved", icon: MessageSquare, label: `${parts.lead}${parts.tail}` }
       }
 
-      // 2) Backend fallback (message not in the local cache).
       if (data?.kind === "message" && data.accessTier === "full") {
         const parts = buildMessageChipParts(data)
         if (parts) {
           return { status: "resolved", icon: MessageSquare, label: `${parts.lead}${parts.tail}` }
         }
-        // Fully resolved but the author can't be named — settle on the generic
-        // word, not the cached parent-stream name (a stream label would mislabel
-        // the message node InAppLinkView serializes into attrs.name).
         return { status: "resolved", icon: MessageSquare, label: "Message" }
       }
       if (cachedMessageEvent === undefined || loading) return { status: "pending" }
       return { status: "resolved", icon: MessageSquare, label: "Message" }
     }
 
-    // Stream links read exactly like a `#` mention of the same stream — one
-    // helper decides the glyph, the sigil and the bare label for both.
     if (localName) {
       return { status: "resolved", ...streamChipParts(cachedType, localName) }
     }

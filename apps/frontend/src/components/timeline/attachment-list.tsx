@@ -40,12 +40,7 @@ interface AttachmentListProps {
   additionalGalleryItems?: GalleryItem[]
   workspaceId: string
   className?: string
-  /** Defer image URL hydration until coordinated reveal completes */
   deferHydration?: boolean
-  /**
-   * Hands the gallery to an `AttachmentGalleryHost` above this list instead of drawing it here. Only a message row's
-   * own list takes it; a list nested in the body (a shared message card) keeps its own gallery.
-   */
   galleryHost?: SetHostedGallery | null
 }
 
@@ -80,9 +75,6 @@ function ImageAttachment({
   deferHydration = false,
   single,
 }: AttachmentItemProps & { single: boolean }) {
-  // Deterministic content URL — no presign round trip before the <img> has a
-  // src, and the browser HTTP cache keys on it across sessions, so a warm
-  // open paints from disk cache without re-downloading.
   const thumbnailUrl = deferHydration
     ? null
     : attachmentContentUrl(workspaceId, attachment.id, { variant: "thumbnail" })
@@ -94,9 +86,6 @@ function ImageAttachment({
     enabled: !!thumbnailUrl,
   })
 
-  // The box is interactable as soon as it mounts — the gallery fetches the
-  // full-resolution image itself, so opening it never depends on the inline
-  // thumbnail finishing.
   const handleClick = useCallback(() => {
     onImageClick?.(attachment.id)
   }, [onImageClick, attachment.id])
@@ -227,9 +216,6 @@ function VideoAttachment({
   const isFailed = attachment.processingStatus === "failed"
   const isSkipped = attachment.processingStatus === "skipped"
 
-  // Deterministic content URL (see ImageAttachment). Skipped transcodes have
-  // no thumbnail object — the variant would fall through to raw video bytes,
-  // which an <img> can't render, so they keep a null src.
   const thumbnailUrl =
     deferHydration || isProcessing || isFailed || isSkipped
       ? null
@@ -253,7 +239,6 @@ function VideoAttachment({
     [handleClick]
   )
 
-  // Failed videos render as file download buttons
   if (isFailed) {
     return <FileAttachment attachment={attachment} workspaceId={workspaceId} isHighlighted={isHighlighted} />
   }
@@ -316,42 +301,23 @@ export { attachmentPendingState }
 export interface PendingChipInfo {
   attachment: AttachmentSummary
   state: "uploading" | "scanning" | "failed" | "blocked" | "paused"
-  /** Bytes fraction when this device owns the transfer (the sender's tab). */
   progress?: number
-  /** True when this device still holds the bytes and can restart the upload. */
   canRetry: boolean
 }
 
-/**
- * Live upload jobs on THIS device (the sender's tab) override the summary:
- * they carry real progress and settle instantly on completion, ahead of the
- * socket patch. Other viewers rely on the summary state alone. Shared by the
- * plaintext and E2E attachment lists. Callers must subscribe to
- * `subscribeUploads` for live job updates.
- */
 export function resolveUploadChip(a: AttachmentSummary): PendingChipInfo | null {
   const job = getUploadJobByAttachmentId(a.id)
   if (job) {
     if (job.status === "error") return { attachment: a, state: "failed", canRetry: canRetryUpload(job) }
     if (job.status === "needs_file") return { attachment: a, state: "paused", canRetry: false }
-    if (job.status === "uploaded") return null // settled locally; render normally
+    if (job.status === "uploaded") return null
     return { attachment: a, state: "uploading", progress: job.progress, canRetry: false }
   }
   const state = attachmentPendingState(a)
   return state ? { attachment: a, state, canRetry: false } : null
 }
 
-/**
- * Inert status chip for a not-yet-downloadable attachment. Excluded from every
- * interactive partition — its bytes may not exist, so previews/downloads would
- * 404 or be rejected server-side with no explanation. A failed upload whose
- * bytes are still on this device offers an in-place retry.
- */
 export function PendingAttachmentChip({ attachment, state, progress, canRetry }: PendingChipInfo) {
-  // max-w-full + a shrinkable filename keep the chip inside its column on
-  // phones — a fixed-width name next to a long status string overflows the
-  // viewport and clips the actionable part (INV-21). The filename gives way
-  // first; the status text truncates only after the name has collapsed.
   if (state === "failed" && canRetry) {
     return (
       <Button
@@ -410,12 +376,6 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
   )
 }
 
-/**
- * In-flight image upload rendered with the settled tile's `imageTileStyle` box,
- * so the uploading→settled transition swaps content in place (INV-21). A
- * reservation carries no dimensions, so the box still resizes when the
- * thumbnail worker reports them.
- */
 function PendingImagePlaceholder({ attachment, state, progress, single }: PendingChipInfo & { single: boolean }) {
   return (
     <div
@@ -489,14 +449,6 @@ function AudioAttachment({
   )
 }
 
-/**
- * Whether this attachment is one the gallery below can actually open — the same
- * classification the lists in {@link AttachmentList} are built from. Collapsed
- * surfaces (the board ledger row) ask before writing a `?media=` param, so a
- * non-previewable file falls to the expanded list's download chip instead of
- * leaving a dead param behind. A video only enters `galleryItems` once its
- * transcode is terminal-and-playable, so a still-processing one answers false.
- */
 export function isGalleryPreviewableAttachment(a: AttachmentSummary): boolean {
   if (isImageAttachment(a)) return isRenderableImageAttachment(a)
   if (a.processingStatus) return a.processingStatus === "completed" || a.processingStatus === "skipped"
@@ -523,16 +475,8 @@ export function AttachmentList({
         const chip = resolveUploadChip(a)
         return chip ? [chip] : []
       }),
-    // getUploadsVersion() is intentionally a dependency: local jobs progress
-    // while `attachments` stays referentially stable.
     [attachments, getUploadsVersion()]
   )
-  // In-flight IMAGES render as an image-sized placeholder inside the image
-  // row (same slot the settled thumbnail will occupy), so the settle swaps a
-  // box's content instead of a small chip vanishing up top while a 128px
-  // image pops in below (INV-21). Terminal states (failed/blocked) and
-  // non-image files keep the compact chip — their settled form is chip-sized
-  // anyway, and failed/blocked need the actionable/warning treatment.
   const pendingImagePlaceholders = useMemo(
     () =>
       pendingUploads.filter(
@@ -550,15 +494,10 @@ export function AttachmentList({
   }, [attachments, pendingUploads])
 
   const imageAttachments = useMemo(() => settledAttachments.filter(isRenderableImageAttachment), [settledAttachments])
-  // The message body renders inline images in place; the gallery below still
-  // owns them, so only their strip tiles drop.
   const visibleImages = useMemo(
     () => imageAttachments.filter((a) => !inlineImages?.has(a.id)),
     [imageAttachments, inlineImages]
   )
-  // Use processingStatus as the video discriminator — the backend sets it for
-  // all video attachments, including application/octet-stream files with video
-  // extensions that wouldn't match a pure mimeType.startsWith("video/") check.
   const videoAttachments = useMemo(
     () =>
       settledAttachments.filter(
@@ -792,12 +731,6 @@ const NO_GALLERY_ITEMS: GalleryItem[] = []
 
 const AttachmentGalleryHostContext = createContext<SetHostedGallery | null>(null)
 
-/**
- * Draws the gallery of the attachment list beneath it from above the rows that
- * draw that list, so an open gallery, its fetched URLs and a playing video stay
- * as they are when the row underneath is replaced: a message's pending row
- * gives way to its sent row as the send lands.
- */
 export function AttachmentGalleryHost({ children }: { children: ReactNode }) {
   const [gallery, setGallery] = useState<AttachmentGalleryProps | null>(null)
   return (
@@ -847,11 +780,6 @@ function AttachmentGallery({
 
   const galleryUrls = useGalleryAttachmentUrls(workspaceId, selectedAttachmentId, selectedUrlKind)
 
-  // Image URLs are deterministic content URLs (no presign), so they're set
-  // synchronously; the gallery only loads the current item's full-resolution
-  // bytes, and the sidebar reuses the inline thumbnail variant straight from
-  // browser cache. Video playback keeps the lazy presigned URL (bytes stream
-  // straight from S3 with native Range support).
   const galleryItems: GalleryItem[] = useMemo(() => {
     const imageItems: GalleryItem[] = images.map((a) => ({
       type: "image" as const,
@@ -865,8 +793,6 @@ function AttachmentGallery({
       .filter((a) => a.processingStatus === "completed" || a.processingStatus === "skipped")
       .map((a) => {
         const videoUrl = galleryUrls.get(a.id) ?? ""
-        // Skipped transcodes have no thumbnail object; the variant URL would
-        // fall through to raw video bytes, which an <img> can't render.
         const thumbnailUrl =
           a.processingStatus === "completed" ? attachmentContentUrl(workspaceId, a.id, { variant: "thumbnail" }) : ""
         return {
@@ -927,7 +853,6 @@ function AttachmentGallery({
     ]
   }, [workspaceId, images, videos, audio, markdown, html, pdfs, texts, galleryUrls, additionalGalleryItems])
 
-  // Track selected item by ID — derived index stays correct even as galleryItems grows
   const galleryIndex = selectedAttachmentId
     ? galleryItems.findIndex((g) => g.attachmentId === selectedAttachmentId)
     : -1

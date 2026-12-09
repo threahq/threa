@@ -14,7 +14,6 @@ function renderLine(text: string): HTMLElement {
   ).getByTestId("line")
 }
 
-/** Selects from `startOffset` into the line's first text node to `endOffset` into its last. */
 function select(line: HTMLElement, startOffset: number, endOffset: number): void {
   const texts = Array.from(line.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE)
   const range = document.createRange()
@@ -25,7 +24,6 @@ function select(line: HTMLElement, startOffset: number, endOffset: number): void
   selection.addRange(range)
 }
 
-/** What a browser would put on the clipboard: it reads the selection once the `copy` event has returned. */
 function copy(target: Node, { prevented = false } = {}): string {
   const event = new Event("copy", { bubbles: true, cancelable: true })
   if (prevented) event.preventDefault()

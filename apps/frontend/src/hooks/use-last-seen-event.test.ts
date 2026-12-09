@@ -5,15 +5,10 @@ import { advanceFrontier, useLastSeenEvent } from "./use-last-seen-event"
 
 describe("advanceFrontier", () => {
   it("does NOT advance when landing at the live bottom with a gap above", () => {
-    // Read up to row 4; viewport shows rows 27..30 (the tail). The gap 5..26 is
-    // unseen, so the frontier must stay at 4 — opening at the bottom keeps the
-    // unread above unread.
     expect(advanceFrontier(4, 27, 30, 5)).toBe(4)
   })
 
   it("advances to the bottom of the viewport when contiguous with the frontier", () => {
-    // Jumped to the first unread (row 5, frontier+1) and it's at the top; advance
-    // through what's on screen.
     expect(advanceFrontier(4, 5, 8, 5)).toBe(8)
   })
 
@@ -23,8 +18,6 @@ describe("advanceFrontier", () => {
 })
 
 describe("useLastSeenEvent re-scan triggers", () => {
-  // The container viewport spans y=0..100; rows carry mutable rects so a test
-  // can "grow" the content (an embed loading) between scans.
   let roCallbacks: ResizeObserverCallback[]
   const saved: Record<string, unknown> = {}
 
@@ -34,16 +27,11 @@ describe("useLastSeenEvent re-scan triggers", () => {
     saved.raf = g.requestAnimationFrame
     saved.caf = g.cancelAnimationFrame
     saved.ro = g.ResizeObserver
-    // Run rAF synchronously so a scheduled scan resolves within the act() block.
-    // Return 0 (not a truthy id): the hook assigns the return value to its `raf`
-    // guard *after* the callback runs here, so a truthy id would wedge the guard
-    // and swallow the next schedule().
     g.requestAnimationFrame = (cb: FrameRequestCallback) => {
       cb(0)
       return 0
     }
     g.cancelAnimationFrame = () => {}
-    // jsdom has no ResizeObserver; capture the callback so the test can fire it.
     g.ResizeObserver = class {
       constructor(cb: ResizeObserverCallback) {
         roCallbacks.push(cb)
@@ -82,13 +70,10 @@ describe("useLastSeenEvent re-scan triggers", () => {
   }
 
   it("advances the frontier to the trailing row when an embed resizes it into view without a scroll", () => {
-    // A short stream that fits the viewport fires no scroll event. The last row
-    // starts below the fold (its embed hasn't loaded), so the first scan can't
-    // reach it; a ResizeObserver-driven re-scan must mark it once it lands.
     const positions: Record<string, { top: number; bottom: number }> = {
-      e0: { top: -50, bottom: -10 }, // scrolled above the viewport (already read)
-      e1: { top: 10, bottom: 60 }, // visible
-      e2: { top: 130, bottom: 180 }, // below the fold — not yet seen
+      e0: { top: -50, bottom: -10 },
+      e1: { top: 10, bottom: 60 },
+      e2: { top: 130, bottom: 180 },
     }
 
     const container = document.createElement("div")
@@ -111,29 +96,21 @@ describe("useLastSeenEvent re-scan triggers", () => {
       useLastSeenEvent({ scrollContainerRef, events, streamId: "stream_1", lastReadEventId: "e0", enabled: true })
     )
 
-    // First scan: e2 is below the fold, so the frontier stops at e1.
     expect(result.current.lastSeenEventId).toBe("e1")
     expect(result.current.atLastRow).toBe(false)
 
-    // The embed loads and the trailing row resizes into the viewport.
     positions.e2 = { top: 65, bottom: 95 }
     fireResize()
 
-    // The re-scan reaches the last row — the message that was stuck unread.
     expect(result.current.lastSeenEventId).toBe("e2")
     expect(result.current.atLastRow).toBe(true)
   })
 
   it("marks a message read when only an agent-session card sits between it and the pointer, off-screen", () => {
-    // Kristoffer's prod streams, exactly: pointer on his own message, an
-    // `agent_session:started` card next, then the bot's reply — which is taller
-    // than a phone viewport. Landing inside that reply (deep link or unread
-    // marker) leaves the card above the fold, so raw adjacency could never close
-    // the run and the message stayed unread while being read.
     const positions: Record<string, { top: number; bottom: number }> = {
-      e0: { top: -260, bottom: -210 }, // his message (the read pointer)
-      e1: { top: -180, bottom: -140 }, // the session card — above the fold
-      e2: { top: -40, bottom: 400 }, // the bot reply, taller than the viewport
+      e0: { top: -260, bottom: -210 },
+      e1: { top: -180, bottom: -140 },
+      e2: { top: -40, bottom: 400 },
     }
 
     const container = document.createElement("div")
@@ -166,12 +143,9 @@ describe("useLastSeenEvent re-scan triggers", () => {
   })
 
   it("still refuses to skip an unseen MESSAGE above the viewport", () => {
-    // The counterpart: same geometry, but the row between pointer and the
-    // visible message is a real message. Progressive read must still block —
-    // bridging is only ever for chrome.
     const positions: Record<string, { top: number; bottom: number }> = {
       e0: { top: -260, bottom: -210 },
-      e1: { top: -180, bottom: -140 }, // an unread message, never on screen
+      e1: { top: -180, bottom: -140 },
       e2: { top: -40, bottom: 400 },
     }
 
@@ -203,11 +177,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
     expect(result.current.lastSeenEventId).toBeUndefined()
   })
 
-  // Trailing chrome (agent-session terminals, command terminals, reactions)
-  // renders NO `[data-event-id]` row, so the last loaded index is unreachable by
-  // the frontier and by the viewport's bottom row. Before the gate bridged them,
-  // every bot reply left atLastRow/tailVisible pinned false: auto-read went
-  // permanently partial and the activity heal (gated on tailVisible) was dead.
   function mountWithRows(
     positions: Record<string, { top: number; bottom: number }>,
     events: StreamEvent[],
@@ -233,13 +202,11 @@ describe("useLastSeenEvent re-scan triggers", () => {
   }
 
   it("still reports a partial read when a trailing MESSAGE sits below the viewport", () => {
-    // The counterpart to the bridging above: a real message at the tail blocks,
-    // so auto-read stays partial and the heal stays off.
     const { result } = mountWithRows(
       {
         e0: { top: -50, bottom: -10 },
         e1: { top: 10, bottom: 60 },
-        e2: { top: 130, bottom: 180 }, // below the fold — unread content
+        e2: { top: 130, bottom: 180 },
       },
       [
         { id: "e0", sequence: "0", eventType: "message_created" },
@@ -257,15 +224,10 @@ describe("useLastSeenEvent re-scan triggers", () => {
   })
 
   it("re-arms the scan when the virtualized scroller late-mounts after enabled (scrollContainerEl)", () => {
-    // The bug behind the stuck-unread divider: the virtualized timeline flips
-    // `enabled` true BEFORE virtua mounts its scroller (a ref callback). The
-    // attach effect must re-run when the element finally mounts — a ref change
-    // alone never re-runs an effect, so a viewport-fitting stream (no scroll to
-    // re-trigger a scan) would leave its frontier stuck and the divider red.
     const positions: Record<string, { top: number; bottom: number }> = {
-      e0: { top: -50, bottom: -10 }, // already read, scrolled above
-      e1: { top: 10, bottom: 55 }, // visible
-      e2: { top: 60, bottom: 95 }, // visible (short stream fits the viewport)
+      e0: { top: -50, bottom: -10 },
+      e1: { top: 10, bottom: 55 },
+      e2: { top: 60, bottom: 95 },
     }
 
     const container = document.createElement("div")
@@ -282,8 +244,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
       { id: "e1", sequence: "1", eventType: "message_created" },
       { id: "e2", sequence: "2", eventType: "message_created" },
     ] as unknown as StreamEvent[]
-    // The ref starts null (scroller not mounted) and is populated by virtua's ref
-    // callback when it mounts — mirrored here by mutating `.current`.
     const scrollContainerRef: { current: HTMLElement | null } = { current: null }
 
     const { result, rerender } = renderHook(
@@ -299,28 +259,18 @@ describe("useLastSeenEvent re-scan triggers", () => {
       { initialProps: { el: null as HTMLElement | null } }
     )
 
-    // Scroller not mounted yet → nothing to scan, frontier can't advance.
     expect(result.current.lastSeenEventId).toBeUndefined()
 
-    // Virtua mounts the scroller: the ref goes live AND the element surfaces as
-    // reactive state. The element dep is what re-runs the attach effect; mutating
-    // the ref alone (no element change) would not, which is the original bug.
     act(() => {
       scrollContainerRef.current = container
       rerender({ el: container })
     })
 
-    // Re-armed: the frontier advances to the trailing visible row, so auto-read
-    // can fire and the divider clears.
     expect(result.current.lastSeenEventId).toBe("e2")
     expect(result.current.atLastRow).toBe(true)
   })
 
   it("does not re-read a still-visible row when the read pointer moves backward (mark-as-unread), until a scroll", () => {
-    // A short, fully-read stream: every row is on screen and the pointer is at
-    // the tail (e3). Marking e2 unread moves the pointer back to e1 while e2 is
-    // still visible — the frontier must NOT auto-advance back to the tail (which
-    // would let auto-mark immediately re-read it). A real scroll resumes it.
     const positions: Record<string, { top: number; bottom: number }> = {
       e0: { top: 5, bottom: 30 },
       e1: { top: 30, bottom: 55 },
@@ -351,19 +301,14 @@ describe("useLastSeenEvent re-scan triggers", () => {
       { initialProps: { lastReadEventId: "e3" as string | null } }
     )
 
-    // Fully read: pointer at the tail, nothing to emit.
     expect(result.current.lastSeenEventId).toBeUndefined()
     expect(result.current.atLastRow).toBe(true)
 
-    // Mark e2 unread → the pointer lands on e1.
     act(() => rerender({ lastReadEventId: "e1" }))
 
-    // The frontier is pinned at e1; e3 must NOT be emitted as seen even though it
-    // is still on screen, so auto-mark won't undo the unread.
     expect(result.current.lastSeenEventId).toBeUndefined()
     expect(result.current.atLastRow).toBe(false)
 
-    // A genuine user scroll lifts the pin and normal advancement resumes.
     act(() => {
       container.dispatchEvent(new Event("scroll"))
     })
@@ -372,10 +317,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
   })
 
   it("rolls lastSeenEventId back to undefined when the read pointer retreats (mark-as-unread)", () => {
-    // The core auto-mark bug: lastSeenEventId used to be a forward-only latch, so
-    // after a backward pointer move it stayed at the old high value and auto-mark
-    // re-fired it, undoing the mark-as-unread. It must roll back to undefined when
-    // the pointer is pulled to/below the frontier.
     const positions: Record<string, { top: number; bottom: number }> = {
       e0: { top: 5, bottom: 23 },
       e1: { top: 23, bottom: 41 },
@@ -408,19 +349,13 @@ describe("useLastSeenEvent re-scan triggers", () => {
       { initialProps: { lastReadEventId: "e2" as string | null } }
     )
 
-    // Frontier runs ahead of the pointer (e2) to the last visible row.
     expect(result.current.lastSeenEventId).toBe("e4")
 
-    // Mark-as-unread retreats the pointer to e0. lastSeenEventId must NOT stay at
-    // "e4" (which auto-mark would re-fire) — it rolls back to undefined.
     act(() => rerender({ lastReadEventId: "e0" }))
     expect(result.current.lastSeenEventId).toBeUndefined()
   })
 
   it("never lets a relocated aside anchor row drive the frontier — at the viewport bottom or top", () => {
-    // Sequence order: e1..e5 then the aside row (created last, anchored on e2).
-    // `attachAsideAnchors` renders it right after e2, so by index it is the
-    // newest row while on screen it sits among the oldest.
     const events = [
       { id: "e1", sequence: "1", eventType: "message_created" },
       { id: "e2", sequence: "2", eventType: "message_created" },
@@ -449,8 +384,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
       )
     }
 
-    // Bottom: e2 and the aside row fill the viewport; e3..e5 are below the fold.
-    // The aside's index (5) must not become the frontier — e3/e4 were never seen.
     const bottom = mount(
       {
         e1: { top: -50, bottom: -10 },
@@ -465,8 +398,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
     expect(bottom.result.current.lastSeenEventId).toBe("e2")
     expect(bottom.result.current.atLastRow).toBe(false)
 
-    // Top: the aside row is the topmost visible row above e3/e4, pointer at e2.
-    // Its index would read as a gap; skipping it keeps the run contiguous.
     const top = mount(
       {
         e1: { top: -100, bottom: -60 },
@@ -483,9 +414,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
   })
 
   it("does not emit a mark target while the read pointer sits outside the loaded window", () => {
-    // Mark-as-unread on the oldest loaded row moves the pointer to a message below
-    // the loaded window, so it is unresolvable in `events`. Emitting the stale
-    // frontier would re-mark it read and undo the unread.
     const positions: Record<string, { top: number; bottom: number }> = {
       e0: { top: 5, bottom: 23 },
       e1: { top: 23, bottom: 41 },
@@ -520,15 +448,10 @@ describe("useLastSeenEvent re-scan triggers", () => {
 
     expect(result.current.lastSeenEventId).toBe("e4")
 
-    // Pointer moves to a message older than the loaded window (id not in events).
     act(() => rerender({ lastReadEventId: "older_than_window" }))
     expect(result.current.lastSeenEventId).toBeUndefined()
   })
 
-  // The pointer's event is often not in the window: a thread's watermark is born
-  // on its hidden member_added event, and the cache may lack the row the
-  // watermark names. Resolution goes by sequence so the same rule holds on every
-  // surface; an id miss must never read as "unknowable".
   function mountWindow(positions: Record<string, { top: number; bottom: number }>): HTMLDivElement {
     const container = document.createElement("div")
     container.getBoundingClientRect = () => rect(0, 100)
@@ -568,10 +491,6 @@ describe("useLastSeenEvent re-scan triggers", () => {
   })
 
   it("resolves a pointer between loaded rows to the last row at or below it", () => {
-    // e2 is scrolled off the top; the viewport starts at e4. With the pointer
-    // resolved to e2 the viewport is contiguous with it and reads through to e6.
-    // Resolved to "nothing read" instead, e2 would be an unseen gap and nothing
-    // would be emitted.
     const container = mountWindow({
       e2: { top: -40, bottom: -10 },
       e4: { top: 5, bottom: 50 },

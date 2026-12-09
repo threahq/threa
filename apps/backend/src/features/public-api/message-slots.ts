@@ -9,13 +9,6 @@ import type { WireSharedMessageSlot, WireSlotMap } from "./routes"
 
 type OkSlot = Extract<WireSharedMessageSlot, { state: "ok" }>
 
-/**
- * Serialize one hydrated shared-message slot to its public projection: the
- * `ok` variant exposes markdown as `content` and drops the canonical
- * `contentJson` (INV-58 — the rich-text JSON stays internal, markdown is the
- * external content authority); the other states pass through the same
- * privacy-safe placeholders the internal wire ships. Dates are ISO-encoded.
- */
 function serializePublicSlot(slot: HydratedSharedMessage): WireSharedMessageSlot {
   switch (slot.state) {
     case "ok":
@@ -57,17 +50,6 @@ function serializePublicSlot(slot: HydratedSharedMessage): WireSharedMessageSlot
   }
 }
 
-/**
- * Resolve the response-level `slots` map for a page of public-API message
- * rows. Collects every shared-message pointer across all rows once (INV-56),
- * hydrates them against the key principal's accessible stream set (active +
- * archived for user keys; the bot's readable set for bot keys) plus share
- * grants into those streams, and serializes to the markdown-only public
- * projection keyed by canonical `shared:<messageId>`. Returns `{}` when no row
- * references a shared source — the map is always present on the wire. The
- * accessible-set resolver runs lazily, only when at least one pointer exists,
- * so slot-free pages pay no access query.
- */
 export async function resolvePublicMessageSlots(
   pool: Pool,
   workspaceId: string,

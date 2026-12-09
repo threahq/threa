@@ -1,20 +1,10 @@
--- Generic backfill framework tracking tables.
---
--- `backfill_runs`: one row per (backfill_name, workspace_id) — the plan worker
--- upserts it and fans out chunk jobs; the chunk worker increments completion
--- counters and flips status when all chunks land. UNIQUE(backfill_name,
--- workspace_id) makes re-planning idempotent (ON CONFLICT).
---
--- `backfill_chunks`: one row per processed chunk, keyed by (run_id, chunk_index).
--- The chunk worker INSERTs ON CONFLICT DO NOTHING so redelivery of an already
--- accounted chunk is a no-op — exactly-once accounting against the run counters.
 
 CREATE TABLE backfill_runs (
-    id TEXT PRIMARY KEY,                          -- bfrun_<ulid>
+    id TEXT PRIMARY KEY,
     backfill_name TEXT NOT NULL,
     workspace_id TEXT NOT NULL,
 
-    status TEXT NOT NULL DEFAULT 'planning',      -- planning | processing | completed | failed
+    status TEXT NOT NULL DEFAULT 'planning',
     total_chunks INTEGER NOT NULL DEFAULT 0,
     chunks_completed INTEGER NOT NULL DEFAULT 0,
     chunks_failed INTEGER NOT NULL DEFAULT 0,

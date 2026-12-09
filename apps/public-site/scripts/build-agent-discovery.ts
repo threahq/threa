@@ -1,16 +1,3 @@
-/*
- * Post-build step: index the agent skills the site publishes.
- *
- * The skills themselves are hand-written and ship from public/ verbatim at
- * /.well-known/agent-skills/<name>/SKILL.md. Only the index is derived, because
- * the Agent Skills Discovery RFC (v0.2.0) requires a sha256 of each artifact —
- * a hand-maintained digest would go stale on the first edit. Name and
- * description come from the SKILL.md front matter, so the file stays the one
- * source of truth for both.
- *
- * Writes dist/.well-known/agent-skills/index.json.
- */
-
 import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -21,9 +8,6 @@ const dist = (p: string) => fileURLToPath(new URL(`../dist/${p}`, import.meta.ur
 
 const SKILLS_DIR = ".well-known/agent-skills"
 
-/* Front matter is two scalars: `name` on one line, `description` as a folded
-   `>-` block. Anything else means the skill was written in a shape this index
-   can't describe, so fail the build rather than publish a blank description. */
 function parseFrontMatter(source: string, file: string): { name: string; description: string } {
   const block = source.match(/^---\n([\s\S]*?)\n---\n/)?.[1]
   if (!block) throw new Error(`${file}: no YAML front matter`)

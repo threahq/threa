@@ -1,10 +1,3 @@
-// Runtime-synthesized incoming-call ring. No bundled audio asset — a short
-// two-tone warble from a WebAudio oscillator pair, gated by a repeating gain
-// cadence (ring ~1.5s, silence ~2.5s), which is smaller than any file and needs
-// no asset pipeline. Playback requires a resumed AudioContext (browser autoplay
-// policy), so a page with no prior user gesture (sticky activation) can't sound;
-// callers fall back to a local SW notification for the OS sound in that case.
-
 let ctx: AudioContext | null = null
 let ringNodes: { osc1: OscillatorNode; osc2: OscillatorNode; gain: GainNode } | null = null
 let cadenceTimer: ReturnType<typeof setInterval> | null = null
@@ -22,21 +15,11 @@ function createContext(): AudioContext | null {
   }
 }
 
-/**
- * Resume (or lazily create) the ring AudioContext from a user gesture. Idempotent
- * — safe to call on every gesture. The context can only leave `suspended` inside
- * a gesture, so this is what makes a later `startRing()` audible.
- */
 export function warmRingAudio(): void {
   if (!ctx) ctx = createContext()
   if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {})
 }
 
-/**
- * Install one-time global gesture listeners that warm the ring context, so a
- * ring that arrives later can sound without needing a gesture at ring time.
- * Returns a teardown. Idempotent across mounts.
- */
 export function installRingAudioWarmup(): () => void {
   if (warmupInstalled || typeof window === "undefined") return () => {}
   warmupInstalled = true
@@ -50,16 +33,10 @@ export function installRingAudioWarmup(): () => void {
   }
 }
 
-/** Whether a `startRing()` right now would actually be audible (context running). */
 export function isRingAudioReady(): boolean {
   return ctx !== null && ctx.state === "running"
 }
 
-/**
- * Start the looping ring. Returns true if it is audible; false when no resumed
- * AudioContext exists (no prior gesture) — the caller then relies on the SW
- * notification for the OS sound. Idempotent: a second call is a no-op.
- */
 export function startRing(): boolean {
   if (ringNodes) return isRingAudioReady()
   if (!ctx) ctx = createContext()
@@ -96,7 +73,6 @@ export function startRing(): boolean {
   return true
 }
 
-/** Stop the ring and release its nodes. Idempotent. */
 export function stopRing(): void {
   if (cadenceTimer) {
     clearInterval(cadenceTimer)
@@ -109,9 +85,7 @@ export function stopRing(): void {
       ringNodes.osc1.disconnect()
       ringNodes.osc2.disconnect()
       ringNodes.gain.disconnect()
-    } catch {
-      // Nodes already stopped/disconnected.
-    }
+    } catch {}
     ringNodes = null
   }
 }

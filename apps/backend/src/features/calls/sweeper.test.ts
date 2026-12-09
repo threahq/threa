@@ -38,8 +38,6 @@ describe("createCallSweeper", () => {
     await swept
     sweeper.stop()
 
-    // An abandoned caller's lapsed endpoint cancels its ring on reap/grace-end, so the
-    // ring never expires into a missed call one statement before the reap would.
     expect(order).toEqual(["reap", "grace-end", "expire-rings", "transfer", "policy"])
   })
 })

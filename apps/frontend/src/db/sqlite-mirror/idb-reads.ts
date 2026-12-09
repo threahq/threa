@@ -6,7 +6,6 @@ export function transactionDone(tx: IDBTransaction): Promise<void> {
   })
 }
 
-/** Reads one primary-key-ordered chunk of a store, straight from IndexedDB. */
 export async function readChunk(
   idb: IDBDatabase,
   store: string,

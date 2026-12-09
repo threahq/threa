@@ -16,7 +16,6 @@ import type { NewStreamContextItem } from "./types"
 
 export const STREAM_CONTEXT_BACKFILL_NAME = "stream-context-index"
 
-/** Top-level stream of `s` — a thread resolves to its root (INV-62). */
 const TOP_LEVEL_STREAM_SQL = sql.raw(
   `CASE WHEN s.type = '${StreamTypes.THREAD}' THEN COALESCE(s.root_stream_id, s.id) ELSE s.id END`
 )
@@ -105,10 +104,6 @@ function toBigInt(value: string | number | bigint | null): bigint | null {
   return value === null ? null : BigInt(value)
 }
 
-/**
- * Sealed streams are skipped at plan time, so nothing E2E ever reaches
- * `processChunk` — the same rule the write path applies per hook.
- */
 async function listIndexableStreams(ctx: BackfillContext, workspaceId: string): Promise<StreamRef[]> {
   const result = await ctx.pool.query<{ id: string; root_stream_id: string }>(sql`
     SELECT s.id, COALESCE(s.root_stream_id, s.id) AS root_stream_id
@@ -140,9 +135,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<S
     idsByStream.set(row.stream_id, ids)
   }
 
-  // Memo landmarks live on the source messages' TOP-LEVEL stream, the same
-  // stream the write path indexes to, so backfilled rows collide with live rows
-  // on the identity index instead of duplicating them onto the thread.
   const memoStreams = await ctx.pool.query<{ stream_id: string }>(sql`
     SELECT DISTINCT ${TOP_LEVEL_STREAM_SQL} AS stream_id
     FROM memos mo
@@ -181,7 +173,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<S
     }
   }
   for (const row of memoStreams.rows) {
-    // A thread's root can itself be sealed, and is then absent from `streams`.
     const rootStreamId = rootByStream.get(row.stream_id)
     if (rootStreamId === undefined) continue
     chunks.push({ kind: "memos", streamId: row.stream_id, rootStreamId })
@@ -205,10 +196,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<S
   return chunks
 }
 
-/**
- * Same rows the create path writes, rebuilt from stored state: `occurredAt` is
- * the message's `created_at`, never the attachment's upload time.
- */
 function messageChunkRows(
   chunk: StreamContextChunk & { kind: "messages" },
   workspaceId: string,
@@ -238,10 +225,6 @@ function messageChunkRows(
   )
 }
 
-/**
- * Mirrors `MemoService.indexCapturedMemos`: the landmark sits at the LATEST
- * source message's `created_at`, not the capture time (extraction is debounced).
- */
 function memoChunkRows(
   chunk: StreamContextChunk & { kind: "memos" },
   workspaceId: string,
@@ -256,9 +239,6 @@ function memoChunkRows(
       .filter((message): message is AnchorRow => message !== undefined)
     if (resolved.length === 0) continue
     const latest = resolved.reduce((a, b) => (b.created_at > a.created_at ? b : a))
-    // First SURVIVING source, matching `MemoService.indexCapturedMemos`: the
-    // delete hook unindexes by `source_message_id`, so the two paths must agree
-    // on the anchor or they write different identity keys for the same memo.
     const anchorId = resolved[0]!.id
     rows.push({
       id: streamContextItemId(),
@@ -303,12 +283,6 @@ function delegationChunkRows(
   }))
 }
 
-/**
- * Same identity key `AgentFollowUpService.schedule` writes — same category,
- * `ref_id` and null `source_message_id` — so a re-run collides on
- * `stream_context_items_identity` instead of duplicating. Status and
- * `scheduled_for` are joined live on read, never stored.
- */
 function followUpChunkRows(
   chunk: StreamContextChunk & { kind: "follow_ups" },
   workspaceId: string,
@@ -332,11 +306,6 @@ function followUpChunkRows(
   }))
 }
 
-/**
- * Thread landmarks live on the PARENT stream, at the anchor's timestamp. Both
- * anchor kinds project, matching `StreamService.createThreadOn`: a card-anchored
- * thread carries no source message, so its row points at the thread alone.
- */
 function threadChunkRows(
   chunk: StreamContextChunk & { kind: "threads" },
   workspaceId: string,
@@ -413,14 +382,6 @@ async function loadAnchorMessages(ctx: BackfillContext, workspaceId: string, ids
   return result.rows
 }
 
-/**
- * The chunk's read and its insert are separate round trips, so an edit, delete
- * or move can commit in between: the live hook finds no rows to replace (none
- * exist yet for a pre-C1 message) and the backfill then writes rows built from
- * the pre-mutation snapshot, which nothing ever cleans up. Re-check the read
- * snapshot afterwards and drop exactly the rows this chunk inserted for the
- * messages that changed — the live hook's own rows are already correct.
- */
 async function reconcileMessagesChunk(
   ctx: BackfillContext,
   workspaceId: string,
@@ -452,11 +413,6 @@ async function reconcileMessagesChunk(
   )
 }
 
-/**
- * Rows projected before pull requests had their own category carry PR URLs as
- * `link` rows. No current derivation writes one, so dropping every such row for
- * the chunk's messages is correct whatever edits raced the chunk.
- */
 async function dropPullRequestLinkRows(ctx: BackfillContext, workspaceId: string, messageIds: string[]): Promise<void> {
   const links = await ctx.pool.query<{ id: string; ref_id: string }>(sql`
     SELECT id, ref_id FROM stream_context_items
@@ -485,8 +441,6 @@ async function processMessagesChunk(
   `)
   if (messages.rows.length === 0) return 0
 
-  // Both attachment tracks: `attachments` bound to the message by upload, and
-  // `attachment_references` for a body re-referencing an earlier upload.
   const attachments = await ctx.pool.query<AttachmentRow>(sql`
     SELECT DISTINCT ref.message_id, a.id AS attachment_id, a.mime_type
     FROM (
@@ -527,9 +481,6 @@ async function processMemosChunk(
   `)
   if (memos.rows.length === 0) return []
 
-  // Same suppression `MemoService.saveMemo` applies: a `user`-scoped memo filed
-  // into a stream whose own tier is wider would leak its title to every member
-  // through the projection row, so it is never indexed there.
   const natural = await resolveMemoScopeForStreamId(ctx.pool, workspaceId, chunk.streamId)
   const indexable =
     natural.scope === MemoScopes.USER ? memos.rows : memos.rows.filter((memo) => memo.scope !== MemoScopes.USER)
@@ -660,8 +611,6 @@ export async function processChunk(
       rows = await processDocsChunk(ctx, workspaceId, chunk)
       break
   }
-  // `insertMany` is ON CONFLICT DO NOTHING on the identity index, so a re-run
-  // inserts nothing and `processed` reports only genuinely new rows.
   return { processed: await StreamContextRepository.insertMany(ctx.pool, rows) }
 }
 

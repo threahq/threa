@@ -13,9 +13,6 @@ function SidebarShellBodyOutlet() {
   return useContext(SidebarShellBody)
 }
 
-// One element for every render: the owner rebuilds `body` several times per
-// incoming message, and reaching it through context instead of children keeps
-// the scroll area's subtree out of those renders.
 const SCROLL_BODY = (
   <ScrollArea className="h-full [&>div>div]:!block [&>div>div]:!w-full">
     <div className="p-2">
@@ -24,12 +21,6 @@ const SCROLL_BODY = (
   </ScrollArea>
 )
 
-/**
- * Sidebar structural shell: pinned header, single scroll area body, pinned footer.
- *
- * Collapsed state is handled by app-shell.tsx, so this component renders content
- * without reacting to collapse state.
- */
 export function SidebarShell({ header, body, footer }: SidebarShellProps) {
   return (
     <div className="relative flex h-full flex-col">

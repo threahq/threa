@@ -3,13 +3,6 @@ import { ESLint, RuleTester, type Linter, type Rule } from "eslint"
 import tsParser from "@typescript-eslint/parser"
 import threaPlugin from "../threa-plugin.js"
 
-/**
- * Pins the matcher behind `threa/workspace-scoped-sql`. The rule has no schema,
- * so every blind spot is a shape of text: these cases fix the shapes it must
- * read as a table reference, the ones it must leave alone, and the exact
- * message a developer gets.
- */
-
 const rule = threaPlugin.rules!["workspace-scoped-sql"] as Rule.RuleModule
 const RULE = "threa/workspace-scoped-sql"
 

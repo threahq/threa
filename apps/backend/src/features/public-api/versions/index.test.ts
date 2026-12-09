@@ -42,7 +42,6 @@ describe("changesAfter", () => {
     const b = change("2026-11-01")
     const c = change("2027-01-01")
     expect(changesAfter("2026-07-12" as never, [a, b, c])).toEqual([a, b, c])
-    // Equal is excluded — a caller pinned AT a change's version already has it.
     expect(changesAfter("2026-11-01" as never, [a, b, c])).toEqual([c])
     expect(changesAfter("2027-01-01" as never, [a, b, c])).toEqual([])
   })
@@ -62,16 +61,13 @@ describe("deriveVersionSpec", () => {
     const older = specChange("2026-08-01", "older")
     const newer = specChange("2026-11-01", "newer")
 
-    // Target older than both → both applied.
     const both = deriveVersionSpec(canonical(), "2026-07-12" as never, [older, newer])
     expect(both).toMatchObject({ downgraded_older: true, downgraded_newer: true, info: { version: "2026-07-12" } })
 
-    // Target at the older change's version → only the newer change applies.
     const onlyNewer = deriveVersionSpec(canonical(), "2026-08-01" as never, [older, newer])
     expect(onlyNewer.downgraded_newer).toBe(true)
     expect(onlyNewer.downgraded_older).toBeUndefined()
 
-    // Target at the newest version → no changes apply.
     const none = deriveVersionSpec(canonical(), "2026-11-01" as never, [older, newer])
     expect(none.downgraded_older).toBeUndefined()
     expect(none.downgraded_newer).toBeUndefined()
@@ -147,11 +143,9 @@ describe("VERSION_CHANGES: the 2026-07-24 slots change", () => {
       },
     }
     const out = deriveVersionSpec(spec, "2026-07-12" as never) as any
-    // Slots stripped from listMessages (2026-07-24 change).
     expect(
       out.paths["/messages"].get.responses["200"].content["application/json"].schema.properties.slots
     ).toBeUndefined()
-    // anchorId removed from getStream (2026-07-22 change).
     expect(
       out.paths["/streams/{id}"].get.responses["200"].content["application/json"].schema.properties.data.properties
         .anchorId

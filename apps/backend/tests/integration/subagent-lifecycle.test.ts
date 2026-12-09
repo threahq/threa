@@ -1,15 +1,3 @@
-/**
- * Subagent run lifecycle against the real schema (INV-68): open a run, close it,
- * lose the races, and settle the ones nobody came back to.
- *
- * The seams these pin are the ones a plausible refactor breaks silently: the
- * create is ONE transaction (card event + thread + row + kickoff job, or none of
- * them), the stream's single live slot is decided by the partial unique index
- * rather than a read-then-write (INV-20), and every status transition appends
- * its card patch in the same transaction as the CAS (INV-4/7) — so a losing
- * racer moves nothing and says so.
- */
-
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthorTypes, SubagentFailureReasons, SubagentStatuses, type SubagentFailureReason } from "@threahq/types"
@@ -47,7 +35,6 @@ async function statusEvents(streamId: string) {
   return StreamEventRepository.list(pool, ctx.workspaceId, streamId, { types: ["subagent:status_changed"] })
 }
 
-/** Claim from the queue the way the persona-agent worker does. */
 async function claimKickoffJobs(streamId: string) {
   const now = new Date()
   const claimed = await QueueRepository.batchClaimMessages(pool, {
@@ -109,8 +96,6 @@ describe("subagent create", () => {
         sourceConversationId: null,
       },
     })
-    // The card takes a dense broadcast slot, so a missing number downstream is a
-    // real timeline gap (INV-61).
     expect(cards[0].broadcastSequence).not.toBeNull()
 
     const thread = await StreamRepository.findById(pool, ctx.workspaceId, threadStreamId)
@@ -136,8 +121,6 @@ describe("subagent create", () => {
       triggeredBy: ctx.owner,
       subagentRunId: run.id,
     })
-    // Minted per enqueue rather than derived from the run: `withCompanionSession`
-    // dedupes by trigger message, so a requeue must not reuse this id.
     expect((jobs[0].payload as { messageId: string }).messageId).toMatch(/^kickoff_/)
   })
 
@@ -155,7 +138,6 @@ describe("subagent create", () => {
     expect(rejected).toHaveLength(1)
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(SubagentAlreadyActiveError)
 
-    // The loser rolled back whole: one card, one thread, one kickoff job.
     const cards = await cardEvents(channel.id)
     expect(cards).toHaveLength(1)
     const winner = (fulfilled[0] as PromiseFulfilledResult<Awaited<ReturnType<SubagentService["create"]>>>).value
@@ -196,7 +178,6 @@ describe("report_back", () => {
       payload: { subagentId: run.id, status: SubagentStatuses.COMPLETED, resultMessageId, statusNote: null },
     })
     expect((patches[0].payload as { lastAgentMessageAt: string | null }).lastAgentMessageAt).not.toBeNull()
-    // A patch is not a broadcast row — it advances the card that already holds a slot.
     expect(patches[0].broadcastSequence).toBeNull()
     expect(await outboxEventTypes(channel.id)).toEqual(["stream:subagent_created", "stream:subagent_status_changed"])
   })
@@ -237,8 +218,6 @@ describe("cancel", () => {
     })
 
     expect(cancelled).toMatchObject({ status: SubagentStatuses.CANCELLED })
-    // Cancelling a run whose turn is mid-flight has to stop that turn too, or
-    // the card says cancelled while the delegated model keeps spending.
     expect(stopThreadSession).toHaveBeenCalledWith({ workspaceId: ctx.workspaceId, threadStreamId })
 
     stopThreadSession.mockClear()
@@ -277,7 +256,6 @@ describe("failure, expiry and requeue", () => {
     )
     expect(await statusEvents(channel.id)).toHaveLength(2)
 
-    // Requeue of an already-active run matches no row: `active` is not requeueable.
     expect(
       await subagentService.requeue({
         workspaceId: ctx.workspaceId,
@@ -289,7 +267,6 @@ describe("failure, expiry and requeue", () => {
   })
 })
 
-/** The turn/orphan failure path as production wires it: the CAS rides the caller's transaction. */
 async function failRun(threadStreamId: string, reason: SubagentFailureReason) {
   return withTransaction(pool, (client) =>
     subagentService.failByThreadStreamInTransaction(client, {

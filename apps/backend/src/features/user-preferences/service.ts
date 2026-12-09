@@ -51,12 +51,11 @@ function getDefaultValue(key: string): unknown {
     return DEFAULT_ACCESSIBILITY[accessibilityKey]
   }
   if (key.startsWith("keyboardShortcuts.")) {
-    return undefined // No default for specific shortcuts
+    return undefined
   }
   return (DEFAULT_USER_PREFERENCES as Record<string, unknown>)[key]
 }
 
-/** Defaults are not stored as overrides; this gates that. */
 function matchesDefault(key: string, value: unknown): boolean {
   const defaultValue = getDefaultValue(key)
   return JSON.stringify(value) === JSON.stringify(defaultValue)
@@ -124,8 +123,6 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "shareDeviceWithAgents",
   ] as const
 
-  // Replay rides on analytics consent: withdrawing consent withdraws replay
-  // with it, so re-granting consent later cannot silently resume recording.
   const withdrawsConsent = updates.analyticsConsent !== undefined && updates.analyticsConsent !== "granted"
 
   for (const key of simpleKeys) {
@@ -138,7 +135,6 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     pairs.push({ key: "sessionReplayOptIn", value: false })
   }
 
-  // Accessibility fields (flatten to accessibility.X)
   if (updates.accessibility) {
     for (const [subKey, value] of Object.entries(updates.accessibility)) {
       if (value !== undefined) {
@@ -147,7 +143,6 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     }
   }
 
-  // Keyboard shortcuts (flatten to keyboardShortcuts.X)
   if (updates.keyboardShortcuts) {
     for (const [actionId, binding] of Object.entries(updates.keyboardShortcuts)) {
       pairs.push({ key: `keyboardShortcuts.${actionId}`, value: binding })
@@ -160,13 +155,6 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
 export class UserPreferencesService {
   constructor(private pool: Pool) {}
 
-  /**
-   * The user's current analytics consent grant: its value generation, which
-   * changes on any withdrawal, reset or re-grant, or null when consent is not
-   * granted (the default is "unset"). Inside a transaction the grant stays
-   * share-locked until it ends, so a change to it commits either before the
-   * read (and is seen) or after the caller's writes.
-   */
   async findAnalyticsConsentGrant(db: Querier, workspaceId: string, userId: string): Promise<string | null> {
     return UserPreferencesRepository.findOverrideGeneration(
       db,
@@ -178,22 +166,16 @@ export class UserPreferencesService {
   }
 
   async getPreferences(workspaceId: string, userId: string): Promise<UserPreferences> {
-    // Single query, INV-30
     const overrides = await UserPreferencesRepository.findOverrides(this.pool, workspaceId, userId)
     return mergeOverrides(workspaceId, userId, overrides)
   }
 
-  /**
-   * Update user preferences and broadcast to all user's devices via outbox.
-   * Only stores overrides that differ from defaults.
-   */
   async updatePreferences(
     workspaceId: string,
     userId: string,
     updates: UpdateUserPreferencesInput
   ): Promise<UserPreferences> {
     await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId, { callerUserId: userId })
-    // Same acceptance as the reactions endpoint, so a saved quick reaction can never 400 later.
     if (updates.pushQuickReaction !== undefined && toShortcode(updates.pushQuickReaction) === null) {
       throw new HttpError("Invalid emoji", { status: 400, code: "INVALID_EMOJI" })
     }
@@ -227,8 +209,6 @@ export class UserPreferencesService {
         }
       }
 
-      // Held until commit, so a device report in flight either lands before
-      // the delete below or sees the opt-out and writes nothing.
       const sharingOff = updates.shareDeviceWithAgents === false
       if (sharingOff) await UserDeviceContextRepository.lockUser(client, workspaceId, userId)
 
@@ -249,7 +229,6 @@ export class UserPreferencesService {
       const overrides = await UserPreferencesRepository.findOverrides(client, workspaceId, userId)
       const preferences = mergeOverrides(workspaceId, userId, overrides)
 
-      // Outbox event drives real-time sync across all the user's devices
       await OutboxRepository.insert(client, "user_preferences:updated", {
         workspaceId,
         authorId: userId,

@@ -6,29 +6,15 @@ import { deviceTimezone, parseLocalDateTime } from "@/lib/dates"
 import { type NotificationPauseOption, statusDurationToExpiry } from "@/lib/status"
 
 export interface NotificationPauseControls {
-  /** The active pause (do-not-disturb), or null when notifications are flowing. */
   active: ActiveNotificationPause | null
-  /** True when the pause is driven only by a status — there's no manual lever to resume here. */
   statusOnly: boolean
-  /** A pause/resume mutation is in flight. */
   busy: boolean
-  /** Pause for a preset option (a relative/calendar duration, or `null` for indefinite). */
   pauseFor: (option: NotificationPauseOption) => void
-  /** Pause until a concrete date; returns false (and toasts) when the time is invalid or past. */
   pauseUntilDate: (date: Date) => boolean
-  /** Pause until a specific local date/time; returns false (and toasts) when the time is invalid or past. */
   pauseUntilLocal: (date: string, time: string) => boolean
-  /** Resume notifications, clearing the manual pause. */
   resume: () => void
 }
 
-/**
- * Shared orchestration for the manual notification pause, so every surface that
- * exposes it (the settings section, the sidebar account menu dialog) drives the
- * same hooks and resolution rather than reimplementing the glue (INV-35). The
- * optional `onDone` fires after a successful pause/resume — callers use it to
- * close their dialog/menu.
- */
 export function useNotificationPauseControls(workspaceId: string, onDone?: () => void): NotificationPauseControls {
   const currentUser = useCurrentWorkspaceUser(workspaceId)
   const schedule = useEffectiveWorkSchedule(workspaceId)

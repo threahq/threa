@@ -59,13 +59,6 @@ interface EmbedMessageWithContextDeps {
   embeddingService: EmbeddingServiceLike
 }
 
-/**
- * Loads the stream/anchor/message's-primary-conversation context around
- * `message` and renders it through `buildMessageEmbeddingText`. Shared by the
- * live embedding path (`embedMessageWithContext`) and the backfill so both
- * embed identical text. Returns `null` when the message's stream is gone —
- * callers decide how to skip.
- */
 export async function loadMessageEmbeddingText(
   pool: Pool,
   workspaceId: string,

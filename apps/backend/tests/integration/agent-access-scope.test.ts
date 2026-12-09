@@ -17,7 +17,6 @@ import { streamConnectionId } from "@threahq/backend-common"
 import { addTestMember, setupTestDatabase, withTestTransaction } from "./setup"
 
 function makeMalformedUserIntersectionSpec(userIds: string[]): AgentAccessSpec {
-  // Intentionally bypass the tuple type to verify the repository still fails closed at runtime.
   return { type: "user_intersection", userIds } as unknown as AgentAccessSpec
 }
 
@@ -236,10 +235,7 @@ describe("Agent Access Scope", () => {
           createdBy: ownerMember.id,
         })
 
-      // Threads copy the root's visibility at creation and are never re-synced:
-      // a channel that went private leaves its threads saying "public".
       await threadUnder(staleVisibilityThreadId, ownerOnlyChannelId, Visibilities.PUBLIC)
-      // A thread membership row is participation, not access (INV-62).
       await threadUnder(directMemberThreadId, ownerOnlyChannelId, Visibilities.PRIVATE)
       await StreamMemberRepository.insert(client, testWorkspaceId, directMemberThreadId, ownerMember.id)
       await StreamMemberRepository.insert(client, testWorkspaceId, directMemberThreadId, secondMember.id)

@@ -194,7 +194,6 @@ describe("AI daily spend cap", () => {
       SELECT spent_micro_usd FROM ai_daily_spend WHERE workspace_id = ${workspaceId}
     `)
 
-    // 1M embedding tokens at $0.02, plus 1M TypeSafe input tokens at $0.042 with output free
     expect({ urls, spentMicroUsd: Number(spent.rows[0]?.spent_micro_usd) }).toEqual({
       urls: ["https://api.openai.com/v1/embeddings", "https://api.typesafe.ai/v1/systemone"],
       spentMicroUsd: 62_000,

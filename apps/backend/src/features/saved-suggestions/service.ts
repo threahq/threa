@@ -13,7 +13,6 @@ import {
 import { SavedSuggestionsRepository, type SavedSuggestion, type MemoSuggestionParams } from "./repository"
 import { toSuggestionView } from "./view"
 
-/** Saved-item creation surface needed on accept — the public slice of SavedMessagesService. */
 export interface SavedItemCreator {
   createStandalone(params: {
     workspaceId: string
@@ -29,19 +28,11 @@ export interface SavedSuggestionsServiceConfig {
   savedItemCreator: SavedItemCreator
 }
 
-/**
- * Suggests each captured action item to its owner, in the memo capture's
- * transaction (INV-7). Pull-only: no timeline event, no activity row, no badge.
- * An owner who can't read the stream gets none: a carried-over owner may have
- * left it since (INV-62).
- */
 export async function suggestCapturedActionItems(
   tx: PoolClient,
   params: { workspaceId: string; streamId: string; memos: CapturedMemo[] }
 ): Promise<void> {
   const { workspaceId, streamId } = params
-  // A memo a batch-mate replaced suggests nothing; its replacer takes over the
-  // rows it would have moved, so an answer survives two revisions in one batch.
   const captured = new Map(params.memos.map((memo) => [memo.memoId, memo]))
   const replacedInBatch = new Set(params.memos.flatMap((memo) => memo.replacesMemoIds))
   const replacedChain = (memo: CapturedMemo): string[] =>
@@ -76,10 +67,6 @@ export async function suggestCapturedActionItems(
   await publishSuggestionUpserts(tx, workspaceId, written)
 }
 
-/**
- * Tells each owner whose pending suggestion's action item left active memory,
- * in the retiring transaction (INV-7), so an open Suggested tab drops it.
- */
 export async function announceRetiredSuggestions(
   tx: PoolClient,
   params: { workspaceId: string; memoIds: string[] }
@@ -88,7 +75,6 @@ export async function announceRetiredSuggestions(
   await publishSuggestionUpserts(tx, params.workspaceId, pending)
 }
 
-/** Carries an in-place memo edit onto its owner's pending suggestion, in the edit's transaction (INV-7). */
 export async function syncEditedSuggestions(
   tx: PoolClient,
   params: { workspaceId: string; memoIds: string[] }
@@ -137,12 +123,6 @@ export class SavedSuggestionsService {
     }
   }
 
-  /**
-   * Accept a suggestion: create a standalone saved item (title + context as
-   * its note) and mark the suggestion accepted, pinning the new saved id.
-   * Idempotent via the `suggested`→`accepted` guard — a double accept finds no
-   * suggested row and 404s rather than creating a second item.
-   */
   async accept(params: {
     workspaceId: string
     userId: string
@@ -161,10 +141,6 @@ export class SavedSuggestionsService {
       throw new HttpError("Suggestion already resolved", { status: 409, code: "SUGGESTION_NOT_PENDING" })
     }
 
-    // Create the saved item first (its own tx + outbox), then flip the
-    // suggestion. The saved item is the durable artifact; if the status flip
-    // lost a race the worst case is an orphaned-but-valid saved item, never a
-    // suggestion pointing at a item that doesn't exist.
     const saved = await this.savedItemCreator.createStandalone({
       workspaceId: params.workspaceId,
       userId: params.userId,
@@ -195,8 +171,6 @@ export class SavedSuggestionsService {
     })
 
     if (!updated) {
-      // Lost the race against a concurrent accept/dismiss. The saved item is
-      // already created and valid; surface a conflict so the client refetches.
       throw new HttpError("Suggestion already resolved", { status: 409, code: "SUGGESTION_NOT_PENDING" })
     }
 

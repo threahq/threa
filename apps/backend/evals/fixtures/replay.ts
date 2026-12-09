@@ -1,10 +1,3 @@
-/**
- * Replays seeded messages through the production memory pipeline under a
- * simulated clock. The harness only posts messages and drives time; extraction,
- * conversations, memos and embeddings are the services server.ts composes,
- * woken by the real outbox dispatcher and queue workers.
- */
-
 import type { Pool } from "pg"
 import { DecisionsAvailability, type AI, type ConfigResolver } from "@threahq/agent-runtime"
 import {
@@ -55,11 +48,9 @@ import { OutboxDispatcher } from "../../src/lib/outbox"
 import { JobQueues, type JobDataMap } from "../../src/lib/queue"
 import { SIM_CLOCK_POOL_CONFIG, type SimClock } from "../framework/sim-clock"
 
-/** The memo batch-check and staleness-sweep cron cadences in server.ts. */
 const BATCH_TICK_MS = 30_000
 const SWEEP_TICK_MS = 600_000
 const IDLE_POLL_MS = 100
-/** A hang guard; one tick's memo batches can run a few hundred model calls. */
 const DRAIN_TIMEOUT_MS = 30 * 60 * 1000
 
 const PIPELINE_QUEUES = [
@@ -71,44 +62,32 @@ const PIPELINE_QUEUES = [
 ]
 
 interface ReplayMessageBase {
-  /** Caller's id for the message, so a later reply can name it as its thread root. */
   key: string
   authorId: string
   content: string
   createdAt: Date
 }
 
-/**
- * A top-level post in `streamId`, or a reply in the thread under the message
- * keyed `threadOf`; the thread's first reply names it `threadName`.
- */
 export type ReplayMessage = ReplayMessageBase & ({ streamId: string } | { threadOf: string; threadName?: string })
 
 export interface ReplayResult {
-  /** Pipeline jobs that exhausted their retries; their work is missing from the replay. */
   deadLetteredJobs: number
-  /** Outbox events a pipeline listener gave up on; whatever they would have triggered is missing too. */
   deadLetteredEvents: number
-  /** Memo work production would still have pending at `until`, such as conversations active then. */
   unprocessedMemoItems: number
 }
 
 export interface ReplayPipeline {
-  /** Posts `messages` (oldest first) at their timestamps, then runs the pipeline on to `until`. */
   replay(messages: ReplayMessage[], until: Date): Promise<ReplayResult>
   stop(): Promise<void>
 }
 
 export async function startReplayPipeline(deps: {
   pool: Pool
-  /** For the dispatcher's LISTEN pool, which needs its own connection like server.ts's `pools.listen`. */
   connectionString: string
   clock: SimClock
   ai: AI
-  /** The run's resolver, so eval component overrides reach the extractor and memo pipeline (INV-45). */
   configResolver: ConfigResolver
   workspaceId: string
-  /** Every wait checks it, so an aborted run stops replaying instead of waiting on work that can only fail. */
   signal: AbortSignal
 }): Promise<ReplayPipeline> {
   const { pool, clock, ai, configResolver, workspaceId, signal } = deps
@@ -136,8 +115,6 @@ export async function startReplayPipeline(deps: {
     now: clock.now,
   })
   const stalenessSweep = createStalenessSweepWorker({ pool })
-  // AI context assembly waits on the previews of the messages it reads, so the
-  // replay settles them the way production does rather than letting each wait time out.
   const linkPreviewService = new LinkPreviewService({
     pool,
     streamService,
@@ -222,8 +199,6 @@ export async function startReplayPipeline(deps: {
     throw error
   }
 
-  // One statement reads one snapshot, so work in flight between the outbox and
-  // the queue is always visible on one side or the other.
   const isIdle = async (streamId: string | null): Promise<boolean> => {
     const result = await pool.query<{ busy: boolean }>(
       `SELECT EXISTS (
@@ -254,7 +229,6 @@ export async function startReplayPipeline(deps: {
   const drain = () => waitIdle(null)
 
   type MemoItemState = { streamId: string; failedAttempts: number; processed: boolean }
-  /** The items still pending, or with `ids` those items whatever became of them. */
   const memoItems = async (ids: string[] | null = null): Promise<Map<string, MemoItemState>> => {
     const result = await pool.query<{ id: string; stream_id: string; failed_attempts: number; processed: boolean }>(
       `SELECT id, stream_id, failed_attempts, processed_at IS NOT NULL AS processed
@@ -270,11 +244,6 @@ export async function startReplayPipeline(deps: {
     )
   }
 
-  /**
-   * Runs the production memo batch check at `tick` and waits for the batches it
-   * dispatched. Returns the streams whose batch left every item as it was, all
-   * deferred, and whether any item failed this tick.
-   */
   const runBatchCheck = async (tick: number): Promise<{ settled: Set<string>; failed: boolean }> => {
     const before = await memoItems()
     await memoBatchCheck({
@@ -302,16 +271,6 @@ export async function startReplayPipeline(deps: {
 
   const nextBoundary = (stepMs: number): number => (Math.floor(clock.now().getTime() / stepMs) + 1) * stepMs
 
-  /**
-   * Fires each cron tick up to `target` at its own instant, after the pipeline
-   * has finished what production would have finished by then. A batch tick can
-   * only matter while some stream holds memo items it has not yet found settled;
-   * items it deferred stay deferred until a sweep moves their conversation or a
-   * new message arrives, so those wait for the next sweep tick. That releases a
-   * conversation deferred for its quiet period up to one sweep interval late.
-   * Production retries a failed memo item on a later 30s tick, so a tick that
-   * failed one waits that long in real time too, letting transient AI errors clear.
-   */
   const advanceTo = async (target: Date): Promise<void> => {
     let settled = new Set<string>()
     while (nextBoundary(BATCH_TICK_MS) <= target.getTime()) {
@@ -347,7 +306,6 @@ export async function startReplayPipeline(deps: {
     for (const message of messages) {
       await advanceTo(message.createdAt)
 
-      // A thread's first reply waits on the stream its root was posted in.
       const knownStreamId =
         "streamId" in message
           ? message.streamId

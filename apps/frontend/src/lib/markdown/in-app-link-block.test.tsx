@@ -34,8 +34,6 @@ function renderMarkdown(content: string) {
 describe("MarkdownContent — inline in-app link chip", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    // The chip resolves the viewer via auth; stub it so the markdown tree
-    // doesn't require an AuthProvider.
     vi.spyOn(currentUserModule, "useCurrentWorkspaceUserId").mockReturnValue("user_viewer")
   })
 
@@ -48,9 +46,6 @@ describe("MarkdownContent — inline in-app link chip", () => {
     const url = `${origin}/w/ws_1/s/stream_1`
     renderMarkdown(`see [whatever](${url}) here`)
 
-    // Local cache wins over the markdown link text. The channel renders
-    // mention-style — `#` prefix + bare slug — so it reads "#design" once (not a
-    // doubled "# #design").
     const link = screen.getByRole("link", { name: "#design" })
     expect(link).toHaveAttribute("href", url)
     expect(screen.queryByText("whatever")).not.toBeInTheDocument()
@@ -80,8 +75,6 @@ describe("MarkdownContent — inline in-app link chip", () => {
     const url = `${origin}/w/ws_1/s/stream_1?m=msg_2`
     renderMarkdown(`see [whatever](${url})`)
 
-    // Author + location resolve straight from the cached event; the
-    // permission-checked backend resolver is never called.
     await waitFor(() => expect(screen.getByText("Pierre Boberg in #design")).toBeInTheDocument())
     expect(resolve).not.toHaveBeenCalled()
   })

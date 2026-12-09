@@ -2,9 +2,6 @@ import { describe, test, expect } from "bun:test"
 import * as XLSX from "xlsx"
 import { extractExcel } from "./extractor"
 
-/**
- * Helper to create an xlsx buffer from sheet data.
- */
 function createXlsxBuffer(sheets: Record<string, unknown[][]>): Buffer {
   const workbook = XLSX.utils.book_new()
   for (const [name, data] of Object.entries(sheets)) {
@@ -84,7 +81,6 @@ describe("extractExcel", () => {
     const result = extractExcel(buffer, "xlsx")
 
     expect(result.sheets[0].rows).toBe(100)
-    // Sample rows should be limited (EXCEL_SAMPLE_ROWS = 5)
     expect(result.sheets[0].sampleRows.length).toBeLessThanOrEqual(5)
   })
 })

@@ -13,16 +13,6 @@ interface Dependencies {
   workosOrgService: WorkosOrgService
 }
 
-/**
- * The user performing an admin action. `isPlatformAdmin` is set by the
- * backoffice surface (gated on `requirePlatformAdmin`) and bypasses the
- * permission check, while data-integrity guards (last-owner, self-demote)
- * still apply. Regional surfaces pass `isPlatformAdmin: false`; the regional
- * `requireWorkspacePermission('members:write')` middleware is the first gate
- * and `assertActorMayManage` here is the second. Ownership-touching ops add
- * a third gate that requires the actor to hold the `workspace:owner`
- * permission. Both gates derive from permissions, never from role slug.
- */
 export interface AdminActor {
   workosUserId: string
   isPlatformAdmin: boolean
@@ -48,24 +38,6 @@ export interface RemoveMemberParams {
   targetUserId: string
 }
 
-/**
- * Write paths for WorkOS organization memberships.
- *
- * Concurrency model: every write acquires a per-organization advisory lock
- * via `withOrganizationAdminLock`, then reads the *authoritative* membership
- * list from WorkOS (not the local mirror, which is async-updated by the event
- * poller and would be stale here). All guards — actor permission, target
- * lookup, last-owner protection — derive from that single fresh snapshot.
- *
- * This is intentional: a check-then-act against the mirror is INV-20-unsafe
- * because the mirror's `last_event_at` only advances after the poller picks
- * up the WorkOS event, so two concurrent admin writes both see the pre-write
- * state. The lock + WorkOS read makes the guard transactional from the
- * caller's perspective.
- *
- * The poller continues to be the canonical mirror updater; this path does not
- * write to the mirror.
- */
 export class WorkosAuthzAdminService {
   private pool: Pool
   private workosOrgService: WorkosOrgService
@@ -81,9 +53,6 @@ export class WorkosAuthzAdminService {
       const memberships = await this.workosOrgService.listOrganizationMemberships(params.organizationId)
       this.assertActorMayManage(params.actor, memberships)
 
-      // Promotion to owner via assign is allowed (this is how a new owner gets
-      // their first membership). Demotion of an existing owner is a
-      // `changeRole` concern and is guarded there.
       await this.workosOrgService.ensureOrganizationMembership({
         organizationId: params.organizationId,
         userId: params.targetUserId,
@@ -161,8 +130,6 @@ export class WorkosAuthzAdminService {
     })
   }
 
-  // Guards all derive from a single WorkOS snapshot taken under the per-org
-  // advisory lock.
   private assertActorMayManage(actor: AdminActor, memberships: WorkosOrganizationMembership[]): void {
     if (actor.isPlatformAdmin) return
     const actorMembership = memberships.find((m) => m.userId === actor.workosUserId)

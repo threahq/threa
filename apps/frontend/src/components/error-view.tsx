@@ -11,13 +11,6 @@ interface ErrorViewProps {
   className?: string
 }
 
-/**
- * Generic error view for displaying errors anywhere in the app.
- * Use this for non-stream errors (events, messages, settings, etc.)
- *
- * For stream-specific errors (404/403), use StreamErrorView instead
- * which has branded messaging.
- */
 export function ErrorView({
   icon: Icon = AlertTriangle,
   title = "Something Went Wrong",

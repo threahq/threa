@@ -89,7 +89,6 @@ describe("PerformanceCaptureRepository", () => {
     const fresh = perfCaptureId()
     await insert({ id: old, workspaceId: pruneWorkspace })
     await insert({ id: fresh, workspaceId: pruneWorkspace })
-    // Age one row through the DB's own clock, not a hand-built timestamp.
     await pool.query("UPDATE performance_captures SET created_at = NOW() - INTERVAL '30 days' WHERE id = $1", [old])
 
     const { deletedCount } = await PerformanceCaptureRepository.pruneOlderThan(pool, {

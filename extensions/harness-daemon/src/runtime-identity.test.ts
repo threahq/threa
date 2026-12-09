@@ -97,8 +97,6 @@ test("a minted record beats the ledger for the same directory", () => {
 })
 
 test("the ledger beats a stale inventory row", () => {
-  // Inventory rows are immutable per launch, so the row is stale by
-  // construction the moment anything re-identifies the directory.
   expect(
     resolve({
       identities: [],

@@ -13,14 +13,10 @@ import { mintEnclaveInstanceId, mintEnclaveKeyId } from "./ids"
 const logger = baseLogger.child({ name: "enclave-keystore" })
 
 export interface EnclaveKeyPair {
-  /** Stable identifier for this instance (one per process lifetime). */
   instanceId: string
-  /** Identifier the backend stores in `enclave_runtimes.key_id` and that messages address. */
   keyId: string
-  /** Raw X25519 public key, base64-encoded for wire/registration. */
   publicKeyBase64: string
   publicKey: Uint8Array
-  /** HPKE private key — never leaves this process. */
   privateKey: CryptoKey
 }
 
@@ -31,17 +27,6 @@ interface PersistedKey {
   privateKey: string
 }
 
-/**
- * Generate this instance's Enclave Instance Key. Stays in memory for the
- * process lifetime; rotation is per-instance and means restarting the
- * process (the new boot tombstones the old row via heartbeat staleness).
- *
- * **Dev only:** when `ENCLAVE_KEY_PERSIST_PATH` is set, the keypair is loaded
- * from (or saved to) that file so `node --watch` restarts keep the same EIK —
- * otherwise every restart mints a fresh key, invalidating every stream's SSK
- * wrap and silently dropping E2E turns. Production never sets this var, so the
- * key stays ephemeral (a compromised host can't decrypt past the live process).
- */
 export async function createEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   const persistPath = process.env.ENCLAVE_KEY_PERSIST_PATH
 
@@ -76,8 +61,6 @@ async function loadPersistedKey(persistPath: string): Promise<EnclaveKeyPair | n
   try {
     const parsed = JSON.parse(fs.readFileSync(persistPath, "utf-8")) as PersistedKey
     const publicKey = base64ToBytes(parsed.publicKey)
-    // Re-import extractable (matches a freshly generated key); the enclave only
-    // uses it to `open` HPKE envelopes.
     const privateKey = await importRecipientPrivateKey(base64ToBytes(parsed.privateKey))
     return {
       instanceId: parsed.instanceId,
@@ -87,7 +70,6 @@ async function loadPersistedKey(persistPath: string): Promise<EnclaveKeyPair | n
       privateKey,
     }
   } catch (err) {
-    // A corrupt/incompatible file shouldn't wedge boot — fall back to a fresh key.
     logger.warn({ err, persistPath }, "Failed to load persisted EIK; generating a fresh one")
     return null
   }

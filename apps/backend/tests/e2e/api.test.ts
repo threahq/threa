@@ -1,10 +1,3 @@
-/**
- * E2E API tests - black box testing via HTTP.
- *
- * The test server starts automatically via setup.ts preload.
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/
- */
-
 import { describe, test, expect } from "bun:test"
 import {
   TestClient,
@@ -22,7 +15,6 @@ import {
   joinWorkspace,
 } from "../client"
 
-// Generate unique identifier for this test run to avoid collisions
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-${testRunId}@test.com`
 
@@ -46,7 +38,6 @@ describe("API E2E Tests", () => {
       expect(workspace.name).toBe(`Test Workspace ${testRunId}`)
       expect(workspace.slug).toMatch(/^test-workspace-/)
 
-      // Retrieve it
       const { status, data } = await client.get<{ workspace: typeof workspace }>(`/api/workspaces/${workspace.id}`)
       expect(status).toBe(200)
       expect(data.workspace.id).toBe(workspace.id)
@@ -88,9 +79,6 @@ describe("API E2E Tests", () => {
       const events = await listEvents(client, workspace.id, scratchpad.id, ["message_created"])
       expect(events.length).toBe(1)
       expect((events[0].payload as { messageId: string }).messageId).toBe(message.id)
-      // The events response no longer pre-serializes via serializeBigInt and relies
-      // on the app-level json replacer; the bigint sequence must still cross the
-      // wire as a string (a raw bigint would 500 in res.json).
       expect(events[0].sequence).toBe("1")
     })
 
@@ -115,7 +103,6 @@ describe("API E2E Tests", () => {
 
       await deleteMessage(client, workspace.id, message.id)
 
-      // Verify message_deleted event exists
       const events = await listEvents(client, workspace.id, scratchpad.id, ["message_deleted"])
       const deleteEvent = events.find((e) => (e.payload as { messageId: string }).messageId === message.id)
       expect(deleteEvent).toBeDefined()
@@ -130,7 +117,6 @@ describe("API E2E Tests", () => {
       const scratchpad = await createScratchpad(client, workspace.id)
       const message = await sendMessage(client, workspace.id, scratchpad.id, "React to this!")
 
-      // Send raw emoji, expect shortcode in response
       const updated = await addReaction(client, workspace.id, message.id, "👍")
 
       expect(updated.reactions).toEqual({ ":+1:": [expect.stringMatching(/^usr_/)] })
@@ -181,7 +167,6 @@ describe("API E2E Tests", () => {
       const workspace = await createWorkspace(client1, `Stream Err WS ${testRunId}`)
       const scratchpad = await createScratchpad(client1, workspace.id)
 
-      // User2 is not a member of workspace, so they get 403 on workspace check first
       const { status, data } = await client2.get<{ error: string }>(
         `/api/workspaces/${workspace.id}/streams/${scratchpad.id}/events`
       )
@@ -201,8 +186,6 @@ describe("API E2E Tests", () => {
       const scratchpad = await createScratchpad(client1, workspace.id)
       const message = await sendMessage(client1, workspace.id, scratchpad.id, "User 1's message")
 
-      // User 2 tries to edit user 1's message but is not a workspace user
-      // so they get 403 on workspace check first
       const { status, data } = await client2.patch<{ error: string }>(
         `/api/workspaces/${workspace.id}/messages/${message.id}`,
         { content: "Trying to edit" }

@@ -85,7 +85,6 @@ async function createDoc(visibility: "public" | "private" = "public", memberIds:
   return streamService.create({ workspaceId: wsId, type: "doc", parentStreamId: host.id, createdBy: owner })
 }
 
-/** "quiet": the doc's edits so far are moved back past the quiet window first; "typing": they stay fresh. */
 type Clock = "quiet" | "typing"
 
 async function ageEdits(docId: string): Promise<void> {

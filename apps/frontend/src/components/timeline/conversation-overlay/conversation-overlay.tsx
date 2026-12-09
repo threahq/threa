@@ -24,19 +24,6 @@ import { ConversationOverlayRowProvider } from "./row-context"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
 
-/**
- * Floating panel listing the conversations that currently have message rows
- * on screen (fed by the overlay's IntersectionObserver tracking). On desktop
- * it hangs top-right just below the stream header — visually a dropdown from
- * the overlay toggle that lives there; the viewport's bottom-right corner is
- * dead space on wide windows where the timeline column is centered. On
- * mobile it anchors bottom-right above the composer instead: thumb-reachable,
- * and the top of the screen stays clear of the dense message header lines.
- * Absolutely positioned either way (INV-21: toggling the overlay never
- * reflows the timeline), collapsible to a compact pill — collapsed by
- * default on mobile where space is scarce. Rows toggle focus on a
- * conversation; X closes the overlay (drops the URL param).
- */
 export function ConversationOverlayPanel({
   overlay,
   workspaceId,
@@ -50,8 +37,6 @@ export function ConversationOverlayPanel({
   streamId: string
   inViewConversations: ConversationWithStaleness[]
   onClose: () => void
-  /** A full-width strip (stream search, or the split-selection bar) occupies the
-   *  container top; drop the panel below it so it doesn't cover the bar's actions. */
   topBarOpen?: boolean
 }) {
   const isMobile = useIsMobile()
@@ -61,10 +46,8 @@ export function ConversationOverlayPanel({
       conversation,
       streams.find((stream) => stream.id === conversation.streamId)
     )
-  // Collapsed by default on mobile; the user's explicit choice wins once made.
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
   const collapsed = userCollapsed ?? isMobile
-  // Which conversation the AI-split dialog is open for (null = closed).
   const [splitConversationId, setSplitConversationId] = useState<string | null>(null)
   const { model, focusedConversationId, onToggleFocus } = overlay
 
@@ -72,12 +55,6 @@ export function ConversationOverlayPanel({
     <div
       data-testid="conversation-overlay-panel"
       className={cn("absolute right-2 z-20 flex justify-end", !isMobile && (topBarOpen ? "top-14" : "top-2"))}
-      // --composer-height measures the floating pill itself; the pill also
-      // floats above the container bottom and has the send-hint line under
-      // it, so a plain +0.5rem (what Jump-to-latest uses, which sits flush
-      // against the pill) would leave the panel's lower rows behind the
-      // composer. 2.5rem clears the pill's own bottom offset with breathing
-      // room.
       style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 2.5rem)" } : undefined}
     >
       {collapsed ? (
@@ -169,8 +146,6 @@ export function ConversationOverlayPanel({
                       aria-label="Split this conversation with AI"
                       className={cn(
                         "ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100",
-                        // Touch has no hover to reveal it — keep it visible; on
-                        // desktop it stays a quiet hover/focus affordance.
                         isMobile ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
                       )}
                     >
@@ -196,13 +171,6 @@ export function ConversationOverlayPanel({
   )
 }
 
-/**
- * Hue strip + wash painted over a message row. Pointer-transparent.
- * Unassigned rows (`colorIndex` null) render no decoration at all: a marker
- * can't distinguish "extraction pending" from "conversation outside the
- * fetched window", and scrolled-back history made every old row light up
- * with it — pure noise.
- */
 function RowTint({ colorIndex }: { colorIndex: number | null }) {
   if (colorIndex == null) return null
   return (
@@ -217,20 +185,6 @@ function RowTint({ colorIndex }: { colorIndex: number | null }) {
   )
 }
 
-/**
- * Wraps one message row while the conversation overlay is active:
- *
- * - hue rail + soft wash for the row's primary conversation (no decoration
- *   when unassigned)
- * - dimming when another conversation is focused via the in-view panel
- * - a hover swatch on the rail that opens the correction menu ("this belongs
- *   to …"), feeding boundary-extraction feedback
- * - registers the row with the overlay's IntersectionObserver so the
- *   in-view panel knows which conversations are on screen
- *
- * All decoration is absolutely positioned — the message itself never moves
- * when the overlay toggles (INV-21).
- */
 export function ConversationOverlayRow({
   overlay,
   annotation,
@@ -245,8 +199,6 @@ export function ConversationOverlayRow({
   messageId: string
   messageCreatedAt: string
   workspaceId?: string
-  /** While a split selection is active the row is a selection toggle; the
-   *  single-message correction swatch is hidden so it can't intercept the tap. */
   selectionActive?: boolean
   children: ReactNode
 }) {
@@ -271,12 +223,6 @@ export function ConversationOverlayRow({
     [correctionMenuOpen, model.conversations, messageCreatedAt]
   )
 
-  // React 19 ref-callback cleanup: registration is undone when the row
-  // unmounts or its conversation changes (reassignment). MUST be memoized —
-  // an inline ref callback gets a fresh identity every render, so React
-  // re-runs cleanup+register each time. Registering empties then async-refills
-  // the observer's visible set, and the resulting panel state update renders
-  // this row again — an oscillation that keeps the in-view panel empty.
   const registerRow = useCallback(
     (element: HTMLElement | null) => {
       if (!element || !conversationId) return
@@ -288,25 +234,11 @@ export function ConversationOverlayRow({
   return (
     <div className={cn("transition-opacity duration-200", isDimmed && "opacity-40 saturate-50")}>
       <div data-testid="conversation-overlay-row" className="group/convrow reveal-host relative" ref={registerRow}>
-        {/* Row context lets the message action menu/drawer (deep inside
-            children) surface the "Move to conversation…" correction — the
-            touch path to what the desktop hover swatch below does. */}
         <ConversationOverlayRowProvider overlay={overlay} annotation={annotation}>
           {children}
         </ConversationOverlayRowProvider>
         <RowTint colorIndex={colorIndex} />
         {annotation.blockStart && conversation && colorIndex != null && (
-          // Floating topic label on the first message of each contiguous
-          // block. Absolutely positioned over the row's top-right corner so
-          // it adds no height (INV-21) — toggling the overlay must not move
-          // a single message. Purely informational (focus/corrections live
-          // in the panel and the rail swatch); fades on row hover to hand
-          // the corner to the message hover toolbar. Wide-desktop-only
-          // (≥1120px: the 800px timeline column + the w-64 panel + margins
-          // genuinely fit side by side): below that the top-right panel
-          // overlaps the top rows' chip corner, and on mobile's dense header
-          // line the chip covers the timestamp — in both cases the rails +
-          // panel already carry the grouping.
           <span
             data-testid="conversation-block-chip"
             title={titleFor(conversation) ?? undefined}
@@ -400,12 +332,6 @@ export function ConversationOverlayRow({
   )
 }
 
-/**
- * Bottom-sheet variant of the rail swatch's correction menu, opened from the
- * message action drawer (mobile long-press) or the message ⋯ menu via the
- * "Move to conversation…" action — touch devices have no hover to reveal the
- * swatch. Same semantics: pick the conversation this message belongs to.
- */
 export function ConversationPickerDrawer({
   open,
   onOpenChange,
@@ -430,9 +356,6 @@ export function ConversationPickerDrawer({
       streams.find((stream) => stream.id === item.streamId)
     )
   const { model, onReassignMessage, pendingMessageIds } = overlay
-  // Mirror the rail swatch menu: ignore picks while this message's
-  // reassignment is already in flight, so rapid taps can't enqueue
-  // duplicate corrections.
   const isPending = pendingMessageIds.has(messageId)
   const conversationCandidates = useMemo(
     () => sortConversationsByTemporalProximity(model.conversations, messageCreatedAt),

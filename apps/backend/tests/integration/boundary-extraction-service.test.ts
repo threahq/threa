@@ -1,14 +1,3 @@
-/**
- * Boundary Extraction Service Integration Tests
- *
- * Tests verify:
- * 1. New message creates new conversation when extractor returns null conversationId
- * 2. New message joins existing conversation when extractor returns existing ID
- * 3. Completeness updates are applied to affected conversations
- * 4. Outbox events are emitted for new and updated conversations
- * 5. Participant is added to conversation
- */
-
 import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach, mock, spyOn } from "bun:test"
 import { Pool } from "pg"
 import { deleteAllStreams, withTransaction, addTestMember, seedCompletedLinkPreview } from "./setup"
@@ -33,9 +22,6 @@ import { userId, workspaceId, streamId, messageId, conversationId, eventId } fro
 import { ConversationStatuses } from "@threahq/types"
 import { streamConnectionId } from "@threahq/backend-common"
 
-/**
- * Stub extractor that returns configurable results and tracks calls.
- */
 class StubBoundaryExtractor implements BoundaryExtractor {
   private nextResult: ExtractionResult = {
     assignments: [{ conversationId: null, isPrimary: true }],
@@ -83,7 +69,6 @@ describe("BoundaryExtractionService", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
 
-    // Create shared test data - use withTransaction (commits) not withTransaction (rolls back)
     testUserId = userId()
     testWorkspaceId = workspaceId()
     testStreamId = streamId()
@@ -119,9 +104,7 @@ describe("BoundaryExtractionService", () => {
   })
 
   afterEach(async () => {
-    // Clean up test data after each test
     await withTransaction(pool, async (client) => {
-      // Clean up in reverse dependency order
       await client.query("DELETE FROM outbox")
       await client.query("DELETE FROM conversations")
       await client.query("DELETE FROM messages")
@@ -130,7 +113,6 @@ describe("BoundaryExtractionService", () => {
   })
 
   beforeEach(() => {
-    // Reset extractor to default behavior
     stubExtractor.setNextResult({
       assignments: [{ conversationId: null, isPrimary: true }],
       newConversationTopic: "Default topic",
@@ -184,7 +166,6 @@ describe("BoundaryExtractionService", () => {
       const msg1Id = messageId()
       const msg2Id = messageId()
 
-      // Create existing conversation
       await withTransaction(pool, async (client) => {
         await MessageRepository.insert(client, {
           workspaceId: testWorkspaceId,
@@ -349,7 +330,6 @@ describe("BoundaryExtractionService", () => {
 
       const result = await service.processMessage(msgId, localStreamId, testWorkspaceId)
 
-      // Check outbox for the event
       const outboxEvents = await withTransaction(pool, async (client) => {
         const res = await client.query(
           `SELECT * FROM outbox WHERE event_type = 'conversation:created' AND payload->>'workspaceId' = $1 ORDER BY created_at DESC LIMIT 1`,
@@ -362,7 +342,6 @@ describe("BoundaryExtractionService", () => {
       const payload = outboxEvents[0].payload
       expect(payload.streamId).toBe(localStreamId)
       expect(payload.conversation.id).toBe(result?.id)
-      // Staleness fields should be present
       expect(typeof payload.conversation.temporalStaleness).toBe("number")
       expect(typeof payload.conversation.effectiveCompleteness).toBe("number")
     })
@@ -370,9 +349,6 @@ describe("BoundaryExtractionService", () => {
 
   describe("multi-assignment", () => {
     test("cross-topic split: new message assigned as primary to a new conv AND secondary to an existing conv", async () => {
-      // A message that opens a new topic but also references / belongs in
-      // an earlier, related conversation. The extractor returns two
-      // assignments — primary on a fresh conv, secondary on the existing one.
       const existingConvId = conversationId()
       const msg1Id = messageId()
       const msg2Id = messageId()
@@ -418,20 +394,17 @@ describe("BoundaryExtractionService", () => {
 
       const result = await service.processMessage(msg2Id, testStreamId, testWorkspaceId)
 
-      // Primary lands on the freshly created conv.
       expect(result).not.toBeNull()
       expect(result?.id).not.toBe(existingConvId)
       expect(result?.messageIds).toContain(msg2Id)
       expect(result?.secondaryMessageIds).not.toContain(msg2Id)
 
-      // Existing conv picks up msg2 as a secondary, not a primary.
       const updatedExisting = await withTransaction(pool, async (client) => {
         return ConversationRepository.findById(client, testWorkspaceId, existingConvId)
       })
       expect(updatedExisting?.messageIds).toEqual([msg1Id])
       expect(updatedExisting?.secondaryMessageIds).toContain(msg2Id)
 
-      // Two conversation:message_assigned events, one isPrimary=true, one isPrimary=false.
       const assignedEvents = await withTransaction(pool, async (client) => {
         const res = await client.query<{
           payload: { messageId: string; conversationId: string; isPrimary: boolean; reason: string }
@@ -448,7 +421,6 @@ describe("BoundaryExtractionService", () => {
       )
     })
 
-    /** A channel message `anchorId` with a thread under it holding one user reply. */
     async function seedMessageThread(params: { anchorText: string; replyText: string; sequence: bigint }) {
       const anchorId = messageId()
       const threadId = streamId()
@@ -647,7 +619,6 @@ describe("BoundaryExtractionService", () => {
       }).toEqual({ anchor: targetConvId, reply: targetConvId, filedReply: anchorConvId })
     })
 
-    /** A shared channel: a linked message, a thread under it, and a card-anchored thread outside the tree. */
     async function seedSharedChannel() {
       const sharedStreamId = streamId()
       const replyThreadStreamId = streamId()
@@ -778,9 +749,6 @@ describe("BoundaryExtractionService", () => {
       const msg3Id = messageId()
 
       await withTransaction(pool, async (client) => {
-        // msg0 anchors convB inside the surrounding-window so Phase 1 discovers
-        // convB as a candidate target. Without this, the reassignment to convB
-        // would fail the validUpdateTargets check and be silently skipped.
         await MessageRepository.insert(client, {
           workspaceId: testWorkspaceId,
           id: msg0Id,
@@ -870,8 +838,6 @@ describe("BoundaryExtractionService", () => {
       const msg2Id = messageId()
 
       await withTransaction(pool, async (client) => {
-        // msg0 anchors convB inside the surrounding-window so Phase 1 discovers
-        // convB as a valid reassignment target.
         await MessageRepository.insert(client, {
           workspaceId: testWorkspaceId,
           id: msg0Id,
@@ -1051,13 +1017,11 @@ describe("BoundaryExtractionService", () => {
         })
       })
 
-      // Process first message - creates conversation
       const result1 = await service.processMessage(msg1Id, localStreamId, testWorkspaceId)
       expect(result1).not.toBeNull()
       expect(result1?.messageIds).toContain(msg1Id)
       const conversationId1 = result1?.id
 
-      // Add more messages
       await withTransaction(pool, async (client) => {
         await MessageRepository.insert(client, {
           workspaceId: testWorkspaceId,
@@ -1080,20 +1044,16 @@ describe("BoundaryExtractionService", () => {
         })
       })
 
-      // Process remaining messages - should add to same conversation
       const result2 = await service.processMessage(msg2Id, localStreamId, testWorkspaceId)
       const result3 = await service.processMessage(msg3Id, localStreamId, testWorkspaceId)
 
-      // All results should reference the same conversation
       expect(result2?.id).toBe(conversationId1)
       expect(result3?.id).toBe(conversationId1)
 
-      // Final conversation should contain all messages
       expect(result3?.messageIds).toContain(msg1Id)
       expect(result3?.messageIds).toContain(msg2Id)
       expect(result3?.messageIds).toContain(msg3Id)
 
-      // Extractor should never have been called
       expect(stubExtractor.extractCallCount).toBe(0)
     })
 
@@ -1126,7 +1086,6 @@ describe("BoundaryExtractionService", () => {
       const result1 = await service.processMessage(msg1Id, localStreamId, testWorkspaceId)
       const conversationId1 = result1!.id
 
-      // The staleness sweep faded the scratchpad's conversation.
       await withTransaction(pool, async (client) => {
         await client.query(sql`UPDATE conversations SET status = 'stalled' WHERE id = ${conversationId1}`)
         await MessageRepository.insert(client, {
@@ -1142,7 +1101,6 @@ describe("BoundaryExtractionService", () => {
 
       const result2 = await service.processMessage(msg2Id, localStreamId, testWorkspaceId)
 
-      // Same conversation, live again — never a second same-named card.
       expect(result2?.id).toBe(conversationId1)
       expect(result2?.status).toBe("active")
       expect(result2?.messageIds).toContain(msg2Id)

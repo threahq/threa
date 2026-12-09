@@ -70,11 +70,6 @@ export function confirmPage(params: { userCode: string; requestedHost: string | 
   }
 }
 
-/**
- * A page, not a redirect: Chrome checks CSP `form-action` against every hop a form submission redirects through, so a
- * 303 to the sign-in page would be blocked when that page redirects on to its identity provider. The refresh starts a
- * new navigation instead.
- */
 export function continuePage(signInUrl: string): Page {
   return {
     status: 200,

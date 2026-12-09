@@ -27,8 +27,6 @@ describe("account fence", () => {
     await work
     await retire
 
-    // The unit was told to stop, but the switch waited for it to settle, so its
-    // last step still ran while its own credential and database were active.
     expect(steps).toEqual(["retired", "switch continued"])
   })
 
@@ -46,9 +44,6 @@ describe("account fence", () => {
   })
 
   it("should retire captured work when identity moves without a switch", async () => {
-    // Another tab switched and this one adopted it, or a revalidation found the
-    // cookie on a different account. Neither calls `retireAccountWork`, and the
-    // send that was already composed must not go out under the replacement.
     setAssertedAccount("workos_a")
     const request = deferred<void>()
     const verdicts: boolean[] = []
@@ -59,7 +54,6 @@ describe("account fence", () => {
       verdicts.push(fence.isRetired())
     })
 
-    // Synchronous with the identity publication, as AuthProvider does it.
     setAssertedAccount("workos_b")
     request.resolve()
     await work
@@ -92,7 +86,6 @@ describe("account fence", () => {
       verdicts.push(fence.isRetired())
     })
 
-    // A revalidation that republishes the same account is not a change.
     setAssertedAccount("workos_a")
     request.resolve()
     await work

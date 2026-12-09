@@ -3,14 +3,12 @@ import type { AuthorType, JSONContent, CallStartedEventPayload, DelegationCreate
 import { MessageRepository, type Message } from "../messaging"
 import { StreamEventRepository, type Stream } from "../streams"
 
-/** Keep synthesized card context terse — the reply chain is the payload, the card is the frame. */
 const MAX_BRIEF_CHARS = 800
 
 function textDoc(text: string): JSONContent {
   return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }
 }
 
-/** Render a threadable card event as the terse markdown the agent needs to know what the thread is about. */
 export function serializeThreadAnchorCard(eventType: string, payload: unknown): string | null {
   if (eventType === "delegation:created") {
     const p = payload as DelegationCreatedEventPayload
@@ -24,15 +22,6 @@ export function serializeThreadAnchorCard(eventType: string, payload: unknown): 
   return null
 }
 
-/**
- * The thread's anchor rendered as a prompt-context `Message`, whichever kind it
- * is — the one anchor track (INV-2 prefix discriminates): a `msg_…` anchor is the
- * real spawning message (soft-delete filtered via {@link MessageRepository.findThreadRoot});
- * an `event_…` anchor is the threadable card (delegation/call) synthesized into a
- * message-shaped context so the agent in a delegation-result thread or call chat
- * knows the card's subject. Returns null for non-threads and cards with no
- * serializable frame.
- */
 export async function findThreadAnchorContext(db: Querier, stream: Stream): Promise<Message | null> {
   const anchorId = stream.parentAnchorId
   if (!anchorId) return null

@@ -1,26 +1,3 @@
-/**
- * Persona-Style Evaluation Suite (roadmap 7.1)
- *
- * Proves each authored Tone/Brevity slot fragment actually shifts the companion's
- * output. Each case seeds a private scratchpad whose companion persona carries the
- * fragment text in its style slots, then runs the PRODUCTION PersonaAgent.run() —
- * the same path a live turn takes, so the reply flows through the real
- * `resolvePersonaStyleSlots` → `buildResponseStyleSection` → `buildSystemPrompt`
- * assembly (INV-45). No web tools are enabled (send_message only), so there is no
- * web search dependency.
- *
- * The persona's slots are seeded as free-text (`tone_prompt`/`brevity_prompt`)
- * materialized from the preset fragment maps in `companion/config.ts` — the exact
- * text a forked custom persona would carry, and the exact text a built-in's preset
- * resolves to. Fragments are imported from that one source (INV-44), never
- * re-authored.
- *
- * ## Usage
- *
- *   bun run eval -- -s persona-style
- *   bun run eval -- -s persona-style -c tone-warm-001
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { ulid } from "ulid"
 import type { EvalSuite, EvalContext } from "../../framework/types"
@@ -76,7 +53,6 @@ import { parseMarkdown } from "@threahq/prosemirror"
 import { AuthorTypes, StreamTypes } from "@threahq/types"
 import { personaId as generatePersonaId, streamId as generateStreamId } from "../../../src/lib/id"
 
-/** Fixed clock so the agent's temporal grounding is reproducible. */
 const EVAL_CLOCK = new Date("2026-07-01T12:00:00Z")
 
 function getModelConfig(ctx: EvalContext): { model: string; temperature: number } {
@@ -91,12 +67,6 @@ function countWords(text: string): number {
   return text.split(/\s+/).filter((w) => w.length > 0).length
 }
 
-/**
- * Seed a private scratchpad whose companion persona carries the case's style
- * slots. The persona reuses Ariadne's resolved system prompt (so the assembly is
- * realistic) but only the send_message tool (no web tools → no search keys). Tone and
- * brevity slots are materialized from the preset fragment maps.
- */
 async function setupTestData(
   input: PersonaStyleInput,
   ctx: EvalContext

@@ -1,10 +1,3 @@
-/**
- * Doc share grants against the real schema (INV-68): a message carrying a doc
- * chip lets its stream's readers read the doc, read-only, for as long as the
- * message carries the chip. Exercised through the real message create, edit
- * and delete paths.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Request, Response } from "express"

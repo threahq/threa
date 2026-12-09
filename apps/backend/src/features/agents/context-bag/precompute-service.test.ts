@@ -25,9 +25,6 @@ function makeAi(generateImpl?: () => Promise<{ value: string }>) {
 }
 
 function stubWithClient() {
-  // `withClient` acquires a PoolClient and releases on return. For tests we
-  // just pass the pool through — resolvers call `db.query(...)` which
-  // pg.Pool and pg.PoolClient both implement.
   spyOn(dbModule, "withClient").mockImplementation(async (pool: any, fn: any) => fn(pool))
 }
 

@@ -4,10 +4,6 @@ import { HttpError, validateRequest } from "@threahq/backend-common"
 import { PERF_MARK_NAMES, performanceCaptureSchema } from "@threahq/types"
 import type { PerfDiagnosticsService } from "./service"
 
-/**
- * Hard ceiling on one stored capture, above every schema-valid payload — a
- * backstop for schema drift, not a limit a legitimate client reaches.
- */
 export const PERF_CAPTURE_MAX_BYTES = 512_000
 
 const knownMarkNames: ReadonlySet<string> = new Set(PERF_MARK_NAMES)

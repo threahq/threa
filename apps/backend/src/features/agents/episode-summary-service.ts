@@ -13,30 +13,11 @@ export interface EpisodeSummaryServiceDeps {
   maxTokens: number
 }
 
-/** Hard cap on the stored summary so a runaway model can't bloat the prompt insert. */
 const MAX_SUMMARY_CHARS = 600
 
-/**
- * Writes an `agent_sessions.episode_summary` after a companion session completes
- * (roadmap 3.1): a ~2-3 sentence condensation of what the persona did and
- * concluded, replayed into later turns as the "Previous sessions" context so
- * "as we discussed last week" survives the context window scrolling past.
- *
- * Reuses the conversation-summary worker pattern (cheap model, low temperature,
- * telemetry) but summarizes a *whole session* — trigger, tool findings, and the
- * reply it landed — not a rolling fold over dropped messages. INV-41: every DB
- * read/write is a single pooled query and no connection is held across the
- * summarizer AI call.
- */
 export class EpisodeSummaryService {
   constructor(private readonly deps: EpisodeSummaryServiceDeps) {}
 
-  /**
-   * Summarize one completed session and persist it. Idempotent and defensive:
-   * no-ops (no AI call) when the row is gone, not yet completed, already
-   * summarized, or produced nothing worth condensing. The `setEpisodeSummary`
-   * CAS on `IS NULL` makes a redelivered job or a concurrent summarizer safe.
-   */
   async summarize(params: { workspaceId: string; sessionId: string }): Promise<{ written: boolean }> {
     const { workspaceId, sessionId } = params
     const { pool } = this.deps
@@ -47,7 +28,6 @@ export class EpisodeSummaryService {
       return { written: false }
     }
     if (session.status !== AgentSessionStatuses.COMPLETED || session.episodeSummary !== null) {
-      // Not completed (nothing to summarize yet) or already summarized (idempotent).
       return { written: false }
     }
 

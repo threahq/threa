@@ -15,9 +15,6 @@ export interface LastLocationBoard {
   search: string
 }
 
-/** The exact in-workspace URL last seen, for verbatim restore after a crash or
- *  OS kill of the backgrounded PWA. `at` is bumped on backgrounding, so it
- *  measures time-since-last-seen, not time-since-last-navigation. */
 export interface LastLocationExact {
   path: string
   at: number
@@ -30,14 +27,6 @@ export interface LastLocation {
   exact?: LastLocationExact
 }
 
-/**
- * How recent the exact record must be to restore verbatim. Within the window a
- * relaunch is a crash-restart continuation (the Firefox round-trip that got the
- * PWA killed), so the viewer gets back exactly what they were looking at —
- * including `?panel=`/`?m=` and non-stream pages. Beyond it, the sanitized
- * stream/board arms apply: a cold start into a months-old panel is a worse
- * default than the filtered feed.
- */
 export const EXACT_RESTORE_WINDOW_MS = 30 * 60 * 1000
 
 function key(userId: string, workspaceId: string): string {
@@ -48,14 +37,6 @@ function legacyKey(userId: string, workspaceId: string): string {
   return `${LEGACY_STREAM_PREFIX}:${userId}:${workspaceId}`
 }
 
-/**
- * Keep only the board's own URL vocabulary in a persisted search string: the
- * lens plus the filter axes + `archived` ({@link BOARD_FILTER_PARAMS}). `?panel=`
- * and `?m=` are deliberately dropped — a cold start into a months-old panel is a
- * worse default than the filtered feed. Returns a leading-`?` string (or "" for
- * a record captured on the bare entry alias — restoring that resolves the
- * viewer's home again, which is what landing there meant).
- */
 export function sanitizeBoardSearch(search: string): string {
   const src = new URLSearchParams(search)
   const out = new URLSearchParams()
@@ -104,11 +85,6 @@ function parseRecord(raw: string): LastLocation | null {
   }
 }
 
-/**
- * Read the persisted last location. Falls back to the legacy
- * `threa-last-stream` key (as a `stream` surface) when no new-format record
- * exists; the legacy key is deleted the next time a record is written.
- */
 export function getLastLocation(userId: string, workspaceId: string): LastLocation | null {
   try {
     const raw = localStorage.getItem(key(userId, workspaceId))
@@ -133,22 +109,9 @@ export function setLastLocation(userId: string, workspaceId: string, location: L
     }
     localStorage.setItem(key(userId, workspaceId), JSON.stringify(record))
     localStorage.removeItem(legacyKey(userId, workspaceId))
-  } catch {
-    // Storage unavailable
-  }
+  } catch {}
 }
 
-/** Drop stream ids no longer in the workspace from the `in` (focus) axis only;
- *  other params and their order are preserved. Skipped when no known ids are
- *  available (cache not yet hydrated) so a cold read can't strip a valid scope.
- *
- *  Only `in` is swept: it matches root-only (`matchesScope`), so its ids are
- *  channel-level and reliably in the streams cache — a stale one means an empty
- *  board, worth pruning. `not-in` matches anchor-OR-root (`matchesExcludedStreams`),
- *  so it can legitimately carry a thread's own (anchor) id, which is lazily
- *  hydrated and likely absent at cold start; sweeping it would silently drop a
- *  valid exclusion. The board tolerates unknown exclude ids server-side, so
- *  leaving `not-in` untouched is both safe and correct. */
 function sweepStaleStreamScope(search: string, knownStreamIds: readonly string[]): string {
   if (knownStreamIds.length === 0) return search
   const params = new URLSearchParams(search)
@@ -163,17 +126,6 @@ function sweepStaleStreamScope(search: string, knownStreamIds: readonly string[]
   return query ? `?${query}` : ""
 }
 
-/**
- * Build the board URL to restore from a persisted board state: `/board` plus the
- * sanitized query (lens + filter axes), with stale stream ids swept from the
- * `in` axis. An empty stored search restores the bare entry alias, which
- * re-resolves the viewer's home — the meaning of having been there.
- */
-/**
- * The exact path to restore verbatim, or null when the record is missing,
- * stale (older than {@link EXACT_RESTORE_WINDOW_MS}), for another workspace, or
- * the workspace index itself (restoring the index would loop the redirect).
- */
 export function freshExactPath(record: LastLocation | null, workspaceId: string, now: number): string | null {
   const exact = record?.exact
   if (!exact) return null

@@ -1,15 +1,6 @@
-/**
- * Image Caption Evaluators
- *
- * All deterministic. The question this suite answers is whether the text an
- * image is reduced to still carries what a later reader needs, and that is a
- * string-coverage question — no judge, so a run costs one call per case.
- */
-
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { ImageCaptionOutput, ImageCaptionExpected } from "./types"
 
-/** Collapse every run of whitespace, thin and non-breaking spaces included. */
 function normalize(text: string): string {
   return text.replace(/[\s\u00a0\u202f]+/g, " ").toLowerCase()
 }
@@ -46,10 +37,6 @@ export const contentTypeEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExp
   },
 }
 
-/**
- * The transcription is the only copy of the image's text that search, memo
- * extraction and agent prompts ever see, so this is the load-bearing score.
- */
 export const textCoverageEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExpected> = {
   name: "text-coverage",
   evaluate: (output, expected) => {
@@ -66,10 +53,6 @@ export const textCoverageEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionEx
   },
 }
 
-/**
- * A reader who never opens the image gets the summary alone, so it has to
- * carry the specifics rather than describe the genre of the picture.
- */
 export const summaryDetailEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExpected> = {
   name: "summary-detail",
   evaluate: (output, expected) => {
@@ -107,7 +90,6 @@ export const structuredDataEvaluator: Evaluator<ImageCaptionOutput, ImageCaption
   },
 }
 
-/** Catches translation and invented text, both of which cost a reader trust. */
 export const noInventionEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExpected> = {
   name: "no-invention",
   evaluate: (output, expected) => {
@@ -127,7 +109,6 @@ export const noInventionEvaluator: Evaluator<ImageCaptionOutput, ImageCaptionExp
   },
 }
 
-/** Mean transcription coverage across the suite: the number to compare models on. */
 export const transcriptionCoverageEvaluator: RunEvaluator<ImageCaptionOutput, ImageCaptionExpected> = {
   name: "transcription-coverage",
   evaluate: (results: CaseResult<ImageCaptionOutput, ImageCaptionExpected>[]): EvaluatorResult => {

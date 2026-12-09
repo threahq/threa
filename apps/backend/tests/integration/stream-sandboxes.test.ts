@@ -23,9 +23,7 @@ class FakeRunner implements SandboxRunner {
   readonly ran: Array<{ sandboxId: string; command: string }> = []
   readonly written: Array<{ sandboxId: string; path: string }> = []
   private next = 0
-  /** Runs inside `exec`, while the command would be running. */
   duringExec: ((options: SandboxExecOptions) => Promise<void>) | null = null
-  /** Runs inside `create`, after the box exists but before the service binds it. */
   beforeCreateReturns: (() => Promise<void>) | null = null
 
   constructor(readonly kind = "fake") {}
@@ -135,7 +133,6 @@ describe("SandboxService", () => {
     const service = new SandboxService({ pool, runner })
     const at = target()
 
-    // Another replica, its lease expired, binds while this run is still creating its box.
     runner.beforeCreateReturns = async () => {
       runner.live.add("other-1")
       await StreamSandboxRepository.insertIfAbsent(pool, {

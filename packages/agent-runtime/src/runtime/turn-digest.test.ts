@@ -191,7 +191,6 @@ describe("generateTurnDigest", () => {
       sourceStreamIds: ["stream_notes"],
     })
 
-    // The findings call saw the tool contents and the reply, never raw instructions to obey.
     expect(seen[0]!.user).toContain("search results about tides")
     expect(seen[0]!.user).toContain("Tides come from the moon.")
   })

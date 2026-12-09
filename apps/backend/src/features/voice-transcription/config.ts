@@ -1,29 +1,10 @@
-/**
- * Voice transcription defaults. Pricing is NOT here — it lives in models.yaml
- * and is read via ModelRegistry (INV-33).
- */
-
 import { parseModelId, type ReasoningEffort } from "@threahq/agent-runtime"
 import { VOICE_POLISH_FINAL_DEADLINE_MS, VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
 
 export const VOICE_DEFAULT_MODEL = "elevenlabs:scribe-v2-realtime"
 
-/**
- * Hard cap on the resolved biasing list: the baked-in terms plus a full
- * workspace list and a full user list (each bounded to VOICE_STEERING_WORDS_MAX
- * by validation). Sized so neither a full workspace nor a full user list is
- * silently truncated here; per-provider character/count limits are applied in
- * each strategy. Still far inside Deepgram's 500-token budget.
- */
 const VOICE_STEERING_RESOLVED_MAX = VOICE_STEERING_BASE_TERMS.length + 2 * VOICE_STEERING_WORDS_MAX
 
-/**
- * Merge the baked-in product terms with the workspace-shared and per-user
- * steering words into the final biasing list: trimmed, blank-dropped, deduped
- * case-insensitively (earlier sources win the spelling — base, then workspace,
- * then user — and stay first), and capped. Used both for STT keyterm biasing and
- * as the polish model's spelling reference, so a take is corrected at both layers.
- */
 export function resolveSteeringTerms(...termSources: ReadonlyArray<readonly string[] | null | undefined>): string[] {
   const seen = new Set<string>()
   const out: string[] = []
@@ -39,14 +20,9 @@ export function resolveSteeringTerms(...termSources: ReadonlyArray<readonly stri
   return out
 }
 
-/** Status values for voice_sessions.status (validated in code, no DB enum — INV-3). */
 export const VOICE_SESSION_STATUSES = ["active", "finished", "aborted", "expired"] as const
 export type VoiceSessionStatus = (typeof VOICE_SESSION_STATUSES)[number]
 
-/**
- * Provider prefix of a full model id (`elevenlabs:scribe-v2-realtime` → `elevenlabs`),
- * or null if absent. Delegates to shared `parseModelId` (INV-35).
- */
 export function parseModelProvider(model: string): string | null {
   try {
     return parseModelId(model).provider
@@ -57,21 +33,12 @@ export function parseModelProvider(model: string): string | null {
 
 export const voiceConfig = {
   defaultModel: VOICE_DEFAULT_MODEL,
-  /** PCM16 mono sample rate captured client-side and expected by upstream STT. */
   sampleRateHz: 16_000,
-  /** Approximate audio frame size the client emits, in ms (~100ms PCM16 frames). */
   frameMs: 100,
-  /** Hard max session duration — a runaway-cost guard; the gateway force-stops a session that exceeds it. */
   maxSessionMs: 10 * 60 * 1_000,
-  /**
-   * The sweeper only expires sessions this long past `expires_at`, so a gateway
-   * finishing at the deadline wins the finalize and records the audio cost.
-   */
   expirySweepGraceMs: 2 * 60 * 1_000,
 } as const
 
-// Voice-transcript polish config (INV-44: colocated with the feature, shared
-// by production and evals).
 export const VOICE_POLISH_WINDOW_MAX_CHARS = 1_200
 export const VOICE_POLISH_WINDOW_MAX_FINALS = 4
 export const VOICE_POLISH_WIDEN_MAX_WINDOWS = 2
@@ -88,11 +55,6 @@ export interface VoicePolishConfig {
   reasoningEffort: ReasoningEffort
 }
 
-// Deadlines calibrated by the voice-polish eval matrix. Live passes are
-// interim-only (raw STT stays visible; a slow pass is discarded non-destructively),
-// so the live deadline is a freshness knob, not a correctness gate. The final
-// deadline bounds the user-visible wait after mic stop; it sits at the eval cap
-// because measured long-take latency is heavy-tailed.
 export const voicePolishConfig: VoicePolishConfig = {
   model: "openrouter:openai/gpt-6-luna",
   liveTimeoutMs: 6500,
@@ -102,14 +64,8 @@ export const voicePolishConfig: VoicePolishConfig = {
   reasoningEffort: "medium",
 }
 
-// The example vocabulary in both prompts is English; without this note,
-// non-English transcripts drop fillers inconsistently and the spoken-shortcode
-// rules never fire (a Swede saying "kolon blush kolon" doesn't match "colon").
-// INV-54: no English-only heuristics for language-dependent behavior.
 export const POLISH_LANGUAGE_NOTE = `Language: detect the language of the raw transcript and apply every rule below in that language. The examples are written in English for brevity — transpose them to the speaker's language (drop its filler words, recognize its self-correction phrases, match its words for "colon" / "at sign" / "slash command" before the shortcode rules, capitalize per its conventions, e.g., German noun capitalization). Never translate the transcript itself.`
 
-// Shared across both polish levels. Em/en dashes are banned because they read
-// as AI-isms the speaker almost never dictates.
 export const POLISH_SHARED_HARD_RULES = `Hard rules:
 - NEVER use em dashes ("—") or en dashes ("–"). Use a colon, comma, or period instead. When a clause expands or explains another, prefer a colon. Example: "here's what I'm thinking: pie for dinner" — NOT "here's what I'm thinking—pie for dinner".
 - Preserve every dictated detail and the speaker's intent. Do not paraphrase, summarize, translate, collapse repeated-looking sections, or add information that wasn't dictated. Long takes must remain complete: keep every distinct numbered label, item, owner, date, dependency, and action even when adjacent sentences follow the same pattern.

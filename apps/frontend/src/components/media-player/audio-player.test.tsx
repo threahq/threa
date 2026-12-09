@@ -408,7 +408,6 @@ describe("AudioPlayer card", () => {
   })
 })
 
-/** Gives the session's element a duration and records every position written to it. */
 function trackSeeks(element: HTMLMediaElement, duration: number) {
   const times: number[] = []
   Object.defineProperty(element, "duration", { configurable: true, get: () => duration })

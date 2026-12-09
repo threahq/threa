@@ -14,7 +14,6 @@ interface EmojiGlyphProps {
   entry: EmojiEntry
 }
 
-/** A custom emoji's image, sized in em to sit on the text line; its `:name:` when the image cannot load. */
 function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl: string }) {
   const [failed, setFailed] = useState(false)
   const token = `:${shortcode}:`
@@ -32,10 +31,6 @@ function CustomEmojiImage({ shortcode, imageUrl }: { shortcode: string; imageUrl
   )
 }
 
-/**
- * A standard emoji's Noto art, in the same box as a custom emoji, cut from the sheets decoded before the app
- * shows. Its character when the sheets failed this session or the emoji has no art.
- */
 function StandardEmojiImage({ glyph }: { glyph: string }) {
   const tile = useEmojiSheetStatus() === "failed" ? null : emojiTile(glyph)
   if (!tile) return <>{glyph}</>
@@ -50,7 +45,6 @@ function StandardEmojiImage({ glyph }: { glyph: string }) {
   )
 }
 
-/** The text with each emoji-presented grapheme drawn as its image; the string itself when it has none. */
 export function withEmojiImages(text: string, key?: Key): ReactNode {
   const parts: ReactNode[] = []
   let lastIndex = 0
@@ -65,24 +59,20 @@ export function withEmojiImages(text: string, key?: Key): ReactNode {
   return <Fragment key={key}>{parts}</Fragment>
 }
 
-/** One emoji: a custom emoji's image, the standard emoji's image, or the placeholder for a custom emoji with no art. */
 export function EmojiGlyph({ entry }: EmojiGlyphProps) {
   if (entry.type !== "custom") return <StandardEmojiImage key={entry.emoji} glyph={entry.emoji} />
   if (!entry.imageUrl) return <EmojiPlaceholder shortcode={entry.shortcode} />
   return <CustomEmojiImage key={entry.imageUrl} shortcode={entry.shortcode} imageUrl={entry.imageUrl} />
 }
 
-/** A custom emoji with no art, so `EmojiGlyph` draws the placeholder, still carrying its shortcode. */
 function deletedEmojiEntry(name: string): EmojiEntry {
   return { type: "custom", shortcode: name, emoji: `:${name}:`, group: "custom", order: 0, aliases: [name] }
 }
 
-/** Whether `entry` answers to one of `shortcodes`, by its shortcode or an alias. */
 export function answersTo(entry: EmojiEntry, shortcodes: ReadonlySet<string>): boolean {
   return shortcodes.has(entry.shortcode) || entry.aliases.some((a) => shortcodes.has(a))
 }
 
-/** A placeholder entry for each of `shortcodes` no emoji answers to, such as a deleted custom emoji. */
 export function deletedEmojiEntries(emojis: EmojiEntry[], shortcodes: ReadonlySet<string>): EmojiEntry[] {
   if (shortcodes.size === 0) return []
   const known = new Set(emojis.flatMap((e) => [e.shortcode, ...e.aliases]))
@@ -91,7 +81,6 @@ export function deletedEmojiEntries(emojis: EmojiEntry[], shortcodes: ReadonlySe
 
 const SHORTCODE_TOKEN = /^:?[a-z0-9_+-]+:?$/
 
-/** Greyed stand-in for a shortcode that no longer resolves, the footprint of a custom emoji image. */
 function EmojiPlaceholder({ shortcode }: { shortcode: string }) {
   const token = `:${stripShortcodeColons(shortcode)}:`
   return (
@@ -108,25 +97,17 @@ function EmojiPlaceholder({ shortcode }: { shortcode: string }) {
 
 interface WorkspaceEmojiProps {
   workspaceId: string
-  /** A stored emoji: a shortcode, with or without colons, or a unicode glyph. */
   emoji: string
 }
 
-/**
- * One emoji in a slot sized for a glyph. A shortcode that no longer resolves,
- * such as a deleted custom emoji, draws a placeholder named by its `:name:`.
- * Running text keeps the `:name:` instead (`EmojiText`).
- */
 export function WorkspaceEmoji({ workspaceId, emoji }: WorkspaceEmojiProps) {
   return slotEmoji(emoji, useWorkspaceEmoji(workspaceId).getEmoji(emoji))
 }
 
-/** `WorkspaceEmoji` resolved through the surrounding `EmojiProvider`, for slots that carry no workspace id. */
 export function SlotEmoji({ emoji }: { emoji: string }) {
   return slotEmoji(emoji, useEmojiEntryLookup()(emoji))
 }
 
-/** An avatar's fallback: a `:name:` emoji drawn in the emoji slot, initials as text. */
 export function AvatarFallbackText({ children }: { children: string }) {
   if (children.startsWith(":")) return <SlotEmoji emoji={children} />
   return <EmojiText>{children}</EmojiText>
@@ -142,10 +123,6 @@ interface EmojiTextProps {
   children: string
 }
 
-/**
- * Free text with its `:name:` tokens that resolve to a custom emoji and its unicode emoji
- * drawn as images. Everything else, including bare words and built-in shortcodes, stays text as given.
- */
 export function EmojiText({ children }: EmojiTextProps) {
   const getEmoji = useEmojiEntryLookup()
   const parts: ReactNode[] = []
@@ -168,10 +145,6 @@ interface WorkspaceEmojiProviderProps {
   children: ReactNode
 }
 
-/**
- * Provides emoji lookup context to children using workspace emoji data.
- * Wrap message lists and other content that displays :shortcode: emojis.
- */
 export function WorkspaceEmojiProvider({ workspaceId, children }: WorkspaceEmojiProviderProps) {
   const { emojis } = useWorkspaceEmoji(workspaceId)
   return <EmojiProvider emojis={emojis}>{children}</EmojiProvider>

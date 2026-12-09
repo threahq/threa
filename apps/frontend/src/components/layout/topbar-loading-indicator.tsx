@@ -1,13 +1,10 @@
 import { cn } from "@/lib/utils"
 
 interface TopbarLoadingIndicatorProps {
-  /** Whether the indicator is visible */
   visible: boolean
-  /** Additional class names */
   className?: string
 }
 
-/** Indeterminate loading line at the bottom border of the topbar. */
 export function TopbarLoadingIndicator({ visible, className }: TopbarLoadingIndicatorProps) {
   return (
     <div

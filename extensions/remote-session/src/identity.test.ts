@@ -60,7 +60,6 @@ describe("loadConfig", () => {
     if ("config" in result) {
       expect(result.config.instanceId).toMatch(ID_CHARSET)
       expect(result.config.runtimeSessionId).toMatch(ID_CHARSET)
-      // Same host+cwd resolves to the same scratchpad on the next launch.
       const again = loadConfig({ ...base, env: { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x" } }, IDENTITY)
       if ("config" in again) expect(again.config.instanceId).toBe(result.config.instanceId)
     }

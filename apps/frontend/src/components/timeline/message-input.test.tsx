@@ -66,11 +66,6 @@ const makeAttachmentDoc = (): JSONContent => ({
   ],
 })
 
-// Navigation capture: the component calls `useNavigate()` from
-// `react-router-dom`, whose ESM namespace is frozen and therefore not
-// spyable. Instead we render a bare `<Router>` with a custom `navigator`
-// implementation that records all push/replace calls into `mockNavigate`
-// using the same shape production code passes (`path, { replace }`).
 const mockNavigate = vi.fn()
 
 let mockMessageSendMode: "enter" | "cmdEnter" = "enter"
@@ -93,10 +88,7 @@ let mockSubmitContentOverride: JSONContent | undefined
 let registeredQuoteReplyHandler: ((data: QuoteReplyData) => void) | null = null
 let registeredConversationReplyHandler: ((data: { conversationId: string }) => void) | null = null
 const mockScheduleMutateAsync = vi.fn()
-// Captured from the mocked ScheduledMessagesPicker so a test can drive the
-// schedule flow (which lands on `handleSchedule`) without the real picker UI.
 
-// Composer state that tests can modify
 let mockComposerState = {
   content: EMPTY_DOC as JSONContent,
   pendingAttachments: [] as Array<{
@@ -170,12 +162,7 @@ beforeEach(async () => {
   vi.spyOn(hooksModule, "useStreamBootstrap").mockReturnValue({
     data: undefined,
   } as unknown as ReturnType<typeof hooksModule.useStreamBootstrap>)
-  // The effective command list the composer dispatches against (bootstrap cache
-  // or a stream-scoped fetch) — empty unless a test declares commands.
   spyOnExport(streamCommandsModule, "useStreamCommands").mockReturnValue((() => []) as never)
-  // useMentionStreamContext composes useStreamBootstrap + useUser + workspace
-  // user role lookups; tests only care that the editor receives *some* context,
-  // so stub to undefined which falls through to "no broadcast filter applied".
   vi.spyOn(hooksModule, "useMentionStreamContext").mockReturnValue(
     undefined as unknown as ReturnType<typeof hooksModule.useMentionStreamContext>
   )
@@ -203,11 +190,6 @@ beforeEach(async () => {
       }
     },
   } as unknown as ReturnType<typeof conversationReplyModule.useConversationReply>)
-  // The armed-reply strip resolves its topic label via the board-post hook,
-  // which needs the services context + query client; stub it with a fixed topic.
-  // `recentMessages`/`conversation.streamId` default the conversation's last-active
-  // stream to the rendered stream ("stream_456"), so the inline strip stays put —
-  // the thread-follow redirect only fires when they point elsewhere (own test).
   vi.spyOn(useConversationsModule, "useConversationBoardPost").mockImplementation(
     (_workspaceId: string, conversationId: string | null) =>
       ({
@@ -237,16 +219,11 @@ beforeEach(async () => {
   vi.spyOn(hooksModule, "useStreamOrDraft").mockReturnValue({
     sendMessage: mockSendMessage,
   } as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>)
-  // `useStreamContextBag` calls `useQuery` which the wrapper doesn't provide
-  // a client for. Stub to an empty bag so the strip renders nothing — the
-  // strip's own behavior is covered by its dedicated tests.
   vi.spyOn(streamContextBagModule, "useStreamContextBag").mockReturnValue({
     data: { bag: null, refs: [] },
     isLoading: false,
     isError: false,
   } as unknown as ReturnType<typeof streamContextBagModule.useStreamContextBag>)
-  // Real key shape: the durable composer target is keyed by the HOST scope, so a
-  // constant here would make two different streams share one arm.
   vi.spyOn(hooksModule, "getDraftMessageKey").mockImplementation((location) =>
     location.type === "stream" ? `stream:${location.streamId}` : `thread:${location.anchorId}`
   )
@@ -274,9 +251,6 @@ beforeEach(async () => {
         resolveDraft: mockResolveDraft,
         clearAttachments: mockClearAttachments,
         releaseAttachments: mockReleaseAttachments,
-        // On the real state; the disarm path flushes before releasing the draft
-        // it stops hosting, and a stub missing this surfaces as an unhandled
-        // rejection rather than a readable failure.
         flushDraft: vi.fn().mockResolvedValue(undefined),
         markNeedsRehydrate: vi.fn(),
         isLoaded: mockComposerState.isLoaded,
@@ -285,20 +259,13 @@ beforeEach(async () => {
   vi.spyOn(hooksModule, "useComposerHeightPublish").mockImplementation(
     () => undefined as unknown as ReturnType<typeof hooksModule.useComposerHeightPublish>
   )
-  // Same wrapper gap: `/aside` in the composer creates a stream through the
-  // stream service. Stub the opener; the aside entry points are covered by
-  // `use-composer-command-send` and the desktop browser spec.
   spyOnExport(openAsideModule, "useOpenAside").mockReturnValue((async () => {}) as never)
-  // Same wrapper gap: the send-warning lookup calls the message service.
   spyOnExport(referenceAudienceModule, "useReferenceAudience").mockReturnValue(() => ({
     sendWarning: null,
     audienceByStreamId: new Map(),
     awaitSendWarning: null,
     sentReferenceKeys: new Set<string>(),
   }))
-  // The composer's schedule-send entry needs the scheduled service via
-  // ServicesProvider; tests run without that wrapper, so stub the hook to a
-  // no-op mutation. The schedule path itself is exercised by the page tests.
   vi.spyOn(hooksModule, "useScheduleMessage").mockReturnValue({
     mutateAsync: mockScheduleMutateAsync,
     mutate: vi.fn(),
@@ -307,8 +274,6 @@ beforeEach(async () => {
   vi.spyOn(composerModule, "ScheduledMessagesPicker").mockImplementation((() => (
     <div data-testid="scheduled-messages-picker" />
   )) as unknown as typeof composerModule.ScheduledMessagesPicker)
-  // Stash previews decrypt via the shared cache, which reads auth/session; these
-  // tests render without an AuthProvider, so stub the batch hook to an empty map.
   vi.spyOn(hooksModule, "useDecryptedDraftPreviews").mockReturnValue(new Map())
 
   vi.spyOn(composerModule, "FloatingComposerShell").mockImplementation((({
@@ -382,10 +347,6 @@ function toPathString(to: { pathname: string; search?: string; hash?: string }):
 }
 
 function Wrapper({ children }: { children: React.ReactNode }) {
-  // Bare <Router> lets us inject a custom `navigator` that records every
-  // push/replace as `mockNavigate(path, { replace })`. This reproduces the
-  // shape production code passes to `useNavigate()` without needing to spy
-  // on the frozen `react-router-dom` ESM namespace.
   const [location] = useState(() => ({
     pathname: "/",
     search: "",
@@ -428,16 +389,10 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   )
 }
 
-/**
- * Mechanism C's gesture. Arming is now a durable IDB write the composer observes
- * through a liveQuery, so the strip appears a tick later, not synchronously.
- */
 async function arm(conversationId: string) {
   await act(async () => {
     registeredConversationReplyHandler?.({ conversationId })
   })
-  // Settle on the composer having OBSERVED the write: either it armed inline
-  // (strip) or the arm resolved thread-live and handed off to the panel.
   await waitFor(() => {
     const observed = screen.queryByTestId("conversation-reply-strip") !== null || mockOpenPanel.mock.calls.length > 0
     expect(observed).toBe(true)
@@ -560,8 +515,6 @@ describe("MessageInput", () => {
       const sendButton = screen.getByRole("button", { name: /send/i })
       await userEvent.click(sendButton)
 
-      // Send uses the CAS resolve path (not the unconditional discard) so a copy
-      // edited on another device survives as a stash entry.
       expect(mockResolveDraft).toHaveBeenCalled()
       expect(mockClearDraft).not.toHaveBeenCalled()
       expect(mockResolveDraft.mock.calls.map(([sent]) => sent.attachmentIds)).toEqual([["attach_1"]])
@@ -628,7 +581,6 @@ describe("MessageInput", () => {
     const renderInput = (props: { streamId?: string } = {}) =>
       view.rerender(
         <Wrapper>
-          {/* A fresh callback re-renders the memoized input, as a keystroke does in the live composer. */}
           <MessageInput workspaceId={workspaceId} streamId={streamId} onMobileTypingChange={() => {}} {...props} />
         </Wrapper>
       )
@@ -648,7 +600,6 @@ describe("MessageInput", () => {
         stream: { id: streamId, isDraft: false },
         sendMessage: mockSendMessage,
       } as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>)
-      // The real composer holds `canSend` false while a send is in flight.
       mockSetIsSending.mockImplementation((sending: boolean) => {
         mockComposerState.isSending = sending
         mockComposerState.canSend = !sending && mockComposerState.isSendable
@@ -748,7 +699,6 @@ describe("MessageInput", () => {
         attachments: undefined,
         conversation: { intent: "existing", conversationId: "conv_1" },
       })
-      // Disarming is a durable delete now, so the strip clears a tick later.
       await waitFor(() => expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument())
     })
 
@@ -766,10 +716,6 @@ describe("MessageInput", () => {
     })
 
     it("hands off to the conversation panel when the conversation is live in a thread (thread-follow)", async () => {
-      // The conversation's most-recently-active stream is a thread (`thread_789`),
-      // not the rendered channel (`stream_456`) — a flat send here would
-      // re-interleave the channel, so the composer redirects to the conversation
-      // panel and asks it to open its reply composer instead of arming inline.
       vi.spyOn(useConversationsModule, "useConversationBoardPost").mockImplementation(
         (_workspaceId: string, conversationId: string | null) =>
           ({
@@ -791,11 +737,8 @@ describe("MessageInput", () => {
       await waitFor(() =>
         expect(mockOpenPanel).toHaveBeenCalledWith(contextsModule.createConversationPanelId("conv_1"))
       )
-      // The panel's composer is asked to open, and no inline strip is left behind.
       expect(consumeConversationReplyOpen(workspaceId, "conv_1")).toBe(true)
       await waitFor(() => expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument())
-      // The channel composer is never focused — focus would pop the mobile keyboard
-      // on the composer we're about to leave for the panel.
       expect(mockComposerFocus).not.toHaveBeenCalled()
     })
   })

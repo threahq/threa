@@ -1,25 +1,15 @@
 #!/usr/bin/env bash
-# Claude Code Web sandbox setup script.
-# Paste into CC web Settings > Setup Script. Runs as root before repo clone.
-# Keep this MINIMAL — only things that block session start.
-# Everything else is lazy-loaded via scripts/lazy-setup.sh after clone.
 
-# ─── Docker ──────────────────────────────────────────────────────────────────
-# Start the Docker daemon with the egress proxy so it can pull images.
-# The sandbox has Docker pre-installed but the daemon isn't running.
 
 if command -v dockerd &>/dev/null && ! docker info &>/dev/null 2>&1; then
   HTTP_PROXY="${https_proxy}" HTTPS_PROXY="${https_proxy}" \
     dockerd --host unix:///var/run/docker.sock &>/tmp/dockerd.log &
-  # Wait for daemon to be ready (up to 10s)
   for i in $(seq 1 20); do
     docker info &>/dev/null 2>&1 && break
     sleep 0.5
   done
 fi
 
-# ─── gh CLI ──────────────────────────────────────────────────────────────────
-# Download the gh binary directly — apt is unreachable from the sandbox.
 
 if ! command -v gh &>/dev/null; then
   _gh_version=$(curl -sL -x "${https_proxy}" -H "Authorization: token ${GH_TOKEN}" \
@@ -35,7 +25,6 @@ if ! command -v gh &>/dev/null; then
   fi
 fi
 
-# ─── Marker ──────────────────────────────────────────────────────────────────
 
 touch /tmp/.claude-code-web
 exit 0

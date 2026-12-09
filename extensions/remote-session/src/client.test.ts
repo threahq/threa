@@ -10,7 +10,6 @@ const fetchSpy = spyOn(globalThis, "fetch")
 
 afterEach(() => fetchSpy.mockReset())
 
-/** 200 whose body never produces bytes and errors when the request aborts — a stalled server/proxy after headers. */
 function stalledResponse(init: RequestInit | undefined): Response {
   const signal = init?.signal as AbortSignal | undefined
   const stalled = new ReadableStream({
@@ -21,10 +20,6 @@ function stalledResponse(init: RequestInit | undefined): Response {
   return new Response(stalled, { status: 200, headers: { "content-type": "application/json" } })
 }
 
-// The 2026-08-10 incident: bodies that stalled after headers hung the channel's
-// request forever, the MCP server went unresponsive, and Claude Code
-// SIGINT-restarted it, failing in-flight invocations as "channel shut down".
-// Every HTTP body read must reject at the timeout instead.
 const stalledFetch = (async (_input: string | URL | Request, init?: RequestInit) =>
   stalledResponse(init)) as unknown as typeof fetch
 

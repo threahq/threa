@@ -58,7 +58,5 @@ export function discardCommandClaim(path: string | undefined): void {
   if (!path) return
   try {
     unlinkSync(path)
-  } catch {
-    // Already gone, or never written; the caller is on a failure path already.
-  }
+  } catch {}
 }

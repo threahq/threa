@@ -48,13 +48,6 @@ export class GithubWebhookService {
     this.webhookSecret = deps.webhookSecret
   }
 
-  /**
-   * Verify, dedupe, and fan out one inbound GitHub webhook. Signature is checked
-   * over the raw bytes before anything else; regions are resolved from the CP
-   * routing table (INV-8 keeps workspace resolution regional); the delivery row
-   * and one dispatch event per distinct region are committed atomically (INV-7)
-   * so a retry that loses the GUID race fans out nothing.
-   */
   async receive(input: ReceiveWebhookInput): Promise<ReceiveWebhookResult> {
     if (!verifyGithubSignature(this.webhookSecret, input.rawBody, input.signature)) {
       return { kind: "unauthorized" }
@@ -124,15 +117,6 @@ export class GithubWebhookService {
     return { kind: "accepted", matchedRegions: regions }
   }
 
-  /**
-   * A duplicate GUID normally short-circuits, but a delivery first recorded as
-   * `no_routes` (the rollout window before the backfill registered routes) would
-   * make GitHub's manual Redeliver a permanent no-op. So when the stored row is
-   * still `no_routes`, re-resolve regions; if routes now exist, promote the row to
-   * `dispatched` and fan out the outbox events in one transaction (the CAS in
-   * `promoteFromNoRoutes` keeps concurrent redeliveries from double-dispatching).
-   * Anything already dispatched, or still routeless, stays a plain duplicate.
-   */
   private async reconcileDuplicate(deliveryGuid: string, installationId: string | null): Promise<ReceiveWebhookResult> {
     const existing = await GithubWebhookDeliveryRepository.getByGuid(this.pool, deliveryGuid)
     if (!existing || existing.status !== GITHUB_WEBHOOK_DELIVERY_STATUS.NO_ROUTES || !installationId) {
@@ -164,10 +148,6 @@ export class GithubWebhookService {
     return { kind: "accepted", matchedRegions: regions }
   }
 
-  /**
-   * One dispatch outbox event per distinct target region; the delivery payload is
-   * read from the row at dispatch time, so the event carries only `{deliveryId, region}`.
-   */
   private fanOutDispatchEvents(client: Querier, deliveryId: string, regions: string[]): Promise<unknown> {
     return OutboxRepository.insertMany(
       client,

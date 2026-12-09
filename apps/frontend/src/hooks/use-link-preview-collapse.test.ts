@@ -25,8 +25,6 @@ describe("useLinkPreviewCollapse", () => {
 
     unmount()
 
-    // Drop the in-memory cache and rehydrate from IDB so the remount exercises
-    // the actual persisted-state restore path, not just the still-warm Map.
     __resetCollapseCacheForTests()
     await hydrateCollapseCache()
 

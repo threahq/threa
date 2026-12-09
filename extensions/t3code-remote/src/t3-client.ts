@@ -2,7 +2,6 @@ import { T3AuthError, type FetchLike } from "./auth"
 import type { T3Access } from "./config"
 
 const PROTOCOL_VERSION = "2025-06-18"
-// A hung connection fails the call instead of stalling its turn forever; T3's slowest answers (a launch) take seconds.
 const REQUEST_TIMEOUT_MS = 60_000
 /** T3 Code releases `bun run compat` passed against; the client refuses any other server. */
 export const TESTED_T3_VERSIONS: readonly string[] = ["0.1.6"]
@@ -234,7 +233,6 @@ export class T3Client {
       message = (await this.rpc("tools/call", { name, arguments: args }, this.sessionId)).message
     } catch (error) {
       if (!(error instanceof SessionLostError)) throw error
-      // A concurrent call may have re-opened the session already.
       if (this.sessionId === error.sessionId) this.sessionId = undefined
       await this.open()
       message = (await this.rpc("tools/call", { name, arguments: args }, this.sessionId)).message

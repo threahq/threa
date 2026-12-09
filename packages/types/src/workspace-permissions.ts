@@ -1,9 +1,3 @@
-/**
- * Workspace authorization catalog — single source of truth for the WorkOS
- * dashboard sync (`scripts/sync-workos-permissions.ts`), regional
- * `requireWorkspacePermission(slug)` middleware, and the API-key scope picker.
- */
-
 export const WORKSPACE_PERMISSION_SCOPES = {
   WORKSPACE_BROWSE: "workspace:browse",
   MESSAGES_SEARCH: "messages:search",
@@ -41,10 +35,6 @@ export interface WorkspacePermission {
   readonly description: string
 }
 
-/**
- * The full permission catalog. Order is the wire ordering used by the WorkOS
- * sync script and the frontend scope picker.
- */
 export const WORKSPACE_PERMISSIONS: readonly WorkspacePermission[] = Object.freeze([
   {
     slug: WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE,
@@ -194,7 +184,6 @@ export const WORKSPACE_ROLE_SLUGS = {
 
 export type WorkspaceRoleSlug = (typeof WORKSPACE_ROLE_SLUGS)[keyof typeof WORKSPACE_ROLE_SLUGS]
 
-/** Roles that can be granted via invitation. Owner promotion is an explicit post-join action, so it is excluded here. */
 export type WorkspaceInvitableRole = Exclude<WorkspaceRoleSlug, typeof WORKSPACE_ROLE_SLUGS.OWNER>
 
 export type WorkspaceAssignableRole = Exclude<WorkspaceRoleSlug, typeof WORKSPACE_ROLE_SLUGS.GUEST>
@@ -244,10 +233,6 @@ const ADMIN_ADDITIONS: readonly WorkspacePermissionSlug[] = Object.freeze([
   WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN,
 ])
 
-// Role definitions are the only place where role → permission mapping lives.
-// All authorization decisions derive from `permissions`, never from the role
-// slug itself. Roles are a packaging artifact for display and assignment;
-// permission checks are the actual gate.
 export const WORKSPACE_ROLE_DEFINITIONS: readonly WorkspaceRoleDefinition[] = Object.freeze([
   {
     slug: WORKSPACE_ROLE_SLUGS.MEMBER,
@@ -285,19 +270,12 @@ export const WORKSPACE_USER_ROLES = WORKSPACE_ROLE_DEFINITIONS.map((r) => r.slug
   ...WorkspaceRoleSlug[],
 ]
 
-/**
- * Roles that can be granted via invitation (everything except `owner`, which
- * is reached via post-join promotion). Declared as a non-empty tuple so it
- * works with `z.enum(...)` directly, and type-checked against
- * `WorkspaceInvitableRole` so any catalog change forces a deliberate update.
- */
 export const WORKSPACE_INVITABLE_ROLES: readonly [WorkspaceInvitableRole, ...WorkspaceInvitableRole[]] = [
   WORKSPACE_ROLE_SLUGS.MEMBER,
   WORKSPACE_ROLE_SLUGS.ADMIN,
   WORKSPACE_ROLE_SLUGS.GUEST,
 ]
 
-/** Roles a role-change surface offers: every role except `guest`, which is not assignable yet. */
 export const WORKSPACE_ASSIGNABLE_ROLES: readonly [WorkspaceAssignableRole, ...WorkspaceAssignableRole[]] = [
   WORKSPACE_ROLE_SLUGS.MEMBER,
   WORKSPACE_ROLE_SLUGS.ADMIN,
@@ -316,18 +294,10 @@ const ROLE_DISPLAY_NAMES: Record<WorkspaceRoleSlug, string> = Object.fromEntries
   WORKSPACE_ROLE_DEFINITIONS.map((r) => [r.slug, r.name])
 ) as Record<WorkspaceRoleSlug, string>
 
-/** Human-readable label for a role (e.g. "Owner", "Admin", "Member"). */
 export function roleDisplayName(slug: WorkspaceRoleSlug): string {
   return ROLE_DISPLAY_NAMES[slug] ?? slug
 }
 
-/**
- * True if any of the given role slugs grants `permission`. Unknown role slugs
- * are ignored so historical WorkOS roles we don't model can't accidentally
- * grant access. Use this anywhere a check would otherwise be phrased as
- * `roleSlugs.includes("owner")` or similar — the gate is the permission, not
- * the role name.
- */
 export function rolesGrant(roleSlugs: readonly string[], permission: WorkspacePermissionSlug): boolean {
   for (const slug of roleSlugs) {
     const def = WORKSPACE_ROLE_DEFINITIONS.find((r) => r.slug === slug)

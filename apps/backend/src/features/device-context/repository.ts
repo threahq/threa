@@ -14,16 +14,10 @@ interface UserDeviceContextRow {
 }
 
 export const UserDeviceContextRepository = {
-  /**
-   * Locks the user's row for an opt-out until the transaction ends. Reports
-   * hold it shared (`lockMembers`) and removal deletes it, so a report lands
-   * wholly before or after either.
-   */
   async lockUser(db: Querier, workspaceId: string, userId: string): Promise<void> {
     await db.query(sql`SELECT 1 FROM users WHERE workspace_id = ${workspaceId} AND id = ${userId} FOR UPDATE`)
   },
 
-  /** Holds the users' rows shared until the transaction ends and returns those still members. */
   async lockMembers(db: Querier, targets: DeviceTarget[]): Promise<DeviceTarget[]> {
     const result = await db.query<{ workspace_id: string; id: string }>(sql`
       SELECT u.workspace_id, u.id
@@ -36,11 +30,6 @@ export const UserDeviceContextRepository = {
     return result.rows.map((row) => ({ workspaceId: row.workspace_id, userId: row.id }))
   },
 
-  /**
-   * Stores the latest device for each user who hasn't turned sharing off. Call
-   * it after `lockMembers` in the same transaction: the opt-out check reads from
-   * this statement's snapshot, which only that lock makes current.
-   */
   async upsert(db: Querier, targets: DeviceTarget[], device: DeviceContext): Promise<void> {
     if (targets.length === 0) return
     await db.query(sql`
@@ -68,7 +57,6 @@ export const UserDeviceContextRepository = {
       FROM user_device_contexts
       WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
     `)
-    // A row written by a newer deploy with a value this build doesn't know reads as absent, not as a guess.
     const row = result.rows[0]
     return parseDeviceContext(
       row && { layout: row.layout, os: row.os, installed: row.installed, openDocIds: row.open_doc_ids }

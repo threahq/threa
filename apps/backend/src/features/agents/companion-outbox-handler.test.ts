@@ -72,7 +72,6 @@ function createHandler() {
   return { handler, completed, jobQueue }
 }
 
-/** A thread hanging off a channel — a surface with no companion mode of its own. */
 function makeChannelThread() {
   const thread = makeStream({
     id: "stream_subagent_thread",
@@ -98,10 +97,7 @@ function makeChannelThread() {
 describe("CompanionHandler", () => {
   beforeEach(() => {
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    // Default: no stream is a draft test stream. Overridden in the draft-test case.
     spyOn(PersonaConfigDraftRepository, "findByTestStreamId").mockResolvedValue(null)
-    // Default: no thread hosts a live subagent, so companion mode decides.
-    // Overridden in the subagent-wake cases.
     spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
   })
 
@@ -165,7 +161,7 @@ describe("CompanionHandler", () => {
     const rootChannel = makeStream({
       id: "stream_channel_root",
       type: StreamTypes.CHANNEL,
-      companionMode: CompanionModes.ON, // even if on, channel threads must not auto-invoke
+      companionMode: CompanionModes.ON,
       companionPersonaId: "persona_channel",
     })
 
@@ -275,8 +271,6 @@ describe("CompanionHandler", () => {
     handler.handle()
     await completed
 
-    // Defaults resolve at CREATE and pin; dispatch never re-resolves them —
-    // a legacy NULL pointer degrades to the built-in only.
     expect(findById).not.toHaveBeenCalled()
     expect(systemDefault).toHaveBeenCalledWith({}, "ws_1")
     expect(jobQueue.send).toHaveBeenCalledWith(
@@ -374,8 +368,6 @@ describe("CompanionHandler", () => {
   it("stops waking a subagent thread once the run is terminal", async () => {
     mockUserMessageEvent("stream_subagent_thread")
     makeChannelThread()
-    // A settled run is not returned by the active lookup, so the thread falls
-    // back to its root's companion mode — off, for a channel.
     spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
 

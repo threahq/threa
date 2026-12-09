@@ -1,11 +1,9 @@
 import { HttpError } from "@threahq/backend-common"
 import { sql, type Querier } from "../../db"
 
-/** A key as a runtime advertises it on hello/presence. */
 export interface RuntimeE2eKeyRegistration {
   keyId: string
   publicKey: string
-  /** Pins the key to one sealed root stream; null/absent means every stream. */
   streamId?: string | null
 }
 
@@ -28,25 +26,6 @@ const mapKey = (row: RuntimeE2eKeyRow): RuntimeE2eKey => ({
 })
 
 export const RuntimeE2eKeysRepository = {
-  /**
-   * Make `keys` the complete set this instance holds: register anything new and
-   * drop holder rows for keys it no longer advertises, so a runtime that
-   * unloads a key stops receiving wraps for it. Replacement rather than merge
-   * mirrors the presence write it rides along with — a heartbeat that carries a
-   * keyring states the whole keyring.
-   *
-   * A key id already registered with different public key material is rejected
-   * (INV-11): the id is the wrap address, so silently rebinding it would point
-   * a future roll's wraps at whoever re-registered the id last.
-   *
-   * Key rows are never deleted. They are addressed by wraps that outlive any
-   * instance, and a runtime that comes back holding the same key must find the
-   * same row.
-   *
-   * Returns the key ids this instance did not already hold. A steady heartbeat
-   * re-advertising the same keyring returns none, which is what keeps the
-   * missing-wrap nudge off the per-heartbeat path.
-   */
   async replaceInstanceKeys(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; keys: RuntimeE2eKeyRegistration[] }
@@ -93,12 +72,6 @@ export const RuntimeE2eKeysRepository = {
     return newlyHeld
   },
 
-  /**
-   * Every key a bot's live instances currently hold that may be wrapped for
-   * `streamId`, deduplicated by key id — two instances sharing one key file are
-   * one recipient, not two. "Live" mirrors the enclave model (recently seen,
-   * not offline) so a roll wraps to every key that could claim an invocation.
-   */
   async listLiveForBot(
     db: Querier,
     params: { workspaceId: string; botId: string; streamId: string; stalenessMs: number }
@@ -119,12 +92,6 @@ export const RuntimeE2eKeysRepository = {
     return result.rows.map(mapKey)
   },
 
-  /**
-   * The key ids one instance may use to open a turn on `streamId`,
-   * stream-scoped keys first so a turn seals under the narrowest key the
-   * runtime holds. Liveness is deliberately not checked: the caller is serving
-   * an instance that just claimed, which is proof enough that it is here.
-   */
   async listEligibleKeyIdsForInstance(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; streamId: string }

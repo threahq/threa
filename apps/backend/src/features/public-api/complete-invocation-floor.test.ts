@@ -12,11 +12,6 @@ import * as streamsModule from "../streams"
 import { OutboxRepository } from "../../lib/outbox"
 import { MessageRepository, type EventService } from "../messaging"
 
-// The synthesized-trace floor (N-6): a reply-only bot that never POSTed /steps
-// completes with a reconstructed context_received → message_sent trace, written
-// in the completion transaction so the completed event's stepCount matches the
-// rows.
-
 function createResponse(): Response {
   const res = {} as Response
   res.status = mock(() => res) as unknown as Response["status"]
@@ -183,8 +178,6 @@ describe("completeBotInvocation synthesized-trace floor", () => {
       },
     ])
 
-    // The completed stream event counts the reconstructed rows (written in the
-    // same transaction).
     const completedEvent = insertEvent.mock.calls[0]?.[1] as unknown as { payload: Record<string, unknown> }
     expect(completedEvent.payload).toMatchObject({ sessionId: "binv_1", stepCount: 2, messageCount: 1 })
 
@@ -263,10 +256,6 @@ describe("completeBotInvocation orphan recovery", () => {
     mock.restore()
   })
 
-  // A long-running turn can be marked FAILED by orphan-session-cleanup's
-  // stale-heartbeat scan while it is in fact alive (the claim is still being
-  // renewed). When it later completes successfully its trace must end COMPLETED,
-  // not stay stuck red — completion recovers the orphan false-positive.
   it("recovers a FAILED (orphaned) session to completed when the turn finishes", async () => {
     const { handlers, req, insertEvent, completeSession } = arrangeCompletion({
       existingSteps: [{ id: "step_1", stepType: AgentStepTypes.TOOL_CALL }],

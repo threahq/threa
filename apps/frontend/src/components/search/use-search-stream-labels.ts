@@ -9,7 +9,6 @@ export interface SearchStreamLabels {
   isArchived: (streamId: string) => boolean
 }
 
-/** Stream labels for a result list, hydrating streams the workspace cache is missing. */
 export function useSearchStreamLabels(workspaceId: string, streamIds: readonly string[]): SearchStreamLabels {
   const users = useWorkspaceUsers(workspaceId)
   const streams = useWorkspaceStreams(workspaceId)

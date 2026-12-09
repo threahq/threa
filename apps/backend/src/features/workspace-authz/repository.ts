@@ -47,12 +47,6 @@ function mapRow(row: WorkspaceUserPermissionsRow): WorkspaceUserPermissions {
 }
 
 export const WorkspaceUserPermissionsRepository = {
-  /**
-   * Race-safe upsert (INV-20). The `last_event_at < EXCLUDED.last_event_at`
-   * guard rejects stale or duplicated fan-out events: we only overwrite when
-   * the incoming snapshot is strictly newer. Returns the mapped row when an
-   * actual change was applied.
-   */
   async upsert(db: Querier, params: UpsertParams): Promise<WorkspaceUserPermissions | null> {
     const result = await db.query<WorkspaceUserPermissionsRow>(
       `INSERT INTO workspace_user_permissions (
@@ -76,13 +70,6 @@ export const WorkspaceUserPermissionsRepository = {
     return row ? mapRow(row) : null
   },
 
-  /**
-   * A removal leaves a `removed` row instead of deleting it. Readers already
-   * treat any non-`active` row as no membership, the kept `last_event_at`
-   * rejects an older membership event replayed after the removal, and a
-   * workspace whose last member is removed still reads as mirrored
-   * (`existsForWorkspace`).
-   */
   async markRemoved(
     db: Querier,
     params: { workspaceId: string; workosUserId: string; eventCreatedAt: Date }

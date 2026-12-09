@@ -1,12 +1,3 @@
-/**
- * `threa e2e` end to end: a bundle the browser actually wrapped, opened here
- * with the passphrase, and the recovered key used to open a stream key someone
- * wrapped to its public half.
- *
- * The browser modules are imported by relative path so the fixture comes from
- * the code that writes this format, not a second implementation of it.
- */
-
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
@@ -27,8 +18,6 @@ import { generateUIK, wrapPrivate } from "../../../../apps/frontend/src/lib/cryp
 import { run } from "../cli"
 import { jsonResponse, TEST_CONFIG } from "../test-support"
 
-// Bun's WebCrypto throws on X25519 encap, so the grant side runs on the noble
-// KEM — the same RFC 9180 DHKEM(X25519), wire-interoperable.
 const nobleSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),
@@ -38,7 +27,6 @@ const nobleSuite = new CipherSuite({
 const PASSPHRASE = "correct horse battery staple"
 const KEY_ID = "uik_01HZZ"
 const ACCOUNT = e2eUserKeyAccount("ws_1", "usr_1")
-// 64 MiB Argon2id is roughly a quarter second per derivation.
 const TIMEOUT_MS = 20_000
 
 const fetchSpy = spyOn(globalThis, "fetch")
@@ -72,7 +60,6 @@ async function browserKey() {
   }
 }
 
-/** Route by path so a test states the server's answers, not a call order. */
 function serve(routes: Record<string, () => Response>): void {
   fetchSpy.mockImplementation((async (input: RequestInfo | URL) => {
     const path = new URL(String(input)).pathname.replace("/api/v1/workspaces/ws_1", "")
@@ -108,7 +95,6 @@ describe("threa e2e unlock", () => {
       expect(result.exitCode).toBe(0)
       expect(JSON.parse(result.stdout)).toMatchObject({ keyId: KEY_ID, store: "file", unchanged: false })
 
-      // Someone grants this user a sealed stream, wrapping to the public half.
       const ssk = generateStreamKey()
       const aad = buildWrapAad({ streamId: "stream_01HZX", keyGeneration: 3, recipientKeyId: KEY_ID })
       const recipient = await nobleSuite.kem.deserializePublicKey(

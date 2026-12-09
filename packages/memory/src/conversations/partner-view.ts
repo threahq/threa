@@ -11,10 +11,6 @@ interface PartnerReadableText {
 
 const WITHHELD: PartnerReadableText = { topicSummary: null, topicSummarySource: null, summary: null }
 
-/**
- * A conversation's title and summary as the partner of the share rooted at
- * `rootStreamId` reads them: each only when it was written while shared.
- */
 export function readableByPartner(
   { conversation, topicSummarySharedRootStreamId, summarySharedRootStreamId }: SharedConversation,
   rootStreamId: string
@@ -27,11 +23,6 @@ export function readableByPartner(
   }
 }
 
-/**
- * The conversations as the shared channel's partner reads them, so an AI
- * writing for the partner cannot carry a pre-share title or summary across.
- * Unshared, they come back as they are.
- */
 export async function viewConversationsAsPartner(
   db: Querier,
   workspaceId: string,

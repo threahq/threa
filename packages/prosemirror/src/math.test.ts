@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { extractMath, scanMathSpans, splitMathTokens, type MathPart } from "./math"
 
-/** What the renderer sees: literal text runs and the math lifted out of them. */
 function parts(markdown: string): MathPart[] {
   const extracted = extractMath(markdown)
   return splitMathTokens(extracted) ?? [{ text: extracted }]

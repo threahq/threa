@@ -34,10 +34,6 @@ beforeEach(() => {
   } as ReturnType<typeof contextsModule.useTrace>)
 })
 
-/**
- * The two headers that mount the chip: the stream page scopes it to the stream
- * it has open, the thread panel to the panel's own stream.
- */
 function renderBothHeaders() {
   return render(
     <MemoryRouter>

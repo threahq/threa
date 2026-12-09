@@ -27,14 +27,12 @@ const CREATE_ERROR_BY_CODE: Record<string, string> = {
   [StreamErrorCodes.READ_ONLY]: "You can't create docs here.",
 }
 
-/** Cuts at the cap without leaving half of a surrogate pair behind. */
 const toDocTitle = (title: string) =>
   title
     .trim()
     .slice(0, STREAM_DISPLAY_NAME_MAX_LENGTH)
     .replace(/[\uD800-\uDBFF]$/, "")
 
-/** Creates a doc under `parentStreamId`, or top-level without one; resolves to null when nothing was created. */
 function useCreateDocStream(workspaceId: string) {
   const { mutateAsync: createStream, isPending } = useCreateStream(workspaceId)
 
@@ -60,11 +58,6 @@ function useCreateDocStream(workspaceId: string) {
   return { create, pending: isPending }
 }
 
-/**
- * Create a doc under `host`, titled `title` when given. `create` resolves to the doc, or null when nothing was
- * created; `open` shows a doc in a pane beside the host, and `run` does both. `enabled` is false where the backend
- * would refuse the doc.
- */
 export function useCreateDoc(workspaceId: string, host: DocHost | undefined) {
   const { create: createDocStream, pending } = useCreateDocStream(workspaceId)
   const { openPanel } = usePanel()
@@ -99,10 +92,6 @@ export function useCreateDoc(workspaceId: string, host: DocHost | undefined) {
   return { enabled, pending, create, open, run }
 }
 
-/**
- * Create a top-level doc, private until its settings say otherwise, and go to it. Like a channel, only a viewer
- * who may manage channels creates one.
- */
 export function useCreateTopLevelDoc(workspaceId: string) {
   const { create, pending } = useCreateDocStream(workspaceId)
   const enabled = useCanManageChannels(workspaceId)

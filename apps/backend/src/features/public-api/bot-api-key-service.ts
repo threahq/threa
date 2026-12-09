@@ -36,7 +36,6 @@ export interface ValidatedBotApiKey {
   botId: string
   name: string
   scopes: Set<string>
-  /** Pinned wire version, or null when unpinned — the version gate then resolves to the current version. */
   apiVersion: ApiVersion | null
 }
 
@@ -61,10 +60,7 @@ export class BotApiKeyService {
     const keyHash = hashApiKey(value)
     const keyPrefix = splitKeyPrefix(value, BOT_KEY_PREFIX)
 
-    // Atomic bot-check + count-check + insert to prevent keys on archived bots
-    // and exceeding the key limit (INV-20)
     const row = await withTransaction(this.pool, async (client) => {
-      // Lock the bot row to prevent concurrent archive from creating a TOCTOU gap
       const { rows: botRows } = await client.query<{ id: string; archived_at: Date | null }>(sql`
         SELECT id, archived_at FROM bots
         WHERE id = ${params.botId} AND workspace_id = ${params.workspaceId}
@@ -134,7 +130,6 @@ export class BotApiKeyService {
     workspaceId: string
     botId: string
     keyId: string
-    /** A supported version to pin to, or null to unpin (the key then tracks the current version). */
     apiVersion: ApiVersion | null
   }): Promise<BotApiKeyRow> {
     const row = await BotApiKeyRepository.updateApiVersionOwned(
@@ -160,10 +155,6 @@ export class BotApiKeyService {
     }
   }
 
-  /**
-   * Validate a bot API key value, returning its context or null.
-   * Updates last_used_at as a fire-and-forget side effect.
-   */
   async validateKey(value: string): Promise<ValidatedBotApiKey | null> {
     if (!value.startsWith(BOT_KEY_PREFIX)) return null
 
@@ -173,7 +164,6 @@ export class BotApiKeyService {
     const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
-    // Fire-and-forget last_used_at update — non-critical, don't block response
     BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
       logger.warn({ err, keyId: match.id }, "API key last-used update failed")
     )

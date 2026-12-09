@@ -239,9 +239,7 @@ interface Dependencies {
   corsAllowedOrigins: string[]
   allowDevAuthRoutes: boolean
   internalApiKey: string | null
-  /** Dedicated enclave-channel secret, distinct from internalApiKey (Phase 2.4c, E2EE-22). */
   enclaveInternalApiKey: string | null
-  /** Shared by every region; a partner region presents it to read a channel shared with its workspace. */
   bridgeApiKey: string | null
   apiKeyService: ApiKeyService
   botChannelService: BotChannelService
@@ -256,7 +254,6 @@ interface Dependencies {
   sandboxSessionTokenService: SandboxSessionTokenService
   voiceTranscriptionService: VoiceTranscriptionService
   callService: CallService
-  /** True when the CF Realtime media plane is configured; when false, calls surfaces 503. */
   callsCloudflareEnabled: boolean
   callsTurnEnabled: boolean
   enclaveRuntimesService: EnclaveRuntimesService
@@ -270,7 +267,6 @@ interface Dependencies {
   emojiImportService: EmojiImportService
   ai: AI
   controlPlaneClient: ControlPlaneClient | null
-  /** This backend's region; null in single-region dev. */
   region: string | null
   costService: AICostServiceLike
   accessLogService: AccessLogService
@@ -370,10 +366,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const auth = createAuthMiddleware({ authService, sessionCookies })
   const workspaceUser = createWorkspaceUserMiddleware({ pool, workspaceService, controlPlaneClient })
   const upload = createUploadMiddleware(uploadTarget)
-  // Express natively chains handlers - spread array at usage sites
-  // audit.boundary sits between auth and workspaceUser: workspaceUser denies
-  // with res.status().json() without next(), so the route-level audit(...)
-  // never runs for cross-workspace probes — the boundary backstop records them.
   const authed: RequestHandler[] = [auth, audit.boundary, workspaceUser]
 
   const requireWorkspacePermission = createRequireWorkspacePermission()
@@ -504,7 +496,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     allowedFrontendOrigins: corsAllowedOrigins,
   })
 
-  // Ops endpoints - registered before rate limiter so probes aren't throttled
   app.get("/readyz", opsAccess, debug.readiness)
   app.get("/debug/pool", opsAccess, debug.poolState)
   app.get("/metrics", opsAccess, debug.metrics)
@@ -515,7 +506,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     enclaveClaimNudge,
   })
 
-  // Internal API — control-plane → regional backend, protected by shared secret
   if (internalApiKey) {
     const internalAuth = createInternalAuthMiddleware(internalApiKey)
     const internal = createInternalHandlers({ workspaceService, invitationService })
@@ -537,23 +527,13 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     app.get("/internal/stream-connections/channel", internalAuth, streamConnections.channel)
   }
 
-  // Enclave runtime registry — gated by the dedicated enclave credential
-  // (ENCLAVE_INTERNAL_API_KEY), mounted independently of the control-plane
-  // block above so the enclave channel doesn't require INTERNAL_API_KEY. A
-  // separate middleware instance means a shared INTERNAL_API_KEY holder
-  // (e.g. the bot-runtime) cannot register an EIK and become an SSK wrap
-  // recipient (Phase 2.4c, E2EE-22).
   if (enclaveInternalApiKey) {
     const enclaveAuth = createInternalAuthMiddleware(enclaveInternalApiKey)
     app.post("/internal/enclave-runtimes/register-key", enclaveAuth, enclave.registerKey)
     app.post("/internal/enclave-runtimes/heartbeat", enclaveAuth, enclave.heartbeat)
     app.post("/internal/enclave-runtimes/revoke", enclaveAuth, enclave.revoke)
-    // The pull transport's turn start (§2.7): instances poll here and claim
-    // the oldest turn their EIK can serve. Same enclave-credential gate.
     app.post("/internal/enclave-runtimes/claims", enclaveAuth, enclave.claim)
 
-    // Session callbacks: a live enclave drives a claimed turn over these
-    // (liveness refresh + sealed replies on completion). Same enclave-credential gate.
     const enclaveSession = createEnclaveSessionHandlers({
       pool,
       eventService,
@@ -572,7 +552,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     app.post("/internal/enclave-runtimes/sessions/:id/fail", enclaveAuth, enclaveSession.fail)
   }
 
-  // Mounted under the host workspace's path so the workspace router lands it in the host's region.
   if (bridgeApiKey) {
     const bridgeAuth = createInternalAuthMiddleware(bridgeApiKey)
     const bridge = createStreamConnectionBridgeHandlers({
@@ -598,7 +577,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       bridgeAuth,
       bridge.attachment
     )
-    // A read sent as a POST, so a page of user ids rides in the body rather than the URL.
     app.post(
       "/api/workspaces/:workspaceId/stream-connections/:connectionId/bridge/profiles",
       audit("stream_connections.bridge_profiles", "disclose"),
@@ -660,14 +638,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       bridgeAuth,
       bridge.removeReaction
     )
-    // Mounted under the partner workspace's path, the other way round.
     app.post(
       "/api/workspaces/:workspaceId/stream-connections/:connectionId/bridge/poke",
       audit("stream_connections.bridge_poke", "write"),
       bridgeAuth,
       bridge.poke
     )
-    // Under either end's path: each end pokes the other about its own users.
     app.post(
       "/api/workspaces/:workspaceId/stream-connections/:connectionId/bridge/profiles/poke",
       audit("stream_connections.bridge_profiles_poke", "write"),
@@ -676,10 +652,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     )
   }
 
-  // Global baseline rate limit
   app.use(rateLimits.globalBaseline)
-
-  // The router proxies /api/auth/* to the control-plane in production.
 
   if (authService instanceof StubAuthService) {
     if (!allowDevAuthRoutes) {
@@ -710,9 +683,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
   app.get("/api/auth/me", auth, audit("auth.me", "read"), authHandlers.me)
 
-  // Workspace list/create are also on the control-plane. The router proxies
-  // GET/POST /api/workspaces to the control-plane in production. These stay
-  // here for direct backend testing and single-region dev without the router.
   app.get("/api/workspaces", auth, audit("workspace.list", "read"), workspace.list)
   app.post("/api/workspaces", auth, audit("workspace.create", "write"), workspace.create)
   app.get("/api/workspaces/:workspaceId", ...authed, audit("workspace.get", "read"), workspace.get)
@@ -798,7 +768,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     preferences.update
   )
 
-  // Workspace settings (workspace-wide defaults; writes are admin-only)
   app.get(
     "/api/workspaces/:workspaceId/workspace-settings",
     ...authed,
@@ -813,12 +782,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     workspaceSettings.update
   )
 
-  // Personas (config editing; roadmap 7.1/7.2, user-scoped-personas). The list
-  // is member-visible. Every lifecycle route below is plain `authed` and
-  // authorized per-persona in the service — workspace-admin for built-in and
-  // workspace rows, ownership for personal rows (a non-owner 404s, never sees
-  // it). The one exception is the built-in override PUT, which is inherently
-  // admin-managed and keeps its route-level admin gate.
   app.get("/api/workspaces/:workspaceId/personas", ...authed, audit("personas.list", "read"), persona.list)
   app.get(
     "/api/workspaces/:workspaceId/personas/archived",
@@ -826,8 +789,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("personas.list_archived", "read"),
     persona.listArchived
   )
-  // Fork a source persona into a new workspace custom (admin) or personal
-  // persona (any member); the service enforces the scope rule.
   app.post("/api/workspaces/:workspaceId/personas", ...authed, audit("personas.create", "write"), persona.create)
   app.get(
     "/api/workspaces/:workspaceId/personas/:personaId/config",
@@ -835,8 +796,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("personas.get_config", "read"),
     persona.getConfig
   )
-  // Built-in override write stays admin-only at the route layer (built-ins are
-  // inherently admin-managed).
   app.put(
     "/api/workspaces/:workspaceId/personas/:personaId/override",
     ...authed,
@@ -844,7 +803,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
     persona.putOverride
   )
-  // Full-field update of a custom/personal persona (customs only — built-ins 400).
   app.put(
     "/api/workspaces/:workspaceId/personas/:personaId",
     ...authed,
@@ -863,8 +821,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("personas.unarchive", "write"),
     persona.unarchive
   )
-  // Revision history (roadmap 7.1): list a persona's committed revisions and
-  // restore one (re-commits an old patch as a new revision).
   app.get(
     "/api/workspaces/:workspaceId/personas/:personaId/revisions",
     ...authed,
@@ -877,9 +833,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("personas.restore_revision", "write"),
     persona.restoreRevision
   )
-  // Draft lifecycle (test-drive substrate, per caller): upsert own draft,
-  // discard (archives the bound test stream), and idempotently create-or-return
-  // the bound test scratchpad.
   app.put(
     "/api/workspaces/:workspaceId/personas/:personaId/draft",
     ...authed,
@@ -898,9 +851,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("personas.create_test_stream", "write"),
     persona.createTestStream
   )
-  // Custom/personal persona avatar image (customs only — a built-in id 400s in
-  // the service). Upload/remove mirror the bot avatar flow; serving is
-  // unauthenticated by path (S3 keys carry unguessable ULIDs).
   app.post(
     "/api/workspaces/:workspaceId/personas/:personaId/avatar",
     ...authed,
@@ -919,19 +869,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit.none("unauthenticated avatar serve; S3 keys carry unguessable ULIDs"),
     persona.serveAvatarFile
   )
-  // Custom/personal persona context attachments (persona-context-attachments):
-  // the bytes reach S3 through the shared composer upload transport (reserve →
-  // content); this JSON POST binds an already-uploaded attachment to the persona,
-  // so there is one frontend upload path (INV-35/37). The list rides the config
-  // GET — no separate GET route.
   app.post(
     "/api/workspaces/:workspaceId/personas/:personaId/attachments",
     ...authed,
     audit("personas.bind_attachment", "write"),
     persona.bindAttachment
   )
-  // Knowledge-by-reference: copy an existing readable workspace file into a fresh
-  // persona-owned attachment (copy-on-attach). The service authorizes + copies.
   app.post(
     "/api/workspaces/:workspaceId/personas/:personaId/attachments/from-existing",
     ...authed,
@@ -945,7 +888,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     persona.deleteAttachment
   )
 
-  // Sidebar config (per-user, per-workspace layout)
   app.get(
     "/api/workspaces/:workspaceId/sidebar-config",
     ...authed,
@@ -959,10 +901,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     sidebarConfig.update
   )
 
-  // End-to-end encryption keys (Phase 0)
-  // Server stores only ciphertext + public key. Body is the encrypted private
-  // bundle (passphrase-wrapped) plus KDF metadata so any device the user logs
-  // into can derive the KEK and unwrap locally.
   app.get(
     "/api/workspaces/:workspaceId/users/me/e2e-key",
     ...authed,
@@ -982,9 +920,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     userE2eKeys.revoke
   )
 
-  // Live enclave instance keys. Workspace-member auth gates the read; the
-  // EIK set itself is global. The frontend wraps the per-stream SSK to each
-  // live EIK so the dispatcher-picked enclave instance can decrypt.
   app.get(
     "/api/workspaces/:workspaceId/enclave/active-keys",
     ...authed,
@@ -1106,7 +1041,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("streams.put_brief", "write"),
     streamBrief.put
   )
-  // Threa Connect: host admins share a channel, partner admins accept.
   app.get(
     "/api/workspaces/:workspaceId/streams/:streamId/connections",
     ...authed,
@@ -1367,7 +1301,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     message.removeReaction
   )
 
-  // Attachments (workspace-scoped upload, stream assigned on message creation)
   app.post(
     "/api/workspaces/:workspaceId/attachments",
     ...authed,
@@ -1376,7 +1309,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     upload,
     attachment.upload
   )
-  // Reserved background uploads: id first, bytes later (send-while-uploading).
   app.post(
     "/api/workspaces/:workspaceId/attachments/reservations",
     ...authed,
@@ -1389,8 +1321,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     ...authed,
     audit("attachments.complete_content", "write"),
     rateLimits.upload,
-    // Must run before `upload`: multer-s3 streams bytes to the reserved key,
-    // so reservation ownership/state has to be checked before any byte lands.
     attachment.validateReservedUpload,
     upload,
     attachment.completeReservedContent
@@ -1615,7 +1545,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     command.listForStream
   )
 
-  // Invitations and member management — gated on members:write
   const requireMembersWrite = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
 
   const memberManagement = createWorkspaceMemberManagementHandlers({ pool, controlPlaneClient })
@@ -1677,7 +1606,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     invitation.resend
   )
 
-  // User setup (any authenticated workspace user)
   app.get(
     "/api/workspaces/:workspaceId/slug-available",
     ...authed,
@@ -1730,7 +1658,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     workspace.removeAvatar
   )
 
-  // Avatar file serving (unauthenticated — S3 keys contain unguessable ULIDs)
   app.get(
     "/api/workspaces/:workspaceId/users/:userId/avatar/:file",
     audit.none("unauthenticated avatar serve; S3 keys carry unguessable ULIDs"),
@@ -1774,8 +1701,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     aiUsage.deleteUserLimits
   )
 
-  // Sync-log catch-up (sync engine v2 step 1): ordered entries after a cursor,
-  // ACL-filtered to the requester's delivery groups.
   app.get("/api/workspaces/:workspaceId/sync", ...authed, audit("streams.catchup", "read"), sync.catchUp)
 
   app.get("/api/workspaces/:workspaceId/activity", ...authed, audit("activity.list", "read"), activity.list)
@@ -1812,7 +1737,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     savedMessages.delete
   )
 
-  // Saved suggestions (action item memos suggested to their owners)
   app.get(
     "/api/workspaces/:workspaceId/saved/suggestions",
     ...authed,
@@ -1904,8 +1828,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     scheduledMessages.sendNow
   )
 
-  // Agent follow-ups — a stream member can cancel a follow-up they can see from
-  // its timeline card (roadmap 1.3). Scheduling/listing stay agent-only tools.
   app.post(
     "/api/workspaces/:workspaceId/agent-follow-ups/:id/cancel",
     ...authed,
@@ -1927,10 +1849,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("delegations.cancel", "write"),
     delegations.cancel
   )
-  // Subagent runs — the card's Cancel and Try again, plus the authoritative
-  // read a surface falls back to when the run's status patches are outside its
-  // window. Same access model as delegation cancel: stream access, 404-hiding,
-  // race-honest response.
   app.get("/api/workspaces/:workspaceId/subagents/:id", ...authed, audit("subagents.get", "read"), subagents.get)
   app.post(
     "/api/workspaces/:workspaceId/subagents/:id/cancel",
@@ -1959,9 +1877,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     delegations.markDone
   )
 
-  // Bot access requests — a stream member approves or denies a bot's request to
-  // access the stream so it can claim a delegation (F3). Approve applies the
-  // grant; both are member-gated (stricter than delegation cancel).
   app.post(
     "/api/workspaces/:workspaceId/bot-access-requests/:id/approve",
     ...authed,
@@ -1975,8 +1890,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botAccessRequests.deny
   )
 
-  // Decision requests — a member answers the question a bot runtime could not
-  // answer for itself. Both are stream-access gated inside the service.
   app.post(
     "/api/workspaces/:workspaceId/decisions/:id/resolve",
     ...authed,
@@ -1984,8 +1897,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     decisions.resolve
   )
 
-  // Drafts — centralized, local-first composer payloads that roam across the
-  // author's devices. Private to the author; never timeline-broadcast.
   app.get("/api/workspaces/:workspaceId/drafts", ...authed, audit("drafts.list", "read"), drafts.list)
   app.put("/api/workspaces/:workspaceId/drafts/:id", ...authed, audit("drafts.upsert", "write"), drafts.upsert)
   app.post(
@@ -1996,7 +1907,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   )
   app.delete("/api/workspaces/:workspaceId/drafts/:id", ...authed, audit("drafts.delete", "write"), drafts.delete)
 
-  // Onboarding — the getting-started checklist's server-owned steps.
   const onboarding = createOnboardingHandlers({ onboardingService })
   app.post(
     "/api/workspaces/:workspaceId/onboarding/meet-ariadne",
@@ -2040,9 +1950,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("push.test_progress", "read"),
     push.getTestProgress
   )
-  // Service worker receipts. The token in the body is the credential, so no session chain:
-  // a parked account or an expired cookie still reports. The per-IP limit runs before the
-  // route's own capped parser, which the app-wide parser skips (isPushReceiptPath).
   app.post(
     "/api/workspaces/:workspaceId/push/receipts",
     audit.none(
@@ -2053,7 +1960,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     push.recordReceipt,
     pushReceiptErrors
   )
-  // Non-workspace-scoped: cleans up all push subscriptions for a browser endpoint (used on logout)
   app.post("/api/push/cleanup-endpoint", auth, audit("push.cleanup_endpoint", "write"), push.cleanupEndpoint)
 
   app.get(
@@ -2107,9 +2013,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     linkPreview.getFavicon
   )
 
-  // Giphy picker — backend proxy keeps the API key server-side. `config` reports
-  // whether the feature is enabled; the chosen GIF is embedded by its CDN URL
-  // (no byte download), so there's no file-proxy endpoint.
   app.get("/api/workspaces/:workspaceId/giphy/config", ...authed, audit("giphy.get_config", "read"), giphy.getConfig)
   app.get(
     "/api/workspaces/:workspaceId/giphy/search",
@@ -2126,7 +2029,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     giphy.trending
   )
 
-  // Workspace integrations — gated on workspace:admin
   app.get(
     "/api/workspaces/:workspaceId/integrations/github",
     ...authed,
@@ -2178,7 +2080,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     workspaceIntegration.disconnectLinear
   )
 
-  // Fixed callback targets for provider installation flows (workspace resolved from signed state)
   app.get(
     "/api/integrations/github/callback",
     auth,
@@ -2192,7 +2093,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     workspaceIntegration.linearCallback
   )
 
-  // User API key management (any authenticated user)
   const userApiKeys = createUserApiKeyHandlers({ userApiKeyService })
   app.get(
     "/api/workspaces/:workspaceId/user-api-keys",
@@ -2219,8 +2119,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     userApiKeys.revoke
   )
 
-  // Voice dictation: HTTP creates/aborts the session; the dedicated /voice
-  // socket namespace owns the live audio relay and authoritative stop.
   const voice = createVoiceTranscriptionHandlers({ voiceTranscriptionService })
   app.post(
     "/api/workspaces/:workspaceId/voice/sessions",
@@ -2235,9 +2133,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     voice.abortSession
   )
 
-  // Calls (voice/video, flag-gated). HTTP starts/bootstraps a call and proxies
-  // the CF Realtime session/track operations (the app secret never reaches the
-  // client); the dedicated /calls socket namespace owns the control plane.
   const calls = createCallHandlers({
     pool,
     io: deps.io,
@@ -2352,10 +2247,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     calls.closeTracks
   )
 
-  // Bot management. Management routes (update, archive, keys, avatar, grants)
-  // are gated by `requireBotManagement()` middleware that resolves the bot,
-  // authorizes the actor (ownership for personal bots, BOTS_MANAGE for shared),
-  // and attaches the bot to req.bot so handlers don't re-fetch it.
   const botHandlers = createBotHandlers({ botApiKeyService, avatarService, streamService, botRuntimeService, pool })
   const requireBotManagement = createRequireBotManagement(pool)
   app.get("/api/workspaces/:workspaceId/bots", ...authed, audit("bots.list", "read"), botHandlers.list)
@@ -2431,13 +2322,11 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     requireBotManagement(),
     botHandlers.removeAvatar
   )
-  // Bot avatar serving (unauthenticated — S3 keys contain unguessable ULIDs)
   app.get(
     "/api/workspaces/:workspaceId/bots/:botId/avatar/:file",
     audit.none("unauthenticated avatar serve; S3 keys carry unguessable ULIDs"),
     botHandlers.serveAvatarFile
   )
-  // Bot channel access grants
   app.get(
     "/api/workspaces/:workspaceId/bots/:botId/streams",
     ...authed,
@@ -2488,10 +2377,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     requireBotManagement(),
     incomingWebhookHandlers.revoke
   )
-  // Inbound delivery. The path secret IS the credential, so these sit outside the Bearer
-  // chain and handler order is load-bearing: the per-IP limiter caps secret guessing before
-  // any lookup, and the per-hook limiter sits AFTER authentication so a caller who knows a
-  // hook id but not its secret cannot exhaust that hook's bucket.
   const inboundWebhookHandlers = createInboundWebhookHandlers({ incomingWebhookService })
   const INBOUND_WEBHOOK_BODY_LIMIT = "256kb"
   app.post(
@@ -2508,8 +2393,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   app.post(
     "/api/v1/workspaces/:workspaceId/hooks/:hookId/:secret/slack",
     rateLimits.incomingWebhookIp,
-    // `type: () => true` rather than `"*/*"`: a sender with no Content-Type at all matches no
-    // media type, and body-parser would hand the handler an undefined body.
     express.text({ type: () => true, limit: INBOUND_WEBHOOK_BODY_LIMIT }),
     inboundWebhookHandlers.requireSlackPath,
     audit("webhooks.receive", "write"),
@@ -2518,7 +2401,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     inboundWebhookHandlers.slack,
     inboundWebhookHandlers.slackErrors
   )
-  // Stream → bots reverse lookup (admin-only — only admins manage stream bot inventories)
   app.get(
     "/api/workspaces/:workspaceId/streams/:streamId/bots",
     ...authed,
@@ -2527,7 +2409,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botHandlers.listStreamBots
   )
 
-  // Public API v1 — API key auth (workspace-scoped or user-scoped)
   const publicAuth = createPublicApiAuthMiddleware({
     userApiKeyService,
     botApiKeyService,
@@ -2574,9 +2455,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botChannelService,
     botAccessRequestService,
   })
-  // Boundary ahead of key auth: a bad/revoked API key 401s inside publicAuth
-  // without reaching the route's audit(...) — key-probing attempts must leave
-  // a trace (actor unknown, ip recorded).
   const publicMiddleware = [
     rateLimits.publicApiWorkspace,
     rateLimits.publicApiKey,
@@ -2669,9 +2547,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
   assertHandlerParity(Object.keys(publicHandlers))
 
-  // POST-shaped reads: same §11 decision as the session search routes — a
-  // breach query filtered by access_kind='read' must not miss external-caller
-  // searches, nor should 'write' queries be polluted with them.
   const publicApiReadPosts = new Set([
     "searchMessages",
     "searchMemos",
@@ -2695,9 +2570,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     )
   }
 
-  // Boot-time invariant: every /api route declares an audit annotation (design
-  // §7.1). A new endpoint without one fails the server's start, not silently
-  // ships un-logged access.
   assertAuditCoverage(app)
 
   app.use(createErrorHandler({ analyticsReporter, isAnonymous: (req) => isPushRequestPath(req.path) }))

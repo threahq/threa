@@ -9,11 +9,6 @@ import {
   type TraceSubstepEntry,
 } from "./trace-projector"
 
-/**
- * Records every sink call so tests assert on the projected step lifecycle —
- * the single state machine all three surfaces (companion, enclave, bot
- * invocations) share.
- */
 function createSinkStub() {
   let nextId = 0
   const records: TraceStepRecord[] = []
@@ -29,7 +24,6 @@ function createSinkStub() {
   }> = []
   const verified: Array<{ id: number; status: string; reason: string }> = []
   const effected: Array<{ id: number; effects: AgentToolEffect[] }> = []
-  /** Sink calls in the order they arrived — effects must land before the finalize. */
   const order: string[] = []
 
   const sink: TraceStepSink<{ id: number }> = {
@@ -110,7 +104,7 @@ describe("TraceProjector tool lifecycle", () => {
       trace: { stepType: AgentStepTypes.WORKSPACE_SEARCH, content: '{"memoCount":2}', sources },
     })
 
-    expect(opened).toHaveLength(1) // no second open — the cached step was finalized
+    expect(opened).toHaveLength(1)
     expect(completed).toEqual([
       {
         id: 1,
@@ -234,7 +228,6 @@ describe("TraceProjector hidden tools", () => {
       durationMs: 10,
       trace: { stepType: AgentStepTypes.WORKSPACE_SEARCH, content: "{}" },
     })
-    // A fresh tool:error with the same id now records (the marker was cleared).
     await projector.handle({
       type: "tool:error",
       toolCallId: "tc_1",
@@ -292,8 +285,6 @@ describe("TraceProjector tool effects", () => {
     await projector.handle(toolStart("tc_1"))
     await projector.handle(complete({ effects }))
 
-    // Order is load-bearing: the finalize's RETURNING row is what the
-    // step:completed frame carries, so effects must be durable before it runs.
     expect(order).toEqual(["effects", "complete"])
     expect(effected).toEqual([{ id: 1, effects }])
   })
@@ -329,7 +320,6 @@ describe("TraceProjector tool effects", () => {
       reason: "Not what you asked for.",
       durationMs: 5,
     })
-    // The denial path emits its own tool:complete, effect-free by construction.
     await projector.handle(complete({ content: "Not taken — waiting for your approval." }))
 
     expect(effected).toHaveLength(0)

@@ -4,34 +4,11 @@ export const LONG_PRESS_THRESHOLD_MS = 500
 export const LONG_PRESS_MOVE_TOLERANCE_PX = 10
 
 interface UseLongPressOptions {
-  /** Duration in ms before long press fires (default: 500) */
   threshold?: number
-  /** Called when long press is detected */
   onLongPress: () => void
-  /**
-   * Wait until the held touch ends before calling `onLongPress`. Use when the
-   * callback mounts a gesture-aware overlay: mounting it under the initiating
-   * finger lets that same touch-end briefly dismiss or drag the new surface.
-   */
   triggerOnTouchEnd?: boolean
-  /** Disable the hook (e.g., on desktop) */
   enabled?: boolean
-  /**
-   * When true, skip the long-press timer if the touch starts inside an
-   * <a href> or an element marked data-native-context="true" (e.g. code
-   * blocks). Use on container-level long-press handlers (e.g. a message
-   * body) where child links / code blocks should get the browser's native
-   * long-press menu — "Open in Firefox" / "Copy link" for links, native
-   * text selection for code — rather than the app's message drawer. Do
-   * not enable when the long-press handler is attached directly to the
-   * link itself (e.g. a sidebar stream row). Default: false.
-   */
   deferToNativeLinks?: boolean
-  /**
-   * When true, do not start a container-level long press from an interactive
-   * descendant. Card rows use this so holding a persistent Copy or Join button
-   * activates that control's native behavior instead of opening the row drawer.
-   */
   deferToInteractiveElements?: boolean
 }
 
@@ -45,7 +22,6 @@ interface LongPressHandlers {
 
 interface UseLongPressReturn {
   handlers: LongPressHandlers
-  /** True while the user is holding and the timer hasn't fired yet */
   isPressed: boolean
 }
 
@@ -62,8 +38,6 @@ export function useLongPress({
   const firedRef = useRef(false)
   const [isPressed, setIsPressed] = useState(false)
 
-  // Refs so the timer callback reads fresh values without
-  // invalidating touch handler memoization on every render.
   const onLongPressRef = useRef(onLongPress)
   onLongPressRef.current = onLongPress
   const enabledRef = useRef(enabled)
@@ -82,11 +56,6 @@ export function useLongPress({
   const onTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (!enabled) return
-      // When deferToNativeLinks is on, let the browser's native gesture win
-      // on <a href> descendants and regions marked data-native-context="true"
-      // (e.g. code blocks) so long-press surfaces "Open in Firefox" / "Copy
-      // link" for links, or native text selection for code, instead of the
-      // app's drawer.
       if (e.target instanceof Element) {
         if (deferToNativeLinks && e.target.closest('a[href], [data-native-context="true"]') !== null) return
         if (
@@ -107,12 +76,9 @@ export function useLongPress({
         setIsPressed(false)
         if (!enabledRef.current) return
         firedRef.current = true
-        // Haptic feedback (Android; silent no-op on iOS)
         try {
           navigator.vibrate?.(10)
-        } catch {
-          // Ignore
-        }
+        } catch {}
         if (!triggerOnTouchEnd) onLongPressRef.current()
       }, threshold)
     },
@@ -125,8 +91,6 @@ export function useLongPress({
     if (shouldTrigger) onLongPressRef.current()
   }, [clear, triggerOnTouchEnd])
 
-  // `touchcancel` fires (instead of `touchend`) when the browser/OS steals the
-  // gesture; clear the pending timer and pressed state so neither gets stuck.
   const onTouchCancel = useCallback(() => {
     clear()
   }, [clear])
@@ -141,7 +105,6 @@ export function useLongPress({
       }
       const dx = touch.clientX - startPos.current.x
       const dy = touch.clientY - startPos.current.y
-      // Cancel once movement reads as scrolling rather than a held touch.
       if (Math.abs(dx) > LONG_PRESS_MOVE_TOLERANCE_PX || Math.abs(dy) > LONG_PRESS_MOVE_TOLERANCE_PX) {
         clear()
       }
@@ -149,9 +112,6 @@ export function useLongPress({
     [clear]
   )
 
-  // Suppress native context menu when a long-press is in progress
-  // (timer running) or has just fired. Mobile browsers fire contextmenu
-  // synchronously during the hold, before the threshold timeout.
   const onContextMenu = useCallback(
     (e: React.MouseEvent) => {
       if (enabled && (timerRef.current !== null || firedRef.current)) {
@@ -162,7 +122,6 @@ export function useLongPress({
     [enabled, triggerOnTouchEnd]
   )
 
-  // Cancel pending timer on unmount to avoid firing on stale closures.
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current)

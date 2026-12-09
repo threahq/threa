@@ -9,7 +9,6 @@ describe("normalizeStreamDescription", () => {
   test("parses a markdown description into canonical ProseMirror + markdown", () => {
     const result = normalizeStreamDescription({ description: "Hello **world**" })
     expect(result?.descriptionJson?.type).toBe("doc")
-    // Markdown is re-derived from the parsed JSON, so the projection round-trips.
     expect(result?.description).toBe("Hello **world**")
   })
 

@@ -60,7 +60,6 @@ function makePartner(id: string, name: string): StreamConnection {
 
 const WAITING = "Waiting for a workspace to accept."
 
-/** Holds created links the way the settings dialog does, so they outlive the tab. */
 function DialogHarness({ stream, showTab }: { stream: Stream; showTab: boolean }) {
   const [inviteLinks, setInviteLinks] = useState<ReadonlyMap<string, string>>(() => new Map())
   if (!showTab) return null
@@ -82,7 +81,6 @@ function renderTab(stream = makeStream()) {
   }
 }
 
-/** A partner's accept, or any other change, reaching this device over the socket. */
 async function receiveUpdate(connection: StreamConnection) {
   await act(() => putStreamConnection("ws_host", connection))
 }

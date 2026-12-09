@@ -11,24 +11,9 @@ async function clearEvents() {
   await clearWorkspaceActorTables()
 }
 
-/** A legacy pointer: no revision, no span. */
 function useUnpinned(messageId: string) {
   return useSharedMessageSource({ workspaceId: "ws_1", messageId, streamId: "stream_src", version: null, range: null })
 }
-
-/**
- * Fake-timer scope: only the threshold tests below switch to fake timers,
- * and they do so WITHOUT `shouldAdvanceTime: true`. With shouldAdvanceTime,
- * `renderHook` itself consumes real-time wall ticks (5–50ms on CI), the
- * fake clock auto-advances by the same amount, and a subsequent
- * `vi.advanceTimersByTime(299)` ends up at ~319ms — past the 300ms
- * SKELETON_DELAY_MS threshold — so the timer fires early and the
- * "showSkeleton: false" assertion flakes. Manual control only.
- *
- * The IDB-fallback test below stays on real timers because it relies on
- * `useLiveQuery` resolving via Dexie's microtask scheduling, which doesn't
- * play well with fake timers.
- */
 
 describe("useSharedMessageSource", () => {
   beforeEach(async () => {
@@ -182,7 +167,6 @@ describe("useSharedMessageSource", () => {
   })
 })
 
-/** "this is" — starts inside the bold mark and runs past it. */
 const SPAN = { from: 14, to: 21 }
 
 describe("useSharedMessageSource — pinned references", () => {
@@ -254,7 +238,6 @@ describe("useSharedMessageSource — pinned references", () => {
       actorType: "user",
       authorName: "Ada",
       editedAt: null,
-      // A ranged reference is a span of text, never the message's files.
       attachments: [],
       version: 2,
       currentRevision: 3,
@@ -289,11 +272,8 @@ describe("useSharedMessageSource — pinned references", () => {
       { initialProps: { version: 3 } }
     )
 
-    // The cache does answer this pointer: it holds exactly revision 3.
     await waitFor(() => expect(result.current.status).toBe("resolved"))
 
-    // The same cache must not answer a pointer pinned to revision 2 — showing
-    // v3's text there is the silent rewrite the pin exists to prevent.
     rerender({ version: 2 })
     expect(result.current.status).toBe("pending")
   })

@@ -16,14 +16,11 @@ type EventHandler = (...args: unknown[]) => void
 
 export class MockSocket {
   connected = true
-  /** null = never ack; true = ack immediately with ok; false = reserved */
   ackBehavior: "immediate" | "never" | "delayed" = "immediate"
   ackDelayMs = 0
   disconnectCalls = 0
   connectCalls = 0
   emittedEvents: Array<{ event: string; args: unknown[] }> = []
-  /** Runs before a join is acked — lets tests simulate live events landing
-   *  while the room join is in flight. */
   joinInterceptor: ((room: string) => Promise<void>) | null = null
   private listeners = new Map<string, Set<EventHandler>>()
   private anyListeners = new Set<(event: string, ...args: unknown[]) => void>()
@@ -66,12 +63,10 @@ export class MockSocket {
       return this
     }
 
-    // join ack: reply ok so onConnect's workspace join succeeds in tests
     if (event === "join") {
       const room = args[0] as string
       const callback = args[1] as ((result?: { ok: boolean }) => void) | undefined
       if (this.joinInterceptor) {
-        // Ack on both paths so a rejecting interceptor can't hang an awaited join.
         void this.joinInterceptor(room)
           .then(() => callback?.({ ok: true }))
           .catch(() => callback?.({ ok: false }))

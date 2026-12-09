@@ -27,8 +27,6 @@ export function AnalyticsConsentGate({ workspaceId }: { workspaceId: string }) {
   const diagnosticsDecisionVersion = preferences?.updatedAt
   const accountId = useAccountScopeOptional()?.activeWorkosUserId ?? null
 
-  // A route error unmounts this gate before the error boundary reports the crash.
-  // Keep analytics active for that report; diagnostics have their own cleanup.
   useEffect(() => {
     if (consent === "granted" && analytics && distinctId) {
       void startAnalytics({

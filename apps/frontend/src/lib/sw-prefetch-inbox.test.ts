@@ -56,7 +56,6 @@ function around(streamId: string, events: StreamEvent[], fetchedAt = FETCHED_AT)
   }
 }
 
-/** A bootstrap, then a later events-around that edits one of its events. */
 function twoPrefetches(streamId: string): PrefetchPayload[] {
   return [
     bootstrap(streamId, [event(`${streamId}_1`, streamId, 1, "first"), event(`${streamId}_2`, streamId, 2, "draft")]),

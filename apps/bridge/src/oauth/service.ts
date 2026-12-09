@@ -8,10 +8,6 @@ import type { IngestTarget, VouchOutcome } from "../target/target"
 import type { SlackTokenInstaller } from "./installer"
 import { SlackOAuthStateRepository } from "./state-repository"
 
-/**
- * The user-token scopes the bridge asks for; `slack-app-manifest.yaml` lists the same five. Read-only on Slack, and
- * public and private channels only: no DM or group DM scope.
- */
 export const SLACK_USER_SCOPES = [
   "channels:history",
   "groups:history",
@@ -20,7 +16,6 @@ export const SLACK_USER_SCOPES = [
   "groups:read",
 ] as const
 
-/** /authentication/installing-with-oauth: the authorize page asks the installing user for `user_scope`. */
 const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 export const OAUTH_STATE_TTL_SECONDS = 600
 
@@ -34,13 +29,6 @@ const invalidState = () =>
     code: "INVALID_STATE",
   })
 
-/**
- * `installed`: a plain install. `signed_in`: a `memory connect` sign-in memory accepted; send the browser to
- * `finishUrl`. `not_eligible`: memory gives this user no key, so the bridge stored nothing, or memory refused the
- * sign-in of an install that stands. The rest end a sign-in whose install succeeded: `link_not_found` (memory's link
- * is unknown, used or expired) and `failed` (memory unreachable, refused the author or named a finish page off its own
- * origin).
- */
 export type InstallOutcome =
   | { kind: "installed" }
   | { kind: "signed_in"; finishUrl: string }
@@ -48,12 +36,6 @@ export type InstallOutcome =
   | { kind: "link_not_found" }
   | { kind: "failed" }
 
-/**
- * Installs a Slack user's token: `begin` mints a single-use state, `complete` consumes it, trades the code for the
- * user's token, refuses one from another Slack tenant, and stores the sealed token with a backfill of that user's
- * conversations, enqueued in the same transaction. A state begun with memory's link token is a `memory connect`
- * sign-in: once installed, the user's author is delivered and memory is told they signed in.
- */
 export class SlackOAuthService {
   readonly redirectUri: string
 
@@ -66,7 +48,6 @@ export class SlackOAuthService {
       publicUrl: string
       target: IngestTarget
       reconciler: Reconciler
-      /** Memory's public origin: the only origin a sign-in's finish page may have. Null turns `/slack/connect` off. */
       memoryPublicUrl: string | null
     }
   ) {
@@ -134,10 +115,6 @@ export class SlackOAuthService {
     return this.signIn(user.id, consumed.linkToken)
   }
 
-  /**
-   * Memory vouches only for a user it has ingested, and a first-time installer's author would otherwise arrive with the
-   * backfill job, later; so the author is delivered first. The install stands whatever memory answers.
-   */
   private async signIn(slackUserId: string, linkToken: string): Promise<InstallOutcome> {
     const { memoryPublicUrl, reconciler, target } = this.deps
     if (memoryPublicUrl === null) {

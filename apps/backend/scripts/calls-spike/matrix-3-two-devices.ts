@@ -1,15 +1,3 @@
-/**
- * Matrix 3 — one user, two devices (endpoint identity + takeover fence).
- *
- * userA joins from socket 1 (instance A). A second concurrent device (socket 2,
- * instance B) is rejected with CALL_ENDPOINT_ACTIVE unless it asks for takeover.
- * With takeover the old endpoint is closed and a higher epoch minted; the old
- * device's lease renew then fails the epoch fence (CALL_LEASE_SUPERSEDED), i.e.
- * the old socket's binding is invalidated.
- *
- * Knob: CALLS_SPIKE_DB_URL. Two backend instances spawned on free ports.
- */
-
 import {
   preflight,
   makePool,
@@ -50,7 +38,6 @@ async function run() {
     const start = await svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: a.id, mode: "video" })
     const callId = start.call.id
 
-    // Device 1 on instance A.
     const dev1 = new CallSocket(instA.url, a.cookie, "dev1")
     const dev2 = new CallSocket(instB.url, a.cookie, "dev2")
     sockets.push(dev1, dev2)
@@ -63,7 +50,6 @@ async function run() {
     const ep1Id = join1.data!.endpointId
     metrics.epoch1 = epoch1
 
-    // Device 2, no takeover → rejected.
     const join2NoTakeover = await dev2.join({ workspaceId: wsId, callId, mediaIncarnation: "dev2-inc" })
     checks.push({
       name: "second device without takeover is rejected (CALL_ENDPOINT_ACTIVE)",
@@ -71,7 +57,6 @@ async function run() {
       detail: `ok=${join2NoTakeover.ok} code=${join2NoTakeover.code}`,
     })
 
-    // Device 2, takeover → succeeds, closes dev1's endpoint, mints a higher epoch.
     const join2Takeover = await dev2.join({ workspaceId: wsId, callId, mediaIncarnation: "dev2-inc", takeover: true })
     const epoch2 = join2Takeover.data?.epoch ?? -1
     const ep2Id = join2Takeover.data?.endpointId
@@ -83,7 +68,6 @@ async function run() {
       detail: `epoch1=${epoch1} epoch2=${epoch2} ep1Status=${ep1After?.status} sameEp=${ep2Id === ep1Id}`,
     })
 
-    // Device 1's lease renew now fails the epoch fence (its endpoint was closed).
     const renew1 = await dev1.renew()
     checks.push({
       name: "old device's lease renew is fenced off (CALL_LEASE_SUPERSEDED)",
@@ -91,7 +75,6 @@ async function run() {
       detail: `ok=${renew1.ok} code=${renew1.code}`,
     })
 
-    // Device 2's renew still works (it holds the live endpoint).
     const renew2 = await dev2.renew()
     checks.push({
       name: "new device's lease renew succeeds",

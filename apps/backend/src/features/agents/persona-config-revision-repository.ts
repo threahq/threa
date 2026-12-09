@@ -2,7 +2,6 @@ import { type PersonaConfigPatch, type PersonaConfigRevision, type PersonaRevisi
 import { sql, type Querier } from "../../db"
 import { personaConfigRevisionId } from "../../lib/id"
 
-/** Who committed the revision. Admins write via the editor; personas via a future 7.x tool. */
 export type PersonaConfigRevisionAuthorKind = PersonaRevisionAuthorKind
 
 interface PersonaConfigRevisionRow {
@@ -15,7 +14,6 @@ interface PersonaConfigRevisionRow {
   created_at: Date
 }
 
-/** A revision plus its `agentId`, so a restore can reject a revision foreign to the persona (404). */
 export interface PersonaConfigRevisionRecord extends PersonaConfigRevision {
   agentId: string
 }
@@ -40,21 +38,7 @@ function mapRow(row: PersonaConfigRevisionRow): PersonaConfigRevisionRecord {
   }
 }
 
-/**
- * Data access for `persona_config_revisions` — the append-only audit trail
- * behind the persona editor's history/restore surface (roadmap 7.1). Every
- * accepted override write appends one row via {@link insert}; the editor lists
- * them newest-first and restores an old `patch` by re-committing it. Workspace
- * scoped on every query (INV-8).
- */
 export const PersonaConfigRevisionRepository = {
-  /**
-   * Append the revision for a just-committed override, deriving `version` as
-   * `MAX(version)+1` for the persona in a single statement. MUST run in the
-   * override's transaction: the override upsert's row lock serializes concurrent
-   * `(workspace, agent)` writers, so this `MAX+1` can't collide (INV-20). Returns
-   * the assigned version.
-   */
   async insert(db: Querier, params: InsertPersonaConfigRevisionParams): Promise<{ version: number }> {
     const { workspaceId, agentId, patch, createdByKind, createdById } = params
     const result = await db.query<{ version: number }>(sql`
@@ -68,7 +52,6 @@ export const PersonaConfigRevisionRepository = {
     return { version: result.rows[0]!.version }
   },
 
-  /** Revisions for one persona in a workspace, newest-first, capped at `limit`. */
   async listByWorkspaceAndAgent(
     db: Querier,
     workspaceId: string,
@@ -85,7 +68,6 @@ export const PersonaConfigRevisionRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** A single revision by id, workspace-scoped (INV-8). Includes `agentId` for the foreign-revision guard. */
   async findById(db: Querier, workspaceId: string, id: string): Promise<PersonaConfigRevisionRecord | null> {
     const result = await db.query<PersonaConfigRevisionRow>(sql`
       SELECT id, agent_id, version, patch, created_by_kind, created_by_id, created_at

@@ -1,5 +1,3 @@
--- The record contract for a host that is not Threa: only the columns memory reads. Threa never runs this set: its
--- legacy migrations own these tables, and schema-agreement.test.ts holds each column here equal to Threa's.
 
 CREATE TABLE users (
     id TEXT NOT NULL,

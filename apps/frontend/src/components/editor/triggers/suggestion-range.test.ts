@@ -18,11 +18,6 @@ const MENTIONABLE = { id: "usr_1", slug: "ada", name: "Ada", type: "user" as con
 
 const editors: Editor[] = []
 
-/**
- * Holds the pick handler the popup was rendered with, which is what a finger
- * actually taps — captured at onStart, invoked later, exactly like a rendered
- * option's click handler.
- */
 function makeEditor(trigger: "emoji" | "mention") {
   let command: ((item: unknown) => void) | null = null
   let frozen = false
@@ -51,8 +46,6 @@ function makeEditor(trigger: "emoji" | "mention") {
   editor.commands.focus()
   return {
     editor,
-    // What the finger is holding: the handler from the render it tapped, which
-    // no later update can refresh out from under the test.
     freeze: () => {
       frozen = true
     },
@@ -64,7 +57,6 @@ function typeText(editor: Editor, text: string) {
   for (const char of text) editor.view.dispatch(editor.state.tr.insertText(char))
 }
 
-// The suggestion plugin hands the popup its pick handler asynchronously.
 const popupRendered = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 afterEach(() => {
@@ -78,8 +70,6 @@ describe("a pick after the doc moved under the popup", () => {
     await popupRendered()
     freeze()
 
-    // The keyboard's word-correction lands before the tap's handler runs, so
-    // the popup's own range is a character short of the trigger text.
     typeText(editor, "u")
     pick()
 

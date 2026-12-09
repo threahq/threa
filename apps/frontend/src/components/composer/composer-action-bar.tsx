@@ -9,50 +9,26 @@ import { useElementWidth } from "@/hooks/use-element-width"
 import { cn } from "@/lib/utils"
 import type { ComposerActionSide } from "@threahq/types"
 
-/**
- * Approximate rendered width of one 28px icon button plus its 4px flex gap.
- * Rounding up biases the estimate toward folding one action early rather than
- * letting the bar overflow — a folded action is reachable in the "+" menu, an
- * overflowed bar wraps and looks broken (INV-21).
- */
 const CONTROL_PX = 34
 
 type CollapsibleKey = "emoji" | "mention" | "command" | "attach" | "expand"
 
 interface CollapsibleAction {
   key: CollapsibleKey
-  /** Display text — tooltip on the inline icon button, row text in the menu. */
   label: string
-  /** Accessible name; defaults to `label` when the two should match. */
   ariaLabel?: string
   icon: ReactNode
   onSelect?: () => void
-  /** Where the action navigates; a link rather than a button when set. */
   href?: string
-  /** Expand only: where opening the editor beside the page navigates, offered next to it. */
   sideHref?: string
-  /** Lower folds into the overflow menu first as the bar narrows. */
   collapsePriority: number
 }
 
-/**
- * Decide which secondary actions stay inline and which fold into the overflow
- * menu for a given bar width. Pure so the responsiveness can be unit-tested
- * without a real ResizeObserver (jsdom stubs it to a no-op).
- *
- * Actions keep their incoming array order in both result lists (that's the
- * display order); only `collapsePriority` decides *which* ones fold. A constant
- * slot is reserved for the always-present leading affordance (the format hint,
- * or the "+" trigger) so the count doesn't oscillate as the menu appears and
- * disappears.
- */
 export function planActionOverflow<T extends { key: string; collapsePriority: number }>(
   actions: T[],
   width: number,
   pinnedCount: number
 ): { inline: T[]; overflow: T[] } {
-  // width === 0 means "not measured yet" — assume roomy so a freshly mounted
-  // full-width composer paints expanded instead of flashing collapsed.
   const reservedPx = (pinnedCount + 1) * CONTROL_PX
   const inlineSlots = width === 0 ? actions.length : Math.max(0, Math.floor((width - reservedPx) / CONTROL_PX))
   const overflowCount = Math.max(0, actions.length - inlineSlots)
@@ -70,19 +46,8 @@ export function planActionOverflow<T extends { key: string; collapsePriority: nu
   }
 }
 
-/**
- * How many of the un-foldable trigger buttons (dictation, stash, schedule) can
- * stay inline at a given width. Unlike the insert actions, these can't fold
- * into the "+" menu — their live overlays / popovers need a visible anchor — so
- * once the bar is too narrow even for the all-folded minimum (`+`, Aa, Send,
- * plus each trigger), the lowest-priority triggers are dropped. This is the
- * last-resort guard that keeps the row from spilling its pill at any width; it
- * only bites well below the panel and main-column floors, so in normal use
- * every trigger stays inline.
- */
 export function planTriggerVisibility(width: number, triggerCount: number): number {
-  if (width === 0) return triggerCount // unmeasured → assume roomy
-  // Irreducible inline minimum with every action folded: "+", Aa, Send = 3 slots.
+  if (width === 0) return triggerCount
   const slots = Math.floor(width / CONTROL_PX)
   return Math.max(0, Math.min(triggerCount, slots - 3))
 }
@@ -94,42 +59,17 @@ export interface ComposerActionBarProps {
   onInsertEmoji: () => void
   onInsertMention: () => void
   onInsertCommand: () => void
-  /** Omitted when files can't be added; the attach action is then absent. */
   onAttachClick?: () => void
-  /** Desktop fullscreen-expand entry point; omitted by hosts without one. */
   onExpandClick?: () => void
-  /** Where expanding navigates, for hosts whose expanded editor lives at a URL. Wins over `onExpandClick`. */
   expandHref?: string
-  /** Where opening the expanded editor beside the page, not over it, navigates. Shown on hover beside expand. */
   sideHref?: string
-  /**
-   * Dictation button. Can't fold into the "+" menu (its live recording overlays
-   * — clock, polish toggle, error toast — anchor to the button), so it stays
-   * inline and is the last trigger dropped if the bar is squeezed past the
-   * all-folded minimum.
-   */
   micButton?: ReactNode
-  /** Stashed-drafts picker trigger; inline (its popover needs an anchor), dropped second under extreme squeeze. */
   stashedDraftsTrigger?: ReactNode
-  /** Scheduled-messages picker trigger; inline (its popover needs an anchor), dropped first under extreme squeeze. */
   scheduledMessagesTrigger?: ReactNode
   sendButton: ReactNode
-  /** Which edge Send hugs; "left" mirrors the whole row. */
   side?: ComposerActionSide
 }
 
-/**
- * The desktop composer's bottom action row. Folds its secondary insert actions
- * (emoji, mention, command, attach, expand) into a "+" menu anchored opposite
- * Send as the composer narrows — so the bar stays on one clean line in a side panel or
- * small window instead of overflowing. Formatting and Send are always inline;
- * the un-foldable triggers (dictation, stash, schedule) drop from the tail only
- * if the bar is squeezed past the all-folded minimum (`+` Aa Send), so the row
- * can never spill its pill at any width.
- *
- * Container-width driven (not viewport): a narrow composer collapses even on a
- * large screen, which viewport breakpoints can't express.
- */
 export function ComposerActionBar({
   disabled = false,
   formatOpen,
@@ -212,9 +152,6 @@ export function ComposerActionBar({
     return list
   }, [onInsertEmoji, onInsertMention, onInsertCommand, onAttachClick, onExpandClick, expandHref, sideHref])
 
-  // Un-foldable triggers in keep-priority order (dictation kept longest, schedule
-  // dropped first). Each present one stays inline until the bar is squeezed past
-  // the all-folded minimum, then drops from the tail.
   const triggers = useMemo(
     () =>
       [
@@ -227,7 +164,6 @@ export function ComposerActionBar({
   const visibleTriggerCount = planTriggerVisibility(width, triggers.length)
   const visibleTriggers = triggers.slice(0, visibleTriggerCount)
 
-  // Formatting (Aa) + Send are always inline; folded actions reserve the "+" slot.
   const pinnedCount = 2 + visibleTriggerCount
 
   const { inline: inlineActions, overflow: overflowActions } = useMemo(
@@ -235,8 +171,6 @@ export function ComposerActionBar({
     [actions, width, pinnedCount]
   )
 
-  // Expand sits immediately before Formatting (Aa) to match the pre-overflow
-  // toolbar order; the rest of the collapsible actions render after Aa.
   const expandAction = inlineActions.find((a) => a.key === "expand")
   const mainInlineActions = inlineActions.filter((a) => a.key !== "expand")
 
@@ -244,8 +178,6 @@ export function ComposerActionBar({
     <div ref={barRef} className={cn("flex items-center gap-1", mirrored && "flex-row-reverse")}>
       {overflowActions.length > 0 ? (
         <>
-          {/* Overflow menu, anchored to the edge opposite Send. Bordered so it
-              reads as "more options" rather than just another flat ghost action. */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -259,20 +191,12 @@ export function ComposerActionBar({
                 <Plus className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            {/* Keep focus where each action puts it (the editor caret, a file
-                dialog) instead of snapping back to the trigger on close, so the
-                emoji/mention suggestion popups still anchor at the caret. */}
             <DropdownMenuContent
               side="top"
               align={mirrored ? "end" : "start"}
               className="min-w-[168px]"
               onCloseAutoFocus={(e) => e.preventDefault()}
             >
-              {/* Render collapsed actions bottom-up so the toolbar item nearest
-                  the "+" trigger sits closest to it in the menu and the farthest
-                  one is farthest away. Unaffected by `mirrored`: row-reverse
-                  flips the whole row, so "+" and its neighbours mirror together
-                  and their relative order is preserved. */}
               {[...overflowActions].reverse().map((action) => (
                 <Fragment key={action.key}>
                   <DropdownMenuItem
@@ -298,9 +222,6 @@ export function ComposerActionBar({
           <span className="flex-1" />
         </>
       ) : (
-        // truncate, never wrap: a second line grows the bar and shifts the
-        // composer (INV-21). The span spans the free width, so its text needs
-        // aligning to the far edge or the mirror leaves it hugging Send.
         <span
           className={cn(
             "text-[11px] text-muted-foreground flex-1 truncate select-none pointer-events-none",
@@ -314,7 +235,6 @@ export function ComposerActionBar({
       {expandAction && (
         <div className="group/expand relative flex shrink-0">
           {expandAction.sideHref !== undefined && !disabled && (
-            // Out of flow, over the free space beside expand, so revealing it moves nothing (INV-21).
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -424,11 +344,6 @@ export function ComposerActionBar({
       {visibleTriggers.map((t) => (
         <Fragment key={t.key}>{t.node}</Fragment>
       ))}
-      {/* Triggers dropped under extreme squeeze stay MOUNTED, just hidden:
-          the drafts picker registers the empty-composer Cmd/Ctrl+S open
-          handler on mount, and its popover anchors to the composer card
-          rather than the trigger — unmounting would silently kill the
-          shortcut whenever the bar is squeezed. */}
       {triggers.length > visibleTriggerCount && (
         <div hidden>
           {triggers.slice(visibleTriggerCount).map((t) => (

@@ -10,7 +10,6 @@ import type { ModelRegistry } from "@threahq/agent-runtime"
 
 const WORKSPACE_ID = "ws_1"
 
-/** The registry the delegable-model check consults; every id in these tests is a chat model. */
 const modelRegistry = { isChatModel: () => true } as unknown as ModelRegistry
 
 const CUSTOM_SCHEDULE: WorkSchedule = {
@@ -62,7 +61,6 @@ describe("WorkspaceSettingsService.updateSettings", () => {
     expect(setOverride).toHaveBeenCalledWith({}, WORKSPACE_ID, "defaultWorkSchedule", CUSTOM_SCHEDULE)
     expect(deleteOverride).not.toHaveBeenCalled()
     expect(settings.defaultWorkSchedule).toEqual(CUSTOM_SCHEDULE)
-    // Workspace-scoped broadcast so every member's bootstrap cache converges.
     expect(insert).toHaveBeenCalledWith({}, "workspace_settings:updated", { workspaceId: WORKSPACE_ID, settings })
   })
 

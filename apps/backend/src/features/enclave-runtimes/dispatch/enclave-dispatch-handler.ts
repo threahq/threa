@@ -19,15 +19,6 @@ const DEFAULT_CONFIG = {
   baseBackoffMs: 1_000,
 }
 
-/**
- * Enqueues a claimable enclave invocation for each user message in an E2E
- * scratchpad that has the enclave actor invited (§2.7 pull transport: the
- * enclave polls and claims these — nothing is pushed to it). The mirror image
- * of `CompanionHandler`: companion mode is forced off on E2E streams (Ariadne
- * can't see ciphertext via the normal path), so the enclave path triggers on
- * the invited actor instead. Only user messages enqueue — the persona-authored
- * reply never re-triggers.
- */
 export class EnclaveDispatchHandler implements OutboxHandler {
   readonly listenerId = "enclave_dispatch"
 
@@ -83,16 +74,10 @@ export class EnclaveDispatchHandler implements OutboxHandler {
           }
           const { streamId, workspaceId, event: messageEvent } = payload
 
-          // Only E2E streams (the inverse of CompanionHandler), and only user
-          // turns — a persona/bot message must not trigger a reply loop.
           if (messageEvent.actorType !== AuthorTypes.USER || !messageEvent.actorId) {
             seen.push(event.id)
             continue
           }
-          // The enclave is a sealed driver: it only takes turns the delivery
-          // verdict seals — an E2E stream with the enclave actor invited.
-          // Plaintext streams and uninvited E2E streams both come back
-          // non-sealed and are the companion's (or nobody's) turn.
           const sealing = await resolveSealingContext(this.db, {
             workspaceId,
             streamId,
@@ -104,12 +89,6 @@ export class EnclaveDispatchHandler implements OutboxHandler {
             continue
           }
 
-          // Honest companion toggle: the enclave only auto-replies when the
-          // scratchpad's companion mode is ON. "Quiet" means a silent encrypted
-          // dump — the enclave actor stays invited (so flipping to Companion
-          // works instantly) but no turn is dispatched. Threads inherit the
-          // root scratchpad's mode live, mirroring CompanionHandler, so a root
-          // toggled after the thread was created is still respected.
           const stream = await StreamRepository.findById(this.db, workspaceId, streamId)
           if (!stream) {
             seen.push(event.id)
@@ -131,9 +110,6 @@ export class EnclaveDispatchHandler implements OutboxHandler {
             continue
           }
 
-          // A thread inherits its root scratchpad's E2E identity; the root is
-          // fixed for the row's lifetime, so it's resolved once here and the
-          // claim predicate joins wraps against it.
           await enqueueEnclaveInvocation(this.db, {
             workspaceId,
             streamId,

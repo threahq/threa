@@ -86,8 +86,6 @@ describe("MemoDetailContent edit controls (roadmap 6.1)", () => {
     await user.type(titleInput, "Launch decision v2")
     await user.click(screen.getByRole("button", { name: /save/i }))
 
-    // Only the changed field is sent — untouched fields are omitted so they
-    // aren't re-embedded/overwritten.
     await waitFor(() => expect(controls.onSave).toHaveBeenCalledTimes(1))
     expect(controls.onSave).toHaveBeenCalledWith({ title: "Launch decision v2" })
   })
@@ -179,7 +177,6 @@ describe("MemoDetailContent — user scope (roadmap 6.4)", () => {
 
     expect(screen.getByText(/about you/i)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: /delete/i }))
-    // Destructive + irreversible, so it confirms before deleting.
     await user.click(screen.getByRole("button", { name: /^delete$/i }))
     await waitFor(() => expect(controls.onDelete).toHaveBeenCalledTimes(1))
   })
@@ -241,7 +238,6 @@ describe("MemoDetailContent action item owner and due date", () => {
   })
 
   beforeEach(() => {
-    // Earlier blocks stub RelativeTime; this one asserts the real due-date text.
     vi.restoreAllMocks()
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 10, 9, 0) })
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)

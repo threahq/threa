@@ -4,17 +4,10 @@ const CONVERSATION_REPLY_STRIP_CLASS_NAME =
   "mb-1.5 flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/50 px-2 py-1 text-xs text-muted-foreground"
 
 interface ConversationReplyStripProps {
-  /** The sub-conversation the armed composer files into (its topic summary). */
   title: string
-  /** Optional disarm action for surfaces that support moving the draft back to their root scope. */
   onCancel?: () => void
 }
 
-/**
- * "Replying in <topic>" strip shown above a composer armed to a
- * sub-conversation. Shared by the timeline and board conversation panel so the
- * filing signal cannot drift between surfaces.
- */
 export function ConversationReplyStrip({ title, onCancel }: ConversationReplyStripProps) {
   return (
     <div data-testid="conversation-reply-strip" className={CONVERSATION_REPLY_STRIP_CLASS_NAME}>
@@ -37,7 +30,6 @@ export function ConversationReplyStrip({ title, onCancel }: ConversationReplyStr
   )
 }
 
-/** Preserve the strip's line box while the focused mobile compose session ends. */
 export function ConversationReplyStripPlaceholder() {
   return (
     <div

@@ -34,8 +34,6 @@ describe("foldRollingSummary", () => {
 
     expect(result).toBe("Merged running memory.")
     const call = generateTextWithTools.mock.calls[0]?.[0] as { messages: { content: string }[]; temperature: number }
-    // The prior summary and the dropped segment both reach the fold prompt, and
-    // the per-message line carries the sequence the cursor advances over.
     expect(call.messages[0].content).toContain("Prior memory of the conversation.")
     expect(call.messages[0].content).toContain("[#5] user:usr_1 Let's switch the deploy to Friday.")
     expect(call.temperature).toBe(0.1)

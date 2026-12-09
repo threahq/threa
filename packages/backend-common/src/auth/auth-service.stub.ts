@@ -1,43 +1,22 @@
 import type { SocialProvider } from "@threahq/types"
 import type { AuthResult, AuthService } from "./auth-service"
 
-// Stub sessions deliberately surface no JWT permission claim
-// (`permissions: null`). Production OAuth-callback sessions also start with
-// `permissions: null` until the next refresh, so this exercises a real
-// production code path — the role-derived fallback inside
-// `requireWorkspacePermission`. Returning the owner permission set here would
-// short-circuit the JWT-claim branch and silently elevate every test session,
-// which would break the role-based e2e tests in `apps/backend/tests/e2e/rbac.test.ts`
-// (member/admin/owner differentiation depends on the role-derived path).
-// The JWT-claim-present branch is exercised by
-// `apps/backend/tests/integration/workspace-permission-middleware.test.ts`.
 export interface DevLoginResult {
   user: { id: string; email: string; name: string; emailVerified: boolean }
   session: string
 }
 
-/**
- * A stub AuthService for e2e testing that bypasses WorkOS entirely.
- * Users are identified by a simple token format: "test_session_<userId>"
- */
 export class StubAuthService implements AuthService {
   private users: Map<string, { id: string; email: string; firstName: string | null; lastName: string | null }> =
     new Map()
   private revoked = new Set<string>()
-  // Issued magic codes, keyed by lowercase email. One code per email at a time
-  // — a fresh send overwrites the previous one, mirroring real Magic Auth.
   private magicCodes = new Map<string, string>()
-  /**
-   * Test seam: the fixed code the stub returns to every `sendMagicAuthCode` so
-   * e2e tests don't have to inspect emails. Defaults to "123456".
-   */
   magicCodeForTests = "123456"
 
   async devLogin(options: { email?: string; name?: string } = {}): Promise<DevLoginResult> {
     const email = options.email || "test@example.com"
     const name = options.name || "Test User"
 
-    // base64url-encode the email so authenticateSession can reverse it back
     const fakeWorkosUserId = `workos_test_${Buffer.from(email).toString("base64url")}`
 
     const session = this.registerTestUser({
@@ -96,9 +75,6 @@ export class StubAuthService implements AuthService {
     const userId = match[1]
     let user = this.users.get(userId)
 
-    // Auto-register from session token for cross-process stub auth.
-    // When the control-plane sets the session cookie, the regional backend
-    // (a separate process with its own StubAuthService) needs to trust it.
     if (!user && userId?.startsWith("workos_test_")) {
       const emailPart = userId.slice("workos_test_".length)
       const email = Buffer.from(emailPart, "base64url").toString()
@@ -139,9 +115,6 @@ export class StubAuthService implements AuthService {
   }
 
   getAuthorizationUrl(redirectTo?: string, redirectUri?: string, options?: { provider?: SocialProvider }): string {
-    // Encode state, optional redirect_uri, and optional provider into the stub
-    // login URL so tests can assert on any of them. The stub login page
-    // ignores redirect_uri and provider.
     const state = redirectTo ? Buffer.from(redirectTo).toString("base64") : ""
     const params = new URLSearchParams({ state })
     if (redirectUri) {
@@ -167,10 +140,6 @@ export class StubAuthService implements AuthService {
     }
     this.magicCodes.delete(normalized)
 
-    // Auto-create the user the same way devLogin does so subsequent
-    // authenticateSession calls find them. Key off the normalized address so a
-    // case-only variant resolves to the same in-memory user that the magic
-    // code was issued against, instead of forking a second record.
     const fakeWorkosUserId = `workos_test_${Buffer.from(normalized).toString("base64url")}`
     const existing = this.users.get(fakeWorkosUserId)
     const user = existing ?? {
@@ -190,7 +159,6 @@ export class StubAuthService implements AuthService {
   }
 
   async getLogoutUrl(_sealedSession: string, returnTo?: string): Promise<string | null> {
-    // Encode returnTo as a query param so tests can assert on it.
     if (returnTo) {
       const params = new URLSearchParams({ return_to: returnTo })
       return `/test-logged-out?${params.toString()}`

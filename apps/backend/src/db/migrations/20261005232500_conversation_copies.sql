@@ -1,14 +1,3 @@
--- Threa Connect: a partner's copy of a conversation in a shared channel keeps
--- the host's id and names the workspace it came from (NULL: this workspace's own).
---
--- `version` moves whenever a field the partner copies changes, so the partner
--- refetches only what moved. Trigger-owned, so replicas running the previous
--- build still bump it during the rolling deploy. A copy keeps the version its
--- host sent.
---
--- The two stamps name the shared channel a title or summary was written for,
--- read the way the partner reads it. NULL is one written outside a share,
--- which the partner never receives.
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS origin_workspace_id TEXT;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS topic_summary_shared_root_stream_id TEXT;

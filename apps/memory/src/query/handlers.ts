@@ -31,15 +31,12 @@ import type {
   StreamLocation,
 } from "./service"
 
-/** Threa's memo detail, each source message carrying the link back to it in its source (null when the source gave none). */
 interface StandaloneMemoDetail extends Owned<Omit<WireMemoDetail, "sourceMessages">> {
   sourceMessages: Array<WireMemoSourceMessage & { permalink: string | null }>
 }
 
-/** Threa's search-page hit, naming its author and stream and carrying the link back to it in its source. */
 type StandaloneSearchHit = ReturnType<typeof serializeSearchResult> & HitSource
 
-/** Threa's search-page answer with its source on every message hit; `semantic` says when it is keyword only (INV-11). */
 interface StandaloneSearchResponse {
   results: StandaloneSearchHit[]
   clusters: Array<Omit<ReturnType<typeof serializeSearchCluster>, "hits"> & { hits: StandaloneSearchHit[] }>
@@ -48,7 +45,6 @@ interface StandaloneSearchResponse {
   semantic: SemanticOutcome
 }
 
-/** A conversation GAM grouped messages into, named by its stream and the channel a thread hangs under. */
 interface StandaloneConversation extends StreamLocation {
   id: string
   streamId: string
@@ -61,7 +57,6 @@ interface StandaloneConversation extends StreamLocation {
   createdAt: string
 }
 
-/** A conversation's message, carrying its author's name and the link back to it in its source like a search hit. */
 interface StandaloneConversationMessage {
   id: string
   streamId: string

@@ -24,13 +24,9 @@ export interface PendingMemoItem {
   itemId: string
   queuedAt: Date
   processedAt: Date | null
-  /** Digest of the classifier inputs at the last pass; null = never classified. */
   classifiedFingerprint: string | null
-  /** Newest message activity (post or edit) the last pass read; null = never read. */
   readThrough: Date | null
-  /** Failed processing attempts since the item was last queued. */
   failedAttempts: number
-  /** Bumped on every queue; a batch acknowledges only the version it read. */
   version: number
 }
 
@@ -63,7 +59,6 @@ function mapRowToPendingItem(row: PendingItemRow): PendingMemoItem {
 const SELECT_FIELDS = `id, workspace_id, stream_id, item_type, item_id, queued_at, processed_at, classified_fingerprint, read_through, failed_attempts, version`
 
 export const PendingItemRepository = {
-  /** `rereadFromStart` clears how far earlier passes read, so the next pass starts over. */
   async queue(
     client: PoolClient,
     items: QueuePendingItemParams[],
@@ -110,7 +105,6 @@ export const PendingItemRepository = {
     return result.rows.map(mapRowToPendingItem)
   },
 
-  /** Items requeued since they were read keep their newer version and stay pending. */
   async markProcessed(client: PoolClient, workspaceId: string, items: PendingItemVersion[]): Promise<void> {
     if (items.length === 0) return
 
@@ -122,11 +116,6 @@ export const PendingItemRepository = {
     `)
   },
 
-  /**
-   * Count a failed attempt on each item still at the version read. An item that
-   * reaches `maxAttempts` is marked processed, so it stops retrying until its
-   * next requeue.
-   */
   async recordFailedAttempts(
     client: PoolClient,
     workspaceId: string,
@@ -146,14 +135,6 @@ export const PendingItemRepository = {
     return result.rows.map(mapRowToPendingItem)
   },
 
-  /**
-   * Store what the classifier was shown, so the next pass over the same
-   * conversation can tell whether the question has changed, and how far it
-   * read, so a conversation too long for one pass resumes after it. Written
-   * only for items that actually reached the model. A pass that left unread
-   * messages stores no fingerprint, so the next pass is never skipped as
-   * unchanged.
-   */
   async recordClassifiedReads(
     client: PoolClient,
     workspaceId: string,

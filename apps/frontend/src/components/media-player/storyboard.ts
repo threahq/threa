@@ -7,7 +7,6 @@ export interface LoadedStoryboard extends ReadyStoryboard {
   spriteUrl: string
 }
 
-/** Background size and offset that show, at the displayed tile size, the tile covering `timeSeconds`. */
 export function storyboardTileStyle(
   storyboard: ReadyStoryboard,
   timeSeconds: number,

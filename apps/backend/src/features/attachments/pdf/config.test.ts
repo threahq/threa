@@ -8,7 +8,6 @@ describe("PDF Processing Config", () => {
     })
 
     test("returns false for .pdf extension with non-octet-stream mime type", () => {
-      // Only checks extension if mime type is application/octet-stream
       expect(isPdfAttachment("text/plain", "document.pdf")).toBe(false)
       expect(isPdfAttachment("", "report.pdf")).toBe(false)
     })

@@ -9,7 +9,6 @@ export interface EmbeddingServiceConfig {
 export interface EmbeddingContext {
   workspaceId: string
   userId?: string
-  /** Custom function ID for telemetry (e.g., "search-query", "message-embedding") */
   functionId: string
 }
 

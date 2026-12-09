@@ -1,11 +1,3 @@
-/**
- * Archiving blocks writes, never reads. Through the real public-API handlers a
- * user key, a bot key and a sandbox session all read an archived channel (and a
- * live thread sealed under it); listings still hide it unless
- * `includeArchived=true`; a user key and a bot key writing to it are refused
- * with 403 STREAM_READ_ONLY.
- */
-
 import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test"
 import type { Request, Response } from "express"
 import { Pool } from "pg"

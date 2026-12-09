@@ -48,7 +48,6 @@ describe("ConversationSplitDialog", () => {
     const proposeSplit = vi.fn().mockResolvedValue(proposal())
     const { onOpenChange } = renderDialog({ proposeSplit, applySplit })
 
-    // Both proposed groups shown, first kept in this conversation, second new.
     expect(await screen.findByText("Fable pricing")).toBeInTheDocument()
     expect(screen.getByText("Fable på svenska")).toBeInTheDocument()
     expect(screen.getByText("This conversation")).toBeInTheDocument()
@@ -62,7 +61,6 @@ describe("ConversationSplitDialog", () => {
         { title: "Fable på svenska", summary: "Swedish support", messageIds: ["m4"] },
       ])
     )
-    // Success is silent — the dialog just closes.
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 })

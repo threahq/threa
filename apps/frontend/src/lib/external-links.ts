@@ -3,7 +3,6 @@ import { linkFaviconHost } from "@threahq/types"
 export type ExternalLinkProvider = "github" | "linear"
 
 export interface ExternalLinkDescription {
-  /** The key the backend caches this link's favicon under. */
   faviconHost: string
   provider: ExternalLinkProvider | null
   compactLabel: string | null

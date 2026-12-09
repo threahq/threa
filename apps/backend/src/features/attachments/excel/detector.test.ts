@@ -13,7 +13,7 @@ describe("detectExcelFormat", () => {
   })
 
   test("should return null for unknown format", () => {
-    const buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47]) // PNG header
+    const buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47])
     expect(detectExcelFormat(buffer)).toBeNull()
   })
 })

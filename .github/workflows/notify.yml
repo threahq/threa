@@ -6,14 +6,10 @@ on:
     types: [completed]
     branches: [main]
 
-# actions:read inspects the deploy run's jobs; contents:write reads and moves the
-# release ledger ref (refs/deploys/main) and walks the commit range.
 permissions:
   actions: read
   contents: write
 
-# Serializes announcements so two runs never read the same ledger and both move it.
-# queue: max keeps every pending run; the default replaces it, dropping its alert.
 concurrency:
   group: notify-${{ github.event.workflow_run.name }}
   cancel-in-progress: false

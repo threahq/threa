@@ -49,7 +49,6 @@ describe("ReadCommitQueue", () => {
     queue.cancel("stream_a")
     vi.advanceTimersByTime(READ_COMMIT_DEBOUNCE_MS * 2)
     expect(commit).not.toHaveBeenCalled()
-    // Not committed → a later identical report is NOT deduped away.
     expect(queue.lastCommitted("stream_a")).toBeNull()
   })
 
@@ -62,8 +61,6 @@ describe("ReadCommitQueue", () => {
   })
 
   it("does not record a resolved-but-not-applied commit, so the same frontier can be re-reported", async () => {
-    // The server no-op'd (the event id resolved to nothing). A 200 is not a
-    // commit: dedup must not block the retry that carries the real id.
     commit.mockResolvedValueOnce({ applied: false })
     queue.report("stream_a", "event_1", false)
     await vi.advanceTimersByTimeAsync(READ_COMMIT_DEBOUNCE_MS)
@@ -71,7 +68,6 @@ describe("ReadCommitQueue", () => {
     expect(commit).toHaveBeenCalledExactlyOnceWith("stream_a", "event_1", { partial: false })
     expect(queue.lastCommitted("stream_a")).toBeNull()
 
-    // Clean, not failed: no retry fires on its own, and the next report commits.
     await vi.advanceTimersByTimeAsync(READ_COMMIT_PARKED_RETRY_MS)
     expect(commit).toHaveBeenCalledTimes(1)
 
@@ -148,7 +144,6 @@ describe("ReadCommitQueue", () => {
     queue.report("stream_a", "event_1", false)
     queue.dispose()
     expect(queue.isDisposed).toBe(true)
-    // The commit is deferred out of the caller's (possibly render-phase) stack.
     expect(commit).not.toHaveBeenCalled()
     await Promise.resolve()
     expect(commit).toHaveBeenCalledExactlyOnceWith("stream_a", "event_1", { partial: false })
@@ -157,7 +152,6 @@ describe("ReadCommitQueue", () => {
     vi.advanceTimersByTime(READ_COMMIT_DEBOUNCE_MS * 2)
     expect(commit).toHaveBeenCalledTimes(1)
 
-    // The pagehide listener is gone with the dispose.
     window.dispatchEvent(new Event("pagehide"))
     expect(commit).toHaveBeenCalledTimes(1)
   })

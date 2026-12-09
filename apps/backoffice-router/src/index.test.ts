@@ -37,7 +37,6 @@ function getProxiedInit(fn: ReturnType<typeof mock>): RequestInit {
 
 describe("backoffice-router", () => {
   beforeEach(() => {
-    // Reset fetch between tests so a leaked mock from one case can't leak into another.
     globalThis.fetch = (() => Promise.resolve(new Response("default"))) as any
   })
 

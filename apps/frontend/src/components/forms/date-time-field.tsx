@@ -3,35 +3,17 @@ import { cn } from "@/lib/utils"
 export type DateTimeFieldDensity = "compact" | "comfortable"
 
 interface DateTimeFieldProps {
-  /** YYYY-MM-DD — produced by `<input type="date">`. Use `toDateInputValue` from `lib/dates`. */
   date: string
-  /** HH:mm — produced by `<input type="time">`. Use `toTimeInputValue` from `lib/dates`. */
   time: string
   onDateChange: (next: string) => void
   onTimeChange: (next: string) => void
-  /** Optional YYYY-MM-DD lower bound applied to the date input's `min` attribute. */
   minDate?: string
   disabled?: boolean
   autoFocusDate?: boolean
-  /**
-   * `comfortable` (default) sizes inputs for thumb taps in a bottom sheet —
-   * `bg-muted/30` background, `py-4 text-base`. `compact` matches dialog/form
-   * density — `bg-background`, `py-2 text-sm`.
-   */
   density?: DateTimeFieldDensity
-  /** Override the column gap on the parent grid. */
   gridClassName?: string
 }
 
-/**
- * Shared date + time field — split native inputs so each opens its own
- * platform picker on tap (Android's `datetime-local` only reacts to the
- * trailing calendar icon, which kept users from editing just the time).
- *
- * Used by `ReminderPickerSheet` (comfortable density) and the scheduled
- * message edit dialog (compact density). Lift state with `parseLocalDateTime`
- * from `lib/dates` to combine the two halves into a single `Date`.
- */
 export function DateTimeField({
   date,
   time,

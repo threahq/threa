@@ -5,14 +5,6 @@ import { useWorkspaces } from "@/hooks"
 import { readShareStash } from "@/lib/share-target-storage"
 import { ThreaLogo } from "@/components/threa-logo"
 
-/**
- * PWA Share Target entry point.
- *
- * When a user shares content to Threa from another app (via the Web Share Target API),
- * the service worker intercepts the POST, stashes files + text in the Cache API,
- * and redirects here. This page resolves the user's workspace and redirects into
- * the workspace-scoped share picker at `/w/:workspaceId/share`.
- */
 export function ShareTargetPage() {
   const { user, activeWorkosUserId, loading: authLoading } = useAuth()
   const { workspaces, isLoading: workspacesLoading } = useWorkspaces()
@@ -21,7 +13,7 @@ export function ShareTargetPage() {
 
   useEffect(() => {
     if (authLoading || workspacesLoading || hasNavigated.current) return
-    if (!user) return // Unauthenticated — render-time <Navigate> handles login redirect
+    if (!user) return
 
     hasNavigated.current = true
 
@@ -33,11 +25,6 @@ export function ShareTargetPage() {
     const workspaceId = workspaces[0].id
     let cancelled = false
 
-    // Pass only lightweight text metadata via navigation state.
-    // Files stay in the Cache API — passing File blobs through history.state
-    // would hit browser serialization limits (~640 KB in Firefox).
-    // The stash is read as this account and no other: a share addressed to the
-    // account that was signed in when it arrived is not this one's to open.
     readShareStash(activeWorkosUserId).then((shareRead) => {
       if (cancelled) return
       navigate(`/w/${workspaceId}/share`, {
@@ -51,7 +38,6 @@ export function ShareTargetPage() {
     }
   }, [authLoading, workspacesLoading, user, activeWorkosUserId, workspaces, navigate])
 
-  // Redirect to login if not authenticated — preserve /share as the return destination
   if (!authLoading && !user) {
     return <Navigate to={`/login?redirect=${encodeURIComponent("/share")}`} replace />
   }

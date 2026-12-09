@@ -156,8 +156,6 @@ describe("EditorToolbar", () => {
     render(<EditorToolbar editor={realEditor as unknown as Editor} isVisible inline />)
     await user.click(screen.getByRole("button", { name: "Math" }))
 
-    // No `$` anywhere in the document: the delimiters are markdown, and what
-    // the button produces is the same node typing `$x^2$` produces.
     expect(realEditor.getJSON()).toEqual({
       type: "doc",
       content: [
@@ -171,7 +169,6 @@ describe("EditorToolbar", () => {
         },
       ],
     })
-    // And it is the node's TeX that is open, not a caret beside it.
     expect(mathEditingState(realEditor.state)).toEqual({ pos: 6, caret: "end" })
 
     realEditor.destroy()
@@ -277,10 +274,6 @@ describe("EditorToolbar", () => {
       .findByRole("menuitem", { name: /Delete table/ })
       .catch(() => screen.getByRole("button", { name: /Delete table/ }))
 
-    // Mobile path: pointerdown on a menu item must NOT fire the action.
-    // Acting on pointerdown closes the popover before the synthesized
-    // touchend/click lands, which leaks the click through to whichever
-    // toolbar button now sits under the user's finger.
     fireEvent.pointerDown(deleteTable)
     const chainStub = (editor as unknown as { __chainState: { deleteTable: ReturnType<typeof vi.fn> } }).__chainState
     expect(chainStub.deleteTable).not.toHaveBeenCalled()

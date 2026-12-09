@@ -10,7 +10,6 @@ export interface JournalEntry {
   at: number
 }
 
-/** `cursor` is -1 exactly when `entries` is empty. */
 export interface NavigationJournal {
   entries: JournalEntry[]
   cursor: number
@@ -29,9 +28,6 @@ export interface RecentStream {
   at: number
 }
 
-/** Params that identify a page rather than an overlay on it. `m`, `context`,
- *  `media`, `settings`, `convOverlay`, `memo`, … are overlays: they come and go
- *  on the same page and must not each become a journal stop. */
 const JOURNAL_PARAMS: ReadonlySet<string> = new Set(["panel", "trace", BOARD_LENS_PARAM, ...BOARD_FILTER_PARAMS])
 
 export function journalPath(location: { pathname: string; search: string }): string {
@@ -51,8 +47,6 @@ export function isJournaledPath(pathname: string, workspaceId: string): boolean 
   return true
 }
 
-/** Whether the page's own stream or any `?panel=` stream on this journal path
- *  is in `streamIds`. Used to keep hidden (aside) streams out of the journal. */
 export function journalTouchesStream(path: string, workspaceId: string, streamIds: ReadonlySet<string>): boolean {
   const pageId = pageStreamId(path, workspaceId)
   if (pageId && streamIds.has(pageId)) return true
@@ -60,7 +54,6 @@ export function journalTouchesStream(path: string, workspaceId: string, streamId
   return panelIdsOf(layout).some((panel) => streamIds.has(panel))
 }
 
-/** The path with `?panel=` reduced to which tabs are open, not where they sit or which ones are on show. */
 function openTabsOf(path: string): string {
   const [pathname, query] = path.split("?")
   const params = new URLSearchParams(query)
@@ -86,14 +79,11 @@ export function recordVisit(
     cursor: index,
   })
 
-  // Same page re-observed (an overlay param changed, the streams cache
-  // re-rendered the recorder): never a new entry, never a re-stamp.
   if (entries[cursor]?.path === path) return journal
 
   const hint = opts.cursorHint
   if (typeof hint === "number" && entries[hint]?.path === path) return stamp(hint)
 
-  // A tab switch replaces its history entry, so it rewrites this stop rather than adding one.
   const current = entries[cursor]
   if (opts.navigationType === "REPLACE" && current && openTabsOf(current.path) === openTabsOf(path)) {
     return { entries: entries.map((entry, i) => (i === cursor ? { path, at: now } : entry)), cursor }
@@ -120,9 +110,6 @@ export function journalTarget(journal: NavigationJournal, direction: -1 | 1): Jo
 export function recentStreams(journal: NavigationJournal, workspaceId: string, limit = 5): RecentStream[] {
   const currentPath = journal.entries[journal.cursor]?.path
   const exclude = currentPath ? pageStreamId(currentPath, workspaceId) : null
-  // Back/Forward re-stamp `at` in place, so position is not recency: rank by
-  // each stream's newest stamp.
-  // Equal stamps (visits within one ms) fall back to journal position.
   const newest = new Map<string, RecentStream & { index: number }>()
   journal.entries.forEach((entry, index) => {
     const streamId = pageStreamId(entry.path, workspaceId)
@@ -138,7 +125,6 @@ export function recentStreams(journal: NavigationJournal, workspaceId: string, l
     .map(({ streamId, href, at }) => ({ streamId, href, at }))
 }
 
-/** The stream a `/w/:ws/s/:id` path renders; null for any other page. */
 export function pageStreamId(path: string, workspaceId: string): string | null {
   const pathname = path.split("?")[0]
   const prefix = `/w/${workspaceId}/s/`
@@ -151,8 +137,6 @@ function key(userId: string, workspaceId: string): string {
   return `${STORAGE_PREFIX}:${userId}:${workspaceId}`
 }
 
-// `useSyncExternalStore` compares snapshots by identity, so a fresh parse per
-// read would loop forever: one object per key lives here until a write.
 const cache = new Map<string, NavigationJournal>()
 const listeners = new Map<string, Set<() => void>>()
 
@@ -199,13 +183,10 @@ export function writeJournal(userId: string, workspaceId: string, journal: Navig
   cache.set(storageKey, journal)
   try {
     localStorage.setItem(storageKey, JSON.stringify(journal))
-  } catch {
-    // Storage unavailable
-  }
+  } catch {}
   for (const listener of listeners.get(storageKey) ?? []) listener()
 }
 
-/** Records a visit into the stored journal; a no-op write when nothing changed. */
 export function journalVisit(userId: string, workspaceId: string, path: string, opts: VisitOptions): void {
   const current = readJournal(userId, workspaceId)
   const next = recordVisit(current, path, Date.now(), opts)
@@ -226,7 +207,6 @@ export function subscribeJournal(userId: string, workspaceId: string, listener: 
   }
 }
 
-/** Drops the identity cache so a test's `localStorage.clear()` is observable. */
 export function resetJournalCacheForTests(): void {
   cache.clear()
 }

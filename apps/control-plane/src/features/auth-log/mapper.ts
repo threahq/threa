@@ -1,7 +1,6 @@
 import type { WorkosEvent } from "@threahq/backend-common"
 import type { AuthLogOutcome } from "./constants"
 
-/** A row ready to insert into `auth_log`. `id` is minted by the repository. */
 export interface AuthLogRowInput {
   occurredAt: Date
   workosEventId: string | null
@@ -20,24 +19,11 @@ function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null
 }
 
-/**
- * Outcome derives purely from the event type: only WorkOS `*_failed` variants
- * are denials. `authentication.radar_risk_detected` fires on a sign-in that
- * *succeeded* but Radar flagged as risky — a successful authentication, not a
- * denial; the risk signal is the event type itself. Everything else in the
- * ingested set is a successful lifecycle event.
- */
 function outcomeFor(eventType: string): AuthLogOutcome {
   if (eventType.endsWith("_failed")) return "denied"
   return "success"
 }
 
-/**
- * Build the content-free `detail` extract. Scalar, non-content metadata only —
- * never tokens, codes, or free-text (e.g. the impersonator `reason`, which is
- * operator-authored prose). `authMethod`/`type`/`status`/`errorCode`/`action`
- * are enum-shaped forensic signal, safe to keep.
- */
 function detailFor(data: Record<string, unknown>): Record<string, unknown> | null {
   const detail: Record<string, unknown> = {}
   const authMethod = str(data.authMethod)
@@ -56,18 +42,6 @@ function detailFor(data: Record<string, unknown>): Record<string, unknown> | nul
   return Object.keys(detail).length > 0 ? detail : null
 }
 
-/**
- * Map a raw WorkOS event to an `auth_log` row. Field placement varies by event
- * category, so extraction is duck-typed against the deserialized (camelCase)
- * payload:
- * - `user.*` payloads key the user id under `id` (object==='user'); everything
- *   else carries it as `userId`.
- * - `api_key.*` payloads carry the org under `owner.id`; `authentication.sso_*`
- *   events nest it under `sso.organizationId`; everything else uses
- *   `organizationId`.
- * - `session.created` carries `impersonator.email` — the operator-impersonation
- *   visibility this table exists to capture.
- */
 export function mapWorkosEventToAuthLogRow(event: WorkosEvent): AuthLogRowInput {
   const data = (event.data ?? {}) as Record<string, unknown>
 

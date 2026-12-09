@@ -43,9 +43,6 @@ describe("applyMentionResolution", () => {
   })
 
   it("applies user>persona>bot precedence as encoded in the prebuilt map", () => {
-    // buildMentionResolutionMaps writes the first match by precedence; the pure
-    // step trusts whatever the map says. A "support" slug that resolved to a user
-    // must rewrite to the user id, not a bot id, even though a bot also exists.
     const result = applyMentionResolution(
       doc(mention("support", "support", "bot")),
       maps({ mention: [["support", { id: "usr_support_lead", actorType: "user" }]] })

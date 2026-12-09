@@ -11,12 +11,6 @@ import threaPlugin, {
   envAccessBlocks,
 } from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for the control plane.
- *
- * Enforces AGENTS.md invariants with clean syntactic signals:
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- */
 export default [
   {
     files: ["src/**/*.ts", "tests/**/*.ts"],

@@ -9,13 +9,6 @@ const MIGRATION_PATH = resolve(
   "../../src/db/migrations/20260717120000_enqueue_github_installation_backfill.sql"
 )
 
-/**
- * A registered backfill definition is inert until a migration enqueues its
- * `backfill.plan` jobs (INV-67) — without this migration, pre-existing GitHub
- * integrations would never enter the reverse index or the CP routing table.
- * Runs the real SQL against Postgres: the enqueue's WHERE filter and delay
- * semantics can't be proven from a mock.
- */
 describe("enqueue github installation backfill migration", () => {
   let pool: Pool
   let migrationSql: string
@@ -80,14 +73,6 @@ describe("enqueue github installation backfill migration", () => {
   })
 })
 
-/**
- * INV-66 discipline: the compared version is produced by the repository's own
- * NOW()-writing update path and read back through the repository — never a
- * hand-crafted fixture — so the CAS is exercised against a value that actually
- * round-tripped the driver. A stale-version write must lose without touching the
- * row; the winner's write advances the version. Real Postgres because a mock
- * can't prove the `version = $expected` predicate actually gates.
- */
 describe("workspace_integrations version CAS (INV-66)", () => {
   let pool: Pool
 
@@ -130,7 +115,6 @@ describe("workspace_integrations version CAS (INV-66)", () => {
       await seed(client)
       const before = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(client, "ws_ver", "github")
 
-      // A concurrent write advances the version first (through the same path).
       const winner = await WorkspaceIntegrationRepository.update(
         client,
         "ws_ver",
@@ -141,7 +125,6 @@ describe("workspace_integrations version CAS (INV-66)", () => {
       )
       expect(winner?.version).toBe(2)
 
-      // The loser still holds the pre-advance version — CAS miss, no write.
       const loser = await WorkspaceIntegrationRepository.update(
         client,
         "ws_ver",

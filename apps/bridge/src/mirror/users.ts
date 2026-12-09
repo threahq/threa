@@ -11,7 +11,6 @@ export interface MirroredUserFields extends AuthorFields {
 }
 
 export interface MirroredUser extends MirroredUserFields {
-  /** The highest author version memory has acknowledged; behind `updatedVersion` means an `author.upsert` is owed. */
   deliveredVersion: number
 }
 
@@ -21,10 +20,6 @@ function displayName(user: SlackUser): string {
   return name ?? user.id
 }
 
-/**
- * A Slack user as the mirror keeps it. Their version is Slack's `updated` (seconds); `external` means their team, or
- * under Enterprise Grid their organization, is not the bridge's tenant.
- */
 export function mirroredUserFromSlack(user: SlackUser, tenantId: string): MirroredUserFields {
   return {
     slackUserId: user.id,
@@ -82,7 +77,6 @@ export const SlackUserRepository = {
     return new Map(result.rows.map((row) => [row.slack_user_id, mapRow(row)]))
   },
 
-  /** People memory already has whose profile changed since memory last acknowledged it. */
   async listChangedSinceDelivery(db: Querier, tenantId: string): Promise<Map<string, MirroredUser>> {
     const result = await db.query<SlackUserDbRow>(sql`
       SELECT slack_user_id, team_id, name, timezone, locale, is_bot, guest, external, deleted, updated_version,
@@ -93,10 +87,6 @@ export const SlackUserRepository = {
     return new Map(result.rows.map((row) => [row.slack_user_id, mapRow(row)]))
   },
 
-  /**
-   * A row only moves forward: an older Slack read never overwrites a newer one. Callers pass rows in id order, so two
-   * writers over overlapping users cannot deadlock.
-   */
   async upsertMany(db: Querier, tenantId: string, users: MirroredUserFields[]): Promise<void> {
     if (users.length === 0) return
     await db.query(sql`
@@ -151,11 +141,6 @@ export const SlackUserRepository = {
   },
 }
 
-/**
- * The bridge's copy of the Slack users it has met, the source of every `author.upsert` and mention label. Unknown users
- * are read from `users.info`; `delivered_version` records what memory has acknowledged, so an author is sent once per
- * profile change rather than with every message.
- */
 export class UserMirror {
   constructor(private readonly deps: { pool: Pool; slack: SlackClient; tenantId: string }) {}
 
@@ -167,10 +152,6 @@ export class UserMirror {
     return SlackUserRepository.listChangedSinceDelivery(this.deps.pool, this.deps.tenantId)
   }
 
-  /**
-   * The mirrored users among `slackUserIds`, reading from Slack those the mirror lacks, or all of them with `refresh`.
-   * A user no installed token can see is absent from the result.
-   */
   async resolve(
     session: SlackTokenSession,
     slackUserIds: string[],
@@ -188,7 +169,6 @@ export class UserMirror {
     return this.find(ids)
   }
 
-  /** Stores what Slack said about these users, the newest read of each. */
   async record(users: SlackUser[]): Promise<void> {
     if (users.length === 0) return
     const { tenantId } = this.deps

@@ -92,7 +92,6 @@ function classifyBoundEvents<T extends { [E in keyof T]: BoundEventHealing<E> }>
   return table
 }
 
-// A gap that gets fixed must leave its KnownGap union, so a fixed field can't slide back.
 type GapField<C> = { [K in keyof C]: C[K] extends { knownGap: string } ? K : never }[keyof C]
 type FixedGap =
   | Exclude<WorkspaceKnownGap, GapField<typeof WORKSPACE_BOOTSTRAP_CONTRACT>>
@@ -374,7 +373,6 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
   emojiWeights: { thumbsup: 7, party_parrot: 3 },
   commands: [{ name: "summarize", description: "Summarize the stream", kind: "server", scope: "workspace" }],
   unreadCounts: { [GENERAL.id]: 2, [DESIGN.id]: 1, [STREAM_ID]: 5 },
-  // The stream bootstrap answers later for STREAM_ID, so these stale entries must lose to it.
   messageCounts: { [GENERAL.id]: 10, [DESIGN.id]: 4, [DM.id]: 6, [STREAM_ID]: 25 },
   readMessageIds: { [DESIGN.id]: ["msg_design_4"] },
   mentionCounts: { [GENERAL.id]: 1 },

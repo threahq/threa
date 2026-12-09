@@ -25,7 +25,6 @@ interface StreamReadServiceDeps {
   activityService: ActivityReadService
 }
 
-/** The read frontier target: a stream event id, or a message id resolved to its message_created event. */
 export type MarkAsReadTarget = { eventId: string } | { messageId: string }
 
 export class StreamReadService {
@@ -55,13 +54,6 @@ export class StreamReadService {
     })
   }
 
-  /**
-   * Clear streams from the user's Inbox: read each accessible one to latest,
-   * drop its hold, and mark its activity read, all in one transaction so a
-   * failure leaves no stream half-cleared. Activity covers every accessible
-   * stream, not just advanced ones: a caught-up stream can still carry an
-   * unread mention.
-   */
   async clearInbox(
     workspaceId: string,
     userId: string,

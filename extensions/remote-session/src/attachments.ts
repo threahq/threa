@@ -29,8 +29,6 @@ export interface InboundAttachments {
   oversized: SelectedAttachment[]
 }
 
-// --- Pure helpers ---------------------------------------------------------
-
 /**
  * Pick the attachments worth downloading: those on the source message (the
  * request) plus any on the history messages Claude is being shown. De-duplicated
@@ -42,9 +40,6 @@ export function selectInboundAttachments(
   contextMessageIds: readonly string[]
 ): SelectedAttachment[] {
   const inScope = new Set<string>([sourceMessageId, ...contextMessageIds])
-  // Process the source message first so it leads the manifest and so a file
-  // shared with an older context message keeps its source marker regardless of
-  // the order the stream listing returned.
   const ordered = [...messages].sort((a, b) => Number(b.id === sourceMessageId) - Number(a.id === sourceMessageId))
   const seen = new Set<string>()
   const selected: SelectedAttachment[] = []
@@ -83,8 +78,6 @@ export function formatInboundAttachmentManifest(
   ].join("\n")
 }
 
-// --- IO orchestration -----------------------------------------------------
-
 const DOWNLOAD_TIMEOUT_MS = 60_000
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -97,10 +90,6 @@ export async function fetchAttachmentBytes(
   timeoutMs = DOWNLOAD_TIMEOUT_MS,
   signal?: AbortSignal
 ): Promise<Uint8Array> {
-  // The url is a short-lived pre-signed storage URL, so it carries its own auth
-  // — a plain fetch, not the bearer-authenticated client request. The timeout
-  // signal spans headers AND arrayBuffer(): a stalled download body must reject,
-  // not hang the channel (same pathogen as the client request bound).
   const timeout = AbortSignal.timeout(timeoutMs)
   const response = await fetch(url, { signal: signal ? AbortSignal.any([timeout, signal]) : timeout })
   if (!response.ok) throw new Error(`download failed with ${response.status}`)

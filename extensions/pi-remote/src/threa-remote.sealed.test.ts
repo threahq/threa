@@ -18,12 +18,6 @@ import {
   sealingState as makeSealingState,
 } from "./threa-remote.test-helpers"
 
-// The full-vs-redacted trace policy for sealed (E2EE) turns. The crypto itself
-// (BIK, claim hydration, seal/open) is covered by @threahq/bot-runtime-client's
-// suite; these tests pin the harness-side policy: full detail is emitted ONLY
-// when the turn is sealed, and the config toggle can only opt a sealed turn
-// back to redacted — never unlock full detail for plaintext.
-
 type SealedInvocation = Parameters<typeof __testing.shouldEmitFullTrace>[0]
 
 const BASE_CONFIG = { baseUrl: "https://x", workspaceId: "ws_1", apiKey: "k" }
@@ -172,10 +166,8 @@ describe("sealed attachments (outbound)", () => {
       fetchSpy.mockRestore()
     }
 
-    // Ciphertext-only upload under the placeholder name, flagged e2e.
     expect(uploads).toEqual([expect.objectContaining({ e2e: "true", filename: "encrypted" })])
     expect(Array.from(uploads[0]!.bytes)).not.toEqual(Array.from(plaintext))
-    // The completion binds the row and the sealed payload carries the ref.
     expect(completions).toEqual([expect.objectContaining({ sourceRevision: 1 })])
     const reply = (
       completions[0] as {

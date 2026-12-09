@@ -31,7 +31,6 @@ export function DateTimeSettings() {
 
   const adoptDeviceTimezone = () => {
     void updatePreference("timezone", deviceZone)
-    // The button goes away once the zones match; keep focus on the setting.
     document.getElementById(ids.row)?.focus()
   }
 

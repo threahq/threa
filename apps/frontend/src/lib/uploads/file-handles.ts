@@ -38,11 +38,6 @@ function pickerOf(): FilePickerWindow["showOpenFilePicker"] {
   return typeof window === "undefined" ? undefined : (window as FilePickerWindow).showOpenFilePicker
 }
 
-/**
- * Opens the File System Access picker so each picked file keeps a handle a reload can reopen.
- * `null`: the API is missing or refused to open — use the file input instead. Cancel → `[]`.
- * A picked file that cannot be read is reported and left out.
- */
 export async function pickFilesWithHandles(options: { multiple: boolean }): Promise<File[] | null> {
   const showOpenFilePicker = pickerOf()
   if (!showOpenFilePicker) return null
@@ -75,11 +70,6 @@ function filesChangeEvent(files: File[]): ChangeEvent<HTMLInputElement> {
   } as unknown as ChangeEvent<HTMLInputElement>
 }
 
-/**
- * Opens files for a hidden file input: the handle-keeping picker where it exists, the input itself
- * otherwise. Picked files reach the input's own change handler. `preferInput` keeps the input on
- * mobile, where its native chooser also offers camera and gallery.
- */
 export function openFilesFor(
   input: HTMLInputElement | null,
   options: {
@@ -102,11 +92,6 @@ export function openFilesFor(
     .catch(() => options.onCancel?.())
 }
 
-/**
- * The dropped files, each with its handle remembered. Call synchronously in the drop handler (the
- * DataTransfer is emptied once it returns) and upload these exact objects: handles are keyed by
- * `File` identity, which a second read of `dataTransfer.files` is not promised to keep.
- */
 export function droppedFilesWithHandles(dataTransfer: DataTransfer | null | undefined): File[] {
   if (!dataTransfer) return []
   const files = Array.from(dataTransfer.files)
@@ -126,7 +111,6 @@ export function droppedFilesWithHandles(dataTransfer: DataTransfer | null | unde
   return files
 }
 
-/** Read permission on a remembered handle; `request` must run inside a user gesture. */
 export async function fileHandlePermission(handle: FileSystemFileHandle, request: boolean): Promise<PermissionState> {
   const permissioned = handle as FileSystemFileHandle & PermissionedHandle
   const ask = request ? permissioned.requestPermission : permissioned.queryPermission

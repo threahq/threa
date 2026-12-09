@@ -17,19 +17,6 @@ import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 export type CompanionHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Handler that dispatches agentic jobs for messages in streams
- * with companion mode enabled.
- *
- * Flow:
- * 1. Message arrives (via outbox)
- * 2. Check if it's a user message (not persona response)
- * 3. Check if stream has companion mode = 'on'
- * 4. Dispatch queue job for persona agent
- *
- * Uses time-based cursor locking for exclusive access without
- * holding database connections during processing.
- */
 export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: ThreaQueueManager
 
@@ -51,17 +38,10 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
 
     const { streamId, workspaceId, event: messageEvent } = payload
 
-    // A slash command the dispatcher persisted as a message: the dispatch already
-    // made the invocation that runs it, so a turn here would answer "/spawn …" as
-    // if it were an ordinary message.
     if (messageEvent.payload.metadata[MESSAGE_METADATA_COMMAND_KEY]) {
       return
     }
 
-    // The companion is an in-process plaintext driver: it only takes
-    // turns the delivery verdict says may be minted plaintext. E2E
-    // streams come back denied (no grant by construction — Ariadne
-    // can't see ciphertext) and route through the enclave instead.
     const sealing = await resolveSealingContext(this.db, {
       workspaceId,
       streamId,
@@ -72,7 +52,6 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
       return
     }
 
-    // Ignore persona messages (avoid infinite loops)
     if (messageEvent.actorType !== AuthorTypes.USER) {
       return
     }
@@ -89,15 +68,8 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
       logger.warn({ streamId }, "CompanionHandler: stream not found")
       return
     }
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (stream.originWorkspaceId) return
 
-    // A live subagent thread answers regardless of companion mode: it may hang
-    // off a CHANNEL, which has none, and the user answering the delegated model
-    // there must reach it. The run's own persona is dispatched — never the
-    // stream's — and the run going terminal reverts the thread to the ordinary
-    // rules below. Only threads can host a run, so ordinary channel/scratchpad
-    // traffic never pays for the lookup.
     const activeSubagent =
       stream.type === StreamTypes.THREAD
         ? await SubagentRunRepository.findActiveByThreadStreamId(this.db, workspaceId, streamId)
@@ -116,10 +88,6 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
         return
       }
     } else {
-      // Resolve companion settings: for threads rooted in a scratchpad,
-      // inherit the root scratchpad's companion mode and persona so
-      // Ariadna responds in nested threads the same way she responds
-      // in the scratchpad itself.
       if (stream.companionMode !== CompanionModes.ON && stream.rootStreamId) {
         const rootStream = await StreamRepository.findById(this.db, stream.workspaceId, stream.rootStreamId)
         if (
@@ -140,10 +108,6 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
         : null
 
       if (!persona || persona.status !== "active") {
-        // Legacy NULL pointers (pre-pin-at-create rows) and archived picks fall
-        // back to the built-in default. Deliberately NOT the user/workspace
-        // default resolver — that runs at CREATE time only; re-resolving here
-        // would switch a scratchpad's agent mid-run when a default changes.
         persona = await PersonaRepository.getSystemDefault(this.db, companionSource.workspaceId)
       }
 
@@ -158,8 +122,6 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
     if (lastSession) {
       const messageSequence = BigInt(messageEvent.sequence)
 
-      // If a session is still running or pending, it will pick up new messages
-      // via check_new_messages node in the graph — don't dispatch duplicate jobs
       if (lastSession.status === AgentSessionStatuses.PENDING || lastSession.status === AgentSessionStatuses.RUNNING) {
         logger.debug(
           {
@@ -189,10 +151,6 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
       }
     }
 
-    // A message in a persona editor's test-drive scratchpad runs the editor's
-    // candidate config, not the saved override (roadmap 7.1). Look the draft up
-    // by the companion root (a thread rooted in the test scratchpad inherits it);
-    // carrying `personaDraftId` makes the worker resolve `draft_test`.
     const testDraft = await PersonaConfigDraftRepository.findByTestStreamId(
       this.db,
       companionSource.workspaceId,

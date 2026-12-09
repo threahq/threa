@@ -202,9 +202,6 @@ type Harness = {
   setCatchUpBatch: (batch: CatchUpBatch | null) => void
 }
 
-/** Registers the workspace handlers exactly as the SyncEngine does. `coalesced`
- *  false withholds the batch — the per-event path handlers built without an
- *  engine still take, and the baseline the folded arm is compared against. */
 async function register(queryClient: QueryClient, coalesced: boolean): Promise<Harness> {
   const liveBatch = new LiveCommitBatch(queryClient, WORKSPACE_ID)
   let catchUpBatch: CatchUpBatch | null = null
@@ -230,7 +227,6 @@ async function register(queryClient: QueryClient, coalesced: boolean): Promise<H
   }
 }
 
-/** Resolve every scheduled microtask flush and its awaited IDB work. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 8; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
 }
@@ -398,10 +394,6 @@ describe("LiveCommitBatch", () => {
     await seedFixture(queryClient, ["stream_1"])
     const harness = await register(queryClient, true)
 
-    // One drain, delivery order preserved: the mention lands, then the user's
-    // other device marks everything read. Routed around the batch, read-all's
-    // transaction opens at handler time and drops nothing (the row is still
-    // buffered), so the mention is resurrected and then sticks.
     harness.emit("activity:created", {
       workspaceId: WORKSPACE_ID,
       targetUserId: "member_1",
@@ -441,7 +433,6 @@ describe("LiveCommitBatch", () => {
     const before = bootstrapOf(queryClient)
 
     harness.emit("stream:activity", activity("stream_1", 6))
-    // What flushModuleStoreCaches does on a switch, before `db` is repointed.
     bumpAccountGeneration()
     await settle()
 

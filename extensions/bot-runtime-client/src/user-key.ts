@@ -53,8 +53,6 @@ export async function deriveKEK(
   if (params.algorithm !== "argon2id") {
     throw new Error(`Unsupported KDF algorithm: ${params.algorithm}`)
   }
-  // hash-wasm implements Argon2 v1.3 only. A bundle asking for anything else
-  // would derive a silently wrong KEK and surface as "wrong passphrase".
   if (params.version !== ARGON2_VERSION) {
     throw new Error(`Unsupported Argon2 version: ${params.version}`)
   }

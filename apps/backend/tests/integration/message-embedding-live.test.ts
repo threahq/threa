@@ -1,9 +1,3 @@
-/**
- * The live embedding path's hash guard, against the real schema (INV-68):
- * unchanged text costs no model call, and a write that lost the race to a
- * concurrent embed re-reads the text and lands without a second model call.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"

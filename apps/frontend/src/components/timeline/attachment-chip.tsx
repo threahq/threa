@@ -14,12 +14,6 @@ const STATUS_STYLES: Record<AttachmentChipStatus, string> = {
   error: "bg-destructive/10 text-destructive hover:bg-destructive/20",
 }
 
-/**
- * Presentational inline attachment chip shared by the composer NodeView
- * (`AttachmentReferenceView`) and the timeline markdown renderer
- * (`MarkdownLink`'s `attachment:` branch), so a reference reads the same
- * before and after it is sent.
- */
 export function AttachmentChip({
   label,
   mimeType,

@@ -17,9 +17,7 @@ export function readStoredSearchResultDisplayMode(workspaceId: string): SearchRe
 export function writeStoredSearchResultDisplayMode(workspaceId: string, mode: SearchResultDisplayMode): void {
   try {
     localStorage.setItem(storageKey(workspaceId), mode)
-  } catch {
-    // localStorage can throw (private mode, quota); the preference is best-effort
-  }
+  } catch {}
 }
 
 export function useStoredSearchResultDisplayMode(

@@ -19,30 +19,8 @@ import { AttachmentRepository, toAttachmentSummary, fetchUploadStatuses } from "
 
 import { SharedMessageRepository } from "./repository"
 
-/**
- * Hard cap on how many nested pointer levels we'll resolve in one read.
- * Realistically chains rarely exceed 1–2 hops; the cap protects against
- * pathological data. Pointers beyond the cap render as a `truncated`
- * placeholder linking to the source stream.
- */
 export const MAX_HYDRATION_DEPTH = 3
 
-/**
- * Hydrated payload for a single shared-message reference. The frontend
- * overlays this data onto the inline `sharedMessage` node at render time.
- *
- * Variants:
- * - `ok`: viewer has access; the pinned source content is inlined.
- * - `deleted`: source row exists but is tombstoned.
- * - `missing`: source row never existed (defended for; shouldn't normally
- *   happen because shares are recorded against existing source ids).
- * - `private`: viewer has no read path to the source — reveals only the
- *   source stream's `kind` + `visibility`, never content/author/name. Used
- *   for re-share chains where a downstream viewer can see the outer
- *   pointer but not an inner one.
- * - `truncated`: hydration stopped at `MAX_HYDRATION_DEPTH` for an
- *   accessible chain; viewer can navigate to `streamId` to keep reading.
- */
 export type HydratedSharedMessage =
   | {
       type: "sharedMessage"
@@ -56,19 +34,9 @@ export type HydratedSharedMessage =
       contentMarkdown: string
       editedAt: Date | null
       createdAt: Date
-      /**
-       * Attachments on the source message. Always present (possibly empty)
-       * so the wire shape is uniform; rides only on `ok` payloads where
-       * viewer access to the source is already established by the access
-       * resolver above, so no privacy gap. A RANGED reference carries none:
-       * the sharer picked a span of text, not the message's files.
-       */
       attachments: AttachmentSummary[]
-      /** The source revision this content came from. */
       version: number
-      /** The source's revision right now; greater than `version` = edited since. */
       currentRevision: number
-      /** The span of `version` rendered here; `null` = the whole message. */
       range: ContentRange | null
     }
   | { type: "sharedMessage"; state: "deleted"; messageId: string; deletedAt: Date }
@@ -94,12 +62,6 @@ interface SharedMessageNodeAttrs {
   range?: ContentRange | null
 }
 
-/**
- * Walk a ProseMirror content tree and invoke `visit` for every
- * `sharedMessage` node's `attrs`. The two `collect*` helpers below are
- * thin specialisations around this single walker so the recursion stays
- * defined in one place.
- */
 function walkSharedMessageNodes(node: JSONContent | undefined, visit: (attrs: SharedMessageNodeAttrs) => void): void {
   if (!node) return
   if (node.type === "sharedMessage") {
@@ -112,26 +74,12 @@ function walkSharedMessageNodes(node: JSONContent | undefined, visit: (attrs: Sh
   }
 }
 
-/**
- * Collect every `sharedMessage` node's `messageId` from a content tree.
- * Exported for callers that only need the set of source messages (agent
- * context building); hydration keys off {@link collectSharedMessageRefs}
- * instead, because two pointers at the same message can name different
- * revisions or spans.
- */
 export function collectSharedMessageIds(node: JSONContent | undefined, into: Set<string>): void {
   walkSharedMessageNodes(node, (attrs) => {
     if (attrs.messageId) into.add(attrs.messageId)
   })
 }
 
-/**
- * Collect every `sharedMessage` node as the reference hydration resolves:
- * message, pinned revision, span. Keyed by slot key so the same source at two
- * different pins stays two entries. `version`/`range` are absent on legacy
- * nodes written before the server pinned references — those hydrate at the
- * source's current revision under the bare `shared:<id>` key.
- */
 export function collectSharedMessageRefs(node: JSONContent | undefined, into: Map<string, SharedMessageRef>): void {
   walkSharedMessageNodes(node, (attrs) => {
     if (!attrs.messageId) return
@@ -144,14 +92,6 @@ export function collectSharedMessageRefs(node: JSONContent | undefined, into: Ma
   })
 }
 
-/**
- * An aside presents as a scratchpad to non-viewers: neither a direct aside
- * source nor a thread whose root is an aside may leak the kind. A doc whose
- * root is not loaded presents as a thread, the other kind that nests under a
- * root. Both branches of {@link resolveSourceForPrivatePlaceholder} route
- * through this map, which is also why the placeholder vocabulary is
- * `SharedSourceStreamKind`, not `StreamType`.
- */
 function presentedSourceStreamKind(type: StreamType): SharedSourceStreamKind {
   if (type === StreamTypes.ASIDE) return StreamTypes.SCRATCHPAD
   if (type === StreamTypes.DOC) return StreamTypes.THREAD
@@ -162,13 +102,6 @@ function nestsUnderRoot(stream: Stream): boolean {
   return stream.type === StreamTypes.THREAD || stream.type === StreamTypes.DOC
 }
 
-/**
- * Resolve the (kind, visibility) the `private` placeholder should report.
- * For thread and doc sources we surface the root's kind/visibility so the
- * placeholder vocabulary stays in {channel, dm, scratchpad} —
- * "thread" by itself wouldn't tell the viewer what kind of stream sits
- * behind the wall.
- */
 function resolveSourceForPrivatePlaceholder(
   source: Stream,
   byStreamId: ReadonlyMap<string, Stream>
@@ -180,7 +113,6 @@ function resolveSourceForPrivatePlaceholder(
   return { kind: presentedSourceStreamKind(source.type), visibility: source.visibility }
 }
 
-/** An accessible, live source resolved down to the body its reference pins. */
 interface ResolvedOkRef {
   ref: SharedMessageRef
   source: Message
@@ -189,28 +121,6 @@ interface ResolvedOkRef {
   contentMarkdown: string
 }
 
-/**
- * Per-viewer recursive pointer hydration. Walks each pointer chain
- * level-by-level up to {@link MAX_HYDRATION_DEPTH}; at every level the
- * viewer's access is resolved via {@link listAccessibleStreamIds} (direct
- * member, public visibility, or thread inheriting from root) plus the
- * share-grant lookup (the viewer can also read a source iff a share with
- * that source exists in a target stream the viewer can read).
- *
- * Each level performs a fixed handful of batched queries (no per-ref DB
- * loops, INV-56): one `findByIds`, one accessible-streams
- * lookup, one share-grant lookup, and one `findByMessageVersions` for the
- * pins that name an older revision. Author names and the private-placeholder
- * source-stream lookup are batched once at the end.
- *
- * Recursion follows the PINNED body: a nested pointer that only exists in the
- * source's current revision is not reachable from a reference pinned to an
- * older one, which is the point of pinning.
- *
- * Pointers collected at level `MAX_HYDRATION_DEPTH` are emitted as
- * `truncated` using the source's current streamId — the cached `streamId` on
- * the node attrs goes stale when the source is moved.
- */
 async function hydrateSharedMessageRefsWithResolvers(
   db: Querier,
   workspaceId: string,
@@ -287,14 +197,6 @@ async function hydrateSharedMessageRefsWithResolvers(
     depth++
   }
 
-  // Anything still in frontier was collected from depth=MAX-1's accessible
-  // content but we won't recurse into it.
-  //
-  // Mirror the BFS access check so this branch can't surface a streamId the
-  // viewer can't read (post-move, the source might live in a private thread
-  // the viewer was never a member of) or a `deleted` tombstone for an
-  // inaccessible source. Inaccessible entries route into the existing
-  // privateBuckets path so the wire shape stays uniform.
   const truncated = [...frontier].filter(([key]) => !visited.has(key) && !result[key])
   if (truncated.length > 0) {
     const truncatedIds = [...new Set(truncated.map(([, ref]) => ref.messageId))]
@@ -357,18 +259,11 @@ async function hydrateSharedMessageRefsWithResolvers(
 
   if (okRefs.size > 0) {
     const actorIds = new Set<string>()
-    // Only an UNRANGED reference carries the source's attachments — a ranged
-    // one points at a span of text, so its card shows no files.
     const attachmentMessageIds = new Set<string>()
     for (const entry of okRefs.values()) {
       actorIds.add(entry.source.authorId)
       if (entry.ref.range === null) attachmentMessageIds.add(entry.source.id)
     }
-    // One round-trip for author names and one for attachments across every
-    // ok-state message, regardless of chain depth (INV-56). Mirrors
-    // `event-service.ts`'s `attachmentSummaries` shape so the wire payload
-    // for a shared message matches what `message_created` would have
-    // emitted on the source stream.
     const [authorNames, attachmentsByMessageId] = await Promise.all([
       resolveActorNames(db, workspaceId, actorIds),
       AttachmentRepository.findByMessageIds(db, workspaceId, [...attachmentMessageIds]),
@@ -400,8 +295,6 @@ async function hydrateSharedMessageRefsWithResolvers(
     }
   }
 
-  // Defensive backfill — every requested ref should have a result by now;
-  // anything left over (e.g. a seed that hit no path above) is missing.
   for (const [key, ref] of seeds) {
     if (!result[key]) result[key] = { type: "sharedMessage", state: "missing", messageId: ref.messageId }
   }
@@ -435,13 +328,6 @@ export function hydrateSharedMessageRefsForRoom(
   })
 }
 
-/**
- * Hydrate against a precomputed accessible-stream set instead of a viewer id.
- * Used by the public API, where the key principal's readable streams (active +
- * archived) are resolved once up front and reused across a whole page of rows
- * (INV-56): access is set-intersection, and grants resolve against any stream
- * in the set rather than a per-viewer membership query.
- */
 export function hydrateSharedMessageRefsForAccessibleSet(
   db: Querier,
   workspaceId: string,
@@ -455,22 +341,11 @@ export function hydrateSharedMessageRefsForAccessibleSet(
   })
 }
 
-/**
- * The dual-publish envelope: one hydration result expressed as both the
- * canonical namespaced map (pin-carrying `shared:<id>[@v[:from-to]]` keys) and
- * the temporary legacy bare-key map. Both derive from the single hydration
- * result (no duplicate query path).
- */
 export interface DualSlotMaps {
   slots: Record<string, HydratedSharedMessage>
   sharedMessages: Record<string, HydratedSharedMessage>
 }
 
-/**
- * How well a slot stands in for "the whole current message" — the thing a
- * pre-pin client asks for when it looks a source up by bare id. Unranged beats
- * ranged, and a newer revision beats an older one.
- */
 function legacyKeyPreference(slot: HydratedSharedMessage): number {
   if (slot.state !== "ok") return -1
   return (slot.range === null ? 1_000_000 : 0) + slot.version
@@ -484,16 +359,8 @@ export function toDualSlotMaps(hydrated: Record<string, HydratedSharedMessage>):
       sharedMessages[slot.messageId] = slot
     }
   }
-  // A tab still holding a pre-pin bundle derives the bare key and reads
-  // `slots` in preference to the legacy map, so every pointer it renders would
-  // come up empty until the tab reloads — including historic ones, once the pin
-  // backfill has run. Carrying the bare key here costs one duplicate entry per
-  // source and keeps those tabs rendering. Remove it with the legacy
-  // `sharedMessages` map, on the same criterion.
   const slots: Record<string, HydratedSharedMessage> = { ...hydrated }
   for (const [messageId, slot] of Object.entries(sharedMessages)) {
-    // Only a whole-message slot stands in: such a tab predates ranged
-    // pointers, so it has no node that means a span.
     if (slot.state === "ok" && slot.range !== null) continue
     const legacyKey = sharedMessageSlotKey(messageId)
     if (!slots[legacyKey]) slots[legacyKey] = slot

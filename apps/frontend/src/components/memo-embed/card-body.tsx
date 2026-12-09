@@ -5,28 +5,12 @@ import { RelativeTime } from "@/components/relative-time"
 import { getKnowledgeConfig } from "@/lib/memo-display"
 import { cn } from "@/lib/utils"
 
-/**
- * Body renderer for the memo-embed preview card (`MemoEmbedBlock`), rendered
- * below a message for each referenced memo.
- *
- * The card has two states and both are FINAL on first paint: with the memo's
- * card content, or with just the label parsed from the reference. Nothing here
- * loads, so nothing here changes — a card is only ever redrawn because the memo
- * itself changed. That is why the reserved height this file used to carry is
- * gone: it existed to survive a pending state, and there is no longer one. Each
- * card is sized by its own content and stays that size.
- *
- * A card lands in the label-only state when the summary could not ride the
- * message: a sealed stream whose body the server cannot read, a message written
- * before this shipped, or a memo the citing room cannot uniformly open.
- */
 export function MemoEmbedCardBody({
   summary,
   fallbackTitle,
   trailing,
 }: {
   summary: MemoEmbedSummary | null
-  /** Label parsed from the reference — the whole card when there is no summary. */
   fallbackTitle: string
   trailing?: ReactNode
 }) {
@@ -60,7 +44,6 @@ export function MemoEmbedCardBody({
   )
 }
 
-/** The memo's date for the display-block trailing slot. */
 export function MemoEmbedDate({ summary }: { summary: MemoEmbedSummary | null }) {
   if (!summary) return null
   return (

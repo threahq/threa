@@ -81,7 +81,6 @@ export class DormantLink {
     if (this.now() - this.lastActive < this.options.idleAfterMs) return
     const rootStreamId = this.options.windDownTarget()
     if (!rootStreamId) return
-    // The session ends once the watcher is subscribed, so a message landing while it shuts down reaches one of them.
     this.idleSince = this.lastActive
     this.enter(rootStreamId, "pending")
   }
@@ -113,7 +112,6 @@ export class DormantLink {
         if (runtimeSessionId === undefined) void this.windDown()
         return
       }
-      // Connecting says nothing about an idle session; only work addressed to it wakes it.
       if (
         runtimeSessionId === this.options.runtimeSessionId ||
         (runtimeSessionId === undefined && this.mode === "archived")
@@ -151,7 +149,6 @@ export class DormantLink {
     } catch (error) {
       this.options.log(`could not check whether idle scratchpad ${rootStreamId} is archived: ${messageOf(error)}`)
     }
-    // A wake that started during the check owns the session now, and re-checks the archive itself.
     if (this.mode !== "idle" || this.stopped || this.waking || this.rootStreamId !== rootStreamId) return
     if (!archived) return this.hold()
     this.options.log(`scratchpad ${rootStreamId} archived while idle`)
@@ -163,7 +160,6 @@ export class DormantLink {
       try {
         await this.options.holdPresence()
       } catch (error) {
-        // The ended session's presence is offline until a hold lands, which hides its commands; linking again is honest.
         this.options.log(`holding presence failed: ${messageOf(error)}; linking again`)
         void this.wake()
       }
@@ -173,7 +169,6 @@ export class DormantLink {
 
   private wake(): Promise<void> {
     this.wanted = true
-    // A restore that lands while the scratchpad is being checked must not be lost to a check that saw it archived.
     this.nudged = true
     this.waking ??= (async () => {
       while (this.nudged && this.rootStreamId && !this.stopped) {
@@ -201,7 +196,6 @@ export class DormantLink {
     try {
       await this.options.revive(rootStreamId)
     } catch (error) {
-      // The watcher stays up and the next tick retries; a new watcher would retry on connecting, in a loop.
       this.options.log(`linking scratchpad ${rootStreamId} again failed: ${messageOf(error)}`)
       return
     }

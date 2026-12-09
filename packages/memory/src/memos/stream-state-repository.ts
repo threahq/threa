@@ -49,7 +49,6 @@ export const MemoStreamStateRepository = {
     `)
   },
 
-  /** Claims the stream for one batch unless another batch holds a live claim. */
   async claimBatch(
     db: Querier,
     workspaceId: string,
@@ -68,7 +67,6 @@ export const MemoStreamStateRepository = {
     return result.rows.length > 0
   },
 
-  /** False once another batch has taken the stream over. */
   async renewBatchClaim(
     db: Querier,
     workspaceId: string,
@@ -85,7 +83,6 @@ export const MemoStreamStateRepository = {
     return result.rows.length > 0
   },
 
-  /** Row-locked, so a takeover can't commit while the holder is saving. */
   async holdsBatchClaim(db: Querier, workspaceId: string, streamId: string, token: string): Promise<boolean> {
     const result = await db.query(sql`
       SELECT 1 FROM memo_stream_state
@@ -112,17 +109,6 @@ export const MemoStreamStateRepository = {
     `)
   },
 
-  /**
-   * Find streams ready to process based on debounce logic:
-   * - Cap: process at most every 5 minutes per stream (BATCH_CAP_INTERVAL_SECONDS)
-   * - Quick: process after 30s quiet per stream (BATCH_QUIET_INTERVAL_SECONDS)
-   *
-   * A stream is ready if:
-   * 1. It has pending items, AND
-   * 2. Either: never processed before, OR
-   *    - Last processed >= 5 min ago (cap), OR
-   *    - Last activity >= 30s ago (quiet period elapsed)
-   */
   async findStreamsReadyToProcess(
     db: Querier,
     options?: { capIntervalSeconds?: number; quietIntervalSeconds?: number }

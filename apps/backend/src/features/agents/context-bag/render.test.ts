@@ -28,15 +28,11 @@ function input(overrides: Partial<SummaryInput>): SummaryInput {
 
 describe("renderStable", () => {
   test("rendering the same inline items again after an edit keeps the stable region byte-identical", () => {
-    // First render: original content.
     const first = renderStable({
       preamble: "p",
       inlineItems: [item({ messageId: "msg_a", contentMarkdown: "first version" })],
       refLabel: "thread:stream_x",
     })
-    // Later on the source message is edited — but the stable region is
-    // supposed to keep rendering the SAME original inline content. Callers
-    // must not re-render with the edited text in the stable region.
     const staleReRender = renderStable({
       preamble: "p",
       inlineItems: [item({ messageId: "msg_a", contentMarkdown: "first version" })],
@@ -68,9 +64,7 @@ describe("renderDelta", () => {
       input({ messageId: "msg_b", contentFingerprint: "sha256:b2", editedAt: "2026-04-22T09:10:00Z" }),
       input({ messageId: "msg_c", contentFingerprint: "sha256:c1" }),
     ]
-    // msg_d was present in a different (non-prev) state; not tested here.
     const diff = diffInputs(currentInputs, prev)
-    // Simulate a delete by removing msg_c from "current" vs a snapshot with it:
     const prevWithC: LastRenderedSnapshot = {
       ...prev,
       items: [...prev.items, input({ messageId: "msg_c", contentFingerprint: "sha256:c1" })],

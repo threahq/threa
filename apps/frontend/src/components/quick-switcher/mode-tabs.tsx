@@ -30,7 +30,6 @@ export function ModeTabs({
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const isMountedRef = useRef(true)
 
-  // Track mounted state to prevent rAF callbacks after unmount
   useEffect(() => {
     isMountedRef.current = true
     return () => {
@@ -45,8 +44,6 @@ export function ModeTabs({
   }, [focusedTabIndex])
 
   const handleTabKeyDown = (e: React.KeyboardEvent, index: number) => {
-    // Let Tab work naturally for accessibility - browser handles tab order
-    // Arrow keys for quick navigation within tabs
     switch (true) {
       case e.key === "ArrowRight":
         e.preventDefault()
@@ -84,7 +81,6 @@ export function ModeTabs({
         onValueChange={(v) => handleTabClick(v)}
         aria-label="Quick switcher mode"
       >
-        {/* Desktop: custom pill buttons with keyboard navigation */}
         <div className="hidden sm:flex gap-1" role="tablist" aria-label="Quick switcher modes">
           {MODES.map(({ mode, label, shortcut }, index) => {
             const isSelected = mode === currentMode
@@ -102,7 +98,6 @@ export function ModeTabs({
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
                 onFocus={() => onFocusedTabIndexChange(index)}
                 onBlur={() => {
-                  // Only clear if we're not moving to another tab
                   requestAnimationFrame(() => {
                     if (!isMountedRef.current) return
                     const activeElement = document.activeElement

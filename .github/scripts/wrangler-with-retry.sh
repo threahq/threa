@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Cloudflare's API answers the occasional 5xx mid-deploy. A Pages or Workers
-# deploy replaces the whole deployment, so repeating it in full is safe.
 set -uo pipefail
 
-# A job cancelled by a newer commit's deploy must not start another attempt.
 trap 'exit 130' INT TERM
 
 attempts=3

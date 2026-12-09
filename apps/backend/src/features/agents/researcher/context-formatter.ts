@@ -29,18 +29,9 @@ export interface EnrichedMessageResult {
   streamName: string
   streamType: string
   createdAt: Date
-  /**
-   * Pre-rendered `<quoted-source>` block(s) expanding any quote-reply
-   * precursors referenced from this message. Populated by the researcher when
-   * the message contains `quoteReply` nodes and their source messages are
-   * accessible. Undefined when there is no quoted-source context to add.
-   */
   quoteContext?: string
-  /** Every stream a quote expansion reached in this batch. */
   quoteStreamIds?: string[]
-  /** Set when the message is a thread reply: the channel the thread hangs off and the post that opened it. */
   thread?: { channelName: string; title: string | null; rootMessageId: string | null }
-  /** Posted in the room the research was asked from: its root stream or one of that root's threads. */
   inCurrentRoom?: boolean
 }
 
@@ -54,18 +45,11 @@ export interface EnrichedAttachmentResult {
   createdAt: Date
 }
 
-/**
- * Format retrieved memos, messages, and attachments into a context section for the system prompt.
- *
- * Returns null if no results were found.
- * Otherwise returns a formatted markdown section to inject into the prompt.
- */
 export function formatRetrievedContext(
   memos: EnrichedMemoResult[],
   messages: EnrichedMessageResult[],
   attachments: EnrichedAttachmentResult[],
   workspaceId: string,
-  /** The asker's clock; UTC when the asker has none. */
   timezone = "UTC"
 ): string | null {
   if (memos.length === 0 && messages.length === 0 && attachments.length === 0) {
@@ -89,8 +73,6 @@ function formatMemosSection(memos: EnrichedMemoResult[], workspaceId: string, ti
       const location = sourceStream?.name ?? sourceStream?.type ?? "workspace"
       const keyPointsList =
         memo.keyPoints.length > 0 ? `\nKey points:\n${memo.keyPoints.map((kp) => `- ${kp}`).join("\n")}\n` : ""
-      // Surface memo id + source-message ids so the agent can pull source
-      // messages via `describe_memo` and forward/quote them with pointer URLs.
       const memoTag = formatMemoTag(memo.id, location, sourceStream?.id)
       const sourcesLine =
         memo.sourceMessageIds.length > 0
@@ -122,10 +104,6 @@ interface MessageGroup {
   messages: EnrichedMessageResult[]
 }
 
-/**
- * Groups hits by the conversation they belong to: a thread's root post opens its thread's group instead of sitting
- * among the channel's other hits, and the current room's groups come first.
- */
 function groupMessages(messages: EnrichedMessageResult[]): MessageGroup[] {
   const threadByRootMessageId = new Map<string, string>()
   for (const msg of messages) {
@@ -173,11 +151,6 @@ function formatMessagesSection(messages: EnrichedMessageResult[], workspaceId: s
           const action = msg.id === group.rootMessageId ? " started the thread" : ""
           const content = msg.content.replace(/\s+/g, " ").trim()
           const quoteBlock = msg.quoteContext ? `\n${msg.quoteContext}` : ""
-          // Surface ids needed for `shared-message:` / `quote:` pointer URLs.
-          // The pointer formats are taught in the "Referring to messages and
-          // attachments" prompt section; this header gives the agent the
-          // matching `[msg:… stream:… author:… type:…]` ids without a follow-
-          // up tool call. The link is copyable as-is — no id reconstruction.
           const idTag = formatRetrievedMessageTag(msg.id, msg.streamId, msg.authorId, msg.authorType)
           const link = workspaceMessageUrl(workspaceId, msg.streamId, msg.id)
 
@@ -212,7 +185,6 @@ function formatAttachmentsSection(
       const postedAt = formatInstant(att.createdAt, timezone)
       const contentInfo = att.contentType ? ` (${att.contentType})` : ""
       const summary = att.summary ? `\n${att.summary}` : ""
-      // Surface attachment id for `attachment:` resurfacing pointer URLs.
       const attachTag = formatAttachWithStreamTag(att.id, att.streamId)
       const linkLine = att.streamId ? `\nLink: ${workspaceStreamUrl(workspaceId, att.streamId)}` : ""
 
@@ -236,10 +208,6 @@ export interface RawMessageSearchResult {
   createdAt: Date
 }
 
-/**
- * Enrich raw message search results with author names and stream names.
- * This is a shared utility used by both the WorkspaceAgent and PersonaAgent search callbacks.
- */
 export async function enrichMessageSearchResults(
   db: Querier,
   workspaceId: string,
@@ -311,7 +279,6 @@ export async function enrichMessageSearchResults(
   })
 }
 
-/** What the researcher made of each person the query names, so the agent answers about the right one or asks which. */
 export function formatPeopleSection(people: PersonResolution[]): string | null {
   if (people.length === 0) return null
   const lines = people.map((resolution) => {

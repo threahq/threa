@@ -28,16 +28,8 @@ import { useDraftComposer as realUseDraftComposer } from "@/hooks/use-draft-comp
 import type { MessageComposerProps } from "@/components/composer"
 import { ENQUEUE_COMMAND, type JSONContent } from "@threahq/types"
 
-// The behavior under test is the floating-anchor layer (portal placement,
-// slot exclusivity, close semantics, height publication) — not editor
-// mechanics — so the heavy tiptap editor is swapped for a marker div.
 const EditorStub = (props: MessageComposerProps) => {
-  // The imperative focus bridge the form uses to return focus to the editor
-  // after a send that keeps the form mounted.
   const { composerRef } = props
-  // Mirrors MessageComposer.focus(): it defers a frame and no-ops once its own
-  // editor is gone — so a handle focused just before its instance unmounts
-  // records nothing, which is exactly the overlay-send bug.
   const instance = useRef({ kind: props.expanded ? "overlay" : "inplace", mounted: true })
   useEffect(() => {
     const self = instance.current
@@ -118,9 +110,7 @@ let flushDraft: ReturnType<typeof vi.fn>
 let composerStub: ReturnType<typeof draftComposerStub>
 let stashStub: ReturnType<typeof stashComposerStub>
 let scheduleMutateAsync: ReturnType<typeof vi.fn>
-// vi.fn wrapper so tests can read the props the form rendered the editor with.
 let editorSpy: ReturnType<typeof vi.fn>
-// Focus calls the form makes through the composer control handle.
 let composerFocus: ReturnType<typeof vi.fn<(kind: string) => void>>
 
 beforeEach(() => {
@@ -148,9 +138,6 @@ beforeEach(() => {
   composerStub = stub
   flushDraft = stub.flushDraft
   spyOnExport(hooksModule, "useDraftComposer").mockReturnValue((() => stub) as never)
-  // `useStashComposer` reaches for `useSearchParams` (the `?stash=` deep-link
-  // restore) and `useScheduleMessage` for the query client / sync engine — both
-  // out of scope here, so they're stubbed like the draft composer above.
   stashStub = stashComposerStub()
   const stash = stashStub
   spyOnExport(hooksModule, "useStashComposer").mockReturnValue((() => stash) as never)
@@ -158,21 +145,13 @@ beforeEach(() => {
   spyOnExport(hooksModule, "useScheduleMessage").mockReturnValue((() => ({
     mutateAsync: scheduleMutateAsync,
   })) as never)
-  // Default to desktop/fine so `floating` is off; tests that exercise the mobile
-  // portal opt in per-test. The gate reads the shared `useIsMobileOrCoarse`
-  // predicate (the panel full-screen breadth), so drive that boundary directly.
   vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
-  // Pinned per-test: the live hook keeps module-level state, so a touch test
-  // would otherwise bleed into every case after it.
   vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("mouse")
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)
   vi.spyOn(mentionablesModule, "useMentionStreamContext").mockReturnValue(undefined as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue(undefined as never)
-  // Send-time command routing reaches for app-wide services (stream creation for
-  // `/aside`, the dispatch queue's Dexie tables). Inert by
-  // default — the dispatch describe below drives it directly.
   spyOnExport(commandSendModule, "useComposerCommandSend").mockReturnValue((() => ({
     availableCommands: [],
     planSend: () => null,
@@ -183,7 +162,6 @@ beforeEach(() => {
 let paneLayout: PanelLayout
 let closeTab: ReturnType<typeof vi.fn>
 
-/** The draft's pane, standing in for ComposePanel: offers its node while the layout holds it. */
 function PaneSlot() {
   const [node, setNode] = useState<HTMLDivElement | null>(null)
   const slot = useMemo(() => (node ? { node, paneFocus: null } : null), [node])
@@ -191,7 +169,6 @@ function PaneSlot() {
   return <div data-testid="draft-pane" ref={setNode} />
 }
 
-/** Anchor container + provider, the shape the board page / panel supply. */
 function Anchored({ children }: { children: ReactNode }) {
   const [el, setEl] = useState<HTMLElement | null>(null)
   return (
@@ -231,11 +208,8 @@ describe("InlineComposerForm floating anchor (mobile)", () => {
 
     const anchor = screen.getByTestId("anchor")
     await waitFor(() => expect(anchor.contains(screen.getByTestId("editor-stub"))).toBe(true))
-    // The target chip travels with the floating form (the pill is far from the card).
     expect(anchor.textContent).toContain("Replying in GPU budget")
-    // The in-place marker stands in for the portaled form as the scroll target.
     expect(screen.getByTestId("in-place").querySelector("[data-floating-composer-marker]")).not.toBeNull()
-    // Height published for the scroller's bottom reservation; cleared on close.
     expect(anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR)).not.toBe("")
     unmount()
     expect(anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR)).toBe("")
@@ -264,8 +238,6 @@ describe("InlineComposerForm armed reply-target strip", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel reply in conversation" }))
 
     expect(relocateSpy).toHaveBeenCalledWith("ws_1", "board:branch-reply:conv_b", "board:reply:conv_root")
-    // Flush must precede the metadata move so the stable row carries the latest
-    // editor payload into its new filing scope.
     expect(flushDraft).toHaveBeenCalled()
     expect(flushDraft.mock.invocationCallOrder[0]).toBeLessThan(relocateSpy.mock.invocationCallOrder[0])
     await waitFor(() => expect(onCancel).toHaveBeenCalled())
@@ -318,7 +290,6 @@ describe("InlineComposerForm stash + schedule", () => {
     vi.spyOn(usePointerModule, "useIsMobileOrCoarse").mockReturnValue(false)
   })
 
-  /** The MessageComposer props the form last rendered with. */
   const lastComposerProps = (): MessageComposerProps => editorSpy.mock.calls.at(-1)![0] as MessageComposerProps
 
   it("scheduling routes to the schedule mutation with the existing-conversation directive and closes", async () => {
@@ -356,7 +327,6 @@ describe("InlineComposerForm stash + schedule", () => {
     }>
     await trigger.props.onSchedule(new Date("2030-01-02T10:00:00.000Z"))
 
-    // Cleared up front, restored on failure — nothing typed is lost.
     expect(composerStub.setContent).toHaveBeenLastCalledWith(typedDoc)
     expect(onClose).not.toHaveBeenCalled()
     expect(composerStub.resolveDraft).not.toHaveBeenCalled()
@@ -442,7 +412,6 @@ describe("InlineComposerForm /enqueue", () => {
   const lastComposerProps = (): MessageComposerProps => editorSpy.mock.calls.at(-1)![0] as MessageComposerProps
 
   beforeEach(() => {
-    // The real planner, so the directive strip is what's under test.
     spyOnExport(commandSendModule, "useComposerCommandSend").mockRestore()
     spyOnExport(openAsideModule, "useOpenAside").mockReturnValue((async () => {}) as never)
     spyOnExport(commandDispatchQueueModule, "useCommandDispatchQueue").mockReturnValue((() => ({

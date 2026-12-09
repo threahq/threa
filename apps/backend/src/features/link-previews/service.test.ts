@@ -9,7 +9,6 @@ import { SearchRepository } from "../search"
 import type { StreamService } from "../streams"
 import type { DelegationService } from "../delegations"
 
-/** The exact shape `tryAccess` resolves to, so a drift in the contract breaks here. */
 type AccessibleStream = NonNullable<Awaited<ReturnType<StreamService["tryAccess"]>>>
 
 const WORKSPACE_ID = "ws_self"
@@ -204,9 +203,6 @@ describe("LinkPreviewService.resolveInAppLink", () => {
   })
 
   test("strips markdown before truncating so a link cut at the boundary never leaks literal syntax", async () => {
-    // A link whose markdown spans the snippet cut: a raw slice would drop the
-    // closing `](url)` and ship the literal "[label…". Stripping first leaves
-    // clean text to truncate, so no bracket or url leaks to the card.
     const label = "Kristoffer Östlund"
     const longContent = `[${label}](https://app.threa.io/w/ws_self/s/stream_1?m=msg_2) ${"x".repeat(300)}`
     spyOn(LinkPreviewRepository, "findById").mockResolvedValue(
@@ -233,7 +229,6 @@ describe("LinkPreviewService.resolveInAppLink", () => {
     expect(preview.startsWith(`${label} `)).toBe(true)
     expect(preview).not.toContain("](")
     expect(preview).not.toContain("https://")
-    // Truncated to the 200-char cap plus the single ellipsis, not the full tail.
     expect(preview.length).toBeLessThanOrEqual(201)
   })
 })
@@ -278,7 +273,6 @@ describe("LinkPreviewService.getPreviewsForMessages", () => {
       contentPreview: "Hello there",
       streamType: "channel",
     })
-    // A plain web preview carries no in-app resolve.
     expect(previews.find((p) => p.id === "lp_web")!.inAppData).toBeUndefined()
   })
 

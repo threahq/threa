@@ -123,7 +123,6 @@ describe("Stream all-time message count", () => {
     })
   })
 
-  /** Whether some backend queues on a lock `holder` owns within two seconds. */
   async function waitForLockWaiter(holder: PoolClient): Promise<boolean> {
     const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
     for (let i = 0; i < 40; i++) {
@@ -212,9 +211,6 @@ describe("Stream all-time message count", () => {
     for (const write of writes) {
       const holder = await pool.connect()
       try {
-        // The principal order: stream row first, then the message row. The
-        // lock timeout sits under deadlock_timeout, so an internal write that
-        // already holds the message fails here instead of being retried away.
         await holder.query("BEGIN")
         await holder.query("SET LOCAL lock_timeout = '500ms'")
         await holder.query("SELECT id FROM streams WHERE id = $1 FOR UPDATE", [sid])

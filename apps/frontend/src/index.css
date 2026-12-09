@@ -1,9 +1,3 @@
-/* All fonts self-hosted (no third-party font CDNs — visitor IPs stay first-party).
-   OpenDyslexic downloads only when [data-font-family="dyslexic"] applies it. */
-
-/* Self-hosted type system (shared with apps/public-site): Switzer body/UI,
-   Commit Mono for data/code. Files in public/fonts. Switzer is a variable
-   font (one file, all weights); Commit Mono ships static weights. */
 @font-face {
   font-family: "Switzer";
   src: url("/fonts/switzer.woff2") format("woff2");
@@ -61,8 +55,6 @@
   font-style: italic;
 }
 
-/* Swipe offsets written by useSwipeAction. Not inherited, so a touchmove
-   restyles the elements that follow the finger and not their subtrees. */
 @property --swipe-x {
   syntax: "<length>";
   inherits: false;
@@ -74,21 +66,12 @@
   initial-value: 0px;
 }
 
-/* A pane glide's progress, animated on the pane host alone (usePaneGlide) and taken as
-   `inherit` by every box gliding with it, so no edge can run ahead of another. Not
-   inherited, so a glide restyles those boxes and not their subtrees. */
 @property --pane-glide {
   syntax: "<number>";
   inherits: false;
   initial-value: 1;
 }
 
-/* Label stack hover fan (LabelGlyphStack). One progress number per joint between
-   two glyphs: it turns the glyphs after the joint around a pivot shared by the
-   whole stack — a hand of cards opening — and slides the cutout on the glyph
-   before it by the same amount, so the cutout stays on its neighbour's edge
-   through the stagger. Not inherited: each box takes its
-   parent's value explicitly, and every joint animates its own. */
 @property --label-fan {
   syntax: "<number>";
   inherits: false;
@@ -100,20 +83,12 @@
 @tailwind utilities;
 
 @layer components {
-  /* Options in selects, menus and pickers: 44px tall wherever a finger picks them. */
   @media (pointer: coarse) {
     .menu-option {
       min-height: 2.75rem;
     }
   }
 
-  /*
-   * The effect grid pairs rows into two columns, but only when the CONTAINER is
-   * wide enough. A viewport breakpoint gets this wrong on the board: a card sits
-   * in a narrow column inside a wide window, so `sm:` would happily give a 360px
-   * card two 145px columns and clip every value in it. Container queries ask the
-   * only question that matters — how much room does this card actually have.
-   */
   .effect-grid-host {
     container-type: inline-size;
   }
@@ -130,25 +105,6 @@
     }
   }
 
-  /*
-   * Action-affordance reveal model — see hooks/use-input-mode.tsx.
-   * Keyed on `<html data-input>` (the input the user is actively using), NOT on
-   * `@media (hover)`. A mouse on a touchscreen laptop is reported as `hover:none`
-   * by the browser, so the old `group-hover` reveal (which Tailwind wraps in
-   * `@media (hover: hover)`) never fired for it — actions became unreachable.
-   * Here a mouse always gets a hover/focus reveal; a finger gets the affordance
-   * persistently (.reveal-actions) or reaches actions via long-press
-   * (.reveal-actions-hover-only stays hidden for touch).
-   *
-   * Apply `.reveal-host` to the hoverable container (the row) and one of the
-   * reveal classes to the affordance cluster inside it.
-   */
-  /*
-   * Row action clusters: OPACITY-ONLY reveal — they stay clickable even while
-   * faded (matching the `opacity-0 group-hover:opacity-100` pattern they
-   * replace), so a click-without-hover (incl. Playwright) is never trapped.
-   * Persistent for touch; hover/focus reveal for mouse.
-   */
   .reveal-actions {
     opacity: 1;
   }
@@ -163,12 +119,6 @@
     opacity: 1;
   }
 
-  /*
-   * Floating overlays (e.g. the message hover toolbar): also gate
-   * pointer-events so the hidden overlay never blocks the content beneath it.
-   * Hidden for touch (long-press reaches these); revealed on hover for mouse
-   * and on focus/open for everyone.
-   */
   .reveal-actions-hover-only {
     opacity: 0;
     pointer-events: none;
@@ -184,11 +134,6 @@
     pointer-events: auto;
   }
 
-  /*
-   * Content sitting under a hover-revealed control (the sidebar label stack
-   * under Inbox Settle): fades out exactly when that control fades in, so the
-   * two never draw on top of each other.
-   */
   html[data-input="mouse"] .reveal-yield {
     transition: opacity 150ms ease;
   }
@@ -220,17 +165,11 @@
   .label-fan-joint {
     transition: --label-fan 180ms cubic-bezier(0.3, 0, 0.2, 1);
   }
-  /* Keyboard focus keeps the stack closed, so the focus ring stays clear of it. */
   html[data-input="mouse"] .label-fan:is(:hover, [data-state="open"]):not(:focus-visible),
   html[data-input="mouse"] .label-fan:is(:hover, [data-state="open"]):not(:focus-visible) .label-fan-joint {
     --label-fan: 1;
-    /* No overshoot: on a standard-density screen the settle shows as a one-pixel
-       snap back. Each joint opens 40ms after the one before it; the 30ms lead
-       keeps a pointer passing over from firing it. */
     transition: --label-fan 240ms cubic-bezier(0.2, 0, 0.4, 1) calc(30ms + var(--label-fan-order, 0) * 40ms);
   }
-  /* The app's own Reduce Motion class only shortens durations, which would
-     leave the stagger delays stepping the joints open one by one. */
   .reduced-motion .label-fan,
   .reduced-motion .label-fan-joint {
     transition: none !important;
@@ -258,9 +197,6 @@
     }
   }
 
-  /* The same target turned on its side, for a divider between stacked panes
-     (the aside's draft/conversation split). The rule above is axis-specific —
-     it grows a column handle sideways — so a row handle needs its own. */
   .resize-handle-touch-target-y::after {
     content: "";
     left: 0;
@@ -278,34 +214,11 @@
   }
 }
 
-/* Per-message hover wash (Slack-style row highlight) — GATED to mouse input via
-   the same `html[data-input]` model as the reveal-actions above, so a tap on
-   touch never sticks a hover background (we already carry enough awkward mobile
-   hover states). Unlayered on purpose: it must win over the row's own
-   `bg-card`/`bg-background` utility on hover, which a @layer rule wouldn't. It's
-   a background-COLOR change, so it composes UNDER the actor-accent gradient
-   (background-image) + inset stripe (box-shadow) — the persona/bot accent
-   survives the hover instead of washing flat. Applied by MessageItem (board /
-   conversation / label) and MessageEvent (stream timeline). */
 html[data-input="mouse"] .message-hover-wash:hover {
   background-color: hsl(var(--muted) / 0.8);
 }
 
-/*
- * Threa - Golden Thread Theme
- *
- * Design concept: Neutral, slightly warm canvas with amber/gold accents
- * inspired by Ariadne's thread. The gold appears sparingly as the
- * "guiding thread" through the interface.
- */
-
 @layer base {
-  /* The app is not zoomable: the shell is sized to the visual viewport, so a
-     pinched page crops every surface and pans in both axes. `pan-x pan-y`
-     drops pinch and double-tap zoom, which `manipulation` only half did.
-     Lock html/body scroll to prevent mobile browsers from scrolling
-     the page-level viewport when the keyboard is open (which lets the
-     message input slide past the top of the screen). */
   html,
   body {
     overflow: hidden;
@@ -317,68 +230,44 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 
   :root {
-    /* Native chrome (scrollbars, form controls, canvas) follows the theme class,
-       not the OS: a dark UI with a light native scrollbar is the bug this fixes. */
     color-scheme: light;
 
-    /* Base canvas - very subtle warm tint */
     --background: 40 20% 98%;
     --foreground: 30 10% 12%;
 
-    /* Cards/popovers - slightly elevated from background */
     --card: 40 15% 99%;
     --card-foreground: 30 10% 12%;
     --popover: 40 15% 99%;
     --popover-foreground: 30 10% 12%;
 
-    /* Primary - The Golden Thread
-     * This is your brand signature. Used for:
-     * - Primary buttons
-     * - Active states
-     * - Key interactive elements
-     * - The "thread" that guides users
-     */
     --primary: 38 65% 50%;
     --primary-foreground: 40 20% 98%;
 
-    /* Secondary - Warm neutral for less prominent actions */
     --secondary: 35 10% 92%;
     --secondary-foreground: 30 15% 25%;
 
-    /* Muted - Subdued backgrounds and text */
     --muted: 35 12% 93%;
     --muted-foreground: 30 8% 45%;
 
-    /* Accent - Lighter gold for hover states, highlights */
     --accent: 40 50% 94%;
     --accent-foreground: 35 60% 35%;
 
-    /* Destructive - Warm red that harmonizes with gold */
     --destructive: 8 70% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Borders and inputs - subtle warm gray */
     --border: 35 15% 88%;
     --input: 35 15% 88%;
 
-    /* Control - radios, checkboxes, switches and focus. Brand gold by default;
-     * high contrast swaps in a darker shade. */
     --control: 38 65% 50%;
     --control-foreground: 40 20% 98%;
     --ring: var(--control);
 
-    /* Muted text on settings cards, where 11-13px descriptions need more than 4.5:1 */
     --muted-foreground-strong: 30 8% 38%;
 
-    /* Radius - slightly rounded, not too playful */
     --radius: 0.5rem;
 
-    /* Horizontal inset of every timeline row and the composer within the reading
-       column (`px-timeline-gutter`). A surface with its own padding, like a board card,
-       overrides it so timeline rows rendered inside line up with its messages. */
     --timeline-gutter: 0.75rem;
 
-    /* Sidebar - Slightly darker than main canvas for visual hierarchy */
     --sidebar-background: 35 15% 96%;
     --sidebar-foreground: 30 10% 25%;
     --sidebar-primary: 38 65% 50%;
@@ -388,20 +277,14 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --sidebar-border: 35 12% 90%;
     --sidebar-ring: 38 65% 50%;
 
-    /* Chart colors - gold-adjacent palette */
     --chart-1: 38 65% 50%;
     --chart-2: 25 55% 45%;
     --chart-3: 45 50% 55%;
     --chart-4: 15 45% 50%;
     --chart-5: 50 35% 60%;
 
-    /* Activity indicator colors (used in sidebar color strip) */
     --activity-people: 200 60% 50%;
 
-    /* Conversation overlay palette — distinguishable hues that sit quietly on
-       the warm canvas and deliberately avoid the primary gold (38°) so the
-       overlay never competes with selection/highlight semantics. Raw HSL
-       channels; compose with alpha at usage sites: hsl(var(--conversation-1) / 0.1) */
     --conversation-1: 217 60% 47%;
     --conversation-2: 152 45% 36%;
     --conversation-3: 268 45% 56%;
@@ -411,9 +294,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 50% 58%;
     --conversation-8: 88 45% 34%;
 
-    /* Call stage — the near-black bed behind live video + the fullscreen stage.
-       Fixed dark in BOTH themes (a light backdrop behind a feed reads as broken),
-       so the same values are set under .dark below. */
     --call-stage: 30 15% 8%;
     --call-stage-2: 30 12% 13%;
     --call-stage-border: 30 10% 20%;
@@ -428,39 +308,29 @@ html[data-input="mouse"] .message-hover-wash:hover {
   .dark {
     color-scheme: dark;
 
-    /* Base canvas - deep charcoal with slight warmth */
     --background: 30 15% 8%;
     --foreground: 35 15% 92%;
 
-    /* Cards/popovers - slightly elevated */
     --card: 30 12% 11%;
     --card-foreground: 35 15% 92%;
     --popover: 30 12% 11%;
     --popover-foreground: 35 15% 92%;
 
-    /* Primary - Gold adjusted for dark mode
-     * Slightly desaturated to avoid glowing effect
-     */
     --primary: 40 55% 55%;
     --primary-foreground: 30 15% 8%;
 
-    /* Secondary */
     --secondary: 30 10% 18%;
     --secondary-foreground: 35 12% 85%;
 
-    /* Muted */
     --muted: 30 10% 15%;
     --muted-foreground: 35 10% 55%;
 
-    /* Accent - darker gold tint */
     --accent: 35 25% 18%;
     --accent-foreground: 40 45% 70%;
 
-    /* Destructive */
     --destructive: 5 65% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Borders and inputs */
     --border: 30 10% 20%;
     --input: 30 10% 20%;
 
@@ -469,7 +339,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --ring: var(--control);
     --muted-foreground-strong: 35 10% 64%;
 
-    /* Sidebar */
     --sidebar-background: 30 15% 6%;
     --sidebar-foreground: 35 12% 85%;
     --sidebar-primary: 40 55% 55%;
@@ -479,17 +348,14 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --sidebar-border: 30 10% 15%;
     --sidebar-ring: 40 55% 55%;
 
-    /* Chart colors - adjusted for dark */
     --chart-1: 40 55% 55%;
     --chart-2: 25 50% 50%;
     --chart-3: 48 45% 60%;
     --chart-4: 15 40% 55%;
     --chart-5: 50 30% 55%;
 
-    /* Activity indicator colors (used in sidebar color strip) */
     --activity-people: 200 60% 50%;
 
-    /* Conversation overlay palette — lifted lightness for dark canvas */
     --conversation-1: 217 65% 64%;
     --conversation-2: 152 40% 54%;
     --conversation-3: 268 50% 70%;
@@ -499,7 +365,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 60% 72%;
     --conversation-8: 88 40% 52%;
 
-    /* Call stage — same near-black as :root; theme-stable so video never flips light. */
     --call-stage: 30 15% 8%;
     --call-stage-2: 30 12% 13%;
     --call-stage-border: 30 10% 20%;
@@ -521,9 +386,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
       sans-serif;
   }
 
-  /* Classic (layout-taking) scrollbars paint a transparent track so they match
-     whichever pane holds them; a 2px groove runs under the thumb. Firefox has no
-     scrollbar pseudo-elements, so it gets the thumb on a transparent track only. */
   @media (pointer: fine) {
     ::-webkit-scrollbar {
       width: 12px;
@@ -557,11 +419,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
       }
     }
   }
-  /* Safe area padding for notched devices (iPhone X+).
-     Applied to main content rather than #root to avoid double-counting
-     with visualViewport height adjustments. */
 
-  /* Hide the mobile stream composer while an inline edit surface is mounted. */
   @media (max-width: 639px) {
     body[data-inline-edit-active] [data-message-composer-root] {
       display: none;
@@ -569,12 +427,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/*
- * Custom utility classes for the golden thread
- * Use sparingly for key UI moments
- */
 @layer utilities {
-  /* Subtle gold gradient for special surfaces */
   .thread-gradient {
     background: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(40 30% 95%) 100%);
   }
@@ -583,17 +436,14 @@ html[data-input="mouse"] .message-hover-wash:hover {
     background: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(35 20% 12%) 100%);
   }
 
-  /* Gold text for emphasis (use very sparingly) */
   .text-thread {
     color: hsl(var(--primary));
   }
 
-  /* Subtle gold border for "active" or "connected" states */
   .border-thread {
     border-color: hsl(var(--primary) / 0.3);
   }
 
-  /* Glow effect for key moments (notifications, @mentions) */
   .thread-glow {
     box-shadow: 0 0 20px hsl(var(--primary) / 0.15);
   }
@@ -602,7 +452,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     box-shadow: 0 0 20px hsl(var(--primary) / 0.1);
   }
 
-  /* Subtle glow effect for focused inputs */
   .input-glow-wrapper {
     position: relative;
   }
@@ -628,7 +477,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     opacity: 1;
   }
 
-  /* Activity indicator dot */
   .activity-dot {
     @apply w-2 h-2 rounded-full bg-primary;
   }
@@ -637,7 +485,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     @apply animate-activity-pulse;
   }
 
-  /* Search result highlight */
   .search-highlight mark {
     background: hsl(var(--primary) / 0.3);
     color: hsl(var(--foreground));
@@ -645,7 +492,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     border-radius: 2px;
   }
 
-  /* Inline attachment references in message content */
   .inline-ref {
     display: inline-flex;
     padding: 2px 6px;
@@ -655,8 +501,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     color: hsl(var(--primary));
   }
 
-  /* Chrome-less scroll surfaces (header chip/tab strips). `overflow-x` alone
-     also turns `overflow-y` into `auto`, so both bars need suppressing. */
   .scrollbar-none {
     scrollbar-width: none;
   }
@@ -665,7 +509,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     display: none;
   }
 
-  /* Thin scrollbar that sits inside padding rather than covering content */
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: hsl(var(--border)) transparent;
@@ -688,7 +531,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     background-color: hsl(var(--muted-foreground) / 0.4);
   }
 
-  /* Keyboard hint styling for quick switcher footer */
   .kbd-hint {
     display: inline-flex;
     align-items: center;
@@ -703,10 +545,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/*
- * Site marks beside external links. Editors draw them as a background image on the link's own text, and an image
- * cannot read currentColor, so each theme carries glyphs tinted with its --foreground and --muted-foreground values.
- */
 :root {
   --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(30 8%25 45%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
   --external-link-glyph-github: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(30 10%25 12%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4'/%3E%3Cpath d='M9 18c-4.51 2-5-2-7-2'/%3E%3C/svg%3E");
@@ -740,14 +578,12 @@ html[data-input="mouse"] .message-hover-wash:hover {
 }
 
 @layer components {
-  /* A posted message's mark: the glyph as a mask, so it takes the text colour of whatever holds it. */
   .external-link-mark {
     background-color: currentColor;
     -webkit-mask: var(--external-link-glyph) center / contain no-repeat;
     mask: var(--external-link-glyph) center / contain no-repeat;
   }
 
-  /* Forced colours repaint backgrounds with the page colour, which would erase the mark. */
   @media (forced-colors: active) {
     .external-link-mark {
       forced-color-adjust: none;
@@ -756,9 +592,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/*
- * Tiptap Editor Styles
- */
 .ProseMirror {
   @apply outline-none relative;
 }
@@ -768,7 +601,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   content: attr(data-placeholder);
 }
 
-/* A collaborator's caret; y-prosemirror sets the border and label colour inline. */
 .ProseMirror-yjs-cursor {
   position: relative;
   margin-left: -1px;
@@ -790,16 +622,12 @@ html[data-input="mouse"] .message-hover-wash:hover {
   user-select: none;
 }
 
-/* Live dictation hypothesis shown at the caret while speaking. Muted and
-   non-selectable so it reads as provisional and never participates in editing. */
 .dictation-preview-ghost {
   @apply text-muted-foreground/70 italic pointer-events-none select-none;
 }
 .dictation-preview-ghost::before {
   content: " ";
 }
-/* The freshly-arrived tail of the hypothesis fades in so growing partials read
-   as words materializing rather than the whole line repainting each update. */
 .dictation-preview-ghost__fresh {
   animation: dictation-ghost-fade 0.18s ease-out;
 }
@@ -817,10 +645,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/* One-shot gold-thread pulse on the viewer's own just-posted board card — a warm
-   ring ripples outward and fades in the primary (Ariadne golden-thread) color.
-   Outline, not box-shadow, so it never disturbs the card's rest shadow or shifts
-   layout (INV-21); outline follows the card's border-radius in modern browsers. */
 .board-post-flash {
   outline: 2px solid transparent;
   outline-offset: 0;
@@ -842,9 +666,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/* A link or pick to the pane already on show: a ring inside the pane's edge fades, so the tap reads as
-   registered without anything moving (INV-21). An outline, painted over the pane's content where an inset
-   shadow would sit under it. */
 .pane-flash {
   outline: 2px solid transparent;
   outline-offset: -2px;
@@ -858,10 +679,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     outline-color: hsl(var(--primary) / 0);
   }
 }
-/* Arrival (PopIn). The box grows from zero so its neighbours move aside while
-   its content fades in. Each animation starts --pop-in-elapsed in, so a
-   remounted box resumes instead of replaying. Only the keyframes carry the
-   start state: with the animations off the box sits at its final state. */
 .pop-in-grow {
   display: grid;
   animation: pop-in-grow 450ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -875,9 +692,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   animation: pop-in-fade 300ms ease-out backwards;
   animation-delay: calc(100ms - var(--pop-in-elapsed, 0ms));
 }
-/* The width twin, for an item joining a row. The outer box stays a flex item
-   around a flex box either way, so the item's shape doesn't change when the
-   growth ends. */
 .pop-in-x,
 .pop-in-x > * {
   display: flex;
@@ -912,7 +726,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     opacity: 0;
   }
 }
-/* Leaving: the arrival backwards, quicker, and no longer clickable. */
 .pop-out,
 .pop-in-x.pop-out-x {
   display: grid;
@@ -959,12 +772,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/* RollingNumber: the counter is as wide as its new text from the first frame, so
-   a shrinking count reflows once with the value, not again when the roll ends.
-   The old text sits over it, centred and free to overhang sideways, clipped only
-   top and bottom so each slides through the line edge. clip-path rather than
-   overflow, which would move an inline box's baseline. The old text is generated
-   content so it never joins the counter's textContent. */
 .rolling-number {
   display: inline-grid;
   position: relative;
@@ -1007,13 +814,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/* Board card hover: the card holds still and its border warms to the primary
-   (Ariadne thread) tint — a link-style highlight, no lift or float shadow, so
-   nothing moves or reflows (INV-21). Per-message hover is a separate row-level
-   wash (see MessageItem); the card only warms its border, so the two hover
-   levels never compete. A warmed border, not an inset left bar, so it doesn't
-   collide with the per-message actor accent already on the card's left. Gated to
-   a real hover pointer so a tap on touch can't stick the hover state. */
 @media (hover: hover) and (pointer: fine) {
   .board-card-hover {
     transition: border-color 200ms ease-out;
@@ -1026,12 +826,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   }
 }
 
-/* Springy scale-in for the overlay composer's desktop modal — a touch of
-   overshoot (cubic-bezier past 1) so the compose surface arrives with life
-   rather than a flat cut. Scoped to the composer via `desktopClassName`, not the
-   base DialogContent, so no other dialog changes. The keyframe carries the
-   centering translate so it lands exactly on the Tailwind `-translate-*` rest
-   transform with no jump. */
 .overlay-composer-content[data-state="open"] {
   animation: overlay-composer-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -1050,16 +844,10 @@ html[data-input="mouse"] .message-hover-wash:hover {
     animation: none;
   }
 }
-/* While a dictation preview occupies the line, suppress the empty-state
-   placeholder so it doesn't render on top of the ghost text. */
 .ProseMirror p.is-editor-empty:first-child:has(.dictation-preview-ghost)::before {
   content: "";
 }
 
-/* Just-landed polished dictation chunks: a subtle dotted underline so the user
-   can spot the still-swappable region and hover (or tap) it to see both the
-   raw and polished versions. The decoration drops once the user edits inside
-   the chunk or the post-session grace window elapses. */
 .dictation-chunk {
   text-decoration: underline dotted hsl(var(--primary) / 0.55);
   text-underline-offset: 3px;
@@ -1072,10 +860,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
   background-color: hsl(var(--primary) / 0.08);
 }
 
-/* Selection and copy on a pill are app-owned (NodeSelection plus the touch copy
-   chip). Blink resolves a native long press inside a contenteditable against its
-   own heuristics, not `user-select: all`, so inviting one costs the exact
-   selection the app already holds and hands the gesture to the OS mid-drag. */
 .ProseMirror
   :is(
     [data-type="mention"],
@@ -1148,16 +932,11 @@ html[data-input="mouse"]
   border-radius: 0.375rem;
   outline: 2px solid hsl(var(--primary));
   outline-offset: 1px;
-  /* Inset wash tints the pill's own type color rather than replacing it, so a
-     selected mention still reads as a mention; the halo carries the emphasis. */
   box-shadow:
     inset 0 0 0 100vmax hsl(var(--primary) / 0.16),
     0 0 0 4px hsl(var(--primary) / 0.22);
 }
 
-/* One selection, one colour. The engine paints the text but skips the pills
-   (they are `user-select: none`), so the pill decoration reproduces the same
-   wash at the same strength and the range reads as continuous. */
 .ProseMirror ::selection {
   background-color: hsl(var(--primary) / 0.32);
 }
@@ -1168,17 +947,10 @@ html[data-input="mouse"]
   box-shadow: inset 0 0 0 100vmax hsl(var(--primary) / 0.32);
 }
 
-/* A React node view's host span is what ProseMirror decorates and selects. Left
-   inline it takes the line box, shorter than the chip's padded box, so every
-   ring and wash drew off the chip's edges. Shrink-wrap it to the chip. */
 .ProseMirror .react-renderer:is(.node-attachmentReference, .node-memoEmbed, .node-giphyEmbed) {
   display: inline-flex;
 }
 
-/* An inline image never shares a line with text. The host turns inline so an
-   empty block beside the image can split the line. Split across lines, the
-   host has no single box, so the rings and washes it is decorated with move to
-   the wrapper, which stays shrink-wrapped to the image. */
 .ProseMirror .react-renderer.node-attachmentReference:is(.media-break-before, .media-break-after) {
   display: inline;
   box-shadow: none;
@@ -1195,8 +967,6 @@ html[data-input="mouse"]
   display: block;
 }
 
-/* "This one is already in your message, here." Ring + wash only, no metrics —
-   the highlight lands mid-sentence and must not reflow the line (INV-21). */
 .ProseMirror .composer-pill-highlighted,
 .ProseMirror .composer-pill-highlighted:is(.media-break-before, .media-break-after) > [data-node-view-wrapper] {
   border-radius: 0.375rem;
@@ -1219,9 +989,6 @@ html[data-input="mouse"]
   outline-offset: 2px;
 }
 
-/* Touch keeps the real caret in the document and mirrors its immediate context
-   in a compact loupe above the thumb. The overlay is fixed and pointer-less, so
-   it never shifts the composer or steals the active gesture (INV-21). */
 .composer-pill-touch-guide {
   position: fixed;
   z-index: 80;
@@ -1343,7 +1110,6 @@ html[data-input="mouse"]
   @apply line-through text-muted-foreground;
 }
 
-/* Not the link mark's class: that is the mark's default `class` attr, so it would enter stored content. */
 .ProseMirror a:has(.editor-link-icon) {
   text-decoration-line: none;
   text-underline-offset: 4px;
@@ -1353,10 +1119,6 @@ html[data-input="mouse"]
   text-decoration-line: underline;
 }
 
-/*
- * The editor's ExternalLinkIcon: padding on the link's first text span holds the icon as a background. Generated
- * content would draw it too, but Firefox stops the caret on generated content inside editable text.
- */
 .ProseMirror .editor-link-icon {
   padding-left: 1.28em;
   background-image: var(--external-link-glyph);
@@ -1365,13 +1127,11 @@ html[data-input="mouse"]
   background-repeat: no-repeat;
 }
 
-/* Another decoration inside the same text (a collaborator's selection) splits it into sibling spans that all carry the class. */
 .ProseMirror .editor-link-icon ~ .editor-link-icon {
   padding-left: 0;
   background-image: none;
 }
 
-/* Forced colours paint an opaque plate behind text, over the icon; drop the icon and its gap. */
 @media (forced-colors: active) {
   .ProseMirror .editor-link-icon {
     padding-left: 0;
@@ -1379,10 +1139,6 @@ html[data-input="mouse"]
   }
 }
 
-/*
- * A standard emoji's tile in the sprite sheets. `loadEmojiSheets` adds the `.emoji-sheet-N` rule that carries each
- * sheet's image and size, and the cell and gutter on the root.
- */
 .emoji-sprite {
   display: inline-block;
   width: 1.2em;
@@ -1402,14 +1158,6 @@ html[data-input="mouse"]
   }
 }
 
-/*
- * The editor's standard emoji: the character stays in the text, hidden by its fill colour (not `color`, which the
- * caret beside it follows), with its tile as the background at the 1.2em a sent message draws, resting on the text
- * bottom as the sent sprite does. The background paints only inside the character's box, so padding widens it to at
- * least 1.2em for any device emoji font advancing 1em or more, and a character a text font draws narrower is spaced
- * out to 1em by `--emoji-spacing`; vertical padding on an inline box never changes line height. A link's first text
- * already carries its icon as the background, so an emoji there keeps its character.
- */
 .ProseMirror .editor-emoji:not(.editor-link-icon) {
   --emoji-w: calc(var(--emoji-columns) * var(--emoji-cell) * 1.2em);
   --emoji-h: calc(var(--emoji-rows) * var(--emoji-cell) * 1.2em);
@@ -1422,7 +1170,6 @@ html[data-input="mouse"]
       50% - ((var(--emoji-column) * var(--emoji-cell) + var(--emoji-gutter)) * 1.2em + 0.6em - var(--emoji-w) / 2)
     )
     calc(100% - ((var(--emoji-row) * var(--emoji-cell) + var(--emoji-gutter)) * 1.2em + 1.2em - var(--emoji-h)));
-  /* The box follows the device font's advance and can be wider than the tile; the mask keeps its neighbours out. */
   -webkit-mask: linear-gradient(#000 0 0) center bottom / 1.2em 1.2em no-repeat;
   mask: linear-gradient(#000 0 0) center bottom / 1.2em 1.2em no-repeat;
 }
@@ -1505,11 +1252,6 @@ html[data-input="mouse"]
   @apply my-4 border-border;
 }
 
-/* GFM tables — composer styling mirrors how the timeline renders the same
- * markdown so the user gets WYSIWYG parity. The `tableWrapper` div is emitted
- * by @tiptap/extension-table with `renderWrapper: true`, and gives us a
- * scrolling container so wide tables don't push the composer past the viewport
- * on narrow chat columns / mobile. */
 .ProseMirror .tableWrapper {
   @apply my-2 w-full overflow-x-auto;
 }
@@ -1536,13 +1278,10 @@ html[data-input="mouse"]
   margin: 0;
 }
 
-/* ProseMirror's selectedCell decoration: highlight cells in the current
- * selection so users can see which row/column a command will affect. */
 .ProseMirror table .selectedCell {
   @apply bg-primary/[0.12];
 }
 
-/* Gapcursor base: collapse to zero space in the document flow */
 .ProseMirror .ProseMirror-gapcursor {
   pointer-events: none;
   position: relative;
@@ -1557,7 +1296,6 @@ html[data-input="mouse"]
   content: "";
   display: block;
   position: absolute;
-  /* Override prosemirror-gapcursor defaults */
   border-top: none !important;
   width: 1px !important;
   left: 0;
@@ -1567,13 +1305,11 @@ html[data-input="mouse"]
   animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
 }
 
-/* Before a quote: position cursor on the left, vertically centered in the quote */
 .ProseMirror .ProseMirror-gapcursor.before-quote::after {
   top: calc(var(--quote-top) + (var(--quote-height) - var(--quote-caret-height, 1.5rem)) / 2);
   left: 0;
 }
 
-/* After a quote: position cursor on the right, vertically centered in the quote */
 .ProseMirror .ProseMirror-gapcursor.after-quote::after {
   top: calc(var(--quote-top) + (var(--quote-height) - var(--quote-caret-height, 1.5rem)) / 2);
   left: auto;
@@ -1590,16 +1326,6 @@ html[data-input="mouse"]
   }
 }
 
-/*
- * Shiki syntax highlighting - dual theme support
- *
- * Shiki's dual-theme mode (used in code-block.tsx with `themes: { light, dark }`)
- * outputs inline styles using CSS custom properties: --shiki-light, --shiki-dark, etc.
- * These selectors switch between the light/dark values based on the current theme.
- *
- * The theme names in code-block.tsx ("github-light", "github-dark") determine the
- * color values, while these CSS rules determine which set of values to apply.
- */
 .shiki,
 .shiki span {
   color: var(--shiki-light);
@@ -1610,21 +1336,11 @@ html[data-input="mouse"]
   color: var(--shiki-dark);
 }
 
-/*
- * KaTeX math. Two producers, one appearance: `rehype-katex` inside
- * .markdown-content (a posted message) and the composer's math node. The rules
- * cover both rather than being copied per surface, so size, scroll containment
- * and the error color cannot drift apart.
- */
-
-/* KaTeX sizes math at 1.21em, which reads as a heading next to chat text. */
 .markdown-content .katex,
 .math-node .katex {
   font-size: 1.05em;
 }
 
-/* A long equation scrolls inside its own box instead of widening the message
-   column — the same containment code blocks get. */
 .markdown-content .katex-display,
 .math-node .katex-display {
   display: block;
@@ -1633,9 +1349,6 @@ html[data-input="mouse"]
   padding: 0.25rem 0;
 }
 
-/* rehype-katex writes the error color as an inline style, so beating it needs
-   !important. Unparseable TeX stays visible and hoverable (the title carries
-   KaTeX's message) rather than silently rendering as prose. */
 .markdown-content .katex-error,
 .math-node .katex-error {
   color: hsl(var(--destructive)) !important;
@@ -1643,8 +1356,6 @@ html[data-input="mouse"]
   font-size: 0.9em;
 }
 
-/* The composer's equation node. Inline by default because `$…$` sits in a
-   sentence; `$$…$$` takes the line it would be centered on when sent. */
 .math-node {
   display: inline-block;
   vertical-align: baseline;
@@ -1654,24 +1365,18 @@ html[data-input="mouse"]
   display: block;
 }
 
-/* Tapping the equation is how it is edited, so it reads as a target. */
 .math-node .math-drawn {
   cursor: pointer;
   border-radius: 0.25rem;
   padding: 0 0.125rem;
 }
 
-/* Touch keeps `:hover` on the last thing tapped, which would leave a finished
-   equation sitting in a gray box. */
 @media (hover: hover) {
   .math-node .math-drawn:hover {
     background-color: hsl(var(--muted));
   }
 }
 
-/* Selected rather than open: the class goes on TipTap's renderer wrapper, not
-   on the node view's own element, and an equation that can be replaced by the
-   next keystroke has to look selected — the way a selected mention does. */
 .node-math.ProseMirror-selectednode {
   border-radius: 0.375rem;
   outline: 2px solid hsl(var(--primary));
@@ -1679,28 +1384,21 @@ html[data-input="mouse"]
   box-shadow: 0 0 0 4px hsl(var(--primary) / 0.22);
 }
 
-/* An open equation is selected too, and the field is its own focus state. */
 .node-math.ProseMirror-selectednode:has(.math-node-editing) {
   outline: none;
   box-shadow: none;
 }
 
-/* A display equation is centered on its own line when sent; in the composer
-   KaTeX's 1em margins on top of that read as a hole in the message. */
 .math-node .katex-display {
   margin: 0.25rem 0;
 }
 
-/* Open, the equation is the code it is written in, so it takes that footprint:
-   inline code inside a sentence, a code block on its own line. */
 .math-card {
   @apply bg-muted rounded;
   display: inline-block;
-  /* A textarea's baseline is its bottom edge, which drops it below the line. */
   vertical-align: middle;
   margin: 0 0.125rem;
   max-width: 100%;
-  /* Inset, so the editor's own overflow clipping cannot shave the sides off. */
   box-shadow: inset 0 0 0 1.5px hsl(var(--primary) / 0.5);
 }
 
@@ -1714,7 +1412,6 @@ html[data-input="mouse"]
   border: 0;
   padding: 0.125rem 0.375rem;
   resize: none;
-  /* The width is set in `ch` from the TeX itself, so the box is the text. */
   box-sizing: content-box;
   max-width: 100%;
   white-space: pre;
@@ -1752,15 +1449,11 @@ html[data-input="mouse"]
   justify-content: center;
 }
 
-/* The drawn equation is an inline span; around KaTeX's block it would split
-   into empty line boxes above and below. */
 .math-node-display .math-drawn,
 .math-preview-drawn .katex-display {
   display: block;
 }
 
-/* The equation as it will be sent, floating over the field rather than beside
-   it: the message does not reflow while the TeX is half-written. */
 .math-preview {
   display: flex;
   align-items: center;
@@ -1797,13 +1490,11 @@ html[data-input="mouse"]
   font-size: 0.8em;
 }
 
-/* Waiting for TeX, the preview holds its shape with the mark of what goes in it. */
 .math-preview-drawn:empty::before {
   content: "Σ";
   color: hsl(var(--muted-foreground) / 0.5);
 }
 
-/* Inline or display, without a Shift key. */
 .math-display-toggle {
   flex: none;
   height: 1.75rem;
@@ -1838,11 +1529,6 @@ html[data-input="mouse"]
   opacity: 0.6;
 }
 
-/*
- * Accessibility - User Preference Styles
- */
-
-/* Reduced Motion - disable animations for users who prefer reduced motion */
 .reduced-motion *,
 .reduced-motion *::before,
 .reduced-motion *::after {
@@ -1852,7 +1538,6 @@ html[data-input="mouse"]
   scroll-behavior: auto !important;
 }
 
-/* High contrast: secondary text at 7:1 or more, plus stronger borders, inputs, controls and focus rings */
 .high-contrast {
   --muted-foreground: 30 10% 26%;
   --muted-foreground-strong: 30 10% 26%;
@@ -1873,11 +1558,6 @@ html[data-input="mouse"]
   --ring: 0 0% 100%;
 }
 
-/* Translucent text utilities (text-foreground/70) bypass the tokens above, so
-   high contrast makes them solid; decorative drawings (aria-hidden) keep theirs.
-   Only unprefixed tokens match (placeholder:/group-hover: keep their own scope),
-   /0 stays invisible, and the selector weighs one class so it beats the base
-   utility by source order while hover/group-hover/state variants still win. */
 :where(.high-contrast)
   :is([class^="text-foreground/"], [class*=" text-foreground/"]):where(
     :not([aria-hidden="true"], [aria-hidden="true"] *, [class~="text-foreground/0"])
@@ -1892,7 +1572,6 @@ html[data-input="mouse"]
   color: hsl(var(--muted-foreground));
 }
 
-/* Font Sizes */
 [data-font-size="small"] {
   font-size: 14px;
 }
@@ -1905,7 +1584,6 @@ html[data-input="mouse"]
   font-size: 18px;
 }
 
-/* Font Families */
 [data-font-family="system"],
 [data-font-family="system"] body {
   font-family:
@@ -1927,9 +1605,6 @@ html[data-input="mouse"]
   font-family: "OpenDyslexic", system-ui, sans-serif;
 }
 
-/* In-stream search highlighting via CSS Custom Highlight API.
-   Wrapped in @supports so browsers that don't recognize ::highlight()
-   skip these rules cleanly instead of potentially stalling the parser. */
 @supports selector(::highlight(test)) {
   ::highlight(stream-search) {
     background-color: rgba(250, 204, 21, 0.35);
@@ -1942,14 +1617,6 @@ html[data-input="mouse"]
   }
 }
 
-/*
- * Message Display — Compact mode
- *
- * Comfortable (the default) sets py-3, gap-3, and a 32px avatar in
- * MessageLayout. Compact tightens further: sub-row padding, a 24px avatar,
- * and a narrower avatar-to-content gap so runs of short messages feel like
- * a chat transcript rather than a card list.
- */
 [data-message-display="compact"] .message-item {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
@@ -1962,9 +1629,6 @@ html[data-input="mouse"]
   border-radius: 0.375rem;
 }
 
-/* The continuation gutter must reserve the same width as the compact avatar so
-   grouped follow-up messages align under the head's content instead of 8px to
-   its right. Width only — the spacer keeps its h-5 hover-timestamp box. */
 [data-message-display="compact"] .message-avatar-spacer {
   width: 1.5rem;
 }
@@ -1973,11 +1637,6 @@ html[data-input="mouse"]
   gap: 0.5rem;
 }
 
-/*
- * WorkOS Widget containment — Radix Themes global CSS sets variables on
- * :is(.dark, .dark-theme) which matches Threa's .dark class. These overrides
- * keep the widget's internal theme scoped without bleeding into the parent.
- */
 .api-keys-widget-container .radix-themes[data-is-root-theme="true"] {
   background-color: transparent;
   min-height: auto !important;
@@ -1990,12 +1649,6 @@ html[data-input="mouse"]
   outline: none;
 }
 
-/* NOTE: This intentionally raises z-index for ALL Radix Popper portals app-wide,
-   not just the WorkOS widget. Required because WorkOS widget portals render at
-   body level without a widget-specific attribute to scope against. This is benign
-   because Shadcn poppers inside dialogs already need to stack above the z-50
-   overlay — z-60 gives them that. Only problematic if a popper should appear
-   BELOW a dialog overlay, which doesn't exist in Threa's UI. */
 body > [data-radix-popper-content-wrapper] {
   z-index: 60 !important;
 }
@@ -2004,16 +1657,10 @@ body > .rt-AlertDialogOverlay {
   z-index: 60;
 }
 
-/* Sonner renders in the app tree, so a Radix modal's `pointer-events: none` on
-   <body> reaches the toaster and makes every toast action dead while a dialog
-   or drawer is open — the "A new version is available" Reload button most
-   visibly. Toasts sit above every overlay (z-index 999999999); they stay
-   tappable there too. */
 [data-sonner-toaster] {
   pointer-events: auto;
 }
 
-/* A pane's title mutes while another pane is the one being worked in, as a tab row's underline does. */
 [data-pane-drag-handle][data-pane-idle],
 [data-pane-drag-handle][data-pane-idle] .text-foreground {
   color: hsl(var(--muted-foreground));

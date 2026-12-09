@@ -206,7 +206,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
     )
   }
 
-  /** Hold the modifier past the reveal delay, then read the numbered rows in order. */
   function numberedStreamIds(): string[] {
     fireEvent.keyDown(document, { key: "Control", ctrlKey: true })
     act(() => {
@@ -225,7 +224,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
     const streams = ["stream_a", "stream_b", "stream_c"].map(makeStream)
     renderSections([customSection("sec_1", streams)], { unread: (id) => (id === "stream_c" ? 2 : 0) })
 
-    // sectionVisibleItems never reorders — an unread stream mid-list stays put.
     expect(numberedStreamIds()).toEqual(["stream_a", "stream_b", "stream_c"])
   })
 
@@ -369,7 +367,6 @@ describe("SidebarStreamList — section view options", () => {
     )
   }
 
-  // Radix opens a dropdown on pointerdown, not click.
   function openViewMenu(name: string) {
     fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0 })
   }

@@ -22,11 +22,7 @@ const JOIN_FAILURE_REASON = Symbol("joinFailureReason")
 type JoinFailureReason = "abort" | "timeout" | "disconnect"
 type JoinFailure = Error & { [JOIN_FAILURE_REASON]?: JoinFailureReason }
 const pendingJoinsBySocket = new WeakMap<Socket, Map<string, Promise<void>>>()
-// A reconnect rejoins every subscribed room at once; joins that start within
-// this window of the previous settle belong to the same wave.
 const JOIN_WAVE_SETTLE_MS = 1000
-// Below the 5s join timeout, which the request threshold (SLOW_REQUEST_MS)
-// equals, so a slow ack can still arrive and be recorded.
 export const SLOW_JOIN_ACK_MS = 1000
 
 interface JoinWave {
@@ -46,8 +42,6 @@ const joinWavesBySocket = new WeakMap<Socket, JoinWave>()
 function enterJoinWave(socket: Socket): JoinWave {
   const context = getSocketDiagnosticContext(socket)
   let wave = joinWavesBySocket.get(socket)
-  // A reconnect gives the socket a new context; its joins start a new wave
-  // while the previous one still settles on its own.
   if (
     !wave ||
     wave.context?.connectionId !== context?.connectionId ||
@@ -90,7 +84,6 @@ function recordJoinWave(wave: JoinWave): void {
   if (count === 0) return
   const sorted = [...wave.ackMs].sort((a, b) => a - b)
   const percentile = (q: number) => (sorted.length ? sorted[Math.ceil(q * sorted.length) - 1] : undefined)
-  // elapsedMs spans the first join to this row, including the settle window.
   wave.observation.record("room_join_wave", {
     count,
     failed: wave.failed,
@@ -169,7 +162,6 @@ function waitForConnection(
     socket.on("connect_error", handleConnectError)
     signal?.addEventListener("abort", handleAbort, { once: true })
 
-    // Handle race where socket connected between initial check and listener registration.
     if (socket.connected) {
       cleanup()
       resolve()
@@ -267,8 +259,6 @@ export async function joinRoomWithAck(socket: Socket, room: string, options?: Jo
   if (existingJoin) {
     debugBootstrap("Reusing in-flight join promise", { room })
     if (!signal) return existingJoin
-    // Race the shared promise against the abort signal so this caller can bail out
-    // without cancelling the join for other callers sharing the dedup promise.
     return raceAbortSignal(existingJoin, signal, room)
   }
 
@@ -287,14 +277,11 @@ export async function joinRoomWithAck(socket: Socket, room: string, options?: Jo
       const emittedAt = performance.now()
       await emitJoinWithAck(socket, room, timeoutMs)
       const ackMs = Math.round(performance.now() - emittedAt)
-      // Fast acks are evidence only in aggregate; the wave summary carries them.
       if (ackMs >= SLOW_JOIN_ACK_MS) observation.record("room_join_ack")
       leaveJoinWave(socket, wave, { ackMs })
     } catch (error) {
       const failureReason = joinFailureReason(error)
       if (failureReason === "disconnect") {
-        // The socket_disconnect row already explains it; one row per room
-        // would bring a flapping connection back to per-join volume.
         leaveJoinWave(socket, wave, "interrupted")
         throw error
       }
@@ -306,8 +293,6 @@ export async function joinRoomWithAck(socket: Socket, room: string, options?: Jo
     }
   })()
 
-  // Cancellable joins skip the dedup map — aborting a shared promise would reject
-  // for non-cancellable callers that deduped onto it.
   if (signal) {
     return joinPromise
   }
@@ -321,10 +306,6 @@ export async function joinRoomWithAck(socket: Socket, room: string, options?: Jo
   }
 }
 
-/**
- * Await join, log and swallow failures. For queryFn where the bootstrap fetch
- * should proceed even if the room subscription fails.
- */
 export async function joinRoomBestEffort(socket: Socket, room: string, context: string): Promise<void> {
   try {
     await joinRoomWithAck(socket, room)
@@ -333,10 +314,6 @@ export async function joinRoomBestEffort(socket: Socket, room: string, context: 
   }
 }
 
-/**
- * Fire-and-forget join with abort signal. For useEffect where cleanup should
- * cancel any pending join. Non-abort errors are logged.
- */
 export function joinRoomFireAndForget(socket: Socket, room: string, signal: AbortSignal, context: string): void {
   void joinRoomWithAck(socket, room, { signal }).catch((error) => {
     if (signal.aborted) return

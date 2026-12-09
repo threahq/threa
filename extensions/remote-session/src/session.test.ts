@@ -53,7 +53,6 @@ const RUNTIME: RuntimeDescriptor = {
   shutdownErrorMessage: "Test runtime shut down",
 }
 
-/** A ThreaClient stub that records the calls the send/timeout paths make. */
 function makeFakeClient() {
   const calls = {
     sendMessage: [] as Array<{ streamId: string; body: Record<string, unknown> }>,
@@ -167,7 +166,6 @@ function makeSession(
   })
 }
 
-/** Seed an in-flight turn through the production registration path. */
 function seedInflight(session: RemoteSession, invocation: ClaimedInvocation, sentCount = 0): void {
   const route = (session as any).registerTurn(invocation)
   route.sentCount = sentCount
@@ -272,7 +270,6 @@ describe("formatInvocationContent", () => {
     expect(content).toContain("Now do Y")
     expect(content).toContain("Earlier in this scratchpad")
     expect(content).toContain("- Alice: did X")
-    // the source message must not be duplicated into the history block
     expect(content.match(/Now do Y/g)?.length).toBe(1)
   })
 })
@@ -288,7 +285,6 @@ describe("RemoteSession.sendInterim", () => {
     const res = await session.sendInterim(invocation.id, "halfway there")
 
     expect(res).toEqual({ ok: true, message: "sent" })
-    // Invocation-bound, not stream-addressed: the claim decides where it lands.
     expect(calls.sendMessage).toEqual([])
     expect(calls.invocationMessage).toEqual([
       {
@@ -302,7 +298,6 @@ describe("RemoteSession.sendInterim", () => {
         },
       },
     ])
-    // The turn is not completed, and the send is counted toward the idle-timeout policy.
     expect(calls.complete).toEqual([])
     expect(
       (session as unknown as { inflight: Map<string, { sentCount: number }> }).inflight.get("binv_send")?.sentCount
@@ -335,8 +330,6 @@ describe("RemoteSession.sendInterim", () => {
     }
   })
 
-  // The idle timeout is queued like any other post: it cannot cut in front of a
-  // send already on the wire, and a send behind it lands as a follow-up.
   test("a send queued behind the idle timeout's completion posts as a follow-up", async () => {
     const { client, calls } = makeFakeClient()
     const { transport } = makeFakeTransport()
@@ -361,8 +354,6 @@ describe("RemoteSession.sendInterim", () => {
     expect(res.ok).toBe(true)
     expect(res.message).toContain("follow-up")
     expect(calls.invocationMessage[0]?.id).toBe("binv_race")
-    // A second send is a new message even when its text matches the first: the
-    // route must not retain a successful post as a retryable pending body.
     await session.sendInterim("binv_race", "progress")
     expect(calls.invocationMessage.map((call) => call.body.clientMessageId)).toEqual([
       "remote-send-binv_race-1",
@@ -459,7 +450,6 @@ describe("RemoteSession empty output", () => {
 })
 
 describe("RemoteSession late delivery after completion", () => {
-  /** Close a turn the way a normal reply does, so the session remembers its route. */
   async function replyAndClose(session: RemoteSession, invocation: ClaimedInvocation, text = "Done.") {
     seedInflight(session, invocation)
     return session.reply(invocation.id, text)
@@ -553,12 +543,8 @@ describe("RemoteSession concurrent posts on one turn", () => {
   })
 })
 
-/** Resolve on the next macrotask, so a queued route task has actually started. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-// Completion is a state, not a gap. While it is on the wire the turn stays
-// addressable, so nothing that arrives meanwhile can be told the id is unknown —
-// and nothing may record it as completed unless the server said so.
 describe("RemoteSession completion is a closing state", () => {
   test("a send during a blocked completion posts through the turn's route, never unknown-id", async () => {
     const { client, calls } = makeFakeClient()
@@ -907,10 +893,8 @@ describe("RemoteSession session-archived handling (grace window)", () => {
 
     expect(presence.at(-1)?.status).toBe("offline")
     expect(failed).toEqual(["binv_running"])
-    // The wind-down is deferred: an unarchive within the grace window reattaches instead.
     expect(archived).toEqual([])
     expect(asInternal(session).archive.detached).toBe(true)
-    // Detached: no claims while the scratchpad is archived, and the poll probes at the reattach cadence.
     expect(await asInternal(session).claimDrain()).toBe(false)
     expect(asInternal(session).nextPollDelay(false)).toBe(15_000)
     await session.shutdown()
@@ -941,14 +925,10 @@ describe("RemoteSession session-archived handling (grace window)", () => {
       onArchived: (payload) => void archived.push(payload),
     })
 
-    // No bot:session_restored ever arrives; the probe (grace/4 = 100ms) must
-    // find the server-side revived link before the grace (400ms) expires.
     await asInternal(session).handleSessionArchived({ runtimeSessionId: "rts-test", rootStreamId: "stream_root" })
     await new Promise((resolve) => setTimeout(resolve, 250))
 
     expect(created.length).toBeGreaterThanOrEqual(1)
-    // The probe WAITS on the archived scratchpad (grace-window reattach) — it
-    // must never ask the server to replace it with a fresh one.
     expect((created[0] as Record<string, unknown>).ifArchived).toBe("wait")
     expect(asInternal(session).archive.detached).toBe(false)
     expect(asInternal(session).link).toMatchObject({ rootStreamId: "stream_root" })
@@ -956,7 +936,6 @@ describe("RemoteSession session-archived handling (grace window)", () => {
     await session.shutdown()
   })
 
-  /** Links the session to `stream_root` the way start() does, so the backstop has something to probe. */
   async function withLink(session: RemoteSession): Promise<void> {
     await (session as unknown as { ensureLink: () => Promise<void> }).ensureLink()
   }
@@ -1046,8 +1025,6 @@ describe("RemoteSession session-archived handling (grace window)", () => {
     let links = 0
     const client = linkingClient({
       getStreamArchivedAt: async () => "2026-07-20T10:00:00.000Z",
-      // The initial link, then the reattach probes the detach schedules — which
-      // keep failing because the scratchpad is still archived.
       createSession: async () => {
         if (links++ > 0) throw new ThreaApiError("scratchpad is archived", 409, "SCRATCHPAD_ARCHIVED")
         return {
@@ -1069,13 +1046,10 @@ describe("RemoteSession session-archived handling (grace window)", () => {
     })
     await withLink(session)
 
-    // bot:session_archived never arrived — only the probe knows.
     await asInternal(session).probeArchiveBackstop()
 
     expect(asInternal(session).archive.detached).toBe(true)
     expect(presence.at(-1)?.status).toBe("offline")
-    // Still archived when the grace expires (the reattach probe re-links, but
-    // handleSessionRestored never fires), so the connector wind-down runs.
     await new Promise((resolve) => setTimeout(resolve, 450))
     expect(archived).toEqual([{ rootStreamId: "stream_root" }])
     await session.shutdown()
@@ -1100,8 +1074,6 @@ describe("RemoteSession session-archived handling (grace window)", () => {
 
     await (session as unknown as { ensureLink: () => Promise<void> }).ensureLink()
 
-    // No archivePending at cold start: a deterministic identity pointing at a
-    // scratchpad the user archived must mint a fresh one, not wedge on 409s.
     expect(created).toHaveLength(1)
     expect((created[0] as Record<string, unknown>).ifArchived).toBe("replace")
     await session.shutdown()
@@ -1136,8 +1108,6 @@ describe("RemoteSession session-archived handling (grace window)", () => {
     await asInternal(session).handleSessionArchived({ runtimeSessionId: "rts-test", rootStreamId: "stream_root" })
     await asInternal(session).handleSessionRestored({ runtimeSessionId: "rts-test", rootStreamId: "stream_root" })
 
-    // Reattached: session-create re-issued (the server revives the same link),
-    // presence back to available, wind-down cancelled, claims live again.
     expect(created).toHaveLength(1)
     expect(asInternal(session).archive.detached).toBe(false)
     expect(asInternal(session).link).toMatchObject({ rootStreamId: "stream_root" })
@@ -1439,10 +1409,6 @@ const renderedReaction = (id: string) =>
   ].join("\n")
 const steerOk = () => true
 
-/**
- * A session over a fake server queue that honours capabilities, stream scope
- * and exclusion (session control bypasses exclusion, as on the server).
- */
 function makeQueuedSession(
   queue: ClaimedInvocation[],
   options: {
@@ -1836,11 +1802,9 @@ describe("no-socket poll backoff", () => {
     for (let i = 0; i < 10; i++) session.nextPollDelay(false)
     expect(session.nextPollDelay(false)).toBe(120_000)
 
-    // Claimed work while socketless → back to the fast cadence.
     expect(session.nextPollDelay(true)).toBe(3000)
     expect(session.nextPollDelay(false)).toBe(3000)
 
-    // Socket up → slow backstop, and the backoff restarts fresh on the next outage.
     for (let i = 0; i < 5; i++) session.nextPollDelay(false)
     ;(transport as unknown as { socketConnected: boolean }).socketConnected = true
     expect(session.nextPollDelay(false)).toBe(15 * 60 * 1000)
@@ -1863,9 +1827,6 @@ describe("folding queued messages into one turn", () => {
         claims.push(body)
         const scope = body.responseStreamId
         const caps = (body.supportedCapabilities ?? []) as string[]
-        // The server-side predicates, modelled: a claim only returns work whose
-        // required capability was offered, and a scoped claim only returns an
-        // invocation answering into that stream.
         const index = queue.findIndex(
           (item) => caps.includes(item.requiredCapability) && (!scope || item.responseStreamId === scope)
         )
@@ -1899,8 +1860,6 @@ describe("folding queued messages into one turn", () => {
   }
 
   test("N messages queued behind one become a single turn that sees all of them", async () => {
-    // The lag this fixes: each queued message used to become its own turn, so
-    // the reply to the first arrived after the user had sent three more.
     const { session, delivered, completed, observations } = makeFoldSession([
       makeInvocation({ id: "binv_1", promptMarkdown: "first" }),
       makeInvocation({ id: "binv_2", promptMarkdown: "second" }),
@@ -1955,8 +1914,6 @@ describe("folding queued messages into one turn", () => {
     expect(delivered[0]?.content).toContain("first")
     expect(delivered[0]?.content).toContain("second")
     expect(delivered[0]?.content).not.toContain("/stop")
-    // The point of not folding it: it has to actually stop the turn the fold
-    // just started. Asserting only on the prompt text proved nothing.
     expect(interrupts).toHaveLength(1)
     expect(completed.map((item) => item.id).sort()).toEqual(["binv_1", "binv_2", "binv_stop"])
     await session.shutdown()
@@ -2132,9 +2089,6 @@ describe("invocation source controls", () => {
 
       expect(await replying).toEqual({ ok: false, message: "Request binv_reply_race is closed; its source changed." })
       expect(calls.complete).toEqual([])
-      // Keep observing until PR3 has sent restartRequiredRevision and delivers
-      // the backend's authoritative cancellation; unregistering here would
-      // abort that handshake.
       expect(observed.unregistered).toBe(false)
       await observed.cancel()
     } finally {
@@ -2179,7 +2133,6 @@ describe("RemoteSession decisions", () => {
     }
   }
 
-  /** A session whose client records decision calls; the socket push is delivered through the transport callback. */
   function decisionSession(
     overrides: {
       requestDecision?: (streamId: string, body: CreateDecisionRequestBody) => Promise<DecisionRequest>
@@ -2244,12 +2197,10 @@ describe("RemoteSession decisions", () => {
     ...overrides,
   })
 
-  /** The sealed path awaits real WebCrypto, so the card lands a few ticks after the call. */
   async function waitForRequest(calls: { request: unknown[] }): Promise<void> {
     for (let i = 0; i < 100 && calls.request.length === 0; i += 1) await new Promise((r) => setTimeout(r, 1))
   }
 
-  /** Enough of a `TurnRoute` for a decision to find its sealing state and keep the turn alive. */
   function fakeRoute(responseStreamId: string, sealing: unknown) {
     return {
       state: "open",
@@ -2285,8 +2236,6 @@ describe("RemoteSession decisions", () => {
         makeDecision({ id: body.decisionId!, streamId: "stream_thread", title: "\u200b" }),
     })
     internals.botId = "bot_1"
-    // The card is posted on a thread whose key hangs off stream_root, so the
-    // question's AAD must name the thread and the wrap still name the root.
     internals.inflight.set("binv_sealed", fakeRoute("stream_thread", sealing))
 
     const pending = session.requestDecision({ ...input, streamId: "stream_thread" })
@@ -2378,7 +2327,6 @@ describe("RemoteSession decisions", () => {
     expect(pendingCount()).toBe(1)
 
     push(resolvedPush())
-    // A second push for the settled decision is a no-op (the entry is gone).
     push(resolvedPush({ optionId: "deny" }))
 
     const outcome = await pending
@@ -2585,9 +2533,6 @@ describe("RemoteSession sealed keyring", () => {
       await (session as any).keyGrantedStreams(["stream_a", "stream_b"])
       await (session as any).keyRevokedStream("stream_a")
 
-      // Presence is where the server learns which keys are live, and an
-      // advertised keyring REPLACES the stored one — so the revoke has to reach
-      // it, or the owner keeps wrapping new generations to a key that is gone.
       const advertised = presence.map((body) =>
         ((body.e2eKeys as Array<{ streamId?: string }> | undefined) ?? []).map((key) => key.streamId)
       )
@@ -2652,7 +2597,6 @@ describe("RemoteSession sealed keyring", () => {
 })
 
 describe("session-control options", () => {
-  /** A session `start()` can drive end to end: file keys, a bot principal and a link the server grants. */
   function makeStartableSession(sessionControl: SessionControlActuator, linkGate?: Promise<void>) {
     const keyDir = mkdtempSync(join(tmpdir(), "session-control-options-"))
     const client = {

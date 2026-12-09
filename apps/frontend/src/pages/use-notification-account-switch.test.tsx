@@ -37,7 +37,6 @@ beforeEach(() => {
   mockActiveId = "workos_A"
   switchAccountMock.mockClear().mockResolvedValue(undefined)
   loginMock.mockReset()
-  // Drain any intent a prior test stashed but did not consume.
   takeNotificationIntent(WS)
   installSpies()
 })

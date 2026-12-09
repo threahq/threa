@@ -1,7 +1,6 @@
 import { describe, test, expect } from "bun:test"
 import { deriveDeviceKey } from "./socket"
 
-// Re-implement for testing since it's not exported
 function normalizeRoomPattern(room: string): string {
   return room
     .replace(/^ws:[\w]+/, "ws:{workspaceId}")

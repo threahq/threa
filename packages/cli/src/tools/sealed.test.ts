@@ -1,9 +1,3 @@
-/**
- * read_stream and send_message over MCP against an end-to-end-encrypted stream.
- * The agent's own tools have no key flags, so the key settings come from the
- * server's config — the file a runtime writes for the CLI it launches.
- */
-
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"

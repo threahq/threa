@@ -24,7 +24,6 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
       .sort((a, b) => b[1].length - a[1].length)
   }, [reactions])
 
-  // Reset selection if the selected emoji's reactions were removed in real-time.
   useEffect(() => {
     if (selectedEmoji && !sortedEntries.some(([sc]) => sc === selectedEmoji)) {
       setSelectedEmoji(null)
@@ -122,17 +121,6 @@ interface ReactionPillDetailsProps {
   children: React.ReactNode
 }
 
-/**
- * Wraps a reaction pill and reveals who reacted:
- * - Active mouse: hover opens a HoverCard popover (~350ms delay).
- * - Active touch: long-press opens a bottom Drawer; tap still toggles the reaction.
- *
- * Surface follows the live input mode (a mouse on a touch-capable desktop gets
- * the HoverCard), while the long-press handlers stay enabled whenever touch is
- * available so a finger can still summon the Drawer.
- *
- * The wrapped child keeps its native click handling in both modes.
- */
 export function ReactionPillDetails({ emoji, reactions, workspaceId, children }: ReactionPillDetailsProps) {
   const isTouch = useInputMode() === "touch"
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -154,7 +142,6 @@ export function ReactionPillDetails({ emoji, reactions, workspaceId, children }:
 
   return (
     <>
-      {/* Stop touch propagation so the parent message long-press handler doesn't also fire */}
       <span
         className="contents"
         onTouchStart={(e) => {
@@ -178,7 +165,6 @@ export function ReactionPillDetails({ emoji, reactions, workspaceId, children }:
               <DrawerDescription className="sr-only">People who reacted to this message</DrawerDescription>
             </DrawerHeader>
             <div className="pb-4 flex-1">
-              {/* key forces a fresh mount per open so selectedEmoji resets to this pill's emoji */}
               <ReactionDetailsContent
                 key={drawerOpen ? emoji : "closed"}
                 reactions={reactions}

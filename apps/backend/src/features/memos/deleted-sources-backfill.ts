@@ -6,11 +6,6 @@ const MEMO_DELETED_SOURCES_BACKFILL_NAME = "memo-deleted-sources"
 
 type MemoDeletedSourcesChunk = { ids: string[] }
 
-/**
- * Deleted messages that active memos still cite, from before deletes retired
- * them. Copy streams are skipped, as on the live path: their host retires the
- * memos and the partner's pull withdraws the copies.
- */
 export async function plan(ctx: BackfillContext, workspaceId: string): Promise<MemoDeletedSourcesChunk[]> {
   const result = await ctx.pool.query<{ id: string }>(composeSql`
     SELECT DISTINCT msg.id
@@ -24,11 +19,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<M
   return chunkIds(result.rows.map((row) => row.id)).map((ids) => ({ ids }))
 }
 
-/**
- * Applies the delete path's retirement to each message. Conversations are
- * requeued only when a memo was retired, so a redelivered chunk finds nothing
- * left to retire and does no work.
- */
 export async function processChunk(
   ctx: BackfillContext,
   workspaceId: string,

@@ -8,7 +8,6 @@ export interface StreamGroupCollapse {
 
 const NONE_COLLAPSED: ReadonlySet<string> = new Set<string>()
 
-/** Which stream groups are folded shut; a new result set opens every group again. */
 export function useStreamGroupCollapse(clusters: readonly SearchCluster[]): StreamGroupCollapse {
   const [collapsedStreamIds, setCollapsedStreamIds] = useState<ReadonlySet<string>>(NONE_COLLAPSED)
 

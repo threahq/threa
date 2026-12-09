@@ -1,9 +1,3 @@
-/**
- * Production config resolver: default configs for all AI components, sourced
- * from their co-located config.ts files (INV-43). Optional construction-time
- * overrides for testing or per-environment configuration.
- */
-
 import {
   createStaticConfigResolver as createComponentConfigResolver,
   type ConfigResolver,
@@ -55,10 +49,6 @@ function buildDefaultConfigs(): Map<string, AnyComponentConfig> {
     maxResultsPerSearch: WORKSPACE_AGENT_MAX_RESULTS_PER_SEARCH,
   })
 
-  // No modelId: the researcher runs the calling turn's model (GeneralResearcher
-  // falls back to GENERAL_RESEARCH_MODEL_ID when there is no calling turn). A
-  // modelId reaching it from here would be indistinguishable from an eval's
-  // deliberate override, which must win over the turn (INV-44/45).
   configs.set(COMPONENT_PATHS.GENERAL_RESEARCHER, {
     temperature: GENERAL_RESEARCH_TEMPERATURE,
     maxIterations: GENERAL_RESEARCH_MAX_ITERATIONS,
@@ -84,7 +74,6 @@ function buildDefaultConfigs(): Map<string, AnyComponentConfig> {
 const DEFAULT_CONFIGS = buildDefaultConfigs()
 
 export interface StaticConfigResolverOptions {
-  /** Overrides per component path, merged onto defaults (overrides win). */
   overrides?: Partial<Record<string, Partial<ComponentConfig>>>
 }
 

@@ -1,18 +1,3 @@
-/**
- * `MemoRepository.findEmbedSummaries` — the room-uniform access predicate that
- * decides which referenced memos get their card content put on a message
- * payload.
- *
- * This is a security boundary, and it is one the codebase did not have before:
- * `strip-inaccessible-agent-refs` says outright that per-recipient memo
- * visibility "is still enforced at render time by the memo-detail endpoint, so
- * we deliberately don't re-check stream reach here." Once the card renders from
- * the payload there is no render-time fetch left to enforce it, so this query
- * IS the check. Asserting its SQL text would prove nothing about any of that
- * (INV-68) — every case below seeds real rows and reads back what the statement
- * actually returns.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test"
 import { Pool } from "pg"
@@ -28,17 +13,10 @@ describe("MemoRepository.findEmbedSummaries", () => {
   let testWorkspaceId: string
   let testUserId: string
 
-  /** The stream whose messages cite the memos — the "room" the payload goes to. */
   let citingRoot: string
   let publicChannel: string
   let privateChannel: string
-  /** A thread of `citingRoot`. */
   let citingThread: string
-  /**
-   * A thread whose OWN row says `visibility = 'public'` while its root is
-   * private — what a thread of a channel that was later privatized looks like,
-   * since a thread's visibility is copied at creation and never re-synced.
-   */
   let stalePublicThread: string
 
   let sequence = 1n
@@ -126,7 +104,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
         id: stalePublicThread,
         workspaceId: testWorkspaceId,
         type: "thread",
-        // The stale copy: the row says public, the root says private.
         visibility: "public",
         parentStreamId: privateChannel,
         rootStreamId: privateChannel,
@@ -175,9 +152,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
     expect(summaries.has(id)).toBe(false)
   })
 
-  // The trap this predicate exists for. The thread's own row says `public`
-  // because it was created while its root was; resolving to the root is what
-  // keeps a privatized channel's knowledge off a public payload.
   test("withholds a memo sourced in a stale-public thread of a private root", async () => {
     const id = await seedMemo(stalePublicThread, { title: "Privatized after the thread was made" })
 
@@ -190,8 +164,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
     )
     expect(viaThread.has(id)).toBe(false)
 
-    // And it IS reachable from its own root, so the row is genuinely there —
-    // the case above is the predicate working, not an empty seed.
     const viaOwnRoot = await MemoRepository.findEmbedSummaries(
       pool,
       threaMemoryQueries,
@@ -244,11 +216,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
     })
   })
 
-  // The by-stream resolver owns stream → root → memo grouping for every caller
-  // that spans streams. Each citing stream is answered against its own root,
-  // and a stream this workspace has no row for has no root to vet its readers
-  // against, so it only ever gets the guest_public leg — including a
-  // foreign-workspace row that names a local private root.
   test("resolveMemoSummariesByStream answers each citing stream by its root in two roundtrips", async () => {
     const ownRoom = await seedMemo(citingRoot, { title: "Own room" })
     const otherRoom = await seedMemo(privateChannel, { title: "Other room" })
@@ -299,7 +266,6 @@ describe("MemoRepository.findEmbedSummaries", () => {
       [...byStream].map(([stream, summaries]) => [stream, [...summaries.values()].map((s) => s.title).sort()])
     )
     expect({ roundtrips, titlesByStream }).toEqual({
-      // One stream lookup, one memo statement — however many roots are involved.
       roundtrips: 2,
       titlesByStream: {
         [citingThread]: ["Open", "Own room"],

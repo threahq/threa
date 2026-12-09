@@ -1,6 +1,5 @@
 import { botInvocationReactionMetadataSchema, type BotInvocationReactionEvent } from "@threahq/types"
 
-/** Metadata the backend wrote itself: a shape mismatch is corruption, not an empty history. */
 export function parseReactionEvents(metadata: Record<string, unknown>): BotInvocationReactionEvent[] {
   return botInvocationReactionMetadataSchema.parse(metadata).reaction.events
 }
@@ -15,11 +14,6 @@ export interface ReactionChange {
   reactorId: string
 }
 
-/**
- * Every outcome is exactly one repository write. `replace` keeps the pending
- * invocation's `retained` events and appends the change when `append` is set;
- * a withdrawn event replaces without appending.
- */
 export type ReactionPlan =
   | { kind: "unchanged" }
   | { kind: "insert" }
@@ -30,7 +24,6 @@ function sameReaction(event: BotInvocationReactionEvent, reactorId: string, emoj
   return event.reactorId === reactorId && event.emoji === emoji
 }
 
-/** What the agent has been, or is about to be, told about this reaction: its latest event. */
 function latestAction(
   events: BotInvocationReactionEvent[],
   change: ReactionChange
@@ -38,14 +31,6 @@ function latestAction(
   return events.findLast((event) => sameReaction(event, change.reactorId, change.emoji))?.action ?? null
 }
 
-/**
- * What a human's reaction change means for the agent: a change the agent's
- * history already reflects is dropped, a change that undoes an event it has not
- * yet received withdraws that event (cancelling the invocation when nothing is
- * left), and anything else is news that joins the pending invocation or starts one.
- * `delivered` holds the events of every invocation the runtime has taken, oldest
- * first.
- */
 export function planReactionChange(
   delivered: BotInvocationReactionEvent[],
   pending: { id: string; events: BotInvocationReactionEvent[] } | null,

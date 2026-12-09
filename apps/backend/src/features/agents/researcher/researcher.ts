@@ -64,9 +64,6 @@ import {
 } from "./config"
 import { buildBaselineQueries } from "./query/baseline-queries"
 
-/**
- * Source item for citation - extended to support workspace sources.
- */
 export interface WorkspaceSourceItem {
   type: "web" | "workspace"
   traceType?: TraceSource["type"]
@@ -78,93 +75,39 @@ export interface WorkspaceSourceItem {
   streamName?: string
   messageId?: string
   authorName?: string
-  /** Memo sources: who authored the cited memo (agent-captured knowledge is flagged in citations). */
   authoredByKind?: AuthoredByKind
 }
 
-/**
- * Reason a research call returned partial results rather than completing fully.
- */
 export type WorkspaceAgentPartialReason = "user_abort" | "timeout"
 
-/**
- * Persisted record of a single substep emitted during research execution.
- *
- * The researcher accumulates these in lockstep with live `onSubstep` callbacks via
- * the `emitSubstep` helper so the live stream and the persisted log always match.
- * On completion the tool's `trace.formatContent` bakes this array into step.content
- * JSON — no separate persistence path.
- */
 export interface WorkspaceAgentSubstep {
-  /** Human-readable phase text shown to the user. */
   text: string
-  /** ISO timestamp when the substep was emitted. */
   at: string
 }
 
-/**
- * Result from running the workspace agent.
- */
 export interface WorkspaceAgentResult {
-  /** Formatted context to inject into system prompt */
   retrievedContext: string | null
-  /** Sources for citation in the final message */
   sources: WorkspaceSourceItem[]
-  /** Memos found (for debugging/logging) */
   memos: EnrichedMemoResult[]
-  /** Messages found (for debugging/logging) */
   messages: EnrichedMessageResult[]
-  /** Attachments found (for debugging/logging) */
   attachments?: EnrichedAttachmentResult[]
-  /**
-   * Full substep log accumulated during execution. Always populated (may be empty
-   * for early-exit cases). Baked into step.content JSON for browser-refresh stability.
-   */
   substeps: WorkspaceAgentSubstep[]
-  /**
-   * True when execution was cut short (abort or timeout) and the returned memos/
-   * messages/attachments represent what was collected so far, not a completed run.
-   */
   partial?: boolean
-  /** Why the result is partial, if `partial === true`. */
   partialReason?: WorkspaceAgentPartialReason
 }
 
-/**
- * Input for running the workspace agent.
- */
 export interface WorkspaceAgentInput {
   workspaceId: string
   streamId: string
-  /** What the main agent wants to find */
   query: string
   conversationHistory: Message[]
   invokingUserId: string
-  /**
-   * Cooperative cancellation signal (from SessionAbortRegistry). When aborted the
-   * researcher stops at the next safe checkpoint and returns partial results.
-   * NOT the same as AgentRuntime.shouldAbort — this is graceful, not fatal.
-   */
   signal?: AbortSignal
-  /**
-   * Called for each substep of execution. Used by the tool layer to emit
-   * `tool:progress` events which become `agent_session:substep` socket events.
-   * The researcher also records every substep into the result's `substeps` log.
-   */
   onSubstep?: (text: string) => void
-  /**
-   * Absolute wall-clock deadline as epoch milliseconds. When `Date.now() >=
-   * deadlineAt` at a checkpoint, the researcher returns partial results with
-   * `partialReason: "timeout"`.
-   */
   deadlineAt?: number
-  /** The asker's IANA timezone, the clock retrieved times are shown on. */
   timezone?: string
 }
 
-/**
- * Dependencies for the WorkspaceAgent.
- */
 export interface WorkspaceAgentDeps {
   pool: Pool
   ai: AI
@@ -173,7 +116,6 @@ export interface WorkspaceAgentDeps {
   peopleResolver: PeopleResolverLike
 }
 
-// Schema for retrieval planning (always generates queries, no needsSearch gate)
 const retrievalPlanSchema = z.object({
   reasoning: z.string(),
   queries: z.array(
@@ -186,7 +128,6 @@ const retrievalPlanSchema = z.object({
   people: z.array(z.string()),
 })
 
-/** `authorId` narrows a message search to what one person wrote; the planner never sets it. */
 type SearchQuery = z.infer<typeof retrievalPlanSchema>["queries"][number] & { authorId?: string }
 
 interface PersonName {
@@ -199,7 +140,6 @@ interface MemoReaders {
   audiences: readonly MemoAudience[]
 }
 
-/** The room a question is asked in: its root stream, and for an aside also the room of the stream it was opened over. */
 async function roomRootIds(db: Querier, stream: Stream): Promise<string[]> {
   const root = stream.rootStreamId
     ? await StreamRepository.findById(db, stream.workspaceId, stream.rootStreamId)
@@ -265,26 +205,9 @@ function mergeAttachmentResults(
   return merged
 }
 
-/**
- * Workspace retrieval subagent that searches workspace knowledge on demand.
- *
- * Pure retrieval — the main agent decides *when* to call this. When called,
- * it always searches. Implements the GAM pattern:
- * one broad planned search pass alongside a deterministic baseline.
- */
 export class WorkspaceAgent {
   constructor(private readonly deps: WorkspaceAgentDeps) {}
 
-  /**
-   * Search entry point.
-   *
-   * IMPORTANT: Uses three-phase pattern (INV-41) to avoid holding database
-   * connections during AI calls (which can take 10-30+ seconds total):
-   *
-   * Phase 1: Fetch all setup data with withClient (~100-200ms)
-   * Phase 2: AI search loop with no connection held (10-30+ seconds)
-   *          Uses pool.query for individual DB operations (fast)
-   */
   async search(input: WorkspaceAgentInput): Promise<WorkspaceAgentResult> {
     const { pool } = this.deps
     const { workspaceId, streamId, invokingUserId } = input
@@ -297,7 +220,6 @@ export class WorkspaceAgent {
       return this.buildPartialResult([], [], [], workspaceId, input.timezone, substeps, earlyExit)
     }
 
-    // Phase 1: Fetch all setup data with withClient (no transaction, fast reads ~100-200ms)
     const fetchedData = await withClient(pool, async (client) => {
       const stream = await StreamRepository.findById(client, workspaceId, streamId)
       if (!stream) {
@@ -350,7 +272,6 @@ export class WorkspaceAgent {
       return this.emptyResult(substeps)
     }
 
-    // Phase 2: Run search loop (AI calls + DB queries, no connection held)
     return this.runSearchLoop(
       pool,
       input,
@@ -362,13 +283,6 @@ export class WorkspaceAgent {
     )
   }
 
-  /**
-   * Search loop: a deterministic baseline search runs in parallel with one planner call, then the planner's
-   * extra queries run once. Bounded by `input.deadlineAt` and per-call abort signals.
-   *
-   * Uses pool.query for individual DB operations instead of holding a connection
-   * through the entire loop (which includes AI calls).
-   */
   private async runSearchLoop(
     pool: Pool,
     input: WorkspaceAgentInput,
@@ -381,37 +295,21 @@ export class WorkspaceAgent {
     const { configResolver, embeddingService } = this.deps
     const { workspaceId, query, conversationHistory } = input
 
-    // User-scoped memos (roadmap 6.4) are private to one owner, and the
-    // researcher's reply + broadcast trace sources reach every participant of the
-    // invocation stream — so a private memo may only be retrieved when the audience
-    // is exactly that owner. `resolveMemoViewer` is the single authority for that
-    // gate (undefined ⇒ user-scoped memos excluded); `audiences` gates agent memos
-    // by whether the audience can read the streams they were written from.
     const memoReaders: MemoReaders = {
       viewerUserId: resolveMemoViewer(accessSpec),
       audiences: [memoAudienceForSpec(accessSpec)],
     }
 
-    // Resolve config for workspace agent
     const config = (await configResolver.resolve(COMPONENT_PATHS.COMPANION_RESEARCHER)) as ResearcherConfig
 
     const conversation = conversationLines(conversationHistory, names)
     const asker = names.get(input.invokingUserId)
     const contextSummary = buildContextSummary(conversation, asker)
-    // Already in the main agent's prompt; retrieving them again only crowds out new context.
     const excludedMessageIds = new Set(conversationHistory.map((message) => message.id))
 
     let allMemos: EnrichedMemoResult[] = []
     let allMessages: EnrichedMessageResult[] = []
     let allAttachments: EnrichedAttachmentResult[] = []
-
-    // ── Parallel speculative baseline search + planner LLM ──
-    //
-    // The baseline queries are deterministic — they don't need an LLM. We fire
-    // their executeQueries call in parallel with the planner LLM so the slowest
-    // path (planner: ~1-3s) overlaps with the DB search (~500ms-1s). On the
-    // common case where the planner's queries are mostly covered by baseline,
-    // we need ~zero extra DB work after planning.
 
     this.emitSubstep(substeps, "Planning queries…", input.onSubstep)
 
@@ -430,7 +328,6 @@ export class WorkspaceAgent {
 
     const baselineQueries = buildBaselineQueries(query)
 
-    // Fire both in parallel.
     const baselinePromise =
       baselineQueries.length > 0
         ? this.executeQueries(
@@ -457,14 +354,11 @@ export class WorkspaceAgent {
 
     const [baselineResults, plan] = await Promise.all([baselinePromise, planPromise])
 
-    // Merge baseline results immediately so they're preserved even if abort fires
-    // before the planner-only search runs.
     allMemos = mergeMemoResults(allMemos, baselineResults.memos)
     allMessages = mergeMessageResults(allMessages, baselineResults.messages)
     allAttachments = mergeAttachmentResults(allAttachments, baselineResults.attachments)
     const baselineKeys = new Set(baselineQueries.map(queryKey))
 
-    // Abort may have fired during planner/baseline
     const postPlan = this.checkAbortOrDeadline(input)
     if (postPlan) {
       return this.buildPartialResult(
@@ -478,7 +372,6 @@ export class WorkspaceAgent {
       )
     }
 
-    // Compute planner-only queries: any planner queries not already in the baseline set.
     const plannerOnlyDeduped = dedupeQueries(plan.queries.filter((q) => !baselineKeys.has(queryKey(q)))).slice(
       0,
       WORKSPACE_AGENT_MAX_PLANNED_QUERIES
@@ -513,8 +406,6 @@ export class WorkspaceAgent {
         true,
         excludedMessageIds
       )
-    // Who the query names is resolved while the planner's queries run; each person found then gets a search of
-    // what they wrote.
     const [plannerResults, { people, authorResults }] = await Promise.all([
       searchFor(plannerOnlyDeduped),
       this.resolvePeople(pool, input, accessSpec, references, asker, conversation, roomStreamIds).then(
@@ -573,14 +464,6 @@ export class WorkspaceAgent {
     )
   }
 
-  // ──────────────────────────────────────────────────────────────────────
-  // Abort / deadline helpers
-  // ──────────────────────────────────────────────────────────────────────
-
-  /**
-   * Record a substep into the persistent log and fire the live callback.
-   * Keeping both sides in a single helper guarantees they never drift.
-   */
   private emitSubstep(
     substeps: WorkspaceAgentSubstep[],
     text: string,
@@ -594,33 +477,18 @@ export class WorkspaceAgent {
     }
   }
 
-  /**
-   * Returns a `WorkspaceAgentPartialReason` if the loop should stop immediately,
-   * or undefined to continue. Called at safe checkpoints between phases.
-   */
   private checkAbortOrDeadline(input: WorkspaceAgentInput): WorkspaceAgentPartialReason | undefined {
     if (input.signal?.aborted) return "user_abort"
     if (input.deadlineAt !== undefined && Date.now() >= input.deadlineAt) return "timeout"
     return undefined
   }
 
-  /**
-   * Build a composed per-call AbortSignal: fires when any of (user abort signal,
-   * total deadline, per-call timeout) fires. Returns a cleanup function that must
-   * be called in a `finally` to release timers / listeners.
-   *
-   * Takes explicit `signal` + `deadlineAt` rather than a `WorkspaceAgentInput` so
-   * callers can't accidentally drop the deadline by casting a partial object
-   * (this exact bug was caught in review — see PR #333).
-   */
   private makePerCallSignal(
     params: { signal: AbortSignal | undefined; deadlineAt: number | undefined },
     perCallMs: number
   ): { signal: AbortSignal; cleanup: () => void } {
     const { signal: parentSignal, deadlineAt } = params
     const remainingBudget = deadlineAt !== undefined ? Math.max(0, deadlineAt - Date.now()) : Infinity
-    // Clamp the per-call cap to the remaining total budget so a late call can't
-    // outlive the deadline (this exact bug was caught in review — see PR #333).
     return composeAbortSignal({
       parent: parentSignal,
       timeoutMs: Math.min(perCallMs, remainingBudget),
@@ -628,9 +496,6 @@ export class WorkspaceAgent {
     })
   }
 
-  /**
-   * Build the final, complete (non-partial) result.
-   */
   private buildFinalResult(
     memos: EnrichedMemoResult[],
     messages: EnrichedMessageResult[],
@@ -657,10 +522,6 @@ export class WorkspaceAgent {
     }
   }
 
-  /**
-   * Build a partial result from whatever has been collected so far. Appends a
-   * "Returning partial results…" substep so the user sees why the run stopped.
-   */
   private buildPartialResult(
     memos: EnrichedMemoResult[],
     messages: EnrichedMessageResult[],
@@ -675,7 +536,6 @@ export class WorkspaceAgent {
       reason === "user_abort"
         ? "Stopped on user request. Returning partial results…"
         : "Deadline reached. Returning partial results…"
-    // Don't double-call onSubstep here — the caller already saw the abort path.
     substeps.push({ text: stopText, at: new Date().toISOString() })
 
     const sources = this.buildSources(memos, messages, attachments, workspaceId)
@@ -706,13 +566,6 @@ export class WorkspaceAgent {
     }
   }
 
-  /**
-   * Plan retrieval queries for the given query.
-   *
-   * Wrapped in a per-call AbortSignal (user-abort + total-deadline + planner timeout).
-   * On abort or schema repair failure returns an empty plan — the caller falls back
-   * to baseline queries.
-   */
   private async planRetrieval(params: {
     contextSummary: string
     config: ResearcherConfig
@@ -765,10 +618,6 @@ Respond with:
     }
   }
 
-  /**
-   * Execute a set of search queries in parallel.
-   * Uses pool.query for individual DB operations (fast, ~10-50ms each).
-   */
   private async executeQueries(
     pool: Pool,
     queries: SearchQuery[],
@@ -784,7 +633,6 @@ Respond with:
     messages: EnrichedMessageResult[]
     attachments: EnrichedAttachmentResult[]
   }> {
-    // Execute all queries in parallel.
     const results = await Promise.all(
       queries.map(async (query) => {
         if (query.target === "memos") {
@@ -876,10 +724,6 @@ Respond with:
     return { memos, messages, attachments }
   }
 
-  /**
-   * Search memos with a query.
-   * Uses withClient for DB operations (fast, ~10-50ms).
-   */
   private async searchMemos(
     pool: Pool,
     query: SearchQuery,
@@ -888,26 +732,13 @@ Respond with:
     memoReaders: MemoReaders,
     embeddingService: EmbeddingServiceLike
   ): Promise<EnrichedMemoResult[]> {
-    // Gates user-scoped memos (roadmap 6.4): `viewerUserId` is set only when the invocation
-    // audience is exactly the invoking user (a private scratchpad), so a private-tier memo
-    // is never retrieved into — and thus cited/broadcast to — a shared room.
-    // Undefined ⇒ user-scoped memos excluded (fail closed).
     const filterBase = { streamIds: accessibleStreamIds, ...memoReaders }
-    // For semantic search, generate embedding (AI, no DB, ~200-500ms)
     if (query.type === "semantic") {
       try {
         const embedding = await embeddingService.embed(query.query, {
           workspaceId,
           functionId: "ws-memo-embed",
         })
-        // Hybrid keyword + vector with RRF fusion (B1); the intent
-        // classifier (B4) bends the per-list weights and the B2 structural
-        // boost (bypassed for temporal intent). The accessible-stream
-        // predicate is the agent-invocation scope resolved upstream and is
-        // pushed into both inner CTEs before fusion (§3.1). Single query
-        // (INV-30). The B3 reranker is intentionally not run on this
-        // latency-budgeted multi-search loop — the plan cost-gates rerank
-        // to the user-facing surface.
         const intent = classifyMemoQueryIntent(query.query)
         const hybridResults = await MemoRepository.hybridSearch(pool, threaMemoryQueries, {
           workspaceId,
@@ -955,7 +786,6 @@ Respond with:
       }
     }
 
-    // For exact search, use full-text search (single query, INV-30)
     try {
       const results = await MemoRepository.exactSearch(pool, threaMemoryQueries, {
         workspaceId,
@@ -975,10 +805,6 @@ Respond with:
     }
   }
 
-  /**
-   * Search messages with a query and enrich results.
-   * Uses withClient for DB operations (fast, ~10-50ms).
-   */
   private async searchMessages(
     pool: Pool,
     query: SearchQuery,
@@ -990,11 +816,9 @@ Respond with:
   ): Promise<EnrichedMessageResult[]> {
     const { embeddingService } = this.deps
 
-    // Build query string - for exact, wrap in quotes
     const searchQuery = query.type === "exact" ? `"${query.query}"` : query.query
 
     try {
-      // Generate embedding for semantic search (AI, no DB, ~200-500ms)
       let embedding: number[] = []
       if (searchQuery.trim()) {
         try {
@@ -1007,13 +831,11 @@ Respond with:
         }
       }
 
-      // DB search (fast, ~10-50ms)
       return await withClient(pool, async (client) => {
         const filters = query.authorId ? { authorId: query.authorId } : {}
         const normalizedQuery = searchQuery.trim()
         const hasQuery = normalizedQuery.length > 0
         const hasEmbedding = embedding.length > 0
-        // Skipped ids are dropped after ranking, so the fetch widens by their count to still fill `limit`.
         const search = async (streamIds: string[], limit: number, skip: Set<string>) => {
           const params = { workspaceId, query: normalizedQuery, streamIds, filters, limit: limit + skip.size }
           const primary =
@@ -1036,8 +858,6 @@ Respond with:
           WORKSPACE_AGENT_MAX_RESULTS_PER_SEARCH,
           excludedMessageIds
         )
-        // Ranking always fills its limit, so the room leg is capped below the workspace leg: an irrelevant room
-        // still contributes only a few hits.
         const roomResults =
           roomStreamIds.length > 0
             ? await search(
@@ -1057,7 +877,6 @@ Respond with:
           )
           rawResults.push(...surroundingBatches.flat().map(messageAsSearchResult))
 
-          // A reply read without the post that opened its thread loses what it is replying to.
           const hitStreams = await StreamRepository.findByIds(client, workspaceId, [
             ...new Set(filteredSearchResults.map((result) => result.streamId)),
           ])
@@ -1091,10 +910,6 @@ Respond with:
           if (room.has(e.streamId)) e.inCurrentRoom = true
         }
 
-        // Resolve quote-reply precursors for each retrieved message so Ariadne
-        // sees the full source of anything that was quoted, not just the
-        // snippet. Requires a batch fetch because `EnrichedMessageResult` does
-        // not carry `contentJson`.
         if (enriched.length > 0) {
           const seedMessageMap = await MessageRepository.findByIdsInStreams(
             client,
@@ -1138,10 +953,6 @@ Respond with:
     }
   }
 
-  /**
-   * A memo's abstract can say more than any of its messages did, so its newest sources go in beside it and the
-   * answer rests on what people actually wrote.
-   */
   private async findMemoSources(
     pool: Pool,
     memos: EnrichedMemoResult[],
@@ -1150,7 +961,6 @@ Respond with:
     roomStreamIds: string[],
     excludedMessageIds: Set<string>
   ): Promise<EnrichedMessageResult[]> {
-    // Message ids are ULIDs, so the highest ids are the newest messages.
     const sourceIds = memos.flatMap(({ memo }) =>
       memo.sourceMessageIds
         .filter((id) => !excludedMessageIds.has(id))
@@ -1182,10 +992,6 @@ Respond with:
     }
   }
 
-  /**
-   * Search attachments with a query.
-   * Uses keyword search on filename and extraction content.
-   */
   private async searchAttachments(
     pool: Pool,
     query: SearchQuery,
@@ -1215,9 +1021,6 @@ Respond with:
     }
   }
 
-  /**
-   * Build sources for citation.
-   */
   private buildSources(
     memos: EnrichedMemoResult[],
     messages: EnrichedMessageResult[],
@@ -1268,7 +1071,6 @@ Respond with:
     return sources
   }
 
-  /** The workspace users `references` name, nearest to the asker first, each left unresolved when the resolver could not answer. */
   private async resolvePeople(
     pool: Pool,
     input: WorkspaceAgentInput,
@@ -1314,10 +1116,6 @@ Respond with:
     }
   }
 
-  /**
-   * Empty result when no queries could be generated. Preserves any substeps already
-   * recorded so the trace shows why the run ended empty.
-   */
   private emptyResult(substeps: WorkspaceAgentSubstep[] = []): WorkspaceAgentResult {
     return {
       retrievedContext: null,
@@ -1330,16 +1128,10 @@ Respond with:
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────
-// Module-level helpers
-// ──────────────────────────────────────────────────────────────────────
-
-/** Normalized key for query-level deduplication across baseline + planner sets. */
 function queryKey(q: SearchQuery): string {
   return `${q.target}|${q.type}|${q.query.toLowerCase().trim()}|${q.authorId ?? ""}`
 }
 
-/** The last few messages, each under its author's name when the author is a workspace user. */
 function conversationLines(
   conversationHistory: Message[],
   names: Map<string, PersonName>
@@ -1371,7 +1163,6 @@ function joinContext(retrieved: string | null, people: PersonResolution[]): stri
   return sections.length > 0 ? sections.join("\n\n") : null
 }
 
-/** Deduplicate queries by (target, type, normalized query). Stable order. */
 function dedupeQueries(queries: SearchQuery[]): SearchQuery[] {
   const seen = new Set<string>()
   const out: SearchQuery[] = []

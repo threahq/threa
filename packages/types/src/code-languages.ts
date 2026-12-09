@@ -1,13 +1,7 @@
-/**
- * The one list of code-block languages: display labels, fence aliases, and
- * which ones the highlighter warms at boot. Ids are strings Shiki accepts, so
- * a normalized id goes straight to `codeToHtml`.
- */
 export interface CodeLanguage {
   id: string
   label: string
   aliases: readonly string[]
-  /** Loaded by the highlighter at boot so common blocks paint highlighted on first render. */
   preload?: true
 }
 
@@ -61,10 +55,6 @@ const idByAlias = new Map<string, string>(
   CODE_LANGUAGES.flatMap((language) => language.aliases.map((alias) => [alias, language.id] as const))
 )
 
-/**
- * Fence info string → registry id. Unknown languages pass through lowercased so
- * the highlighter can still lazy-load them; an empty string is plain text.
- */
 export function normalizeCodeLanguage(info: string | null | undefined): string {
   const trimmed = (info ?? "").trim().toLowerCase()
   if (!trimmed) return PLAINTEXT_LANGUAGE_ID

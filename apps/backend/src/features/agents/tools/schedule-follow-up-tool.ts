@@ -31,30 +31,12 @@ Use \`schedule_follow_up\` when something genuinely needs revisiting later — "
 - When you tell the user when you'll check back, use the \`scheduledForLocal\` field from the tool result — it is already rendered in the user's timezone. Never quote the raw UTC time to the user.
 - There is a cap on how many follow-ups a stream can have pending at once; the tool result reports the current count and the limit, so don't stack up near-duplicates. Prefer one good follow-up over several.`
 
-/**
- * Schedule a follow-up: a durable, cancellable reminder that wakes the running
- * persona later to revisit this stream. The identity (workspace/stream/persona/
- * session and the source-conversation anchor) is bound by the caller; the tool
- * supplies only the note and target time.
- *
- * `timezone`/`currentTime` come from the turn's temporal context: the result
- * echoes the scheduled time in the user's zone (so the model doesn't quote UTC),
- * and validation grounds "future/within-horizon" on the injected time so evals
- * are deterministic (falls back to wall-clock when unset).
- *
- * This is the pathfinder durable-write tool — it creates persistent state, gated
- * only by the per-stream pending cap (surfaced in the result so the model
- * self-regulates), not by data-privacy categories.
- */
 export function createScheduleFollowUpTool(
   deps: ScheduleFollowUpToolDeps,
   opts?: { timezone?: string; currentTime?: string }
 ) {
   const parsedNow = opts?.currentTime ? Date.parse(opts.currentTime) : NaN
   if (opts?.currentTime && Number.isNaN(parsedNow)) {
-    // Loud on malformed injected time (INV-11): we still fall back to wall-clock
-    // so scheduling keeps working, but a bad temporal.currentTime shouldn't
-    // silently defeat deterministic validation in evals.
     logger.warn({ currentTime: opts.currentTime }, "schedule_follow_up: unparseable currentTime; using wall-clock")
   }
   const nowMs = Number.isNaN(parsedNow) ? undefined : parsedNow

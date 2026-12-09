@@ -1,7 +1,3 @@
--- Backfill thread visibility from root stream.
--- Threads were previously hardcoded to 'private', but should inherit
--- from their root stream so threads in public channels are discoverable
--- by all workspace members during bootstrap.
 
 UPDATE streams
 SET visibility = root.visibility

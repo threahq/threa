@@ -14,10 +14,6 @@ export interface MessageEmbeddingWorkerDeps {
   streams: StreamGate
 }
 
-/**
- * Three-phase fetch / embed / save so no DB connection is held during the
- * AI call, which can take 200-500ms (INV-41).
- */
 export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): JobHandler<MessageEmbeddingJobData> {
   const { pool, embeddingService, streams } = deps
 
@@ -33,7 +29,6 @@ export function createMessageEmbeddingWorker(deps: MessageEmbeddingWorkerDeps): 
       return
     }
 
-    // Queued before the stream was sealed.
     if (await streams.isSealed(pool, workspaceId, message.streamId)) return
 
     if (message.deletedAt) {

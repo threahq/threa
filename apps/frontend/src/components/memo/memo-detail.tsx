@@ -42,23 +42,10 @@ import { streamFallbackLabel } from "@/lib/streams"
 import { getKnowledgeConfig, memoLabel } from "@/lib/memo-display"
 import type { MemoExplorerDetail, MemoExplorerStreamRef, MemoUpdateRequest } from "@/api"
 
-/**
- * Full memo detail renderer — title, abstract, key points, provenance, and
- * source messages. Shared by the memory explorer page (`MemoryPage`) and the
- * in-stream memo preview dialog (`MemoPreviewDialog`) so both surfaces render
- * a memo identically. `KnowledgeTypeBadge` and `formatStreamRef` are also
- * exported because the explorer's result list composes its own memo rows.
- *
- * Editing is opt-in: pass `edit` to enable the explorer's correct/retire
- * controls. The preview dialog omits it and stays read-only.
- */
-
-/** Correct/retire controls, supplied by the memory explorer only. */
 export interface MemoEditControls {
   onSave: (fields: MemoUpdateRequest) => Promise<void>
   onArchive: () => Promise<void>
   onUnarchive: () => Promise<void>
-  /** Hard-delete, offered only for a user-scoped ("About you") memo the caller owns (roadmap 6.4). */
   onDelete?: () => Promise<void>
   isMutating: boolean
 }
@@ -121,7 +108,6 @@ export function KnowledgeTypeBadge({ type, size = "sm" }: { type: string; size?:
   )
 }
 
-/** Who owes an action item and when it is due; renders nothing for other types or when neither is known. */
 export function ActionItemMeta({ memo, size = "sm" }: { memo: Memo; size?: "sm" | "xs" }) {
   if (memo.knowledgeType !== "action_item" || (!memo.ownerUserId && !memo.dueAt)) return null
   return <OwnerAndDueDate memo={memo} size={size} />
@@ -197,9 +183,6 @@ function MemoEditForm({
     .map((tag) => tag.trim())
     .filter(Boolean)
 
-  // Only send fields the user actually changed: a title/tags-only edit skips
-  // the server-side re-embed, and untouched fields aren't overwritten (so a
-  // concurrent edit to a field this user never touched survives).
   const changedFields: MemoUpdateRequest = {}
   if (trimmedTitle !== detail.memo.title) changedFields.title = trimmedTitle
   if (trimmedAbstract !== detail.memo.abstract) changedFields.abstract = trimmedAbstract
@@ -223,9 +206,7 @@ function MemoEditForm({
     try {
       await controls.onSave(changedFields)
       onDone()
-    } catch {
-      // The page surfaces the error; keep the editor open with the draft intact.
-    }
+    } catch {}
   }
 
   return (
@@ -283,11 +264,6 @@ function MemoEditForm({
   )
 }
 
-/**
- * Agent-provenance badge (roadmap 6.6): an agent-authored memo (`save_memo` /
- * reflective capture) must be legible as such wherever it renders, so a reader
- * can weigh it differently from conversation-extracted knowledge.
- */
 export function AgentAuthoredBadge({ personaName }: { personaName?: string | null }) {
   return (
     <Badge variant="outline" className="gap-1 text-[10px] text-muted-foreground">
@@ -316,16 +292,9 @@ function MemoStatusBadge({ status }: { status: string }) {
   return null
 }
 
-/**
- * Copies the memo's shareable resource URL. Confirms in place by swapping the
- * icon to a checkmark rather than toasting (INV-63) — the label stays fixed so
- * the button's footprint doesn't shift (INV-21).
- */
 function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memoId: string }) {
   const [copied, setCopied] = useState(false)
   const resetRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Latest memo under the button — read after the async copy to tell whether the
-  // memo switched while the write was in flight.
   const memoIdRef = useRef(memoId)
   memoIdRef.current = memoId
 
@@ -336,9 +305,6 @@ function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memo
     []
   )
 
-  // Clear the confirmation when the memo changes so a checkmark from one memo
-  // never lingers onto the next — the preview dialog reuses this instance across
-  // memo switches rather than remounting it.
   useEffect(() => {
     setCopied(false)
     if (resetRef.current) clearTimeout(resetRef.current)
@@ -351,8 +317,6 @@ function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memo
     } catch {
       return
     }
-    // If the memo switched while the write was pending, the clipboard holds
-    // `target`'s URL, not the one now on screen — don't flash a false confirm.
     if (memoIdRef.current !== target) return
     setCopied(true)
     if (resetRef.current) clearTimeout(resetRef.current)
@@ -365,9 +329,6 @@ function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memo
       variant="ghost"
       className={cn("h-7 gap-1.5 px-2 text-xs", copied && "text-emerald-500")}
       onClick={() => void handleCopy()}
-      // Accessible name stays a superset of the visible "Copy link" so voice
-      // control matches and WCAG 2.5.3 (Label in Name) holds; only the copied
-      // suffix changes — the visible text is fixed, so nothing shifts (INV-21).
       aria-label={copied ? "Copy link, copied" : undefined}
     >
       {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -390,8 +351,6 @@ export function MemoDetailContent({
   const [isEditing, setIsEditing] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
-  // Leave edit mode when the selected memo changes so a fresh memo never opens
-  // pre-populated with the previous one's draft.
   const memoId = data?.memo.id ?? null
   useEffect(() => {
     setIsEditing(false)
@@ -426,14 +385,8 @@ export function MemoDetailContent({
   const isActive = data.memo.status === "active"
 
   return (
-    // [overflow-wrap:anywhere] is inherited by descendants so long unbreakable
-    // strings collapse in min-content calculations. Without this, the Radix
-    // ScrollArea / Drawer viewport can be forced wider than the screen on mobile.
     <div className="min-w-0 space-y-8 [overflow-wrap:anywhere]">
       <div className="min-w-0">
-        {/* Metadata and actions are separate flex groups so the action buttons
-            never wrap into the badge row (they'd orphan right-flush on a phone);
-            justify-between keeps them side-by-side on desktop and stacked on narrow. */}
         <div className="mb-3 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <KnowledgeTypeBadge type={data.memo.knowledgeType} size="sm" />

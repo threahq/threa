@@ -13,13 +13,7 @@ export interface NormalizedMessagePayload {
     payload: {
       messageId: string
       contentMarkdown: string
-      /**
-       * Canonical ProseMirror content (INV-58). Null only when the event
-       * payload predates contentJson or is malformed — consumers that read
-       * structural nodes (mentions, shares) treat null as "none present".
-       */
       contentJson: JSONContent | null
-      /** Server-derived and caller metadata; empty when the message carries none. */
       metadata: Record<string, string>
     }
   }
@@ -32,10 +26,6 @@ export interface RecordMessageEventBody {
   metadata?: Record<string, string>
 }
 
-/**
- * A bigint `sequence` is written as its decimal string: `OutboxRepository.insert` serializes with `bigIntReplacer`.
- * The payloads are type aliases, not interfaces, so they pass as that method's `Record<string, unknown>`.
- */
 export type RecordMessageCreatedPayload = {
   workspaceId: string
   streamId: string
@@ -61,7 +51,6 @@ export type RecordMessageDeletedPayload = {
   deletedAt: string
 }
 
-/** The message events memory reads from the outbox, in the shape any host writes them. */
 export type RecordOutboxPayloadMap = {
   "message:created": RecordMessageCreatedPayload
   "message:edited": RecordMessageEditedPayload
@@ -72,14 +61,12 @@ export type RecordOutboxEntry = {
   [K in keyof RecordOutboxPayloadMap]: { eventType: K; payload: RecordOutboxPayloadMap[K] }
 }[keyof RecordOutboxPayloadMap]
 
-/** Writes message events for a host whose record rows are written outside Threa, in the caller's transaction. */
 export const RecordOutboxRepository = {
   async insertMany(db: Querier, entries: RecordOutboxEntry[]): Promise<void> {
     await OutboxRepository.insertMany(db, entries)
   },
 }
 
-/** Returns null if minimum required fields cannot be extracted. */
 export function parseMessagePayload(payload: unknown): NormalizedMessagePayload | null {
   if (!payload || typeof payload !== "object") {
     return null

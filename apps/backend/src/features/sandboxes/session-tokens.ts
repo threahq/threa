@@ -9,7 +9,6 @@ import { SandboxSessionTokenRepository, type SandboxSessionTokenRow } from "./se
 
 export const SANDBOX_TOKEN_PREFIX = "threa_sk_"
 const TOKEN_BYTE_LENGTH = 32
-/** Expired rows stay this long for incident review, then go at the next mint. */
 const EXPIRED_RETENTION_SEC = 24 * 60 * 60
 
 export type SandboxSession = SandboxSessionTokenRow
@@ -18,7 +17,6 @@ function hashToken(value: string): string {
   return createHash("sha256").update(value).digest("hex")
 }
 
-/** Tokens for code in an agent's sandbox, one per `run_command` exec. */
 export class SandboxSessionTokenService {
   private readonly pool: Pool
 
@@ -51,24 +49,16 @@ export class SandboxSessionTokenService {
     return { session, value }
   }
 
-  /** Null for anything but a live, unrevoked token. */
   async validate(value: string): Promise<SandboxSession | null> {
     if (!value.startsWith(SANDBOX_TOKEN_PREFIX)) return null
     return SandboxSessionTokenRepository.findLiveByHash(this.pool, hashToken(value))
   }
 
-  /** The streams the token served. */
   async revoke(workspaceId: string, id: string): Promise<string[]> {
     return SandboxSessionTokenRepository.revoke(this.pool, workspaceId, id)
   }
 }
 
-/**
- * A sandbox token reads what the agent could read in the turn that minted it
- * (`capturedStreamIds`), and only while the invoking user still can: every read
- * re-runs the canonical access predicate for that user (INV-62), then drops
- * E2EE-rooted streams, whose plaintext the server never holds.
- */
 export async function sandboxReadableStreamIds(db: Querier, session: SandboxSession): Promise<string[]> {
   const userReadable = await listAccessibleStreamIds(
     db,
@@ -97,10 +87,6 @@ function withoutE2e(db: Querier, workspaceId: string, streamIds: string[]): Prom
   )
 }
 
-/**
- * Note the streams a response is about to serve on the token's stream's
- * sandbox. Throws once the token is revoked: the command has ended.
- */
 export async function recordSandboxReads(db: Querier, session: SandboxSession, streamIds: string[]): Promise<void> {
   if (streamIds.length === 0) return
   if (!(await SandboxSessionTokenRepository.recordReads(db, session.workspaceId, session.id, streamIds))) {

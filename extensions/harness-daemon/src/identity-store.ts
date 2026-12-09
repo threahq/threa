@@ -5,15 +5,6 @@ import { isSafeSessionFileName } from "@threahq/harness-client"
 import { canonicalOrRaw } from "./discovery"
 import { DEFAULT_PROFILE, parseProfileSnapshot, type Profile, UNKNOWN_PROFILE } from "./profiles"
 
-/**
- * Where a runtime session's identity is RECORDED, so nothing has to recompute
- * it. `deriveClaudeRuntimeIdentity` hashes `os.hostname()`, which is
- * DHCP-supplied on this laptop: the derived id changes with the wifi network
- * and a session becomes unrecognisable to its own harness.
- *
- * One file per session, never a shared document: several processes write
- * concurrently and a read-modify-write on one file would lose entries.
- */
 export interface MintedIdentity {
   runtimeSessionId: string
   instanceId: string
@@ -21,16 +12,8 @@ export interface MintedIdentity {
   runtimeKind: string
   mintedAt: string
   source: "mint" | "backfill"
-  /** Set when a snapshot was present but would not re-read: the caller must not guess. */
   profileUnreadable?: boolean
   attestedBy?: "ledger" | "inventory" | "launch"
-  /**
-   * The RESOLVED profile this workspace was provisioned under, snapshotted — not
-   * a name. Editing a profile later must not retroactively change how a
-   * directory created under the old one is cleaned up. Absent on every record
-   * written before profiles existed, which is why the reader falls back to
-   * {@link DEFAULT_PROFILE}: today's fleet is wound down exactly as it is now.
-   */
   profile?: Profile
 }
 
@@ -61,12 +44,6 @@ function parseRecord(text: string): MintedIdentity | undefined {
   ) {
     return undefined
   }
-  // A snapshot that cannot be re-read is NOT a record with no snapshot. Dropping
-  // the whole record made it invisible to `identityRecordsFor`, so the reaper
-  // found nothing and applied the default — escalating a corrupt `preserve:
-  // "none"` into commit+push+reclaim. The record is kept and the unreadable
-  // snapshot is marked, so the caller can tell "never had one" from "cannot
-  // read it" and refuse to guess.
   const profile = parsed.profile === undefined ? undefined : parseProfileSnapshot(parsed.profile)
   const profileUnreadable = parsed.profile !== undefined && !profile
   return {
@@ -84,27 +61,10 @@ function parseRecord(text: string): MintedIdentity | undefined {
   }
 }
 
-/**
- * Whether a stored record's kind satisfies a caller asking for `kind`.
- *
- * `unknown` is a record written before kinds existed, and every such record was
- * a Claude mint — the same convention `attestedRuntimes` applies to link
- * records. Identity is namespaced per (directory, kind): a Pi and a Claude
- * sharing one cwd are two identities, not a conflict.
- */
 export function matchesRuntimeKind(recordKind: string, kind: string): boolean {
   return recordKind === kind || (kind === "claude-code-channel" && recordKind === "unknown")
 }
 
-/**
- * The profile a worktree is cleaned up under, for one runtime kind.
- *
- * NO record means the pre-profile fleet: the built-in default applies and
- * nothing about today's behaviour changes. Anything else that leaves the answer
- * in doubt — two same-kind records naming one directory, or a snapshot that
- * will not re-read — resolves to {@link UNKNOWN_PROFILE}, never to the default.
- * Failing open here escalates "I do not know" into commit, push and reclaim.
- */
 export function profileForWorktree(
   worktree: string,
   runtimeKind: string,
@@ -117,13 +77,6 @@ export function profileForWorktree(
   return found[0]!.profile ?? DEFAULT_PROFILE
 }
 
-/**
- * Bind a profile to a directory for a runtime that does not mint.
- *
- * Best-effort: a spawn must not fail because bookkeeping could not be written.
- * A missing snapshot only costs the reaper its declared policy — which is why
- * the caller records it BEFORE the session starts, not after.
- */
 export function recordProfileSnapshot(params: {
   worktree: string
   runtimeSessionId: string
@@ -132,13 +85,6 @@ export function recordProfileSnapshot(params: {
   instanceId?: string
 }): void {
   const worktree = canonicalOrRaw(params.worktree)
-  // Never a SECOND record for one (directory, kind). `profileForWorktree`
-  // cannot honour an ambiguous answer, so a respawn that simply appended would
-  // turn a `preserve: "none"` directory into one the reaper treats as unknown —
-  // and before that fallback was made safe, into one it committed, pushed and
-  // reclaimed. Supersede within this kind, exactly as `recordHarnessLink`
-  // supersedes by worktree; another kind's record is a coexisting session's
-  // identity, never this one's to clear.
   for (const record of identityRecordsFor(worktree, undefined, undefined, params.runtimeKind)) {
     clearMintedIdentity(record.runtimeSessionId)
   }
@@ -151,15 +97,11 @@ export function recordProfileSnapshot(params: {
     source: "mint",
     profile: params.profile,
   })
-  // Reported, not discarded: without the snapshot the reaper falls back, and the
-  // operator should learn that here rather than from a directory that was
-  // cleaned up under a policy they did not declare.
   if (written.status !== "created") {
     console.warn(`harnessd: could not record the profile for ${worktree}: ${JSON.stringify(written)}`)
   }
 }
 
-/** Every recorded identity. Unreadable or malformed files are skipped, not fatal. */
 export function readMintedIdentities(): MintedIdentity[] {
   const dir = identityStoreDir()
   if (!existsSync(dir)) return []
@@ -174,9 +116,7 @@ export function readMintedIdentities(): MintedIdentity[] {
     try {
       const record = parseRecord(readFileSync(join(dir, entry), "utf8"))
       if (record) records.push(record)
-    } catch {
-      // Skip: a half-written or hand-edited file must not abort the sweep.
-    }
+    } catch {}
   }
   return records
 }
@@ -191,16 +131,6 @@ export function readMintedIdentity(runtimeSessionId: string): MintedIdentity | u
   }
 }
 
-/**
- * Both sides are canonicalized, and the canonicalizer is a parameter: the mint
- * injects its own, and a record written by another writer may name the path it
- * was given rather than the resolved one.
- *
- * `runtimeKind` scopes the answer to one runtime's namespace (per
- * {@link matchesRuntimeKind}); omitted, every kind's records are returned —
- * which is what a caller deciding whether to destroy the DIRECTORY needs, and
- * what a caller resolving one runtime's identity must not use.
- */
 export function identityRecordsFor(
   worktree: string,
   records: MintedIdentity[] = readMintedIdentities(),
@@ -215,25 +145,12 @@ export function identityRecordsFor(
   )
 }
 
-/**
- * Retire every identity recorded for a directory that no longer exists.
- *
- * Symmetric with `clearHarnessLink`, which the reaper already calls on the same
- * transition and whose own contract is that records for departed worktrees are
- * pruned here. Without it the binding outlives the directory: the planned path
- * is deterministic from repo and agent name, so the next `spawn` of that name
- * resolves to the same path, finds the dead session's record, and launches under
- * a `runtimeSessionId` the server already knows as wound down.
- */
 export function clearMintedIdentity(runtimeSessionId: string): void {
   const path = identityPath(runtimeSessionId)
   if (!path) return
   try {
     rmSync(path, { force: true })
-  } catch {
-    // A leftover record only costs the next lookup its precision; it must never
-    // abort the caller.
-  }
+  } catch {}
 }
 
 export function forgetMintedIdentitiesFor(worktree: string): string[] {
@@ -244,23 +161,11 @@ export function forgetMintedIdentitiesFor(worktree: string): string[] {
     try {
       rmSync(path, { force: true })
       retired.push(record.runtimeSessionId)
-    } catch {
-      // A leftover record only costs the next spawn a stale reuse, which the
-      // caller reports; it must never abort the reap that is already underway.
-    }
+    } catch {}
   }
   return retired
 }
 
-/**
- * Create-then-reread. Reporting a create that was never confirmed is exactly
- * the silent failure this store exists to remove, so the record is read back
- * and compared before `created` is returned. `EEXIST` yields the winner's
- * record from disk, so a lost race adopts the id that actually landed.
- *
- * An unsafe id is refused, never sanitised: rewriting it would silently map
- * two distinct session ids onto one file.
- */
 export function writeMintedIdentity(record: MintedIdentity): WriteMintedIdentityResult {
   const path = identityPath(record.runtimeSessionId)
   if (!path)

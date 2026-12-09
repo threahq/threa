@@ -1,11 +1,3 @@
-/**
- * The share privacy check asks who can read the target and cannot read the source, with both sides
- * decided by the stream access rule (INV-62) — not who holds a `stream_members` row. A thread holds
- * almost no rows of its own, and an open channel's readers hold none.
- *
- * Exercised through the real create path against the real schema (INV-68).
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ShareErrorCodes, type JSONContent } from "@threahq/types"

@@ -7,8 +7,6 @@ const log = (line: string) => process.stderr.write(`[threa-bot] ${line}\n`)
 
 export async function main(argv: readonly string[]): Promise<number> {
   if (process.platform === "win32") {
-    // Stop, timeout and shutdown kill the agent's process group with
-    // POSIX signals; without that the command would outlive every one of them.
     process.stderr.write("threa-bot runs on macOS and Linux; Windows is not supported yet.\n")
     return 1
   }
@@ -24,7 +22,6 @@ export async function main(argv: readonly string[]): Promise<number> {
     return 0
   }
   if (args.kind === "version") {
-    // Beside this file in the published layout (dist/cli.js + dist/package.json), one up in the repo.
     const require = createRequire(import.meta.url)
     let pkg: { version: string }
     try {
@@ -54,8 +51,6 @@ export async function main(argv: readonly string[]): Promise<number> {
     log(error instanceof Error ? error.message : String(error))
     return 1
   }
-  // A started runtime keeps the process alive through its timers and socket;
-  // returning here only means start-up finished.
   return 0
 }
 

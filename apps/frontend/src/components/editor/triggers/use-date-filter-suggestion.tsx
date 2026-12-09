@@ -13,10 +13,6 @@ interface DateFilterState {
   filterType: DateFilterType
 }
 
-/**
- * Filters date options by query, surfacing a custom option when the query is a
- * partial ISO date (YYYY-MM-DD).
- */
 export function filterDateOptions(items: DateFilterItem[], query: string): DateFilterItem[] {
   if (!query) return items
 
@@ -41,9 +37,6 @@ function detectFilterType(text: string): DateFilterType {
   return "after"
 }
 
-/**
- * Hook for managing date filter suggestions (`after:` and `before:` triggers).
- */
 export function useDateFilterSuggestion() {
   const [state, setState] = useState<DateFilterState | null>(null)
   const listRef = useRef<SuggestionListRef>(null)
@@ -86,7 +79,6 @@ export function useDateFilterSuggestion() {
     setState(null)
   }, [])
 
-  // Imperative close for when Radix intercepts Escape before TipTap
   const close = useCallback(() => {
     setState(null)
   }, [])

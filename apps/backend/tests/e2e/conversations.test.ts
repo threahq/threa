@@ -1,19 +1,5 @@
-/**
- * Conversation API E2E Tests
- *
- * Tests verify:
- * 1. List conversations by stream endpoint
- * 2. Get conversation by ID endpoint
- * 3. Status filtering
- * 4. Error responses for not found
- *
- * Note: Conversations are created asynchronously by the boundary extraction
- * worker when messages are sent. Tests wait for conversations to appear.
- */
-
 import { describe, test, expect, setDefaultTimeout } from "bun:test"
 
-// waitForConversations defaults to 45s; per-test timeout must stay above that
 setDefaultTimeout(90_000)
 
 import {
@@ -29,17 +15,12 @@ import {
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-${testRunId}@test.com`
 
-/**
- * Wait for at least one conversation to appear in the stream.
- * The boundary extraction worker processes messages asynchronously.
- */
 async function waitForConversations(
   client: TestClient,
   workspaceId: string,
   streamId: string,
   options?: { timeoutMs?: number; minCount?: number }
 ): Promise<void> {
-  // E2E runs many parallel files; the boundary queue can lag behind 15s under load
   const timeout = options?.timeoutMs ?? 45_000
   const minCount = options?.minCount ?? 1
   const start = Date.now()
@@ -65,7 +46,6 @@ describe("Conversation API E2E Tests", () => {
 
       await sendMessage(client, workspace.id, scratchpad.id, "Hello, this starts a conversation!")
 
-      // Wait for boundary extraction to process
       await waitForConversations(client, workspace.id, scratchpad.id)
 
       const conversations = await listConversations(client, workspace.id, scratchpad.id)
@@ -87,13 +67,11 @@ describe("Conversation API E2E Tests", () => {
       await sendMessage(client, workspace.id, scratchpad.id, "Filter test message")
       await waitForConversations(client, workspace.id, scratchpad.id)
 
-      // Filter for active conversations (which is the default status for new conversations)
       const activeConversations = await listConversations(client, workspace.id, scratchpad.id, {
         status: "active",
       })
       expect(activeConversations.length).toBeGreaterThanOrEqual(1)
 
-      // Filter for resolved conversations (should be empty for new conversation)
       const resolvedConversations = await listConversations(client, workspace.id, scratchpad.id, {
         status: "resolved",
       })

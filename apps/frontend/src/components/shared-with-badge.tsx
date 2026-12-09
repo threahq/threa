@@ -26,10 +26,6 @@ function pickConnectedWorkspaceIds(row: { connectedWorkspaceIds?: string[] }) {
   return { ids: row.connectedWorkspaceIds }
 }
 
-/**
- * The channel's partners, named from the workspace's `otherWorkspaces` so a rename or new icon reaches every badge.
- * The ids come from the stored stream row, which outlives a reload; the stream bootstrap fills in what neither holds.
- */
 function resolveConnectedWorkspaces(
   storedIds: string[] | undefined,
   fromBootstrap: ConnectedWorkspace[] | undefined,
@@ -59,7 +55,6 @@ function WorkspaceIconStack({ workspaces }: { workspaces: ConnectedWorkspace[] }
   )
 }
 
-/** Names the other workspaces a shared channel, or a thread in one, is connected to. */
 export function SharedWithBadge({ workspaceId, stream, className, wrap = false }: SharedWithBadgeProps) {
   const rootStreamId = stream.rootStreamId ?? stream.id
   const storedIds = useStreamFromStore(workspaceId, rootStreamId, pickConnectedWorkspaceIds)?.ids

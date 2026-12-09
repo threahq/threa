@@ -103,9 +103,6 @@ describe("InProcessTurnDriver", () => {
     const commits: TurnCommit[] = []
     const driver = new InProcessTurnDriver({ ai: commitOnceAI("Draft") })
 
-    // Repair is cosmetic: a failed lookup must not cost the user a completed
-    // response (same judgment as strip-inaccessible-refs). The unrepaired body
-    // ships and the failure is logged.
     await driver.runTurn(plaintextRequest(), {
       repairMessageContent: async () => {
         throw new Error("reference lookup failed")
@@ -145,9 +142,6 @@ describe("EnclaveTurnDriver", () => {
         commits.push(commit)
         return { messageId: "msg_sealed_1" }
       },
-      // The enclave declares interjection unsupported rather than omitting it; the
-      // turn must still run and commit, proving the driver folds the sentinel to
-      // "no provider" instead of handing it to the loop as an awareness object.
       newMessages: declaredUnsupported("encrypted scratchpads"),
     })
 

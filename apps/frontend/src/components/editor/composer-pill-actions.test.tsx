@@ -12,8 +12,6 @@ const openEditors: Editor[] = []
 let originalClipboardDescriptor: PropertyDescriptor | undefined
 let clipboardStubbed = false
 
-// Only the clipboard is replaced: spreading `navigator` drops everything on its
-// prototype, and TipTap reads `userAgent` while building its keymap.
 function stubClipboard(writeText: () => Promise<void>) {
   originalClipboardDescriptor ??= Object.getOwnPropertyDescriptor(navigator, "clipboard")
   clipboardStubbed = true

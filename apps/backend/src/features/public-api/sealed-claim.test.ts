@@ -18,18 +18,10 @@ import { PersonaRepository, AgentSessionRepository, hashCallbackToken } from "..
 import * as e2eStreams from "../e2e-streams"
 import * as dbModule from "../../db"
 
-// Phase 2.4 sealed bot claim: when the delivery verdict is `sealed`, the claim
-// response carries a `SealedTurnContext` (SSK wraps for the claiming bot's BIK +
-// sealed history/prompt ciphertext) instead of the plaintext `context`, and the
-// session row stores the callback binding (token hash + reply generation). The
-// whole path is dark until `externalSealedDelivery` flips, so the verdict is
-// forced here by spying `resolveSealingContext` (INV-48 namespace spy).
-
 const TRIGGER_ENVELOPE = { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" }
 
 function createResponse() {
   const payloads: unknown[] = []
-  // setAuditSubjects / auditSkip write to res.locals in the claim handler.
   const res = { locals: {} as Record<string, unknown> } as Response
   res.status = mock(() => res) as unknown as Response["status"]
   res.json = mock((body: unknown) => {
@@ -92,8 +84,6 @@ function arrangeSealedClaim(params: {
   trigger?: Message
   sessionControl?: boolean
 }) {
-  // A thread invocation: key material resolves against the root channel
-  // (rootStreamId), the conversation window against the thread (activeStreamId).
   const invocation = {
     id: "binv_1",
     workspaceId: "ws_1",
@@ -135,7 +125,6 @@ function arrangeSealedClaim(params: {
   spyOn(StreamEventRepository, "getLatestSequence").mockResolvedValue(7n)
   const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(null as never)
 
-  // Force the sealed verdict — the policy switch is off in production.
   spyOn(e2eStreams, "resolveSealingContext").mockResolvedValue({
     streamIsE2e: true,
     actorHasGrant: true,
@@ -223,7 +212,6 @@ describe("claimBotInvocation sealed delivery", () => {
         authorId: "usr_1",
         ciphertext: Buffer.from("trigger-ct"),
       }),
-      // A non-bot wrap and a stale bot wrap for a different key are both filtered.
       wraps: [
         botWrap({}),
         { keyGeneration: 3, recipientKeyId: "ukey_1", recipientKind: "user", wrapEnc: "uenc", wrapCt: "uct" },
@@ -234,7 +222,6 @@ describe("claimBotInvocation sealed delivery", () => {
 
     await handlers.claimBotInvocation(req, res)
 
-    // The window is read from the thread (activeStreamId), trigger excluded.
     expect(findSurrounding.mock.calls[0]?.slice(1)).toEqual(["ws_1", "msg_trigger", "stream_thread", 30, 0])
 
     const data = (payloads[0] as { data: Record<string, unknown> }).data
@@ -296,8 +283,6 @@ describe("claimBotInvocation sealed delivery", () => {
   })
 
   it("fails the claim loudly when the claiming key no longer covers the stream's generations (revoke/rotation race)", async () => {
-    // The e2e stream is at generation 3 but the only wrap covers generation 2,
-    // so the claiming BIK can neither open the prompt nor seal its reply.
     const { handlers, req } = arrangeSealedClaim({ wraps: [botWrap({ keyGeneration: 2 })] })
     const { res } = createResponse()
 
@@ -308,13 +293,6 @@ describe("claimBotInvocation sealed delivery", () => {
   })
 })
 
-// A session-control invocation (e.g. /model) has no sealed turn to open — the
-// command name is cleartext dispatch metadata. On an E2E stream the claim
-// instead carries a minimal `sealedAck`: the current-generation SSK wraps + the
-// reply binding, so the harness can seal only the command ack. Unlike a sealed
-// turn, a bot that can't seal (no BIK / stale wrap) still claims and runs the
-// command — `buildSessionControlSealedAck` returns undefined and the harness
-// closes silently, so the command never wedges.
 describe("claimBotInvocation session-control sealed ack", () => {
   afterEach(() => {
     mock.restore()
@@ -323,7 +301,6 @@ describe("claimBotInvocation session-control sealed ack", () => {
   it("carries a sealedAck (current-generation bot wraps + reply binding), not a sealedContext", async () => {
     const { handlers, req } = arrangeSealedClaim({
       sessionControl: true,
-      // A non-bot wrap and a stale/other-key bot wrap are both filtered out.
       wraps: [
         botWrap({}),
         { keyGeneration: 3, recipientKeyId: "ukey_1", recipientKind: "user", wrapEnc: "uenc", wrapCt: "uct" },

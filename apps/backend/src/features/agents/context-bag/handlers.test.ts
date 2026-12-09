@@ -185,9 +185,6 @@ describe("createContextBagHandlers.getStreamBag", () => {
   })
 
   it("403s when the stream does not exist or belongs to another workspace", async () => {
-    // checkStreamAccess collapses missing / wrong-workspace / no-access into a
-    // single FORBIDDEN response so the error doesn't confirm existence of
-    // streams the caller can't see.
     stubWithClient()
     spyOn(StreamRepository, "findById").mockResolvedValue(null)
 

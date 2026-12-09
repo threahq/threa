@@ -108,12 +108,6 @@ import {
   TURN_DIGEST_MODEL_ID,
 } from "./config"
 
-/**
- * Whether what this turn writes must be hidden from readers who cannot browse the workspace: the
- * turn-start fact, or the audience's browse fact as of this write when it has since come to need
- * it. The live memo search reads under the live audience, so a snapshot alone can store `false`
- * for a turn that read browse-gated memos.
- */
 async function writesRequireBrowse(
   db: Querier,
   workspaceId: string,
@@ -125,20 +119,11 @@ async function writesRequireBrowse(
   )
 }
 
-/**
- * What the stub companion claims to have written (`USE_STUB_COMPANION=true`,
- * browser suite only). Deliberately mixed: two settings rows with a diff, one
- * labelled delegation that resolves to a route, and one follow-up that resolves
- * to none — enough for a real browser to check column count, truncation and
- * the inert-vs-link split.
- */
 const STUB_EFFECTS: AgentToolEffect[] = [
   { kind: "settings", target: "theme", before: "light", after: "dark" },
   { kind: "settings", target: "timezone", before: "Europe/Stockholm", after: "Europe/Copenhagen" },
   { kind: "delegation", label: "Plan out how to set up and use Threa", target: "dlg_stub" },
   { kind: "follow_up", label: "Check in on how things are going", target: "fu_stub" },
-  // A memo opens a dialog rather than navigating, so the browser suite needs one
-  // to check that the overlay actually lands on top of the stream.
   { kind: "memo", label: "User test run: settings, delegation, follow-up", target: "memo_stub" },
 ]
 
@@ -148,16 +133,9 @@ export interface PersonaAgentDeps {
   pool: Pool
   ai: AI
   traceEmitter: TraceEmitter
-  /**
-   * Registry of per-session AbortControllers for cooperative, graceful tool cancellation.
-   * Used by long-running tools (e.g. workspace_research) via AgentRuntime.toolSignalProvider
-   * and by the socket handler for `agent_session:research:abort`.
-   */
   sessionAbortRegistry: SessionAbortRegistry
   userPreferencesService: UserPreferencesService
-  /** Resolves per-component AI config (model, temperature, prompt) — used by the tool guardian. */
   configResolver: ConfigResolver
-  /** Picks the tool guardian's path: pinned workspaces never reach the decision model. */
   aiResidency: AIResidencyPolicy
   decisionsAvailability: DecisionsAvailability
   workspaceAgent: WorkspaceAgent
@@ -170,7 +148,6 @@ export interface PersonaAgentDeps {
   storage: StorageProvider
   modelRegistry: ModelRegistry
   workspaceIntegrationService?: WorkspaceIntegrationService
-  /** Stream sandboxes for `run_command`; absent when the backend has no sandbox runner, which withholds the tool. */
   sandbox?: StreamSandboxDeps
   assertInitiatorWritable?: typeof assertStreamWritable
   webSearchEngines?: WebSearchEngine[]
@@ -188,22 +165,7 @@ export interface PersonaAgentDeps {
     content: string
     sources?: SourceItem[]
     sessionId?: string
-    /**
-     * Pre-computed access scope (from `AgentAccessSpec`) used to authorize
-     * inline attachment references and cross-stream share/quote pointers.
-     * Persona-authored messages must set this — personas have no
-     * `stream_members` rows so the membership-keyed gate always denies.
-     * The scope is invocation-bounded (a public channel agent only sees
-     * public streams, etc.); passing the user's full access here would be
-     * a privilege escalation.
-     */
     accessibleStreamIds: string[]
-    /**
-     * Declared conversation for this reply (roadmap 3.3): an agent reply joins
-     * the conversation it's participating in, resolved from the trigger's own
-     * topic. Omit to let boundary extraction infer (today's most-recently-active
-     * fallback). Only `existing` is used here — the anchor is an extant topic.
-     */
     conversation?: ConversationDirective
   }) => Promise<{ id: string }>
   editMessage: (params: {
@@ -213,7 +175,6 @@ export interface PersonaAgentDeps {
     messageId: string
     actorId: string
     content: string
-    /** Same semantics as `createMessage.accessibleStreamIds`. */
     accessibleStreamIds: string[]
   }) => Promise<{ id: string } | null>
   deleteMessage: (params: {
@@ -246,12 +207,6 @@ export interface PersonaAgentDeps {
     parentAnchorId: string
     createdBy: string
   }) => Promise<{ id: string }>
-  /**
-   * Schedule a follow-up (durable "check back later" work). Bound to the
-   * `AgentFollowUpService` in server.ts; the turn supplies the stream/persona/
-   * session identity and the best-effort source-conversation anchor. Absent when
-   * follow-ups aren't wired (e.g. some test harnesses), which disables the tool.
-   */
   scheduleFollowUp?: (params: {
     initiatingUserId: string
     workspaceId: string
@@ -262,13 +217,6 @@ export interface PersonaAgentDeps {
     note: string
     scheduledFor: Date
   }) => Promise<import("./tools/tool-deps").ScheduleFollowUpToolResult>
-  /**
-   * Follow-up admin callbacks (list / cancel / update), bound to the
-   * `AgentFollowUpService` in server.ts. The turn supplies `streamId` so each is
-   * scoped to the stream it runs in — a persona administers only its own
-   * stream's follow-ups. Wired together with `scheduleFollowUp`; all present or
-   * all absent (harnesses without follow-ups omit the whole bundle).
-   */
   listFollowUps?: (params: {
     workspaceId: string
     streamId: string
@@ -286,24 +234,10 @@ export interface PersonaAgentDeps {
     note?: string
     scheduledFor?: Date
   }) => Promise<import("./tools/tool-deps").UpdateFollowUpToolResult>
-  /**
-   * Load a fired follow-up's context (the note it carries + when it was
-   * scheduled) so the turn it wakes can be told why. Bound to
-   * `AgentFollowUpService.getById` in server.ts; consulted only when a job
-   * carries `followUpId`. Absent in harnesses that don't wire follow-ups, in
-   * which case the turn degrades to a plain catch-up.
-   */
   loadFollowUp?: (params: {
     workspaceId: string
     followUpId: string
   }) => Promise<{ note: string; scheduledFor: Date } | null>
-  /**
-   * Write the stream's durable brief (roadmap 4.2), bound to the
-   * `StreamBriefService` in server.ts. The turn supplies the effective-root
-   * stream, the persona identity, the model's reason, and the version it read at
-   * context time. Absent in harnesses that don't wire briefs, which disables the
-   * `update_stream_brief` tool.
-   */
   updateBrief?: (params: {
     initiatingUserId: string
     workspaceId: string
@@ -314,15 +248,7 @@ export interface PersonaAgentDeps {
     reason: string
     expectedVersion: number
   }) => Promise<import("./tools/tool-deps").UpdateStreamBriefToolResult>
-  /** Agent reads and writes on the host stream's docs. Absent in harnesses that don't wire docs, disabling the doc tools. */
   docAgent?: DocAgentService
-  /**
-   * Compile a delegation hand-off (roadmap 5.1), bound to the
-   * `DelegationService` in server.ts. The turn supplies identity, the
-   * source-conversation anchor, and the invoking user's access reach; context
-   * refs are validated against that user before the row lands. Absent when
-   * delegations aren't wired, which disables the `delegate_task` tool.
-   */
   delegateTask?: (params: {
     initiatingUserId: string
     workspaceId: string
@@ -336,13 +262,6 @@ export interface PersonaAgentDeps {
     brief: string
     contextRefs: string[]
   }) => Promise<import("./tools/tool-deps").DelegateTaskToolResult>
-  /**
-   * The live subagent run this stream is the thread of, if any. Read on the
-   * turn precheck: its presence pins the turn's model, binds `report_back`,
-   * unbinds `start_subagent` (no nesting), and — for a kickoff turn —
-   * supplies the brief the turn wakes up on. Absent in harnesses that don't
-   * wire subagents, in which case every stream reads as an ordinary one.
-   */
   loadActiveSubagentRun?: (params: { workspaceId: string; threadStreamId: string }) => Promise<{
     id: string
     personaId: string
@@ -352,20 +271,7 @@ export interface PersonaAgentDeps {
     parentStreamId: string
     createdBy: string
   } | null>
-  /**
-   * The delegable model set for this turn's invoking user (workspace set
-   * narrowed by their own subset), bound to `resolveSubagentModels` in
-   * server.ts. Read once per turn to build `start_subagent`'s description;
-   * the same resolution is re-checked inside `delegateToModel` at execution, so
-   * a set that changed mid-turn cannot be used to delegate off-policy. Absent
-   * (or empty) disables the tool.
-   */
   loadSubagentModels?: (params: { workspaceId: string; userId: string }) => Promise<string[]>
-  /**
-   * Open a subagent run, bound to `SubagentService.create` in server.ts. The
-   * turn supplies identity, the source-conversation anchor and the invoking
-   * user; the tool supplies the model, title and brief.
-   */
   delegateToModel?: (params: {
     workspaceId: string
     parentStreamId: string
@@ -378,45 +284,23 @@ export interface PersonaAgentDeps {
     title: string
     brief: string
   }) => Promise<import("./tools/tool-deps").StartSubagentToolResult>
-  /**
-   * Close a subagent run, bound to `SubagentService.reportBack` in server.ts.
-   * The turn supplies the run id and the message its summary was posted as.
-   */
   reportSubagentBack?: (params: {
     workspaceId: string
     subagentId: string
     resultMessageId: string
   }) => Promise<import("./tools/tool-deps").ReportBackToolResult>
-  /**
-   * Mark this thread's live subagent run failed, bound to
-   * `SubagentService.failByThreadStreamInTransaction` in server.ts. Called from
-   * the turn's terminal-failure and precheck-skip paths so a card never keeps
-   * saying "waiting for you" for a subagent that will never speak.
-   */
   failSubagentForThread?: (params: {
     client: Querier
     workspaceId: string
     threadStreamId: string
     reason: import("@threahq/types").SubagentFailureReason
   }) => Promise<unknown>
-  /**
-   * Stamp this thread's live subagent run with when it last spoke, bound to
-   * `SubagentService.noteAgentSpokeInTransaction` in server.ts. Emitted from the
-   * session-completion transaction so the card's "waiting for you" state lands
-   * with the message that justifies it (INV-4/7).
-   */
   noteSubagentSpoke?: (params: {
     client: Querier
     workspaceId: string
     threadStreamId: string
     at: Date
   }) => Promise<unknown>
-  /**
-   * Write an agent-authored memo (roadmap 6.2), bound to `MemoService.saveMemoGenerated`
-   * in server.ts. The turn supplies its workspace/stream/session identity; the
-   * tool supplies the memo content + source-message anchors. Absent in harnesses
-   * that don't wire memos, which disables the `save_memo` tool.
-   */
   saveMemo?: (params: {
     initiatingUserId: string
     workspaceId: string
@@ -443,24 +327,9 @@ export interface PersonaAgentInput {
   messageId: string
   personaId: string
   serverId: string
-  /**
-   * Why this turn is running (roadmap 1.5). One discriminated union replaces the
-   * four orthogonal optional signals that used to accumulate here — mention,
-   * supersede rerun, fired follow-up, and plain companion catch-up. A fired
-   * follow-up carries a synthetic `messageId` (no real trigger message); the
-   * agent loads its row and injects the "why you woke up" prompt section.
-   */
   purpose: TurnPurpose
-  /** Human principal that authorized this generated turn. */
   initiatingUserId: string
-  /** Invocation time override for deterministic evals/tests. Production leaves this unset. */
   currentTime?: Date
-  /**
-   * Queue retry accounting, forwarded to {@link withCompanionSession} so a
-   * failed-but-retryable attempt emits a non-terminal `agent_session:interrupted`
-   * instead of a terminal `agent_session:failed`. Absent when the caller isn't the
-   * queue worker (evals/tests), in which case a failure is treated as terminal.
-   */
   attempt?: number
   maxAttempts?: number
 }
@@ -480,16 +349,10 @@ export interface PersonaAgentResult {
 interface SupersededMessagePlan {
   messageIds: string[]
   nextIndex: number
-  /** The superseded session row — model resolution reads its validation-failure marker (roadmap 2.3). */
   supersededSession: AgentSession
 }
 
 export class PersonaAgent {
-  /**
-   * The plaintext TurnDriver of the turn contract. Long-lived (INV-13): each
-   * turn passes its own TurnRequest + TurnSink; the driver runs AgentRuntime
-   * in-process.
-   */
   private readonly turnDriver: InProcessTurnDriver
 
   constructor(private readonly deps: PersonaAgentDeps) {
@@ -541,21 +404,13 @@ export class PersonaAgent {
       saveMemo,
     } = this.deps
     const { workspaceId, streamId, messageId, personaId, serverId, purpose, currentTime, attempt, maxAttempts } = input
-    // Supersede-rerun payload, extracted once from the purpose (roadmap 1.5) and
-    // threaded through the session setup, reconciliation, trace, and validator.
     const supersedesSessionId = purpose.kind === "supersede_rerun" ? purpose.supersedesSessionId : undefined
     const rerunContext = purpose.kind === "supersede_rerun" ? purpose.rerunContext : undefined
 
     const precheck = await withClient(pool, async (client) => {
-      // Test-drive turns run the editor's unsaved draft, not the saved override
-      // (roadmap 7.1). A gone/mismatched draft resolves to null and falls through
-      // to normal resolution — a mid-chat commit/discard must never fail the turn.
       let persona: Persona | null = null
       if (purpose.kind === "draft_test") {
         const draft = await PersonaConfigDraftRepository.findById(client, workspaceId, purpose.draftId)
-        // The draft applies over the saved persona — built-in defaults or the
-        // custom row; `customBase` supplies the row for a custom (ignored for a
-        // built-in). A gone/corrupt draft resolves to the saved base.
         const savedBase = await PersonaRepository.findById(client, workspaceId, personaId)
         persona = resolveDraftTestPersona(draft, personaId, workspaceId, savedBase) ?? savedBase
       }
@@ -570,13 +425,9 @@ export class PersonaAgent {
       if (!stream) {
         return { skip: true as const, reason: "stream not found" }
       }
-      // A retry whose first attempt already posted the greeting, or a user who
-      // wrote before it ran: the greeting is only ever the stream's first word.
       if (purpose.kind === "onboarding_greeting" && (stream.messageCount ?? 0) > 0) {
         return { skip: true as const, reason: "onboarding stream already has messages" }
       }
-      // The tour answers the greeting's offer, so it only rides the first few
-      // messages: greeting, reply, maybe a second line before she replies.
       const isOnboardingTour =
         stream.type === StreamTypes.SCRATCHPAD &&
         (stream.messageCount ?? 0) <= 3 &&
@@ -591,18 +442,9 @@ export class PersonaAgent {
       const latestSequence = await StreamEventRepository.getLatestSequence(client, workspaceId, streamId)
       const triggerMessageRevision = await MessageVersionRepository.getCurrentRevision(client, workspaceId, messageId)
 
-      // Per-stream tool-privacy policy. Rows live on the non-thread root —
-      // threads inherit their root's policy, mirroring stream access (INV-62).
-      // For a channel mention the eager thread created below inherits from the
-      // channel (= this streamId) the same way.
       const policyStreamId = stream.type === StreamTypes.THREAD ? (stream.rootStreamId ?? streamId) : streamId
       const streamToolPolicy = await StreamPoliciesRepository.getToolPolicy(client, workspaceId, stream)
 
-      // The surface a thread actually belongs to. `update_user_settings` is
-      // offered on scratchpads and on threads rooted in one, so it needs the
-      // ROOT's type, not the thread's — read here, in the transaction that is
-      // already resolving the root for the policy, rather than as a second
-      // query later.
       const rootStream =
         policyStreamId === streamId ? stream : await StreamRepository.findById(client, workspaceId, policyStreamId)
       const rootStreamType = rootStream?.type ?? null
@@ -622,9 +464,6 @@ export class PersonaAgent {
     })
 
     if (precheck.skip) {
-      // A kickoff that can never run (persona archived, stream gone) must settle
-      // its run here: nothing downstream will, and an `active` row would claim
-      // the user is being waited on until the 7-day sweep.
       if (purpose.kind === "subagent_kickoff" && this.deps.failSubagentForThread) {
         await withTransaction(pool, (client) =>
           this.deps.failSubagentForThread!({
@@ -655,27 +494,14 @@ export class PersonaAgent {
       isOnboardingTour,
     } = precheck
     const docHostId = await docHostFor(pool, workspaceId, stream, rootStreamType)
-    // Listed docs come with read_doc's rules for them; a persona without that tool is told nothing.
     const listedDocHostId = docAgent && isToolEnabled(persona.enabledTools, AgentToolNames.READ_DOC) ? docHostId : null
 
-    // The live subagent run this stream is the thread of, if any. One query,
-    // and only for threads — every other stream kind is one by construction.
     const threadSubagentRun =
       stream.type === StreamTypes.THREAD && loadActiveSubagentRun
         ? await loadActiveSubagentRun({ workspaceId, threadStreamId: streamId })
         : null
-    // The run binds only the persona it was delegated to: the pinned model,
-    // report_back, the spoke stamp and the failure hook. Another persona
-    // @mentioned into the thread answers on its own model and cannot close a
-    // run it never held — the card's "done" would point at an answer the
-    // delegated model never wrote. Nesting is blocked by the thread itself.
     const activeSubagentRun = threadSubagentRun?.personaId === persona.id ? threadSubagentRun : null
 
-    // A fired follow-up has no trigger message (synthetic `messageId`); load its
-    // row so the turn can be told it IS the scheduled check-in firing (roadmap
-    // 1.2). If the row is gone or no loader is wired the turn degrades to a plain
-    // catch-up — the two live staging bugs (declining the check-in, re-scheduling
-    // in a loop) stem from exactly that context-less path, so this is the fix.
     let followUpContext: { note: string; scheduledFor: Date } | undefined
     if (purpose.kind === "follow_up") {
       const followUp = loadFollowUp ? await loadFollowUp({ workspaceId, followUpId: purpose.followUpId }) : null
@@ -690,18 +516,10 @@ export class PersonaAgent {
     }
     const isFollowUp = followUpContext !== undefined
 
-    // The kickoff brief, but only when the loaded run IS the one the job named:
-    // a job for a run that was cancelled (or replaced) between enqueue and
-    // dispatch must not wake up on someone else's brief. Missing → the turn
-    // degrades to a plain catch-up below.
     const subagentKickoffBrief =
       purpose.kind === "subagent_kickoff" && activeSubagentRun?.id === purpose.subagentRunId
         ? { title: activeSubagentRun.title, brief: activeSubagentRun.brief }
         : undefined
-    // A kickoff whose run stopped being live while the job waited (cancelled,
-    // settled, failed and re-queued under a new job) has nothing to wake on:
-    // the thread is empty, so there is no catch-up to degrade to, and the
-    // provider refuses an empty history.
     if (purpose.kind === "subagent_kickoff" && !subagentKickoffBrief) {
       logger.info(
         { workspaceId, streamId, personaId: persona.id, subagentRunId: purpose.subagentRunId },
@@ -716,8 +534,6 @@ export class PersonaAgent {
       }
     }
 
-    // Neither has a trigger message to name the user; both principals are
-    // re-checked against `assertStreamWritable` below.
     let invokingUserOverride: string | undefined
     if (subagentKickoffBrief) invokingUserOverride = activeSubagentRun?.createdBy
     else if (purpose.kind === "onboarding_greeting") invokingUserOverride = input.initiatingUserId
@@ -737,12 +553,6 @@ export class PersonaAgent {
       rerunContext,
       attempt,
       maxAttempts,
-      // Terminal failure in a subagent thread settles the run in the same
-      // transaction: the card must never keep saying "waiting for you" for a
-      // subagent whose runtime died.
-      // The subagent spoke: stamp the card so PR C can render "waiting for you"
-      // without a fetch. Only while the run is still live — a `report_back` turn
-      // settles it in the same breath, and the CAS there wins.
       onCompletedWithMessages:
         activeSubagentRun && this.deps.noteSubagentSpoke
           ? (db: Querier, at: Date) =>
@@ -763,10 +573,6 @@ export class PersonaAgent {
           : undefined,
     })
 
-    // Create the thread eagerly so successful session events go there for
-    // channel mentions. If principal thread creation is denied, run that error
-    // through a parent-stream session lifecycle: there is no child stream to
-    // own the failure, but the consumed job must still terminalize exactly once.
     const isChannelMention = purpose.kind === "mention" && stream.type === StreamTypes.CHANNEL
     let sessionStreamId = streamId
     let parentStreamId: string | undefined
@@ -793,11 +599,6 @@ export class PersonaAgent {
         })
       }
     } else if (stream.type === StreamTypes.THREAD && stream.parentStreamId && stream.parentAnchorId) {
-      // Session in an existing thread: viewers of the parent timeline watch it
-      // through the thread slot on the anchor (message or card), so the inline
-      // indicator events must reach the parent stream's room too — the same
-      // wiring channel mentions get via their eagerly created thread. The anchor
-      // is the coalesced id (`event_` for card threads, `msg_` otherwise).
       parentStreamId = stream.parentStreamId
       parentMessageId = stream.parentAnchorId ?? undefined
     }
@@ -869,10 +670,6 @@ export class PersonaAgent {
         })
         trace.notifyActivityStarted()
 
-        // The worker intentionally does not preflight authority: this durable
-        // session must own denial bookkeeping. Reject before context hydration
-        // can spend AI work, then recheck again at the final provider boundary
-        // below so a transition during hydration cannot slip through.
         await withTransaction(db, (tx) =>
           (this.deps.assertInitiatorWritable ?? assertStreamWritable)(tx, {
             workspaceId,
@@ -881,14 +678,6 @@ export class PersonaAgent {
           })
         )
 
-        // Resolve the per-turn hydration policy at the dispatch (`Hydrate`)
-        // seam — window budget + whether prior turn digests carry — and hand it
-        // to the context build. For a DM this reads the PRIOR completed
-        // session's cursor (the current RUNNING session, just inserted, is
-        // skipped) to decide the episode boundary (§2.8 Q7/Q8). Two related
-        // reads with no AI work, so take a single connection — unlike
-        // buildAgentContext below, which holds none across its rolling-summary
-        // AI call (INV-41).
         const policy = await withClient(pool, (client) => resolveContextWindowPolicy(client, { stream }))
 
         const agentContext = await buildAgentContext(
@@ -910,13 +699,6 @@ export class PersonaAgent {
           }
         )
 
-        // Resolve an attached ContextBag (if any) so `stable + delta` flow into
-        // the system prompt for this turn. Live-follow: the bag is re-resolved
-        // every turn, so edits/deletes on the source thread surface in the
-        // "Since last turn" delta block. Runs after `buildAgentContext` so we
-        // can fold its output into the same systemPrompt the AgentRuntime sees.
-        // INV-41: `resolveBagForStream` releases the DB connection before any
-        // summarization AI call runs.
         const bagCostContext: CostContext = {
           workspaceId,
           userId: agentContext.invokingUserId,
@@ -928,26 +710,15 @@ export class PersonaAgent {
           streamId
         )
 
-        // Persist which message IDs are in the agent's context window
-        // so edit-triggered reruns can check exact membership
         const contextMessageIds = agentContext.streamContext.conversationHistory.map((m) => m.id)
         await AgentSessionRepository.updateContextMessageIds(pool, workspaceId, session.id, contextMessageIds)
 
-        // Initial context for the leading CONTEXT_RECEIVED trace step — the
-        // runtime emits it as a `context:received` event at run start, through
-        // the same projector as every other step.
         let initialContext: NonNullable<AgentRuntimeConfig["initialContext"]> | undefined
         if (agentContext.streamContext.conversationHistory.length > 0) {
           const history = agentContext.streamContext.conversationHistory
           const triggerIdx = history.findIndex((m) => m.id === messageId)
           const contextMessages = triggerIdx >= 0 ? history.slice(Math.max(0, triggerIdx - 4)) : history.slice(-5)
 
-          // Surface the resolved context-bag (the same one folded into the
-          // system prompt above) on the trace step so the dialog can render
-          // the same "X messages in #foo" pill the in-stream message shows,
-          // plus the actual referenced messages. The point of the trace is
-          // to expose more than what's visible in the stream — without this
-          // the user can't see what was fed to the model.
           const attachedContext = resolvedBag
             ? {
                 refs: resolvedBag.refs.map((ref) => ({
@@ -994,11 +765,6 @@ export class PersonaAgent {
           }
         }
 
-        // Build workspace agent callback for on-demand workspace research. The
-        // signal comes from SessionAbortRegistry via AgentRuntime.toolSignalProvider —
-        // cancelling aborts gracefully (partial results) rather than failing the
-        // whole session.
-
         let runWorkspaceAgent:
           | ((
               query: string,
@@ -1031,23 +797,12 @@ export class PersonaAgent {
         })
         const isSupersedeRerun = !!supersededMessagePlan
 
-        // The purpose as it effectively behaves this turn: a supersede rerun
-        // whose target session vanished (no reusable plan), or a follow-up whose
-        // row failed to load, degrades to a plain catch-up; any catch-up early in
-        // the user's Meet Ariadne scratchpad carries the tour. The purpose prompt
-        // section and the derived runtime flags both key off this, so wording and
-        // behavior match what the turn actually does.
         let effectivePurpose: TurnPurpose = purpose
         if (purpose.kind === "supersede_rerun" && !isSupersedeRerun) effectivePurpose = { kind: "catch_up" }
         else if (purpose.kind === "follow_up" && !isFollowUp) effectivePurpose = { kind: "catch_up" }
         if (effectivePurpose.kind === "catch_up" && isOnboardingTour) effectivePurpose = { kind: "onboarding_tour" }
         const turnFlags = deriveTurnFlags(effectivePurpose)
 
-        // Per-turn model resolution (roadmap 2.3), at the dispatch seam like
-        // the context-window policy: persona.model by default; a supersede
-        // rerun whose previous attempt failed the response validator runs on
-        // the persona's escalationModel. Visible as a model_escalated trace
-        // step so the trace explains why this turn cost more.
         const turnModel = resolveTurnModel(persona, {
           purpose: effectivePurpose,
           supersededSession: supersededMessagePlan?.supersededSession ?? null,
@@ -1065,25 +820,12 @@ export class PersonaAgent {
               fromModel: turnModel.fromModel,
               toModel: turnModel.model,
               cause: turnModel.cause,
-              // Who delegated: a subagent turn runs the SAME persona on another
-              // model, so the trace has to name it or "delegated by" is empty.
-              // The id, not the name — the client resolves actors (INV-46).
               personaId: persona.id,
             }),
           })
           await escalationStep.complete({})
         }
 
-        // The turn's conversation anchor (roadmap 3.3): the trigger message's own
-        // topic, resolved via the canonical resolver (INV-35) — prefer the
-        // trigger's PRIMARY conversation, else the most recently active one
-        // overlapping the context window (the fallback carries the common case,
-        // since the trigger is usually not classified on the turn it fires —
-        // extraction lags). Best-effort per §2.8 Q8; null when nothing overlaps
-        // (e.g. E2E streams the segmenter skips, or a follow-up turn with no
-        // trigger message). Memoized so every write this turn — the reply's
-        // declared conversation AND a scheduled follow-up's source anchor — lands
-        // on the same topic, and so it resolves at most once.
         let triggerConversationResolved = false
         let triggerConversationId: string | null = null
         const resolveTriggerConversationId = async (): Promise<string | null> => {
@@ -1101,8 +843,6 @@ export class PersonaAgent {
           return triggerConversationId
         }
 
-        // `sources` is required on the commit payload (empty array = none) so a
-        // caller can't silently drop citations — see TurnCommit.
         const doSendMessage = async (msgInput: { content: string; sources: SourceItem[] }) => {
           const latestSession = await AgentSessionRepository.findById(db, workspaceId, session.id)
           if (!latestSession || latestSession.status !== AgentSessionStatuses.RUNNING) {
@@ -1114,13 +854,6 @@ export class PersonaAgent {
             supersededMessagePlan.nextIndex += 1
 
             try {
-              // Deliberately no `sources` here: the message_edited event has
-              // never carried them, and the rerun's citations still reach their
-              // one render surface — the session trace — via the runtime's
-              // message:edited event (the trace projector persists
-              // event.sources). E2E streams never take this path: editMessage
-              // refuses them and the catch below falls through to
-              // createMessage, which seals sources into the payload.
               const editedMessage = await editMessage({
                 initiatingUserId: input.initiatingUserId,
                 workspaceId,
@@ -1141,16 +874,6 @@ export class PersonaAgent {
             }
           }
 
-          // Declare the reply's conversation (roadmap 3.3) so it's assigned
-          // synchronously to the trigger's topic in the send txn and boundary
-          // extraction skips its most-recently-active fallback — this is the fix
-          // for busy channels where the last-touched topic isn't the one being
-          // replied to. The anchor is the trigger's own conversation, which
-          // always shares the reply's access root (trigger + reply sit in the
-          // same stream, or a channel and a thread beneath it), so the assigner's
-          // cross-root guard never rejects it. Null anchor → omit → today's
-          // behavior. Not on the supersede EDIT path above: an edit keeps the
-          // conversation the original send already declared.
           const declaredConversationId = await resolveTriggerConversationId()
           const message = await createMessage({
             initiatingUserId: input.initiatingUserId,
@@ -1164,25 +887,11 @@ export class PersonaAgent {
             ...(declaredConversationId && {
               conversation: { intent: ConversationIntents.EXISTING, conversationId: declaredConversationId },
             }),
-            // Personas have no `stream_members` rows; pass the agent's
-            // scope-restricted `AgentAccessSpec` reach so inline-attachment
-            // and share gates run against the same set the workspace tools
-            // already use (channel = what every reader of the room can read,
-            // scratchpad = user-full). NOT the
-            // invoking user's full access — that would be a scope escalation.
-            // Always pass an array (even empty) so the persona path uses the
-            // set-membership gate. Falling back to `undefined` would route
-            // through the user-path membership check keyed by authorId, which
-            // unconditionally denies for personas (no `stream_members` rows).
             accessibleStreamIds: agentContext.accessibleStreamIds ? [...agentContext.accessibleStreamIds] : [],
           })
           return { messageId: message.id, operation: "created" as const }
         }
 
-        // Build workspace tool deps (requires invoking member for access control).
-        // `accessibleStreamIds` was computed once by buildAgentContext; reuse it
-        // here instead of recomputing (avoids drift between quote-resolution and
-        // workspace-tool access scopes).
         let workspaceDeps: import("./tools/tool-deps").WorkspaceToolDeps | undefined
         if (
           agentContext.invokingUserId &&
@@ -1205,11 +914,6 @@ export class PersonaAgent {
           }
         }
 
-        // Reaction callbacks for the react_to_message tool, bound to this
-        // persona's identity so the tool only supplies the target message, its
-        // stream, and the emoji. Reactions are attributed to the persona (the
-        // server.ts wrapper fixes actorType to "persona"), never the invoking
-        // user.
         const reactionDeps: import("./tools/tool-deps").ReactionToolDeps = {
           addReaction: ({ streamId: targetStream, messageId: targetMessage, emoji }) =>
             addReaction({
@@ -1231,10 +935,6 @@ export class PersonaAgent {
             }),
         }
 
-        // Follow-up scheduling for the schedule_follow_up tool, bound to this
-        // persona/session/stream. The source-conversation anchor shares the
-        // reply's anchor (`resolveTriggerConversationId`, INV-35) so a follow-up
-        // and the reply that scheduled it point at the same topic.
         const followUpDeps: import("./tools/tool-deps").FollowUpToolDeps | undefined =
           scheduleFollowUp && listFollowUps && cancelFollowUp && updateFollowUp
             ? {
@@ -1264,11 +964,6 @@ export class PersonaAgent {
               }
             : undefined
 
-        // Brief maintenance for the update_stream_brief tool (roadmap 4.2), bound
-        // to this persona and the brief's effective root (threads inherit the
-        // root's brief — INV-62, same key the context read used). The version the
-        // tool writes against is the one read at context time (below), so a
-        // concurrent human edit surfaces as a conflict, not a silent clobber.
         const briefStreamId = resolveBriefStreamId(stream)
         const briefDeps: import("./tools/tool-deps").UpdateStreamBriefToolDeps | undefined = updateBrief
           ? {
@@ -1295,12 +990,6 @@ export class PersonaAgent {
             })
           : undefined
 
-        // Delegation hand-off for the delegate_task tool (roadmap 5.1), bound to
-        // this persona/session/stream and the invoking user. Deliberately absent
-        // — disabling the tool — on sealed streams (a server-built plaintext
-        // brief cannot egress an E2E stream, the #1118 ruling) and on turns
-        // without a human trigger, since the hand-off may carry only what the
-        // requesting user can see.
         const delegationUserId = agentContext.invokingUserId
         const delegationStreamIds = agentContext.accessibleStreamIds
         const delegateDeps: import("./tools/tool-deps").DelegateTaskToolDeps | undefined =
@@ -1323,11 +1012,6 @@ export class PersonaAgent {
               }
             : undefined
 
-        // Subagent delegation for the start_subagent tool. Same three gates
-        // as delegate_task (wired, human-triggered, not sealed) plus the one
-        // that makes nesting structurally impossible: inside a subagent thread
-        // the deps are absent, so the tool is never built and the delegated
-        // model is never told it could delegate onward.
         const subagentUserId = agentContext.invokingUserId
         const offerSubagentDelegation = canOfferSubagentDelegation({
           wired: Boolean(delegateToModel && loadSubagentModels),
@@ -1359,9 +1043,6 @@ export class PersonaAgent {
               }
             : undefined
 
-        // The run's own closing tool, bound only while the run is live: the
-        // summary goes out through the turn's normal message path first, so the
-        // card's "done" and the answer it points at can never disagree.
         const reportBackDeps: import("./tools/tool-deps").ReportBackToolDeps | undefined =
           activeSubagentRun && reportSubagentBack
             ? {
@@ -1376,15 +1057,6 @@ export class PersonaAgent {
               }
             : undefined
 
-        // Settings changes for the update_user_settings tool, bound to the
-        // INVOKING USER — never a tool parameter, so a cross-user write cannot
-        // be expressed. Three independent conditions, each for its own reason:
-        // the effective root must be a scratchpad (settings are personal; a
-        // channel or DM is shared context), a human must have triggered the turn
-        // (otherwise there is no user whose settings these are), and the stream
-        // must not be sealed (the enclave runs its own loop and cannot reach
-        // this service). Absent deps mean the tool is never built, so the model
-        // is not told about a capability it would only be refused.
         const settingsUserId = agentContext.invokingUserId
         const settingsDeps: import("./tools/tool-deps").UpdateUserSettingsToolDeps | undefined =
           settingsUserId &&
@@ -1421,18 +1093,8 @@ export class PersonaAgent {
             })
           : undefined
 
-        // Memo saving for the save_memo tool (roadmap 6.2), bound to this
-        // persona's stream + session. The write scopes dedup and the capture
-        // event to the addressed stream, and records the session as provenance.
-        // A saved memo may only anchor to messages in the turn's own stream
-        // family — the addressed stream and its effective root (threads inherit
-        // the root). This binds the memo's inherited retrieval access (INV-62) to
-        // the producing stream, so it can't be widened by citing a message in a
-        // broader stream the user also happens to see.
         const saveMemoStreamIds = Array.from(new Set([session.streamId, resolveBriefStreamId(stream)]))
 
-        // Collects the turn's completed tool calls (content + sources) so a
-        // turn_digest step can carry the tool work into later turns (C-1).
         const digestCollector = new TurnDigestCollector()
 
         const saveMemoDeps: import("./tools/tool-deps").SaveMemoToolDeps | undefined = saveMemo
@@ -1444,11 +1106,9 @@ export class PersonaAgent {
                   streamId: session.streamId,
                   sessionId: session.id,
                   sourceStreamIds: saveMemoStreamIds,
-                  // Read at call time: the collector fills as the turn's tools complete.
                   provenanceStreamIds: [...agentContext.carriedSourceStreamIds, ...digestCollector.provenanceStreamIds],
                   audience: agentContext.memoAudience ?? null,
                   requiresBrowse: await writesRequireBrowse(pool, workspaceId, agentContext),
-                  // The human the agent serves owns a `user`-scoped save (roadmap 6.4).
                   invokingUserId: agentContext.invokingUserId,
                   ...params,
                 }),
@@ -1459,9 +1119,6 @@ export class PersonaAgent {
         const screenOutput = injectionScreen?.forTurn(turn)
         const judgeSearch = webSearchJudge?.forTurn(turn)
 
-        // Integrations read with this workspace's credentials, not the invoking user's access, so they
-        // stay off where another workspace reads the room or the turn answers to someone who cannot
-        // browse the workspace.
         const integrations =
           agentContext.roomShared || !agentContext.memoAudienceBrowses ? undefined : workspaceIntegrationService
         const githubDeps = integrations
@@ -1470,27 +1127,17 @@ export class PersonaAgent {
         const linearDeps = integrations
           ? { workspaceId, getClient: createMemoizedLinearClient(integrations, workspaceId) }
           : undefined
-        // Dropping the tools whose deps were withheld keeps buildToolSet from warning "enabled but no
-        // deps" on every such turn; a workspace with no integration service still warns.
         const hasDeps = (toolName: string) => {
           if (toolName.startsWith("github_")) return Boolean(githubDeps)
           if (toolName.startsWith("linear_")) return Boolean(linearDeps)
           return true
         }
 
-        // Build the general researcher callback. Like runWorkspaceAgent it
-        // requires invoking-user context (workspace search primitives are
-        // access-scoped to that user). The researcher drives the persona's
-        // PRIMITIVE tools — web, URL reads, workspace search, GitHub, Linear —
-        // NOT a nested workspace_research sub-agent (runWorkspaceAgent is
-        // deliberately omitted from its tool set).
         let runGeneralResearch:
           | ((query: string, opts: RunGeneralResearchOptions) => Promise<GeneralResearchResult>)
           | undefined
         if (agentContext.triggerMessage && agentContext.invokingUserId) {
           const researcherEnabledTools = GENERAL_RESEARCH_TOOL_POLICY.filter(hasDeps)
-          // The stream's tool policy folds over the sub-loop's toolset too —
-          // general_research must not reach surfaces the stream restricts.
           const { tools: researcherTools } = negotiateCapabilities({
             streamPolicy: streamToolPolicy,
             tools: buildToolSet({
@@ -1523,9 +1170,6 @@ export class PersonaAgent {
               query,
               conversationContext,
               tools: researcherTools,
-              // The sub-agent runs on this turn's model, escalation included:
-              // research delegated by the model the user is talking to comes
-              // back with that model's judgement, not a separately pinned one.
               modelId: turnModel.model,
               costContext: researchCostContext,
               signal,
@@ -1534,9 +1178,6 @@ export class PersonaAgent {
             })
         }
 
-        // The per-stream tool policy gates the persona's toolset (one chokepoint
-        // shared with the enclave). The system prompt follows automatically:
-        // composeSystemPrompt derives tool prose from the surviving toolset.
         const { tools } = negotiateCapabilities({
           streamPolicy: streamToolPolicy,
           tools: buildToolSet({
@@ -1571,12 +1212,6 @@ export class PersonaAgent {
         })
 
         if (stubResponse) {
-          // The stub also writes one tool step carrying effects, so the browser
-          // suite can exercise the real effect surfaces — the trace step's
-          // WROTE badge and diff, and the session card's grid — through the
-          // real data path (step column → collectSessionEffects → lifecycle
-          // payload) without a model call. Layout is the part jsdom cannot
-          // judge, so it has to be asserted in a real browser somewhere.
           const step = await trace.startStep({ stepType: AgentStepTypes.TOOL_CALL, content: STUB_EFFECTS_CONTENT })
           await step.effects(STUB_EFFECTS)
           await step.complete({ content: STUB_EFFECTS_CONTENT })
@@ -1592,15 +1227,6 @@ export class PersonaAgent {
         const model = ai.getLanguageModel(turnModel.model)
         const parsed = ai.parseModel(turnModel.model)
 
-        // Split at its cache boundary: the stable half is what the prompt-cache
-        // breakpoint covers (tool definitions ride the same span), the volatile
-        // half carries temporal grounding, turn digests, and the bag delta.
-        // An aside's drafts are read fresh every turn, independent of the bag:
-        // the dock is the point of that surface, and an aside opened over an
-        // empty host viewport carries no bag at all. Owner is the aside's
-        // creator — asides are creator-only, so that is whose drafts these are.
-        // Read at prompt-composition time, not turn start: the user may still
-        // have been typing when the turn was dispatched.
         const asideDrafts =
           stream.type === StreamTypes.ASIDE
             ? await renderAsideDrafts(pool, {
@@ -1612,18 +1238,10 @@ export class PersonaAgent {
             : null
 
         const withBag = appendBagToSystemPrompt(agentContext.composeSystemPrompt(tools, effectivePurpose), resolvedBag)
-        // Drafts join the volatile half for the same reason the bag delta does:
-        // they change between turns, and a changing body inside the cached
-        // prefix would invalidate it every time the user typed.
         const composedPrompt = asideDrafts
           ? { stable: withBag.stable, volatile: [withBag.volatile, asideDrafts].filter(Boolean).join("\n\n") }
           : withBag
 
-        // A kickoff or greeting thread starts empty, and the provider refuses an
-        // empty history. The kickoff brief IS the relayed user request, so it
-        // opens the history as a user message — on requeue too, since the
-        // synthetic message is never persisted. The purpose section never
-        // carries the brief body (one carrier).
         let modelHistory = agentContext.messages
         if (subagentKickoffBrief) {
           modelHistory = [
@@ -1637,48 +1255,28 @@ export class PersonaAgent {
           modelHistory = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...modelHistory]
         }
 
-        // The turn as dispatch mints it: delivery + model binding + this
-        // turn's prompt, history, toolset, and sampling params.
         const turnRequest: TurnRequest = {
           delivery: TurnDeliveries.PLAINTEXT,
           model,
           modelString: turnModel.model,
-          // Origin is "user" for mention-triggered runs where we can attribute
-          // cost to the invoking user; otherwise fall back to "system".
           costContext: {
             workspaceId,
             userId: agentContext.invokingUserId,
             sessionId: session.id,
             origin: agentContext.invokingUserId ? "user" : "system",
           },
-          // The purpose's prompt section (mention/follow-up early, supersede
-          // reconciliation last) is composed here from the effective purpose —
-          // one dispatch, no bespoke supersede wrap at the call site (roadmap 1.5).
           systemPrompt: composedPrompt.stable,
           volatileSystemPrompt: composedPrompt.volatile,
           messages: modelHistory,
           initialContext,
           tools,
-          // A follow-up or a kickoff answers something other than the message
-          // whose links these would be.
           openingCalls:
             effectivePurpose.kind === "follow_up" || effectivePurpose.kind === "subagent_kickoff"
               ? undefined
               : messageLinkCalls(agentContext.triggerMessage, tools),
           maxTokens: persona.maxTokens,
           temperature: persona.temperature,
-          // Supersede reruns and fired follow-ups may legitimately conclude
-          // "nothing to add" — this exposes `keep_response` so they end silently
-          // instead of the runtime auto-committing filler. Derived from the
-          // purpose kind, never set ad hoc (roadmap 1.5).
           allowNoMessageOutput: turnFlags.allowNoMessageOutput,
-          // Reviews every tier-2 call before it runs. Always supplied on this
-          // path rather than only when a guarded tool is present: which tools
-          // the turn holds is decided further up (persona enablement, stream
-          // policy, dependency availability), so gating the guardian on that
-          // decision would put a second copy of it here to drift out of sync.
-          // AgentRuntime refuses to start if a guarded tool arrives without
-          // one, which is the check that actually holds.
           toolGuardian: new ToolGuardianService(
             {
               ai,
@@ -1691,10 +1289,6 @@ export class PersonaAgent {
               streamId: session.streamId,
               personaId: persona.id,
               sessionId: session.id,
-              // The principal every guarded tool on this turn acts as — the
-              // same id their deps are bound to. Without it the guardian
-              // cannot tell the bound user's request from another
-              // participant's message in the same stream.
               invokingUserId: agentContext.invokingUserId,
               costContext: {
                 workspaceId,
@@ -1725,36 +1319,20 @@ export class PersonaAgent {
               model_name: parsed.modelName,
               model_escalated: turnModel.escalated,
               personaId: persona.id,
-              // The trigger stream the agent is invoked in — threaded as a
-              // `disclose` subject ref (design §7.3). The full set of streams
-              // read into context is not cheaply enumerable here, so the trigger
-              // stream stands in for the egress's data subject.
               subjectRefs: [{ type: "stream", id: streamId }],
             },
           },
         }
 
-        // One graceful-Stop controller per session, registered up front (not
-        // lazily per-tool) so a Stop lands even when no tool has run yet — it
-        // cancels a pending LLM iteration (via runAbortSignal) and cuts any
-        // in-flight tool fetch (via toolSignalProvider). The socket handler
-        // aborts it; `finally` unregisters. This is the session-abort channel,
-        // distinct from shouldAbort (which fails the session).
         const sessionAbortController = sessionAbortRegistry.register(session.id, {
           workspaceId,
           streamId: sessionStreamId,
         })
 
-        // The host edges this turn runs against: the commit path, the trace
-        // observers, and the abort + interjection channels that used to be
-        // handed to the loop as raw closures.
         const turnSink: TurnSink = {
           commitMessage: doSendMessage,
           repairMessageContent: (content) =>
             repairMessageReferences(content, workspaceId, async (scopedWorkspaceId, messageIds) => {
-              // No invoking user (catch-up/scheduled turns) has no reach set;
-              // mirror quote resolution's fallback so same-stream references
-              // still repair without widening to any other stream.
               const messages = await MessageRepository.findByIdsInStreams(
                 db,
                 scopedWorkspaceId,
@@ -1777,13 +1355,7 @@ export class PersonaAgent {
             if (latestSession.status === AgentSessionStatuses.SUPERSEDED) return "session superseded"
             return null
           },
-          // Hand the session-Stop signal to every tool: the long HTTP-fetch
-          // tools (web_search, read_url) and the research tools check it and
-          // return partial gracefully; tools that ignore it are unaffected, and
-          // the loop halts at the next boundary regardless via runAbortSignal.
           toolSignalProvider: () => sessionAbortController.signal,
-          // Cancels a pending LLM iteration and halts the loop gracefully when a
-          // Stop lands with no tool running (or between tool calls).
           runAbortSignal: sessionAbortController.signal,
           newMessages: {
             check: async (checkStreamId, sinceSequence, excludeAuthorId) => {
@@ -1929,10 +1501,6 @@ export class PersonaAgent {
             )
           }
 
-          // The rerun could not produce a valid revision (drafts repeatedly
-          // failed the response validator). Mark the session so the NEXT rerun
-          // that supersedes it escalates to the persona's escalationModel
-          // (roadmap 2.3).
           if (isSupersedeRerun && loopResult.responseValidationFailed) {
             await AgentSessionRepository.markResponseValidationFailed(db, workspaceId, session.id)
           }
@@ -1951,19 +1519,10 @@ export class PersonaAgent {
             })
           }
 
-          // Persist the render snapshot so the next turn's diff is anchored
-          // against the state we just rendered. Idempotent UPDATE; safe if a
-          // retry re-runs the turn body. Written after `runtime.run()` settles
-          // to match the crash-window semantics of `persistSnapshot` itself
-          // (INV-41: no DB connection held across the AI call).
           if (resolvedBag) {
             await persistSnapshot(pool, workspaceId, resolvedBag.bagId, resolvedBag.nextSnapshot)
           }
 
-          // Turn digest (C-1): condense the turn's tool work into a final
-          // turn_digest step so later turns can answer follow-ups without
-          // re-running the tools. Best-effort and last — the reply is already
-          // committed, so a digest failure must never fail the turn.
           await this.persistTurnDigest({
             ai,
             digestCollector,
@@ -1983,7 +1542,6 @@ export class PersonaAgent {
             lastSeenSequence: loopResult.lastProcessedSequence,
           }
         } finally {
-          // Release the session-abort controller registered at turn start.
           sessionAbortRegistry.unregister(session.id)
         }
       }
@@ -1992,12 +1550,6 @@ export class PersonaAgent {
     return finalizeSessionResult(result)
   }
 
-  /**
-   * Generate + persist the turn's digest step (C-1). No-op when the turn used
-   * no tools (a plain chat turn's reply already carries over in history).
-   * Strictly best-effort: any failure logs and returns — the user-visible turn
-   * has already succeeded.
-   */
   private async persistTurnDigest(params: {
     ai: AI
     digestCollector: TurnDigestCollector
@@ -2033,8 +1585,6 @@ export class PersonaAgent {
         replyText,
         telemetry: {
           functionId: "turn-digest",
-          // The trigger stream rides as a `disclose` subject ref (design §7.3) so
-          // this secondary egress links to the same data subject as the agent loop.
           metadata: {
             model_id: TURN_DIGEST_MODEL_ID,
             session_id: sessionId,
@@ -2169,17 +1719,9 @@ export class PersonaAgent {
   }
 }
 
-/** Number of recent messages handed to the general researcher as grounding context. */
 const RESEARCH_CONTEXT_MESSAGE_COUNT = 6
-/** Per-message character cap in the researcher's conversation context block. */
 const RESEARCH_CONTEXT_MESSAGE_CHARS = 300
 
-/**
- * Build a compact, recent-conversation context string for the general
- * researcher. The researcher does not see the live chat — only the delegated
- * query plus this block — so it carries just enough to disambiguate references
- * ("the PR we discussed", "their proposal") without dumping full history.
- */
 function formatConversationContext(
   history: Array<{ authorId: string; contentMarkdown: string }>,
   authorNames: Map<string, string>

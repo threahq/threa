@@ -20,7 +20,6 @@ export async function readPassphrase(readStdin: () => Promise<string>): Promise<
     for await (const chunk of input as AsyncIterable<string>) {
       for (const char of chunk) {
         if (char === "\r" || char === "\n" || char === "\u0004") return typed
-        // Ctrl-C reaches us instead of the process while raw mode is on.
         if (char === "\u0003") throw new UsageError("cancelled")
         if (char === "\u007f" || char === "\b") typed = typed.slice(0, -1)
         else typed += char
@@ -50,8 +49,6 @@ const unlockVerb: VerbSpec = {
     "  --help                      show this help",
   options: KEY_STORE_OPTIONS,
   run: async (ctx, _positionals, values) => {
-    // The store choice is validated before the prompt: an unusable --key-store
-    // should not first make someone type a passphrase that goes nowhere.
     const choice = storeChoice(values, ctx.config)
     return unlockE2eKey({
       client: ctx.client,

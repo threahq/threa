@@ -3,17 +3,11 @@ import { useCallback, useEffect, useState } from "react"
 type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
 
 export interface Fullscreen {
-  /** False when neither element fullscreen nor the native video fallback exists. */
   available: boolean
   active: boolean
   toggle(): void
 }
 
-/**
- * Element fullscreen on `root` keeps the player's own controls on screen.
- * Where only the video can go fullscreen (iPhone), that native presentation
- * is the fallback.
- */
 export function useFullscreen(root: HTMLElement | null, video: HTMLVideoElement | null): Fullscreen {
   const [active, setActive] = useState(false)
 

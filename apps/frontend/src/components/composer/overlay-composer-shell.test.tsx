@@ -24,11 +24,9 @@ describe("OverlayComposerShell Escape handling", () => {
 
     const editor = screen.getByTestId("editor")
     editor.focus()
-    // First Escape with the editor focused: the editor owns it (blur), overlay stays open.
     await userEvent.keyboard("{Escape}")
     expect(onOpenChange).not.toHaveBeenCalled()
 
-    // Focus leaves the editor (as blur-on-escape does); a second Escape closes.
     editor.blur()
     await userEvent.keyboard("{Escape}")
     expect(onOpenChange).toHaveBeenCalledWith(false)

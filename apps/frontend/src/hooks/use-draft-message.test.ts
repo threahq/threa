@@ -30,7 +30,6 @@ const makeDoc = (text: string): JSONContent => ({
 const workspaceId = "ws_123"
 const draftKey = "stream:stream_456"
 
-/** A locked E2E session — the default; the composer must not seal/decrypt. */
 const LOCKED_SESSION = {
   status: "locked",
   keyId: null,
@@ -40,7 +39,6 @@ const LOCKED_SESSION = {
   error: null,
 } as ReturnType<typeof e2eSessionStore.useE2eSession>
 
-/** Read back the single loaded draft for a scope (or undefined). */
 async function loadedDraft(scope: string) {
   const id = (await db.composerLoaded.get([workspaceId, scope]))?.draftId ?? null
   return id ? db.drafts.get(id) : undefined
@@ -54,9 +52,6 @@ describe("useDraftMessage", () => {
     await db.drafts.clear()
     await db.composerLoaded.clear()
     await db.pendingOperations.clear()
-    // The composer reads the viewer id + E2E session unconditionally now; default
-    // them to "no viewer / locked" so the plaintext tests run without an
-    // AuthProvider, and override per-test for the unlocked-E2E cases.
     vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue(null)
     vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(LOCKED_SESSION)
   })
@@ -84,7 +79,6 @@ describe("useDraftMessage", () => {
 
   describe("saveDraft", () => {
     it("while locked, never persists an E2E draft and purges plaintext on disk (E2EE-4)", async () => {
-      // A plaintext draft written before the stream was encrypted...
       await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("secret"), attachments: [] })
 
       const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey, "stream_e2e_root"))
@@ -95,7 +89,6 @@ describe("useDraftMessage", () => {
         await result.current.addAttachment({ id: "att_1", filename: "f", mimeType: "text/plain", sizeBytes: 1 })
       })
 
-      // ...is purged on mount, and nothing new persists while the session is locked.
       await waitFor(async () => expect(await db.drafts.where("scope").equals(draftKey).count()).toBe(0))
       expect(await db.composerLoaded.get([workspaceId, draftKey])).toBeUndefined()
     })
@@ -113,8 +106,6 @@ describe("useDraftMessage", () => {
       })
       rerender({ e2e: "stream_e2e_root" })
 
-      // Past the debounce window: the in-flight save reads the live (now encrypted,
-      // locked) gate and must NOT persist plaintext.
       await new Promise((r) => setTimeout(r, 700))
       expect(await db.drafts.where("scope").equals(draftKey).count()).toBe(0)
     })
@@ -184,9 +175,6 @@ describe("useDraftMessage", () => {
     })
 
     it("persists an armed save when the composer unmounts inside the debounce window", async () => {
-      // Dropping it was silent loss: the tail lived only in the staging buffer,
-      // which is recovered at the next workspace load — until then the row, the
-      // previews reading it, and the server all showed the older body.
       const { result, unmount } = renderHook(() => useDraftMessage(workspaceId, draftKey))
       const tail = makeDoc("Typed then left")
 
@@ -199,9 +187,6 @@ describe("useDraftMessage", () => {
 
   describe("addAttachment", () => {
     it("does not mint another detached row for a file a sibling draft already holds", async () => {
-      // The per-row duplicate check looks at a row that does not exist yet, so
-      // only a scope-wide look can stop the persistence effect's re-run (it
-      // fires per upload tick) from minting a fresh copy every time.
       await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("typed"), attachments: [] })
       const attachment = { id: "attach_a", filename: "a.png", mimeType: "image/png", sizeBytes: 1 }
       const contentDraftIdRef = { current: null as string | null }
@@ -210,8 +195,6 @@ describe("useDraftMessage", () => {
       await act(async () => {
         await result.current.addAttachment(attachment)
       })
-      // The composer loses its identity again (a remount, a pointer flicker) and
-      // the effect re-fires with the same uploaded file.
       contentDraftIdRef.current = null
       await act(async () => {
         await result.current.addAttachment(attachment)
@@ -240,7 +223,6 @@ describe("useDraftMessage", () => {
   describe("resolveDraft", () => {
     it("removes the loaded draft locally and enqueues a CAS resolve for a confirmed draft", async () => {
       await db.pendingOperations.clear()
-      // A draft the server has already confirmed at version 2.
       await db.drafts.put({
         id: "draft_confirmed",
         workspaceId,
@@ -265,11 +247,6 @@ describe("useDraftMessage", () => {
     })
 
     it("a stale debounced save (started before resolve-on-send) does NOT resurrect the draft", async () => {
-      // The exact production race: the user's last keystroke armed a debounced
-      // save which captured the scope's resolve seq; the send tears the draft down
-      // (resolveLoadedDraft bumps the seq), then the stale save fires with the
-      // just-sent content. The create branch sees the advanced seq and drops it —
-      // without that, it re-creates the draft + pointer and the editor refills.
       await db.drafts.put({
         id: "draft_confirmed",
         workspaceId,
@@ -281,10 +258,8 @@ describe("useDraftMessage", () => {
       })
       await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_confirmed" })
 
-      const observedResolveSeq = getScopeResolveSeq(workspaceId, draftKey) // captured when the save began
+      const observedResolveSeq = getScopeResolveSeq(workspaceId, draftKey)
       await resolveLoadedDraft(workspaceId, draftKey)
-      // Stale save fires (its keystroke predates the send): no loaded pointer now,
-      // so this takes the create path — which the guard must refuse.
       await upsertLoadedDraft(
         workspaceId,
         draftKey,
@@ -311,8 +286,6 @@ describe("useDraftMessage", () => {
       await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_confirmed" })
 
       await resolveLoadedDraft(workspaceId, draftKey)
-      // The user types a new message: this save begins AFTER the resolve, so it
-      // observes the already-advanced seq and is not treated as stale.
       const observedResolveSeq = getScopeResolveSeq(workspaceId, draftKey)
       await upsertLoadedDraft(
         workspaceId,
@@ -326,9 +299,6 @@ describe("useDraftMessage", () => {
     })
 
     it("a save queued behind another before the send does NOT resurrect the draft when it finally runs", async () => {
-      // Under a slow write chain a keystroke's save can still be waiting when the
-      // send resolves the scope. It was issued for pre-send content, so it is
-      // stale however late it starts.
       const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey))
       await act(async () => {
         const inFlight = result.current.saveDraft(makeDoc("Fi"))
@@ -340,7 +310,6 @@ describe("useDraftMessage", () => {
       expect(await db.composerLoaded.get([workspaceId, draftKey])).toBeUndefined()
       expect((await db.drafts.toArray()).filter((d) => d.scope === draftKey)).toEqual([])
 
-      // The dropped saves left no identity behind: the next message saves normally.
       await act(async () => {
         await result.current.saveDraft(makeDoc("next message"))
       })
@@ -348,9 +317,6 @@ describe("useDraftMessage", () => {
     })
 
     it("an attachment add queued before the send does NOT bring the sent file back when it finally runs", async () => {
-      // The composer re-adds an uploading file on every progress tick; one of
-      // those adds can still be queued when the send that carried the file
-      // resolves the scope.
       const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey))
       const attachment = { id: "attach_sent", filename: "sent.png", mimeType: "image/png", sizeBytes: 100 }
       await act(async () => {
@@ -384,7 +350,6 @@ describe("useDraftMessage", () => {
       vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(unlockedSession)
     })
 
-    /** Persist a sealed (E2E) draft loaded into the composer for the scope. */
     async function putSealedLoaded(id: string) {
       await db.drafts.put({
         id,
@@ -419,12 +384,10 @@ describe("useDraftMessage", () => {
 
       const persisted = await loadedDraft(draftKey)
       expect(persisted).toMatchObject({ ciphertext: "ct_sealed", e2eVersion: 2 })
-      // The plaintext body never lands on disk — only the empty placeholder does.
       expect(persisted?.contentJson).toEqual(EMPTY_DOC)
       expect(sealSpy).toHaveBeenCalledWith(
         expect.objectContaining({ senderId: "user_1", streamId: e2eStreamId, contentJson: makeDoc("top secret") })
       )
-      // And it is queued to roam to the author's other devices.
       expect(await db.pendingOperations.where("type").equals("upsert_draft").count()).toBe(1)
     })
 
@@ -460,11 +423,9 @@ describe("useDraftMessage", () => {
       await waitFor(() => expect(result.current.isLoaded).toBe(true))
       expect(result.current.isDecrypting).toBe(false)
       expect(result.current.contentJson).toEqual(EMPTY_DOC)
-      // The sealed row is kept (only plaintext rows are purged) so it decrypts on unlock.
       expect(await db.drafts.get("draft_sealed")).toBeDefined()
     })
 
-    // Stage 4d — attachments roam sealed inside the body's ciphertext.
     describe("attachments (Stage 4d)", () => {
       const ref = (id: string, filename: string, sizeBytes: number) => ({
         attachmentId: id,
@@ -493,7 +454,6 @@ describe("useDraftMessage", () => {
         })
 
         expect(sealSpy).toHaveBeenCalledWith(expect.objectContaining({ attachmentIds: ["att_1"] }))
-        // E2EE-4: the plaintext attachment linkage never lands on disk.
         const persisted = await loadedDraft(draftKey)
         expect(persisted?.attachments).toEqual([])
       })
@@ -565,10 +525,7 @@ describe("draft staging (synchronous reload safety)", () => {
       result.current.saveDraftDebounced(makeDoc("typed fast"))
     })
 
-    // The synchronous stage has happened even though the 500ms debounce has not —
-    // this is the content a same-tick reload would otherwise lose.
     expect(readStagedDraft(workspaceId, draftKey)?.contentJson).toEqual(makeDoc("typed fast"))
-    // IDB is still empty until the debounce fires.
     expect(await db.drafts.where("scope").equals(draftKey).count()).toBe(0)
 
     unmount()
@@ -610,7 +567,6 @@ describe("draft staging (synchronous reload safety)", () => {
   })
 
   it("clears the staging buffer on stash-restore so a reload can't overwrite the restored draft", async () => {
-    // Loaded draft A (with staged keystrokes) plus a separate stash entry B.
     await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("draft A"), attachments: [] })
     await db.drafts.put({
       id: "draft_B",
@@ -624,7 +580,6 @@ describe("draft staging (synchronous reload safety)", () => {
 
     await restoreStashedDraftToComposer(workspaceId, draftKey, "draft_B")
 
-    // The swapped-out draft's buffer is gone, so reconcile can't apply it over B.
     expect(readStagedDraft(workspaceId, draftKey)).toBeNull()
   })
 
@@ -720,10 +675,6 @@ describe("upsertLoadedDraft — save races the sync engine (in-transaction reval
 
   it("retargets to the migrated id when a split ack moves the draft mid-save (no old-id resurrection)", async () => {
     await putLoaded("draft_old", 1)
-    // The seal is the save's awaited gap; a split ack migrating the id lands
-    // exactly there. The save must NOT write the pre-migration id back (that
-    // row would re-push, re-split server-side, and breed duplicates) — it
-    // retries against the new identity.
     const { migrateLocalDraftId } = await import("@/sync/draft-sync")
     let firstCall = true
     vi.spyOn(sealDraft, "sealDraftContent").mockImplementation(async () => {
@@ -739,7 +690,6 @@ describe("upsertLoadedDraft — save races the sync engine (in-transaction reval
 
     expect(await db.drafts.get("draft_old")).toBeUndefined()
     const migrated = await db.drafts.get("draft_new")
-    // The save landed on the migrated row, preserving its post-split basis.
     expect(migrated).toMatchObject({ ciphertext: "ct_sealed", baseVersion: 5 })
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe("draft_new")
     const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
@@ -752,7 +702,6 @@ describe("upsertLoadedDraft — save races the sync engine (in-transaction reval
     vi.spyOn(sealDraft, "sealDraftContent").mockImplementation(async () => {
       if (firstCall) {
         firstCall = false
-        // A push ack confirms version 7 while the save is sealing.
         const current = await db.drafts.get("draft_x")
         await db.drafts.put({ ...current!, baseVersion: 7 })
       }
@@ -761,8 +710,6 @@ describe("upsertLoadedDraft — save races the sync engine (in-transaction reval
 
     await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("typed"), attachments: [] }, sealContext)
 
-    // The freshly confirmed basis survives the save; writing the stale 1 back
-    // would make the next push CAS against an old version and split.
     expect((await db.drafts.get("draft_x"))?.baseVersion).toBe(7)
   })
 })
@@ -783,7 +730,6 @@ describe("upsertLoadedDraft — identity-addressed saves (repoint safety)", () =
     vi.restoreAllMocks()
   })
 
-  /** Two drafts on one scope, the pointer parked on X. */
   async function seedXY() {
     await db.drafts.put({
       id: "draft_X",
@@ -837,8 +783,6 @@ describe("upsertLoadedDraft — identity-addressed saves (repoint safety)", () =
       { expectedDraftId: "draft_X" }
     )
 
-    // A named, gone, un-migrated row was DELETED; a late save must not bring it
-    // (or a fork of it) back. Only a just-minted detached id may create.
     expect(created).toBeNull()
     expect((await db.drafts.toArray()).map((row) => row.id).sort()).toEqual(rowsBefore)
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe("draft_Y")
@@ -857,20 +801,15 @@ describe("upsertLoadedDraft — identity-addressed saves (repoint safety)", () =
       await restoreStashedDraftToComposer(workspaceId, draftKey, "draft_Y")
       contentDraftIdRef.current = "draft_Y"
     })
-    // Poll for the debounced write instead of sleeping a fixed margin — a slow
-    // runner firing the 500 ms timer late must not race the assertion.
     await vi.waitFor(async () => {
       expect((await db.drafts.get("draft_X"))?.contentJson).toEqual(makeDoc("typed into X"))
     })
     expect((await db.drafts.get("draft_Y"))?.contentJson).toEqual(makeDoc("Y body"))
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe("draft_Y")
-    // The stale save spoke for a superseded row, so it must not repoint the ref.
     expect(contentDraftIdRef.current).toBe("draft_Y")
   })
 
   it("a debounced save follows an id migration instead of forking the draft", async () => {
-    // A split ack re-keys X → X2 while the debounce is armed with X. The save
-    // must land on X2 (the same draft, new id), not create a third row.
     await seedXY()
     const { migrateLocalDraftId } = await import("@/sync/draft-sync")
     const contentDraftIdRef = { current: "draft_X" as string | null }
@@ -888,7 +827,6 @@ describe("upsertLoadedDraft — identity-addressed saves (repoint safety)", () =
       expect((await db.drafts.get("draft_X2"))?.contentJson).toEqual(makeDoc("typed into X"))
     })
     expect(await db.drafts.get("draft_X")).toBeUndefined()
-    // X2 and Y only — a forked third row is the bug this closes.
     expect((await db.drafts.toArray()).map((row) => row.id).sort()).toEqual(["draft_X2", "draft_Y"])
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe("draft_X2")
   })
@@ -989,7 +927,6 @@ describe("take-over (chunk 2) — a restore detaches every other holder; only di
     })
     await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_T" })
     await seedDraftCacheFromIdb(workspaceId)
-    // Another surface takes the draft (pointer moves to its scope, ours detached).
     await restoreStashedDraftToComposer(workspaceId, otherScope, "draft_T")
 
     const saved = await upsertLoadedDraft(
@@ -1000,16 +937,12 @@ describe("take-over (chunk 2) — a restore detaches every other holder; only di
       { expectedDraftId: "draft_T" }
     )
 
-    // Fresh row under the old scope; the taken row's body is untouched and the
-    // taker's pointer still references it. (The foreign->forceCreate path is a
-    // SPLIT, never a drop — non-null by contract.)
     expect(saved).not.toBeNull()
     expect(saved!.id).not.toBe("draft_T")
     expect(saved!.scope).toBe(draftKey)
     expect((await db.drafts.get(saved!.id))?.contentJson).toEqual(makeDoc("displaced keystrokes"))
     expect((await db.drafts.get("draft_T"))?.contentJson).toEqual(makeDoc("original body"))
     expect((await db.composerLoaded.get([workspaceId, otherScope]))?.draftId).toBe("draft_T")
-    // Our scope's pointer was freed by the take-over, so the split claims it.
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(saved!.id)
   })
 
@@ -1070,10 +1003,8 @@ describe("take-over aftermath — the displaced composer can neither delete nor 
     })
     await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_D" })
     await seedDraftCacheFromIdb(workspaceId)
-    // Another surface takes D; the victim scope's pointer is detached.
     await restoreStashedDraftToComposer(workspaceId, otherScope, "draft_D")
 
-    // The victim composer empties its editor; its armed save still speaks for D.
     await clearLoadedDraft(workspaceId, draftKey, "draft_D")
 
     expect((await db.drafts.get("draft_D"))?.contentJson).toEqual(makeDoc("taken body"))
@@ -1093,8 +1024,6 @@ describe("take-over aftermath — the displaced composer can neither delete nor 
     await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_Y" })
     await seedDraftCacheFromIdb(workspaceId)
 
-    // A composer with an identity ref (strict protocol) whose content never
-    // hydrated from Y — the ref is null while the pointer references Y.
     const contentDraftIdRef = { current: null as string | null }
     const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey, undefined, contentDraftIdRef))
 
@@ -1132,14 +1061,6 @@ describe("write serialization — concurrent typing saves never fork", () => {
     const contentDraftIdRef = { current: null as string | null }
     const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey, undefined, contentDraftIdRef))
 
-    // Both fired before either resolves — the frozen-main-thread burst where two
-    // queued debounce timers run back-to-back. Unserialized IN A REAL BROWSER,
-    // save 2 reads a null identity against save 1's freshly-claimed pointer,
-    // misreads it as foreign, and mints a detached prefix row that survives the
-    // send. NOTE: fake-indexeddb's tighter txn timing lets the conflict-retry
-    // path merge these even without the write chain, so this test is a
-    // regression canary for the one-row outcome, NOT a proof of the chain — the
-    // chain's proof is the browser journey (5/5 clean runs vs ~50% stray).
     let p1: Promise<unknown>
     let p2: Promise<unknown>
     await act(async () => {

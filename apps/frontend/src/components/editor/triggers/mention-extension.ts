@@ -21,10 +21,6 @@ const mentionTypeClasses: Record<string, string> = {
   me: "bg-blue-100 text-primary dark:bg-blue-900/50 dark:text-primary",
 }
 
-/**
- * TipTap extension for @mentions.
- * Creates an inline node that renders as a styled mention chip.
- */
 export const MentionExtension = createTriggerExtension<Mentionable, MentionNodeAttrs>({
   node: MentionNode,
   pluginKey: MentionPluginKey,

@@ -16,16 +16,9 @@ import { memoRepair } from "./repair"
 
 export interface ClassifierContext {
   workspaceId: string
-  /** Author's timezone for rendering memo timestamps (IANA identifier, e.g., "America/New_York") */
   authorTimezone?: string
 }
 
-/**
- * The only conversation fields the classifier prompt reads. Narrowed from the
- * full `Conversation` so a non-conversation caller — the reflective session
- * capture (roadmap 6.3), which has a session digest but no conversation row —
- * can drive the same classifier without fabricating an entire `Conversation`.
- */
 export type ClassifiableConversation = Pick<Conversation, "id" | "topicSummary" | "participantIds">
 
 export interface ConversationClassification {
@@ -33,16 +26,10 @@ export interface ConversationClassification {
   shouldReviseExisting: boolean
   revisionReason: string | null
   confidence: number
-  /** Whether the conversation settles one of the stream's open action items it was shown; false when none were. */
   settlesOpenActionItem: boolean
 }
 
-/** What the memo service depends on, so the path can be chosen per workspace. */
 export interface ConversationClassifier {
-  /**
-   * `openActionItems` are the stream's active action items from other
-   * conversations. With none, the prompt is exactly the one without them.
-   */
   classifyConversation(
     conversation: ClassifiableConversation,
     formattedMessages: string,

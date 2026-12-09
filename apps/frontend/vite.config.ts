@@ -10,7 +10,6 @@ import path from "path"
 import { postHogSourceMapPlugins } from "./scripts/posthog-source-maps"
 import { emojiSheetsPlugin } from "./scripts/emoji-sheets/vite-plugin"
 
-// Ports can be configured via env vars for browser E2E tests
 const backendPort = process.env.VITE_BACKEND_PORT || "3001"
 const socketPort = process.env.VITE_SOCKET_PORT || "3002"
 const frontendPort = parseInt(process.env.VITE_PORT?.trim() || "3000", 10)
@@ -21,11 +20,8 @@ const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? "")
   .map((host) => host.trim())
   .filter(Boolean)
 
-// Disable HMR during E2E tests to avoid noisy WebSocket errors when Playwright closes tabs
 const isE2ETest = !!process.env.VITE_BACKEND_PORT
 
-// Build version from git short hash — used for auto-update detection.
-// Falls back to a build timestamp so auto-update still works in gitless CI environments.
 const buildTimestamp = new Date().toISOString()
 let buildVersion: string
 try {
@@ -34,7 +30,6 @@ try {
   buildVersion = `build-${Date.parse(buildTimestamp)}`
 }
 
-// Unique artifact identity: same commit rebuilt produces a different id.
 const buildId = `${buildVersion}@${buildTimestamp}`
 
 const MARKDOWN_HTML_PACKAGES = [
@@ -49,28 +44,14 @@ const MARKDOWN_HTML_PACKAGES = [
 
 const REACT_PACKAGES = ["react", "react-dom", "scheduler"]
 
-/** Workbox's per-file precache limit: a larger file fails the deploy build. */
 const PRECACHE_FILE_LIMIT_BYTES = 5 * 1024 * 1024
 const PRECACHE_EXTENSIONS = ["js", "mjs", "css", "html", "ico", "png", "svg", "woff", "woff2", "wasm", "webp"]
-// recover.html is the nuclear-option SW-unregister page (public/recover.html).
-// It must stay network-served even when the app shell is broken; precaching
-// it would route recovery through the SW it is trying to unregister.
 const PRECACHE_IGNORED_FILE = "recover.html"
-// sqlite-wasm's own worker1 and OPFS proxy scripts are emitted but never
-// loaded (storage uses opfs-sahpool through the mirror worker).
 const PRECACHE_IGNORED_ASSETS = ["assets/sqlite3-worker1-*", "assets/sqlite3-opfs-async-proxy-*"]
-// The deploy build's PostHog plugins add a chunk-id snippet to every chunk
-// (360 bytes measured), which a build without the PostHog secrets never sees.
 const POSTHOG_CHUNK_ID_RESERVE_BYTES = 1024
 
 let buildOutputDir: string
 
-/**
- * KaTeX ships each of its 20 faces as ttf, woff and woff2, so a build emits 60
- * font files for the 20 woff2 any browser that can run this app actually
- * fetches. Cloudflare Pages counts files per deploy (#2182), and the service
- * worker would precache the 303 kB of woff twins alongside them.
- */
 function katexWoff2OnlyPlugin(): Plugin {
   return {
     name: "katex-woff2-only",
@@ -83,11 +64,6 @@ function katexWoff2OnlyPlugin(): Plugin {
   }
 }
 
-/**
- * Node closes idle keep-alive connections after 5s. Playwright's request context
- * pools them, so a spec that pauses about that long between API calls can send
- * on a socket the server is closing and get ECONNRESET. Matches the backend's 65s.
- */
 function keepAliveTimeoutPlugin(): Plugin {
   const extend = (httpServer: Server | null) => {
     if (!httpServer) return
@@ -118,11 +94,6 @@ function versionJsonPlugin(): Plugin {
   }
 }
 
-/**
- * E2E builds precache nothing, so workbox never sees an oversized file there and
- * CI passes a build the deploy then refuses. This holds every build to the limit,
- * less `reservedBytes` for what only the deploy build adds.
- */
 function precacheSizeGuardPlugin(reservedBytes: number): Plugin {
   const limitBytes = PRECACHE_FILE_LIMIT_BYTES - reservedBytes
   let outDir: string
@@ -183,10 +154,6 @@ function withForwardedHostHeaders() {
 }
 
 function buildProxyConfig() {
-  // /api and /test-auth-login go through the workspace router. Socket.IO
-  // normally connects directly to the region URL, but Tailscale remote mode
-  // deliberately uses the frontend origin so one HTTPS Serve listener can
-  // carry the app, API, and WebSocket without exposing extra ports.
   return {
     "/api": {
       target: backendTarget,
@@ -225,20 +192,12 @@ export default defineConfig({
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",
-      injectRegister: false, // we register manually in main.tsx with updateViaCache: 'none'
-      manifest: false, // use existing public/manifest.json
+      injectRegister: false,
+      manifest: false,
       injectManifest: {
-        // E2E serves a fresh build behind `vite preview`, so precaching ~14 MiB
-        // of assets into CacheStorage on every test's first load just adds
-        // hundreds of background requests per test and competes with the run.
-        // The SW still registers (push tests need it) and its navigation handler
-        // falls through to the network when nothing is precached.
         globPatterns: isE2ETest ? [] : [`**/*.{${PRECACHE_EXTENSIONS.join(",")}}`],
         globIgnores: [`**/${PRECACHE_IGNORED_FILE}`, ...PRECACHE_IGNORED_ASSETS],
         maximumFileSizeToCacheInBytes: PRECACHE_FILE_LIMIT_BYTES,
-        // Add Subresource Integrity to each precache entry. A failed integrity
-        // match aborts the install, so a stale HTTP response or mis-served HTML
-        // can never silently become the precached shell for the next build.
         manifestTransforms: [
           async (entries) => ({
             manifest: await Promise.all(
@@ -258,18 +217,10 @@ export default defineConfig({
       },
     }),
   ],
-  // Bake the build version into the bundle so the running app can tell whether a
-  // reload actually swapped in new code. Same value as the emitted version.json.
-  // __APP_BUILD_ID__ is the unique artifact identity used for precache buckets
-  // and update notification deduplication.
   define: {
     __APP_VERSION__: JSON.stringify(buildVersion),
     __APP_BUILT_AT__: JSON.stringify(buildTimestamp),
     __APP_BUILD_ID__: JSON.stringify(buildId),
-    // True only in the Playwright E2E build (VITE_BACKEND_PORT is set). Lets the
-    // app suppress the persistent "new version available" update toast, which
-    // otherwise parks over the composer in the aria-live region and intercepts
-    // pointer events for the rest of a test. The SW itself still registers.
     __E2E_BUILD__: JSON.stringify(isE2ETest),
   },
   optimizeDeps: {
@@ -282,7 +233,6 @@ export default defineConfig({
     },
   },
   build: {
-    // Maps are uploaded to PostHog and deleted before deploy (deploy-cloudflare.yml).
     sourcemap: "hidden",
     rollupOptions: {
       ...(isE2ETest
@@ -294,11 +244,6 @@ export default defineConfig({
           }
         : {}),
       output: {
-        // KaTeX's 261 kB of JS gets its own chunk to keep the entry chunk down.
-        // The chunk is still a static import of the entry, so it loads before
-        // first paint and math never renders twice.
-        // The HTML parser behind GitHub previews (parse5 via rehype-raw) and
-        // React's 560 kB sit in their own chunks for the same reason.
         manualChunks: (id: string) => {
           if (id.includes("/node_modules/katex/")) return "katex"
           if (REACT_PACKAGES.some((name) => id.includes(`/node_modules/${name}/`))) return "react"
@@ -310,9 +255,6 @@ export default defineConfig({
   },
   test: {
     maxWorkers: process.env.CI ? undefined : 2,
-    // A file pays ~3s to import its module graph and ~1s for jsdom when every
-    // file gets a fresh worker; sharing workers drops the suite to a quarter.
-    // The setup files put back what a fresh worker would have.
     isolate: false,
     projects: [
       {
@@ -340,7 +282,6 @@ export default defineConfig({
             "src/stores/**/*.test.{ts,tsx}",
             "src/hooks/use-{all-drafts,draft,stash,stashed,queue-draft,command-dispatch,delete-message,events,unread-counts}*.test.{ts,tsx}",
           ],
-          // They observe IndexedDB itself: its cursors, and writes made around Dexie as the service worker makes them.
           exclude: ["src/**/*.node.test.ts", "src/stores/stream-store.test.ts", "src/sync/stream-sync.test.ts"],
         },
       },
@@ -369,19 +310,12 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: frontendPort,
-    // Bind the port asked for or fail. Vite's default is to slide to the next
-    // free one, which leaves the dev stack's readiness probe, its CORS origins
-    // and its Tailscale proxy all addressing a server that is not this one.
     strictPort: true,
     allowedHosts,
     hmr: isE2ETest ? false : undefined,
     proxy: buildProxyConfig(),
-    // Native inotify by default; polling is opt-in for filesystems without inotify.
     watch: process.env.VITE_USE_POLLING === "true" ? { usePolling: true, interval: 100 } : undefined,
   },
-  // E2E runs against a production build served by `vite preview` (see
-  // playwright.config.ts). The preview server needs the same proxy as the dev
-  // server, since proxy config does not carry over from `server`.
   preview: {
     host: "0.0.0.0",
     port: frontendPort,

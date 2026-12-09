@@ -4,16 +4,13 @@ import type { MemoExplorerResult, SearchCluster } from "@/api"
 export interface SearchStreamGroup {
   streamId: string
   clusters: SearchCluster[]
-  /** The memos this stream's clusters point at, first reference first. */
   memos: MemoExplorerResult[]
 }
 
-/** What the "N results" summary counts: every hit, and a hit-less topic row as one. */
 export function countClusterResults(clusters: readonly SearchCluster[]): number {
   return clusters.reduce((count, cluster) => count + Math.max(cluster.hits.length, 1), 0)
 }
 
-/** Row titles by conversation id, stripped for inline display (INV-60), for the surfaces that name a row. */
 export function conversationTitles(clusters: readonly SearchCluster[]): Map<string, string> {
   return new Map(
     clusters.flatMap((cluster) => {
@@ -25,11 +22,6 @@ export function conversationTitles(clusters: readonly SearchCluster[]): Map<stri
   )
 }
 
-/**
- * One group per stream for the grouped view: groups in the rank order of their
- * best cluster, clusters in rank order inside, and the memos their rows point
- * at gathered on the group so the chips can sit after its last row.
- */
 export function groupClustersByStream(
   clusters: readonly SearchCluster[],
   memos: readonly MemoExplorerResult[]

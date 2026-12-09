@@ -30,8 +30,6 @@ function createMockIo() {
     return chain
   }
 
-  // The handler emits once to the union of rooms (string[]); record one chain
-  // entry per room so assertions stay per-room.
   const makeRoomsChain = (rooms: string | string[]): MockEmitChain => {
     const roomList = Array.isArray(rooms) ? rooms : [rooms]
     const chain: MockEmitChain = {
@@ -83,9 +81,6 @@ function makeEvent(id: bigint, eventType: string, payload: Record<string, unknow
 
 describe("BroadcastHandler", () => {
   beforeEach(() => {
-    // The handler sequences each batch into the sync log before emitting;
-    // routing tests don't exercise the DB, so resolve with no assigned sync
-    // ids (payloads pass through unchanged).
     spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map())
   })
@@ -254,8 +249,6 @@ describe("BroadcastHandler", () => {
       streamId: "stream_1",
       event: { id: "evt_1" },
     })
-    // Malformed: missing workspaceId — broadcastEvent will still work since
-    // io.to().emit() is fire-and-forget, but test verifies the loop continues
     const event2 = makeEvent(2n, "message:created", {
       workspaceId: "ws_1",
       streamId: "stream_2",
@@ -296,9 +289,7 @@ describe("BroadcastHandler", () => {
     handler.handle()
     await completed
 
-    // Viewers get the full card event on the stream room, as before.
     expect(emitChains.some((e) => e.room === "ws:ws_1:stream:stream_a")).toBe(true)
-    // Every connected runtime in the workspace gets the slim nudge.
     expect(emitChains).toContainEqual({
       room: "bot:ws_1",
       eventType: "delegation:available",
@@ -330,8 +321,6 @@ describe("BroadcastHandler", () => {
     })
   })
 
-  // Bot-scoped events route into the `/bot` namespace using the narrowest room
-  // a payload supports — see `BroadcastHandler.dispatchBotEvent`.
   it("routes bot_invocation:available with no steering to the per-bot room", async () => {
     const event = makeEvent(1n, "bot_invocation:available", {
       workspaceId: "ws_1",
@@ -374,10 +363,6 @@ describe("BroadcastHandler", () => {
     handler.handle()
     await completed
 
-    // Session room plus the read-only supervisor room, and NOT the instance
-    // room: the per-session subscriber is a strict subset of the per-instance
-    // set, so a second emit would deliver duplicates to the session socket.
-    // The supervisor is neither — it holds no runtime and claims nothing.
     expect(
       emitChains.filter((entry) => entry.eventType === "bot_invocation:available" && entry.namespace === "/bot")
     ).toEqual([
@@ -480,7 +465,6 @@ describe("BroadcastHandler", () => {
       { outboxEventId: 2n, eventType: "message:created", groups: ["stream:stream_9"], payload: event2.payload },
     ])
 
-    // Emitted payloads carry the assigned sync id as a wire string
     expect(emitChains).toContainEqual({
       room: "ws:ws_1:stream:stream_1",
       eventType: "message:created",

@@ -12,19 +12,11 @@ import { useStreamContextScope } from "./use-stream-context-scope"
 interface StreamContextGalleryProps {
   workspaceId: string
   streamId: string
-  /** Current `?smedia=` key, or null when closed. */
   selectedKey: string | null
-  /** Step to another item (gallery prev/next) — writes `?smedia=`. */
   onSelect: (key: string) => void
   onClose: () => void
 }
 
-/**
- * The "In this stream" media gallery: a single `MediaGallery` whose item set is
- * every gallery-renderable item in the stream (not one message's attachments),
- * opened from the context panel via `?smedia=`. Desktop shows it over the
- * timeline; mobile shows it full-screen — both inherited from `MediaGallery`.
- */
 export function StreamContextGallery({
   workspaceId,
   streamId,
@@ -35,16 +27,8 @@ export function StreamContextGallery({
   const events = useStreamEvents(workspaceId, streamId)
   const stream = useStreamFromStore(workspaceId, streamId)
   const { rootStreamId, scope } = useStreamContextScope(workspaceId, streamId)
-  // The panel's rows come from the server index, so they routinely point at
-  // attachments outside the loaded event window (older, or in a thread).
-  // Deriving here would leave those rows opening nothing, so the gallery reads
-  // the same set the panel rendered. Sealed streams have no index rows and stay
-  // on the derive path, as the panel does.
   const indexed = !stream?.e2eEnabled
   const rows = useStreamContextRows(workspaceId, streamId, rootStreamId, scope)
-  // Derive only while the gallery is open — this mount lives for the whole
-  // stream view. Gate on the boolean, not `selectedKey`: the key changes on
-  // every prev/next step, which would re-run the O(events) scan each time.
   const isGalleryOpen = selectedKey != null
   const contextItems = useMemo(() => {
     if (!isGalleryOpen) return []
@@ -56,8 +40,6 @@ export function StreamContextGallery({
   }, [events, isGalleryOpen, indexed, rows])
   const { items, initialIndex } = useStreamContextGalleryItems(workspaceId, contextItems, selectedKey)
 
-  // A stale/not-yet-loaded `?smedia=` key resolves to nothing — keep the gallery
-  // closed rather than opening on the wrong item.
   const isOpen = selectedKey != null && items.some((i) => i.attachmentId === selectedKey)
 
   return (

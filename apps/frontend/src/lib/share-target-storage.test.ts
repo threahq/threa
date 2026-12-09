@@ -37,8 +37,6 @@ describe("share stash ownership", () => {
 
     expect(await readShareStash(OWNER_A)).toEqual({ kind: "unclaimed" })
     expect(await readShareStashFiles(OWNER_A)).toEqual([])
-    // The content itself was never written, so there is nothing for a later
-    // account to find under the file keys either.
     const cache = await caches.open(SHARE_TARGET_CACHE)
     expect(await cache.match("/_share/file/0")).toBeUndefined()
   })

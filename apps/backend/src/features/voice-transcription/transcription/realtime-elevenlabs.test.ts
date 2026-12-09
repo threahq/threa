@@ -62,8 +62,6 @@ afterEach(() => {
 async function openSession() {
   const strategy = new RealtimeElevenLabsStrategy({ apiKey: "secret-key" })
   const openPromise = strategy.open({ model: "elevenlabs:scribe-v2-realtime" })
-  // The socket is constructed synchronously inside open(); flush microtasks so
-  // the listeners are attached, then simulate the upstream accepting the socket.
   await Promise.resolve()
   lastSocket!.simulateOpen()
   return { session: await openPromise, socket: lastSocket! }
@@ -89,7 +87,6 @@ describe("RealtimeElevenLabsStrategy connect", () => {
     lastSocket!.simulateOpen()
     await p
     const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    // A truncated word would bias toward a wrong spelling, so it is skipped entirely.
     expect(params.getAll("keyterms")).toEqual(["Threa"])
   })
 

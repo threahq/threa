@@ -10,11 +10,6 @@ export const commandKeys = {
   forStream: (workspaceId: string, streamId: string) => ["commands", "stream", workspaceId, streamId] as const,
 }
 
-/**
- * A stream's effective command list REPLACES the workspace list — never merges
- * with it. Absent stream commands
- * fall back to the workspace set.
- */
 export function resolveEffectiveCommandInfos(
   workspaceCommands: readonly CommandInfo[] | undefined,
   streamCommands: readonly CommandInfo[] | undefined
@@ -22,16 +17,6 @@ export function resolveEffectiveCommandInfos(
   return streamCommands ?? workspaceCommands ?? []
 }
 
-/**
- * Single source of truth for "what slash commands apply here" — read by both the
- * `/` palette and composer send-time dispatch so the two can never disagree on
- * what counts as a command.
- *
- * The stream's cached bootstrap wins when present (no network, no flash). A
- * conversation surface has no bootstrap for its stream (the panel is an overlay,
- * not a route), so the list is fetched — the backend resolves a thread through
- * its root, so a thread id returns the scratchpad's runtime commands.
- */
 export function useStreamCommands(workspaceId: string | undefined, streamId: string | undefined): CommandInfo[] {
   const metadata = useWorkspaceMetadata(workspaceId)
   const bootstrapCommands = useCachedStreamBootstrap(
@@ -42,14 +27,7 @@ export function useStreamCommands(workspaceId: string | undefined, streamId: str
   const { data: fetchedCommands } = useQuery({
     queryKey: commandKeys.forStream(workspaceId ?? "", streamId ?? ""),
     queryFn: () => commandsApi.listForStream(workspaceId!, streamId!),
-    // A draft id names no server stream — the request 200-[]s and an empty list
-    // REPLACES the workspace palette (resolveEffectiveCommandInfos), so a draft
-    // must keep the workspace fallback with zero requests.
     enabled: !!workspaceId && !!streamId && !isDraftId(streamId) && bootstrapCommands === undefined,
-    // The socket writes this key on runtime presence changes, but only for a
-    // stream this client has joined — a panel on any other stream would hold a
-    // stale list forever. Revalidate on every mount; cached data still renders
-    // instantly.
     staleTime: 0,
     refetchOnMount: true,
     gcTime: 5 * 60_000,

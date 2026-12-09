@@ -22,37 +22,21 @@ export const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_RESULT_LIMIT = 50
 
 export interface MessageSearchState {
-  /** Conversation rows in rank order; both display modes render these. */
   clusters: SearchCluster[]
-  /** Memo hits the rows point at through `memoIds`. */
   memos: MemoExplorerResult[]
   isLoading: boolean
   error: Error | null
   validationError: string | null
-  /** Structured filters parsed out of the query string (from:@…, in:#…, …). */
   parsedFilters: ParsedFilter[]
-  /** Free-text part of the query with filters removed. */
   searchText: string
-  /** True when the query contains anything searchable. */
   hasQuery: boolean
-  /** The model's one-line note about the refinement it applied; null when it had none to give. */
   refineNote: string | null
-  /** The refinement could not be applied, retry included — the list on screen is unrefined. */
   refineFailed: boolean
-  /** Re-runs the current search with the current refinements, skipping the debounce. */
   retryRefine: () => void
-  /** `/w/<ws>/memory?q=<text>`: the memory explorer opened on the same words; memo chips append `&memo=<id>`. */
   exploreHref: string
-  /** Attributes an opened result to the logged search; a no-op unless the user opted into query logging. */
   recordResultClick: (target: SearchClickTarget) => void
 }
 
-/**
- * Debounced workspace message search over a raw query string with inline
- * filter syntax (`from:@user in:#channel after:2026-01-01 …`) plus the
- * committed `refines`. Shared by the desktop sidebar search panel and the
- * mobile search page so both surfaces parse, resolve, and rank identically.
- */
 export function useMessageSearch(
   workspaceId: string,
   query: string,
@@ -75,13 +59,10 @@ export function useMessageSearch(
   } = useMemo(() => parseSearchQuery(query), [query])
   const validationError = validationErrorFor(phrases.length)
 
-  // Resolve filter slugs (user/stream handles) to ids the API understands.
   const apiFilters = useMemo((): SearchFilters => {
     const filters: SearchFilters = {}
 
     const resolveUserSlug = (slug: string) => users.find((u) => u.slug === slug)?.id ?? null
-    // The from:/with: pickers suggest personas and bots too; authors and stream
-    // participants can be any actor. Collision precedence user > persona > bot (INV-64).
     const resolveActorSlug = (slug: string) =>
       resolveUserSlug(slug) ??
       personas.find((p) => p.slug === slug)?.id ??
@@ -101,8 +82,6 @@ export function useMessageSearch(
           if (actorId) filters.with = [...(filters.with ?? []), actorId]
           break
         }
-        // Invalid type/status values degrade like unresolved slugs (silent skip)
-        // instead of failing the whole request on backend validation.
         case "type":
           if ((STREAM_TYPES as readonly string[]).includes(filter.value)) {
             filters.type = [...(filters.type ?? []), filter.value as StreamType]
@@ -114,16 +93,10 @@ export function useMessageSearch(
           }
           break
         case "in": {
-          // in:#channel resolves a stream slug; in:@user resolves the user id
-          // (the backend maps it to the DM stream with that user)
           const id = filter.raw.startsWith("in:#") ? resolveStreamSlug(filter.value) : resolveUserSlug(filter.value)
           if (id) filters.in = [...(filters.in ?? []), id]
           break
         }
-        // The syntax carries date-only values; the API validates full ISO
-        // datetimes. Widen to the start of that date in the device's local
-        // timezone, and drop values that aren't dates (same silent-skip as
-        // unresolved user/stream slugs above).
         case "after": {
           const iso = localStartOfDayISO(filter.value)
           if (iso) filters.after = iso
@@ -146,12 +119,6 @@ export function useMessageSearch(
 
   const hasQuery = searchText.trim().length > 0 || phrases.length > 0 || parsedFilters.length > 0
 
-  // `users`/`streams` come from live queries that produce a NEW array on every
-  // workspace IndexedDB write (incoming messages, presence, …), which gives
-  // `apiFilters` a new identity even when its VALUES are unchanged. Depending
-  // on the object would reset the debounce on every socket event and starve
-  // the search in an active workspace — so the effect keys on a serialized
-  // form and reads the current object through a ref.
   const filtersKey = JSON.stringify(apiFilters)
   const filtersRef = useRef(apiFilters)
   filtersRef.current = apiFilters

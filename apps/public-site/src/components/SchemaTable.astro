@@ -1,15 +1,8 @@
 ---
-/*
- * Renders a schema property tree (see lib/openapi.buildSchemaTree). Each property
- * shows its name, type, required flag, constraints, and description; nested
- * objects and array items render in an indented block with a left guide line, so
- * the payload's shape is visible. Recurses via Astro.self for nesting.
- */
 import type { SchemaNode } from "../lib/openapi"
 
 interface Props {
   nodes: SchemaNode[]
-  /** Row ids extend this with the property path: `sendMessage.body.sealed.envelope`. */
   idPrefix: string
 }
 const { nodes, idPrefix } = Astro.props

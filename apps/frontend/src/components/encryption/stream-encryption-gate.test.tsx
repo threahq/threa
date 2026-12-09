@@ -79,7 +79,6 @@ describe("StreamEncryptionGate", () => {
 
     expect(await screen.findByText("This scratchpad is encrypted")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /^unlock$/i })).toBeInTheDocument()
-    // The gate replaces the timeline entirely — children must not be mounted.
     expect(screen.queryByText(TIMELINE)).not.toBeInTheDocument()
   })
 

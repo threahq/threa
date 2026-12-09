@@ -25,12 +25,6 @@ function mockResponse(): { res: Response; captured: CapturedResponse } {
   return { res, captured }
 }
 
-/**
- * CP owns the installation -> region routing table. Registration is a race-safe
- * upsert keyed on (provider, external_id, workspace_id); fan-out reads DISTINCT
- * regions; disconnect deletes the precise (provider, external_id, workspace_id)
- * row. Multiple workspaces per installation is the normal case.
- */
 describe("IntegrationRouteRepository", () => {
   let pool: Pool
 
@@ -63,7 +57,6 @@ describe("IntegrationRouteRepository", () => {
       region: "eu-north-1",
       workspaceId: "ws_a",
     })
-    // Same natural key — the original row is updated, not duplicated.
     expect(second.id).toBe("iroute_1")
     expect(second.region).toBe("eu-north-1")
 
@@ -86,7 +79,6 @@ describe("IntegrationRouteRepository", () => {
       region: "eu-north-1",
       workspaceId: "ws_b",
     })
-    // Third workspace, same installation, same region as the first — deduped.
     await IntegrationRouteRepository.upsert(pool, {
       id: "iroute_c",
       provider: "github",

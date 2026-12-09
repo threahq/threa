@@ -26,7 +26,6 @@ interface AttachmentExtractionRow {
   text_metadata: unknown | null
   word_metadata: unknown | null
   excel_metadata: unknown | null
-  // Projected as `(summary_embedding IS NOT NULL)`, not the vector itself — see SELECT_FIELDS.
   summary_embedding: boolean
   created_at: Date
   updated_at: Date
@@ -57,12 +56,6 @@ export interface AttachmentExtraction {
   textMetadata: TextMetadata | null
   wordMetadata: WordMetadata | null
   excelMetadata: ExcelMetadata | null
-  /**
-   * Whether the summary embedding has been generated. Surfaced as a boolean so
-   * callers can route around an in-flight backfill without parsing the vector
-   * literal. The vector itself is never read by the application — semantic
-   * search runs as a SQL distance comparison against the column directly.
-   */
   hasSummaryEmbedding: boolean
   createdAt: Date
   updatedAt: Date
@@ -83,7 +76,6 @@ export interface InsertAttachmentExtractionParams {
   excelMetadata?: ExcelMetadata | null
 }
 
-/** The text an extraction's `search_vector` is built from, and so the text its stemmer is detected from. */
 export function extractionSearchText(params: { summary: string; fullText?: string | null }): string {
   return `${params.summary} ${params.fullText ?? ""}`
 }
@@ -108,9 +100,6 @@ function mapRowToExtraction(row: AttachmentExtractionRow): AttachmentExtraction 
   }
 }
 
-// `summary_embedding IS NOT NULL` is cheaper to ship than the vector literal,
-// which can be 30KB of text per row, and the application never reads the
-// embedding itself — only its presence.
 const SELECT_FIELDS = `
   id, attachment_id, workspace_id,
   content_type, summary, full_text, structured_data,
@@ -152,15 +141,6 @@ export const AttachmentExtractionRepository = {
     return mapRowToExtraction(result.rows[0])
   },
 
-  /**
-   * Copy an existing extraction to a NEW attachment id in one `INSERT ... SELECT`
-   * (persona knowledge-by-reference copy-on-attach): the copied file has identical
-   * content, so its `summary_embedding` carries over natively — no re-embed job.
-   * `search_vector` is GENERATED and never copied; `search_config` is, since the
-   * copied text is identical. Workspace-scoped on the source read (INV-8). Returns
-   * `true` when a source row existed and was copied; `false` when the source has no
-   * extraction yet (the caller kicks the pipeline instead).
-   */
   async copyForAttachment(
     client: Querier,
     params: { id: string; sourceAttachmentId: string; attachmentId: string; workspaceId: string }
@@ -252,7 +232,6 @@ export const AttachmentExtractionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Rows whose config was set in the meantime (a re-extraction re-detects) are left alone (INV-20). */
   async fillMissingSearchConfigs(
     client: Querier,
     workspaceId: string,
@@ -268,16 +247,6 @@ export const AttachmentExtractionRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * Persist the summary embedding for an extraction. Idempotent — re-running
-   * the embedding worker overwrites the column without further coordination.
-   * Returns `true` if a row was matched (the extraction may have been deleted
-   * between enqueue and execution, or the workspace check below may have
-   * filtered it out).
-   *
-   * The `workspace_id` predicate enforces the workspace shard boundary
-   * (INV-8): a job payload carrying another workspace's id matches nothing.
-   */
   async updateSummaryEmbedding(
     client: Querier,
     workspaceId: string,

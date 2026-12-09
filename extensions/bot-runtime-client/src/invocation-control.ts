@@ -274,7 +274,6 @@ export class InvocationControlManager {
       const authorityBehind = await this.runSync(observation, request)
       if (!this.isCurrent(observation)) break
       if (authorityBehind) {
-        // Equal high-water marks mean authority repeated the same behind revision; defer to the scheduled retry.
         if (observation.immediateFollowupRevision !== observation.highWaterRevision) {
           observation.immediateFollowupRevision = observation.highWaterRevision
           observation.dirty = true

@@ -19,17 +19,9 @@ interface PinUnlockModalProps {
   userId: string
   onOpenChange: (open: boolean) => void
   onUnlocked?: () => void
-  /** Fall back to passphrase entry (e.g. the user forgot the PIN). */
   onUsePassphrase: () => void
 }
 
-/**
- * Quick-unlock for a device that has a PIN set. Mirrors the passphrase unlock
- * modal but takes the 6–8 digit PIN; the store counts wrong attempts and, after
- * the lockout, forgets the PIN and surfaces a "use your passphrase" error. The
- * inline error comes straight off the session so attempt-count messaging stays
- * in one place. Submits automatically once all digits are entered.
- */
 export function PinUnlockModal({
   open,
   workspaceId,
@@ -62,9 +54,6 @@ export function PinUnlockModal({
       onUnlocked?.()
       onOpenChange(false)
     } catch {
-      // The store set the inline error (wrong PIN + attempts left, or lockout).
-      // Clear the entry so the user can retype; if the lockout wiped the PIN the
-      // caller swaps to the passphrase modal off `session.pinProtected`.
       setPin("")
       setSubmitting(false)
     }

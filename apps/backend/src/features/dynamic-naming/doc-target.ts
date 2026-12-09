@@ -17,24 +17,20 @@ function isDocTargetSnapshot(target: DynamicNamingTargetSnapshot): target is Str
   return target.targetKind === "doc" && "stream" in target
 }
 
-/** A doc the namer may title: a live, locally owned doc whose title is absent or was generated. */
 export function isNameableDocStream(stream: Stream | null): stream is Stream {
   if (!stream || stream.type !== StreamTypes.DOC || stream.archivedAt || stream.originWorkspaceId) return false
   const source = stream.displayNameSource ?? null
   return source === null || source === TitleSources.GENERATED
 }
 
-/** A doc's "message count" for the naming checkpoints: blocks that hold text. */
 export async function countDocBlocks(db: Querier, workspaceId: string, docId: string): Promise<number> {
   const sections = await DocRepository.listSections(db, workspaceId, docId)
   return sections.filter((section) => section.markdown.trim().length > 0).length
 }
 
-/** A doc's title is its stream's display name; the body stands in for the conversation. */
 export class DynamicNamingDocTarget implements DynamicNamingTargetAdapter {
   constructor(private readonly pool: Pool) {}
 
-  /** Whoever may write the doc may have it titled; a doc takes Yjs writes, never messages. */
   readonly authorityTypeReadOnly = "none"
 
   async resolveAuthorityStreamId(client: PoolClient, params: DynamicNamingTargetLockParams): Promise<string | null> {

@@ -4,12 +4,6 @@ import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import type { CacheReadableStreamBootstrap, StreamBootstrapSelect } from "@/sync/bootstrap-contract"
 import { streamKeys } from "./use-streams"
 
-/**
- * A stream's bootstrap as cached, re-read whenever that cache entry changes,
- * without fetching it. Not a disabled `useQuery`: an observer's options become
- * the query's, so invalidating the bootstrap would refetch through its
- * cache-only `queryFn` instead of the stream view's real one.
- */
 export function useCachedStreamBootstrap(
   workspaceId: string,
   streamId: string | null | undefined

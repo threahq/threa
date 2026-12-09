@@ -12,16 +12,12 @@ const createWorkspaceSchema = z.object({
   ownerWorkosUserId: z.string().min(1),
   ownerEmail: z.string().email(),
   ownerName: z.string().min(1),
-  // Seeds the workspace's billing timezone. Optional: absent from provisioning
-  // events enqueued before workspaces carried one.
   timezone: z.string().refine(isValidIanaTimezone, { message: "must be a valid IANA timezone identifier" }).optional(),
 })
 
 const acceptInvitationSchema = z.object({
   workosUserId: z.string().min(1),
   email: z.string().email(),
-  // Absent from a control plane that predates the field: treated as unverified,
-  // which only skips binding an unclaimed user and creates a fresh one instead.
   emailVerified: z.boolean().default(false),
   name: z.string().min(1),
 })
@@ -35,10 +31,6 @@ export function createInternalHandlers(deps: InternalHandlersDeps) {
   const { workspaceService, invitationService } = deps
 
   return {
-    /**
-     * Called by the control-plane to create a workspace in this region.
-     * Accepts a pre-generated workspace ID and slug.
-     */
     async createWorkspace(req: Request, res: Response) {
       const result = createWorkspaceSchema.safeParse(req.body)
       if (!result.success) {
@@ -60,7 +52,6 @@ export function createInternalHandlers(deps: InternalHandlersDeps) {
       res.status(201).json({ workspace })
     },
 
-    /** Called by the control-plane to accept a specific invitation in this region. */
     async acceptInvitation(req: Request, res: Response) {
       const invitationId = req.params.id
       if (!invitationId) {

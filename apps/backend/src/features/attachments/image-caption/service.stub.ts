@@ -4,10 +4,6 @@ import { ProcessingStatuses } from "@threahq/types"
 import { logger } from "../../../lib/logger"
 import type { ImageCaptionServiceLike } from "./types"
 
-/**
- * Stub implementation of ImageCaptionService for testing.
- * Marks images as skipped instead of processing them.
- */
 export class StubImageCaptionService implements ImageCaptionServiceLike {
   private readonly pool: Pool
 

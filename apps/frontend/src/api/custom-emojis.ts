@@ -6,13 +6,11 @@ export interface EmojiImportState {
   items: EmojiImportItem[]
 }
 
-/** What a confirm applies: the items to add or replace with, and the emoji gone from the pack to remove. */
 export interface EmojiImportConfirm {
   items: { emojiId: string; name: string }[]
   remove: string[]
 }
 
-/** The import as a confirm left it, with the emoji that confirm created or replaced and the ones it removed. */
 export interface EmojiImportConfirmed extends EmojiImportState {
   emojis: EmojiEntry[]
   removedEmojiIds: string[]

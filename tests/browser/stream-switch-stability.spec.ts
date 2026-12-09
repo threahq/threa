@@ -8,25 +8,8 @@ import {
   openChannel,
 } from "./helpers"
 
-/**
- * A sidebar stream switch must not flicker after first paint: once the
- * cold-load settle mask drops, the revealed timeline holds still — no
- * post-reveal reflow shifting rows under the reader (the "chat flickers on
- * load" report). Content includes image attachments because their late
- * decode/hydration is the reflow suspect; intrinsic dimensions are captured
- * at pick time (#804), so a settled window must not reshape when pixels
- * arrive.
- *
- * The sampler reads scroller metrics and the on-screen position of every
- * visible row each frame from the moment the sidebar link is clicked: while
- * the settle mask is up, movement is expected and hidden (that is the mask's
- * job); flicker is a visible row sliding down, or the viewport leaving the
- * bottom, AFTER the first masked-down frame with content.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
-// 1x1 red PNG (same bytes as attachment-stable-urls.spec.ts — known-good upload)
 const TEST_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
   0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00, 0x0c, 0x49,
@@ -67,7 +50,6 @@ function extractIds(page: Page): { workspaceId: string; streamId: string } {
   return { workspaceId: workspaceMatch[1], streamId: streamMatch[1] }
 }
 
-/** Paste an image into the visible composer and send it. */
 async function sendImageMessage(page: Page): Promise<void> {
   const editor = page.locator("[contenteditable='true']").first()
   await editor.click()
@@ -87,13 +69,6 @@ async function sendImageMessage(page: Page): Promise<void> {
   await expect(editor.locator("span[data-type='attachment-reference']")).toHaveCount(0, { timeout: 15000 })
 }
 
-/**
- * Wait until boundary extraction has settled every message of the stream:
- * assigned, and no send-time provisional placement left for the extractor to
- * confirm or move. Each settle can regroup author runs (a run splits under a
- * new header, its Collapse control moves), so one landing mid-check is a live
- * server-pushed reshape, not the landing under test.
- */
 async function waitForConversationsSettled(
   page: Page,
   workspaceId: string,
@@ -127,14 +102,9 @@ interface FrameSample {
   scrollTop: number
   scrollHeight: number
   clientHeight: number
-  /** Viewport-relative top of each on-screen message row, by event id. */
   onScreen: Record<string, number>
 }
 
-/**
- * Per-frame sampler (30s cap). Runs in the page, through `page.evaluate` or
- * `page.addInitScript`, so it must stay self-contained.
- */
 function sampleFrames(): void {
   const out: FrameSample[] = []
   ;(window as unknown as { __stabilitySamples: FrameSample[] }).__stabilitySamples = out
@@ -186,7 +156,6 @@ function readSamples(page: Page): Promise<FrameSample[]> {
   return page.evaluate(() => (window as unknown as { __stabilitySamples?: FrameSample[] }).__stabilitySamples ?? [])
 }
 
-/** Every frame where an on-screen row sits lower than the highest point it reached. */
 function rowsSlidDown(samples: FrameSample[]): Array<{ sample: FrameSample; why: string }> {
   const highestTop = new Map<string, number>()
   const violations: Array<{ sample: FrameSample; why: string }> = []
@@ -200,12 +169,6 @@ function rowsSlidDown(samples: FrameSample[]): Array<{ sample: FrameSample; why:
   return violations
 }
 
-/**
- * Wait until the sampler has seen the reveal (rows painted, mask down) plus
- * `holdMs` of trailing samples, then assert nothing moved after the reveal.
- * Slow loads under CI contention just extend the wait — the reveal itself is
- * found from the samples, never assumed to happen within a fixed window.
- */
 async function expectStablePostReveal(page: Page, holdMs: number, label: string): Promise<void> {
   await expect
     .poll(
@@ -222,19 +185,6 @@ async function expectStablePostReveal(page: Page, holdMs: number, label: string)
 
   const samples = await readSamples(page)
   const revealIdx = samples.findIndex((s) => s.rows > 0 && !s.maskUp)
-  // One frame of slack for the reveal commit itself, then two invariants on
-  // what the reader sees — calibrated for a TAIL landing, where bottom-pinned
-  // growth is legitimate (a live message, a late preview card, a run splitting
-  // under a new author header grows content and the pin absorbs it, moving
-  // rows UP; the bottom edge is what the reader is anchored to):
-  //  - no on-screen row ever slides DOWN from the highest point it reached
-  //    (a collapsing preview card, the staging bounce);
-  //  - the viewport never drifts off the bottom (distance-from-bottom never
-  //    grows — a pin failure would slide the reader up through the content).
-  // Total scrollHeight is not an invariant: once scrolling idles, virtua
-  // mounts its buffer above the viewport and swaps size estimates for real
-  // heights there, compensating scrollTop in the same frame, so the total
-  // moves either way while nothing on screen does.
   const settled = samples.slice(revealIdx + 2).filter((s) => s.t <= samples[revealIdx].t + holdMs)
   const base = settled[0]
   const baseDist = base.scrollHeight - base.scrollTop - base.clientHeight
@@ -255,16 +205,10 @@ test.describe("Stream switch stability", () => {
     const testId = result.testId
     const prefix = `[${testId}]`
 
-    // Target channel: an image message (paste flow, same as
-    // attachment-stable-urls) followed by a text history, like a real
-    // conversation. One paste only — a second paste after API seeding wedges
-    // with Send disabled (separate composer issue, not under test here).
     await createChannel(page, `flick-${testId}`)
     const { workspaceId, streamId: targetStreamId } = extractIds(page)
     await sendImageMessage(page)
     await seedMessages(page, workspaceId, targetStreamId, 25, prefix, 1)
-    // Link-bearing rows near the tail: their preview cards resolve (or fail)
-    // asynchronously after first paint — the classic late-reshape source.
     await page.request
       .post(`/api/workspaces/${workspaceId}/messages`, {
         data: { streamId: targetStreamId, content: `${prefix} see https://github.com/threahq/threa/pull/1873` },
@@ -277,29 +221,18 @@ test.describe("Stream switch stability", () => {
         .locator(".message-item")
         .filter({ hasText: `${prefix} msg-030` })
     ).toBeVisible({ timeout: 20000 })
-    // 1 image + 25 + 1 link + 4 text messages.
     await waitForConversationsSettled(page, workspaceId, targetStreamId, 31)
 
-    // Second channel to switch back from.
     await createChannel(page, `other-${testId}`)
     await expect(page.getByRole("heading", { name: `#other-${testId}`, level: 1 })).toBeVisible({ timeout: 10000 })
     await page.setViewportSize({ width: 1024, height: 500 })
 
-    // The switch under test: sidebar link (PUSH) back into the seeded channel.
-    // Sampling starts before the click so the whole load is covered; the
-    // reveal is found from the samples, never assumed to land in a fixed
-    // window (slow CI loads just extend the wait).
     await startSampler(page)
     await page.getByRole("link", { name: `#flick-${testId}` }).click()
     await expectStablePostReveal(page, 1500, "sidebar switch")
   })
 
   test("reload with dead og-images holds still — error'd preview thumbnails keep their footprint", async ({ page }) => {
-    // The staging bounce: og-image URLs that 404 made GenericPreviewContent
-    // unmount its fixed thumbnail box ~28px one beat after first paint,
-    // reshaping the settled timeline on every reload of a card-heavy stream.
-    // Blocking the og-image host forces that error path deterministically —
-    // the box must survive with a placeholder and nothing may move.
     const result = await loginAndCreateWorkspace(page, "dead-og")
     const testId = result.testId
     const prefix = `[${testId}]`
@@ -313,26 +246,18 @@ test.describe("Stream switch stability", () => {
       })
       .then((r) => expectApiOk(r, "Send link message"))
     await seedMessages(page, workspaceId, streamId, 5, prefix, 12)
-    // Wait for the preview card to exist so the reload renders it from the start.
     await expect(page.getByRole("main").locator(".message-item").filter({ hasText: "threahq/threa#1873" })).toBeVisible(
       {
         timeout: 20000,
       }
     )
-    // 10 + 1 link + 5 text messages.
     await waitForConversationsSettled(page, workspaceId, streamId, 16)
 
-    // Kill every og-image fetch from here on — the reload's cards must render
-    // their thumbnail boxes, fail the image, and hold the layout anyway.
     await page.route(
       (url) => /githubassets\.com|githubusercontent\.com|github\.com\/.*\.(png|jpg|svg)/.test(url.href),
       (route) => route.abort()
     )
 
-    // Sample from document start: the aborted image errors (and any collapse)
-    // can fire within the first ~100ms of boot, before a post-reload evaluate
-    // could attach — an after-the-fact sampler would record only the already-
-    // collapsed steady state and pass vacuously.
     await page.addInitScript(sampleFrames)
 
     await page.reload()
@@ -342,13 +267,6 @@ test.describe("Stream switch stability", () => {
     await expectStablePostReveal(page, 1500, "dead og-image reload")
   })
   test("a regroup at the row cut by the viewport top holds the reader's rows still", async ({ page }) => {
-    // Conversation extraction landing while someone reads regroups author
-    // runs: a run splits under a new conversation, so the row that starts the
-    // new run gains an author header. When that row straddles the viewport
-    // top, the header grows it above everything the reader sees, and the rows
-    // below it slid down. Reassigning messages to a new conversation is the
-    // same server-pushed membership change as a late extraction, but lands on
-    // the row this test picks instead of wherever the worker happens to be.
     const { testId, workspaceId } = await loginAndCreateWorkspaceViaApi(page, "regroup-hold")
     const prefix = `[${testId}]`
     const streamId = await createChannelViaApi(page, workspaceId, `regroup-${testId}`, "public")
@@ -369,8 +287,6 @@ test.describe("Stream switch stability", () => {
         }),
         "Reassign messages"
       )
-    // The stub extractor gives every message its own conversation, so every
-    // row heads its own run. Fold them into the first one: one author run.
     const listed = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/conversations?limit=100`)
     await expectApiOk(listed, "List conversations")
     const { conversations } = (await listed.json()) as { conversations: Array<{ id: string; messageIds: string[] }> }
@@ -384,13 +300,9 @@ test.describe("Stream switch stability", () => {
     const lastRow = page.locator(`[data-author-id][data-message-id="${messageIds[messageIds.length - 1]}"]`)
     await expect(lastRow).toHaveAttribute("data-group-continuation", "true", { timeout: 20000 })
 
-    // Read mid-history with a row cut by the viewport top. Wheel from near
-    // the top edge: the jump-to-latest button covers the scroller's center.
     const scroller = page.locator("[data-suppress-pull-refresh]")
     const box = await scroller.boundingBox()
     await page.mouse.move(box!.x + box!.width / 2, box!.y + 24)
-    // Rows are ~27px tall, so 9px wheel steps can't skip the band where one
-    // is cut by the viewport top.
     const readPosition = () =>
       page.evaluate(
         () =>
@@ -427,7 +339,6 @@ test.describe("Stream switch stability", () => {
       )
       .toBe(true)
     const cutRowId = position.cutRowId!
-    // Past the reading-position snapshot debounce (250ms).
     await page.waitForTimeout(600)
 
     await startSampler(page)
@@ -440,7 +351,6 @@ test.describe("Stream switch stability", () => {
 
     const samples = (await readSamples(page)).filter((s) => Object.keys(s.onScreen).length > 0)
     expect(rowsSlidDown(samples).slice(0, 6), `rows moved under the reader after regrouping ${cutRowId}`).toEqual([])
-    // The row below the cut row is the one the hold anchors: it must not move up either.
     const anchorId = await page
       .locator(`[data-author-id][data-message-id="${messageIds[messageIds.indexOf(cutRowId) + 1]}"]`)
       .evaluate((row) => row.closest("[data-event-id]")?.getAttribute("data-event-id") ?? null)

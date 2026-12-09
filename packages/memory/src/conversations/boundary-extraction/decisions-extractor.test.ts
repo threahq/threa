@@ -10,12 +10,6 @@ import { DecisionsBoundaryExtractor } from "./decisions-extractor"
 import type { ConversationSummary, ExtractionContext } from "./types"
 import type { RecordMessage as Message } from "@threahq/record"
 
-/**
- * One entry per question key: a number answers a noul (the belief) or a score
- * (the ladder index), a string picks a choice. Unanswered questions take the
- * neutral default — belief 0, the bottom rung, the first option — so a test
- * names only the answers it is about.
- */
 type Answers = Record<string, number | string>
 
 function createAI(answers: Answers, prose: { title: string | null; summary: string | null }) {

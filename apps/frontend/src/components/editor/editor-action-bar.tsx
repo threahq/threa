@@ -35,16 +35,7 @@ function handleKeyboardClick(action: () => void) {
   }
 }
 
-/**
- * The phone foot: + · `trailingContent` on the left, Aa · Send on the right.
- * Aa stays put and slides the marks (`EditorToolbar` in its foot position) out
- * to its left, hiding + and `trailingContent` (kept mounted, off-screen: the
- * pickers in it keep their popovers and open bridges). Everything else lives
- * behind the + menu.
- */
 export interface EditorFormatFoot {
-  /** The owning composer's id, stamped on portaled chrome (`data-composer-chrome`)
-   *  so its blur handling can tell this composer's menu from another's. */
   chromeId: string
   editor: Editor | null
   linkPopoverOpen: boolean
@@ -56,11 +47,8 @@ export interface EditorFootMenu {
   onAttach?: () => void
   onOpenAside?: () => void
   onSchedule?: () => void
-  /** Pending sends for this stream. The picker's trigger is off-screen in the
-   *  foot, so its presence dot rides the "+" and its count rides the row. */
   scheduledCount?: number
   onOpenDrafts?: () => void
-  /** Saved drafts in this composer's pile; same reason as `scheduledCount`. */
   draftCount?: number
 }
 
@@ -69,31 +57,21 @@ const MARKS_SLIDE_MS = 200
 export interface EditorActionBarProps {
   editorHandle: RichEditorHandle | null
   formatFoot?: EditorFormatFoot
-  /** With `formatFoot`: the + menu's rows. */
   footMenu?: EditorFootMenu
   disabled?: boolean
-  // Toggle state
   formatOpen: boolean
   onFormatOpenChange: (open: boolean) => void
   mobileExpanded?: boolean
   onMobileExpandedChange?: (expanded: boolean) => void
-  // Optional buttons
   showExpand?: boolean
   showAttach?: boolean
   showMention?: boolean
   showEmoji?: boolean
   showSlashCommand?: boolean
   onAttachClick?: () => void
-  // Desktop expand (opens fullscreen modal)
   showDesktopExpand?: boolean
   onDesktopExpandClick?: () => void
-  // Trailing slot: Send button (composer) or Cancel+Save (edit form)
   trailingContent: ReactNode
-  /**
-   * Which edge the row's controls hug. "left" mirrors the row so `trailingContent`
-   * (which carries Send) lands under a left thumb rather than in the opposite
-   * corner from it.
-   */
   side?: ComposerActionSide
 }
 
@@ -118,8 +96,6 @@ export function EditorActionBar({
   side = "right",
 }: EditorActionBarProps) {
   const folded = formatFoot !== undefined
-  // The marks row slides out the way it slid in, so it stays mounted for one
-  // animation after `formatOpen` drops; the rest of the foot returns after.
   const [lastFormatOpen, setLastFormatOpen] = useState(formatOpen)
   const [closingMarks, setClosingMarks] = useState(false)
   if (lastFormatOpen !== formatOpen) {
@@ -135,8 +111,6 @@ export function EditorActionBar({
     const marksShown = formatOpen || closingMarks
     return (
       <div className={cn("flex items-center gap-1", side === "left" && "flex-row-reverse")}>
-        {/* Every control hugs Send's edge so a thumb reaches all of them; the
-            marks take the empty side when they slide out. */}
         <div className="min-w-0 flex-1">
           {marksShown && (
             <div
@@ -168,8 +142,6 @@ export function EditorActionBar({
             {...footMenu}
           />
         )}
-        {/* One wrapper either way: swapping elements would remount the mic
-            mid-take and the hidden pickers with their open bridges. */}
         <div hidden={marksShown} className={marksShown ? undefined : "contents"}>
           {trailingContent}
         </div>
@@ -180,10 +152,8 @@ export function EditorActionBar({
   }
   return (
     <div className={cn("flex items-center gap-1", side === "left" && "flex-row-reverse")}>
-      {/* Spacer — pushes buttons to whichever edge `side` names */}
       <span className="flex-1" />
 
-      {/* Expand/collapse toggle — mobile inline expansion */}
       {showExpand && onMobileExpandedChange && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -207,7 +177,6 @@ export function EditorActionBar({
         </Tooltip>
       )}
 
-      {/* Desktop expand — opens fullscreen editor modal */}
       {showDesktopExpand && onDesktopExpandClick && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -230,9 +199,6 @@ export function EditorActionBar({
         </Tooltip>
       )}
 
-      {/* Format toggle — split: pointerdown only prevents blur, click toggles toolbar.
-         Firing the toggle on pointerdown would cause the newly-appeared toolbar buttons
-         to receive the subsequent pointerup/click, inadvertently activating a mark. */}
       <FormatToggle open={formatOpen} onOpenChange={onFormatOpenChange} disabled={disabled} />
 
       {showEmoji && (
@@ -338,12 +304,8 @@ function FormatToggle({
   open: boolean
   onOpenChange: (open: boolean) => void
   disabled: boolean
-  /** The phone foot's Aa: Send-sized, beside Send. */
   large?: boolean
 }) {
-  // Split: pointerdown only prevents blur, click toggles. Toggling on
-  // pointerdown would hand the trailing pointerup/click to whatever control
-  // appears under the finger.
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -375,14 +337,6 @@ interface FootMenuProps extends EditorFootMenu {
   onMobileExpandedChange?: (expanded: boolean) => void
 }
 
-/**
- * The + menu. Nothing in it may take focus: the editor keeps the caret and the
- * soft keyboard the whole time (`keepEditorFocusProps` on the content,
- * pointerdown prevented on every row). Rows act on click, never on pointerdown
- * (acting early closes the menu under a finger still down and the trailing
- * click lands on whatever is beneath), and each closes the menu, since it
- * hands over to a surface of its own.
- */
 function FootMenu({
   chromeId,
   disabled,
@@ -402,8 +356,6 @@ function FootMenu({
       variant="ghost"
       size="sm"
       disabled={disabled}
-      // The count replaces the content-derived accessible name, so the label
-      // has to ride inside it.
       aria-label={badge ? `${label} (${badge.count} ${badge.noun})` : undefined}
       className="h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9"
       onPointerDown={(e) => e.preventDefault()}
@@ -417,9 +369,6 @@ function FootMenu({
       {badge && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{badge.count}</span>}
     </Button>
   )
-  // What the menu holds, named for the trigger. Only rows the menu actually
-  // offers count: a foot without a Drafts row must not grow a dot for drafts
-  // it can't reach.
   const waiting: string[] = []
   if (onOpenDrafts && draftCount > 0) waiting.push(`${draftCount} saved draft${draftCount === 1 ? "" : "s"}`)
   if (onSchedule && scheduledCount > 0) waiting.push(`${scheduledCount} scheduled`)
@@ -437,8 +386,6 @@ function FootMenu({
         >
           <Plus className="h-4 w-4" />
           {waiting.length > 0 && (
-            // Same presence dot the drafts/scheduled triggers wear on desktop —
-            // the counts themselves are on the rows behind it.
             <span
               className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-muted-foreground/60 pointer-events-none"
               aria-hidden

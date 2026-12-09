@@ -1,5 +1,3 @@
--- Remove dynamic-naming rollout compatibility after all backend and enclave
--- replicas have moved to the revision-fenced lifecycle.
 
 UPDATE queue_messages
 SET
@@ -24,6 +22,3 @@ DROP FUNCTION IF EXISTS preserve_legacy_conversation_title_intent();
 DROP TRIGGER IF EXISTS preserve_legacy_e2e_title_intent_trigger ON e2e_streams;
 DROP FUNCTION IF EXISTS preserve_legacy_e2e_title_intent();
 
--- `display_name_generated_at` stays for one more deploy window. PR8 code no
--- longer reads or writes it; dropping it in the same rolling deploy would break
--- still-running PR7 replicas that select the column.

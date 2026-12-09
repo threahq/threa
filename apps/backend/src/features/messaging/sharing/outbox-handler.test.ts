@@ -8,8 +8,6 @@ import { sharedMessageSlotKey } from "@threahq/types"
 
 beforeEach(() => {
   spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-  // Echo each requested reference back as an ok slot under its own key, so the
-  // assertions below read the keys the room would actually look up.
   spyOn(hydration, "hydrateSharedMessageRefsForRoom").mockImplementation(
     async (_db, _ws, _target, refs) =>
       Object.fromEntries(
@@ -36,14 +34,9 @@ afterEach(() => {
 interface ShareFixture {
   sourceMessageId: string
   targetStreamId: string
-  /** Node attrs beyond `messageId`/`streamId` — the pin the room's message carries. */
   pin?: { version?: number; range?: { from: number; to: number } }
 }
 
-/**
- * Stub the share rows AND the share-carrying messages they name: the handler
- * hydrates the references those message bodies hold, not the bare source ids.
- */
 function stubShares(fixtures: ShareFixture[]) {
   const rows = fixtures.map((f) => ({
     sourceMessageId: f.sourceMessageId,
@@ -115,7 +108,7 @@ describe("invalidatePointersForEvent", () => {
     stubShares([
       { sourceMessageId: "msg_a", targetStreamId: "stream_t1" },
       { sourceMessageId: "msg_a", targetStreamId: "stream_t2" },
-      { sourceMessageId: "msg_a", targetStreamId: "stream_t1" }, // duplicate → deduped
+      { sourceMessageId: "msg_a", targetStreamId: "stream_t1" },
     ])
     const { io, emits } = fakeIo()
     await invalidatePointersForEvent(
@@ -135,8 +128,6 @@ describe("invalidatePointersForEvent", () => {
     expect(emits[0].payload).toMatchObject({
       workspaceId: "ws_1",
       sourceMessageId: "msg_a",
-      // Dual-publish from one hydration result: canonical namespaced map plus the
-      // temporary legacy bare-key map carry the identical value.
       slots: {
         "shared:msg_a": { type: "sharedMessage", state: "ok", messageId: "msg_a", streamId: "stream_src" },
       },
@@ -161,8 +152,6 @@ describe("invalidatePointersForEvent", () => {
     )
 
     const slots = (emits[0].payload as { slots: Record<string, unknown> }).slots
-    // The edit that triggered this bumped the source to revision 2; the pinned
-    // card keeps its own body and learns the source moved on.
     expect(slots).toEqual({
       [sharedMessageSlotKey("msg_a", 1, { from: 1, to: 6 })]: {
         type: "sharedMessage",
@@ -179,9 +168,6 @@ describe("invalidatePointersForEvent", () => {
 
   it("emits the full per-target hydration map, including nested entries (B4)", async () => {
     stubShares([{ sourceMessageId: "msg_a", targetStreamId: "stream_t1" }])
-    // The one hydration call resolves the seed AND the nested pointer an edit
-    // just added — the emit must carry every entry, not just the top-level
-    // source, or the inner card skeletons until a REST replace.
     spyOn(hydration, "hydrateSharedMessageRefsForRoom").mockResolvedValue({
       "shared:msg_a": { type: "sharedMessage", state: "ok", messageId: "msg_a", streamId: "stream_src" },
       "shared:msg_nested": { type: "sharedMessage", state: "ok", messageId: "msg_nested", streamId: "stream_inner" },
@@ -234,8 +220,6 @@ describe("invalidatePointersForEvent", () => {
       {} as any,
       io
     )
-    // One emit per (target, source) pair: (t1,a), (t1,b), (t2,a). msg_c has
-    // no shares so it doesn't surface.
     expect(emits).toHaveLength(3)
     const pairs = emits.map((e) => `${e.room}|${(e.payload as { sourceMessageId: string }).sourceMessageId}`).sort()
     expect(pairs).toEqual([

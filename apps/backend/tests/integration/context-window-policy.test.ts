@@ -1,20 +1,3 @@
-/**
- * Context Window Policy Integration Tests
- *
- * `resolveContextWindowPolicy` fixes the per-turn window budget and whether the
- * prior turn digests carry (the DM episode boundary, agent-runtimes §2.8 Q7/Q8).
- *
- * Verifies:
- * 1. Bounded surfaces (scratchpad/thread/channel) are one episode — always carry.
- * 2. A DM with no prior completed session starts fresh (nothing to carry).
- * 3. A DM continues — carrying digests — when the prior session's cursor is
- *    still inside the budgeted window.
- * 4. A DM starts fresh when that cursor fell outside the window (a gap larger
- *    than the budget).
- * 5. A DM whose whole history fits inside the window always continues.
- * 6. The in-flight RUNNING session is ignored; the PRIOR completed one decides.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTestTransaction, setupTestDatabase, testMessageContent, addTestMember } from "./setup"
@@ -128,8 +111,8 @@ describe("resolveContextWindowPolicy", () => {
     await withTestTransaction(pool, async (client) => {
       const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
       const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 5) // budget 3 → window floor is sequence 3
-      await insertCompletedSession(client, wsId, dm.id, BigInt(4)) // 4 >= 3, inside
+      await insertMessages(client, wsId, dm.id, memberId, 5)
+      await insertCompletedSession(client, wsId, dm.id, BigInt(4))
 
       const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 3 })
 
@@ -146,8 +129,8 @@ describe("resolveContextWindowPolicy", () => {
     await withTestTransaction(pool, async (client) => {
       const { workspaceId: wsId, memberId } = await setupWorkspaceMember(client)
       const dm = await insertStream(client, wsId, memberId, StreamTypes.DM)
-      await insertMessages(client, wsId, dm.id, memberId, 5) // budget 3 → window floor is sequence 3
-      await insertCompletedSession(client, wsId, dm.id, BigInt(2)) // 2 < 3, outside → gap > window
+      await insertMessages(client, wsId, dm.id, memberId, 5)
+      await insertCompletedSession(client, wsId, dm.id, BigInt(2))
 
       const policy = await resolveContextWindowPolicy(client, { stream: dm, maxMessages: 3 })
 

@@ -21,13 +21,11 @@ interface UserLimitsDialogProps {
   workspaceId: string
   userId: string
   userName: string
-  /** Null when the user has no limits of their own. */
   limits: AIUserLimits | null
 }
 
 const toDraft = (value: number | null | undefined) => (value === null || value === undefined ? "" : String(value))
 
-/** Empty means "no limit" (null); anything else must be a non-negative number, or undefined for invalid. */
 function parseMoney(draft: string): number | null | undefined {
   const trimmed = draft.trim()
   if (trimmed === "") return null
@@ -75,7 +73,6 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
   }
 
   return (
-    // Text inputs: a content-height drawer rides above the phone keyboard.
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} disableSnapPoints>
       <ResponsiveDialogContent
         desktopClassName="max-w-[420px] gap-0 p-0 overflow-hidden"

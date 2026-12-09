@@ -1,13 +1,3 @@
-/**
- * The researcher's memo search carries the invocation's audience into the memo query. It runs the
- * real `WorkspaceAgent.search` (access spec, accessible streams, baseline memo query) against the
- * test schema; only the planner model and the embedding model are stubbed.
- *
- * `roomGuest` holds a guest, so its readers do not all browse; `roomAll` holds only members.
- * Both memos sit in a guest-public channel with readable sources, so only `requires_browse`
- * tells them apart.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"

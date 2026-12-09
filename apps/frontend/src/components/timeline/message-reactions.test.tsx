@@ -26,8 +26,6 @@ beforeEach(() => {
   vi.spyOn(workspaceEmojiModule, "useWorkspaceEmoji").mockReturnValue({
     getEmoji: (s: string) => ({ shortcode: s, emoji: s, type: "native", group: "", order: 0, aliases: [] }),
   } as unknown as ReturnType<typeof workspaceEmojiModule.useWorkspaceEmoji>)
-  // Pickers/popovers use portals + Radix; render their triggers only so we can
-  // assert on the structural chrome (pills, overflow button).
   spyOnExport(reactionPickerModule, "ReactionEmojiPicker").mockReturnValue((({
     trigger,
   }: {
@@ -55,7 +53,6 @@ describe("MessageReactions", () => {
         currentUserId="user_me"
       />
     )
-    // Counts are rendered in <span className="tabular-nums">; query by text.
     expect(screen.getByText("2")).toBeInTheDocument()
     expect(screen.getByText("1")).toBeInTheDocument()
   })
@@ -87,8 +84,6 @@ describe("MessageReactions motion", () => {
   })
 
   afterEach(() => {
-    // A spy taken while the clock is faked holds the fake as its original;
-    // restoring it after the clock is gone would put the fake back.
     vi.restoreAllMocks()
     vi.useRealTimers()
   })

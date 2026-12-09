@@ -35,10 +35,8 @@ import { conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 type Address = Parameters<BridgeClient["getManifest"]>[0]
 
-/** Answers the partner's bridge calls from the host's export service in-process. */
 class DirectBridgeClient extends BridgeClient {
   readonly conversationFetches: string[][] = []
-  /** Rewrites what the host answers, standing in for a host that misbehaves. */
   tamper: ((conversations: BridgeConversation[]) => BridgeConversation[]) | null = null
 
   constructor(private readonly exporter: StreamConnectionExportService) {
@@ -159,7 +157,6 @@ describe("Conversations in a shared channel's copy", () => {
     })
   }
 
-  /** A conversation the host found in the channel while it was shared, unless `overrides` say otherwise. */
   async function hostConversation(
     world: World,
     messageIds: string[],

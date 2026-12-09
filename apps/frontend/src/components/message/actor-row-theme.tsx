@@ -1,31 +1,10 @@
 import type { ReactNode } from "react"
 import type { AuthorType } from "@threahq/types"
 
-/**
- * Per-actor-type row styling — the single source of truth for how a message from
- * each actor type looks across EVERY surface that renders a message: the stream
- * timeline (`MessageEvent`) and the board card / conversation panel
- * (`MessageItem`). Adding a new actor type is one entry here, applied everywhere
- * (INV-35) — no scattered `isPersona && … || isBot && …` chains, and no surface
- * that quietly renders agent/bot messages flat.
- */
 export interface ActorRowTheme {
-  /**
-   * Per-actor row accent — a subtle left-to-right tint + inset left stripe, applied
-   * to the full-bleed message row (the row breaks out to its surface's edges so the
-   * stripe sits flush at the edge and the tint fills to the sides, matching the
-   * stream timeline). Empty string = no accent (plain user rows). Used identically
-   * by the timeline (`MessageEvent`) and the board/panel (`MessageItem`).
-   */
   rowAccent: string
-  /** Border-color class for a nested sub-conversation's spine (`border-l-2`), so
-   *  the whole nested block reads as that actor's — the color covers the branch
-   *  rail at the same 2px width instead of a separate per-message stripe beside
-   *  it. Empty = neutral (plain user branch). Matches `rowAccent`'s hues. */
   railClassName: string
-  /** Color class applied to the author-name element. Empty = inherit. */
   nameClassName: string
-  /** Optional inline pill rendered in the header row after the author name. */
   badge: ReactNode | null
 }
 
@@ -56,7 +35,6 @@ export const ACTOR_ROW_THEME: Record<AuthorType, ActorRowTheme> = {
   },
 }
 
-/** The row theme for an actor type, defaulting to the plain `user` treatment. */
 export function actorRowTheme(actorType: AuthorType | null | undefined): ActorRowTheme {
   return ACTOR_ROW_THEME[actorType ?? "user"]
 }

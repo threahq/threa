@@ -29,9 +29,6 @@ function Harness({ capture }: { capture: (cfg: Config) => void }) {
   return <>{renderSuggestionList()}</>
 }
 
-// Minimal editor stand-in: onStart/pointer-dismiss only touch storage,
-// isDestroyed, view.dom, and — for the emoji picker's liveness guard — the
-// transaction subscription and a state with no suggestion plugin in it.
 function makeFakeEditor(storage: Record<string, unknown>, dom: HTMLElement) {
   return {
     storage: { mention: storage, emoji: storage },

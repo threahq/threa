@@ -14,10 +14,6 @@ import type { BotRuntimeWriteOps } from "./runtime-write-ops"
 import { BotSocketRegistry } from "./bot-socket-registry"
 import type { AccessLogService } from "../access-log"
 
-// Minimal fakes that exercise the public surface of the namespace handler
-// without spinning up Socket.IO: a `namespace` that captures the connection
-// callback, and a `socket` that lets the test trigger arbitrary events.
-
 interface FakeSocket {
   data: { bot?: { workspaceId: string; botId: string; keyId: string } }
   handshake: { auth: Record<string, unknown>; headers: Record<string, unknown> }
@@ -136,8 +132,6 @@ function setup(overrides?: {
     botApiKeyService,
     botSocketRegistry,
     accessLogService,
-    // Disable revalidation timer in tests — the periodic ticker is covered
-    // elsewhere and would otherwise leak between tests.
     keyRevalidationIntervalMs: 60_000_000,
   })
 
@@ -223,8 +217,6 @@ describe("attachBotNamespace bot:hello", () => {
 
     await socket.trigger("bot:hello", VALID_HELLO, ack)
 
-    // Workspace-wide room joined on connect; bot/instance rooms joined
-    // BEFORE getBootstrapForRuntime to close the event-loss window.
     expect(socket.rooms.has("bot:ws_1")).toBe(true)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice")).toBe(true)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice:instance:inst_42")).toBe(true)
@@ -307,9 +299,6 @@ describe("attachBotNamespace bot:hello", () => {
   })
 
   it("rejects a concurrent bot:hello while the first is still in flight", async () => {
-    // Two hello frames arriving before the first chain settles must not both
-    // pass the joined-guard and double-upsert presence. The helloInFlight
-    // sync flag closes that race.
     let resolveUpsert: (() => void) | undefined
     const upsert = mock(
       () =>
@@ -323,8 +312,6 @@ describe("attachBotNamespace bot:hello", () => {
     const ack1 = mock((_r: BotHelloResponse) => {})
     const ack2 = mock((_r: BotHelloResponse) => {})
 
-    // Fire both before awaiting either — both event handlers run their
-    // sync prefix immediately, so the second one must see helloInFlight.
     const p1 = socket.trigger("bot:hello", VALID_HELLO, ack1)
     const p2 = socket.trigger("bot:hello", VALID_HELLO, ack2)
     resolveUpsert!()
@@ -357,7 +344,6 @@ describe("attachBotNamespace bot:hello", () => {
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice")).toBe(false)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice:instance:inst_42")).toBe(false)
 
-    // Retry succeeds — the helloInFlight flag must have cleared.
     await socket.trigger("bot:hello", VALID_HELLO, ack2)
 
     expect(ack2.mock.calls[0]?.[0]).toMatchObject({ ok: true })
@@ -397,8 +383,6 @@ describe("bot:invocation:steps", () => {
 
     await socket.trigger("bot:invocation:steps", VALID_STEPS, ack)
 
-    // Same persistence path the REST handler calls (INV-35): the frame is handed
-    // straight to recordSteps with its steps array intact.
     const call = (botRuntimeWriteOps.recordSteps as ReturnType<typeof mock>).mock.calls[0]?.[0]
     expect(call).toMatchObject({
       workspaceId: "ws_1",

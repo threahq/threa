@@ -53,7 +53,6 @@ function renderGallery() {
 const dialog = () => screen.getByRole("dialog")
 const closeButton = () => within(dialog()).getByRole("button", { name: /close/i, hidden: true })
 const chromeHidden = () => closeButton().closest("[inert]") !== null
-// The thumbnail panel repeats each alt; the viewed slide renders first.
 const media = () => within(dialog()).getAllByAltText("photo1.png")[0]
 const idle = () => act(() => vi.advanceTimersByTime(IDLE_MS))
 

@@ -4,8 +4,6 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stringFlag, UsageError, type CommandContext, type CommandSpec } from "../output"
 
-// From a checkout this file sits in packages/cli/src/commands and the skills in
-// the repo's .agents/skills; the published build copies them beside cli.js.
 const here = dirname(fileURLToPath(import.meta.url))
 
 function skillSource(skill: string): string {

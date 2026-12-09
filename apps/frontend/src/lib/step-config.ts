@@ -1,8 +1,3 @@
-/**
- * Consolidated step display configuration (INV-29, INV-43).
- * Single source of truth for all step type display properties.
- * Both inline activity indicators and trace dialog use this config.
- */
 import { type AgentStepType } from "@threahq/types"
 import {
   Inbox,
@@ -25,17 +20,11 @@ import {
 } from "lucide-react"
 
 export interface StepDisplayConfig {
-  /** Short label for trace dialog headers (e.g., "Context", "Thinking") */
   label: string
-  /** Progressive tense for inline activity indicators (e.g., "Reading messages...", "Thinking...") */
   inlineLabel: string
-  /** Icon component for the step */
   icon: LucideIcon
-  /** HSL hue for step coloring */
   hue: number
-  /** HSL saturation for step coloring */
   saturation: number
-  /** HSL lightness for step coloring */
   lightness: number
 }
 
@@ -194,10 +183,6 @@ export const STEP_DISPLAY_CONFIG: Record<AgentStepType, StepDisplayConfig> = {
   },
 }
 
-/**
- * Get the inline activity label for a step type.
- * Returns "Working..." for null/unknown step types.
- */
 export function getStepInlineLabel(stepType: AgentStepType | null): string {
   if (!stepType) return "Working..."
   return STEP_DISPLAY_CONFIG[stepType]?.inlineLabel ?? "Working..."

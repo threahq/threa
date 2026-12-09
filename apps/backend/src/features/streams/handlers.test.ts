@@ -71,8 +71,6 @@ describe("createStreamHandlers.previewHistory", () => {
         { body: { streamIds: results.map((r) => r.streamId) }, workspaceId: "ws_1", user: { id: "usr_1" } } as Request,
         res
       )
-      // A refused id must never read as a subject of the successful read: the
-      // delivered-but-empty stream stays a subject, the refusals are denials.
       expect(readAuditSubjects(res)).toEqual([
         { type: "stream", id: "stream_ok", fromSeq: 2, toSeq: 10 },
         { type: "stream", id: "stream_empty" },
@@ -228,20 +226,14 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
   let assertSpy: ReturnType<typeof spyOn<typeof agentsBarrel, "assertAssignablePersona">>
 
   beforeEach(() => {
-    // A persona-less scratchpad create resolves the default and pins it. The
-    // spies are shared across tests (bun returns the same instance) — clear them.
     resolveSpy = spyOn(agentsBarrel, "resolveDefaultPersona")
     resolveSpy.mockClear()
     resolveSpy.mockResolvedValue({ id: "persona_system_ariadne", status: "active" } as never)
-    // An explicit client-supplied pin is validated against the caller before
-    // create; default-allow so the non-personal-persona paths keep passing.
     assertSpy = spyOn(agentsBarrel, "assertAssignablePersona")
     assertSpy.mockClear()
     assertSpy.mockResolvedValue(undefined)
   })
 
-  // The barrel spies replace live `../agents` bindings that sibling suites
-  // (service.test.ts) call for real — restore them so the mock never leaks.
   afterEach(() => {
     resolveSpy.mockRestore()
     assertSpy.mockRestore()
@@ -298,8 +290,6 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
 
     await handlers.create(makeCreateReq({ type: "scratchpad" }), res)
 
-    // The default is resolved ONCE at create (creator's pref → workspace → Ariadne)
-    // and the concrete id is pinned — later default changes never touch this stream.
     expect(resolveSpy).toHaveBeenCalledWith({}, "ws_1", "user_owner")
     expect(create.mock.calls[0]![0].companionPersonaId).toBe("persona_pinned_default")
   })
@@ -432,8 +422,6 @@ describe("createStreamHandlers.markAsRead — access without membership", () => 
 
     await handlers.markAsRead(makeReq(), res)
 
-    // Access (not membership) gates the read: a viewer who inherits thread
-    // access from the root (INV-62) gets an activity-only read, not a 404.
     expect(captured.status).not.toBe(404)
     expect(captured.body).toEqual({
       membership: null,
@@ -468,8 +456,6 @@ describe("createStreamHandlers.markAsRead — access without membership", () => 
       res
     )
 
-    // Access (not membership) gates the unread (INV-62): null membership is a
-    // successful standalone-frontier regress, not a 404.
     expect(captured.status).not.toBe(404)
     expect(captured.body).toEqual({
       membership: null,

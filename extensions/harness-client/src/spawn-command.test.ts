@@ -76,7 +76,6 @@ describe("parseSpawnCommandArgs", () => {
       prompt: "",
       thinking: "minimal",
     })
-    // `minimal` is a pi level and `ultracode` a Claude TUI-only /effort step; neither reaches `claude --effort`.
     expect(parse("claude /thinking minimal fix sidebar", BOTH, "pi")).toEqual({
       error: "`claude` takes `/thinking` low, medium, high, xhigh, max; set anything else in the session.",
     })

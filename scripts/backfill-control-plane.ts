@@ -1,15 +1,3 @@
-/**
- * Backfill control-plane DB from regional backend DB.
- *
- * Copies workspaces and memberships so existing dev users see their workspaces
- * after the control-plane service is introduced.
- *
- * Usage: bun scripts/backfill-control-plane.ts
- *
- * Reads DATABASE_URL from apps/backend/.env (or env) for the backend DB,
- * derives the control-plane DB URL by appending _cp (same as scripts/dev.ts).
- * Idempotent — safe to run multiple times.
- */
 import { createDatabasePool, runMigrations } from "../packages/backend-common/src"
 import * as fs from "fs"
 import * as path from "path"
@@ -44,12 +32,9 @@ const backendPool = createDatabasePool(backendDbUrl, { max: 2 })
 const cpPool = createDatabasePool(cpDbUrl, { max: 2 })
 
 try {
-  // Run control-plane migrations first so tables exist
   await runMigrations(cpPool, [path.join(process.cwd(), "apps/control-plane/src/db/migrations")])
   console.log("Control-plane migrations applied")
 
-  // Fetch workspaces + creator's workos_user_id from backend; an unclaimed
-  // workspace has no creator and reaches the registry with a null one.
   const workspaces = await backendPool.query<{
     id: string
     name: string
@@ -77,9 +62,6 @@ try {
     console.log(`  workspace: ${ws.slug} (${ws.id})`)
   }
 
-  // Fetch members — handle both schemas:
-  // Old: users.workspace_id + users.joined_at (no workspace_members table)
-  // New: workspace_members join users
   const hasWorkspaceMembers = await backendPool
     .query("SELECT 1 FROM information_schema.tables WHERE table_name = 'workspace_members' LIMIT 1")
     .then((r) => r.rows.length > 0)

@@ -60,7 +60,6 @@ beforeEach(() => {
   vi.spyOn(ringTone, "installRingAudioWarmup").mockReturnValue(() => {})
   vi.spyOn(ringTone, "startRing").mockReturnValue(true)
   vi.spyOn(ringTone, "stopRing").mockReturnValue(undefined)
-  // Default: no notification suppression (level not none, no do-not-disturb).
   vi.spyOn(workspacesHooks, "useCurrentWorkspaceUser").mockReturnValue(null)
   vi.spyOn(workspaceStore, "useWorkspaceUserPreferences").mockReturnValue(undefined)
 })
@@ -160,15 +159,11 @@ describe("IncomingCallOverlay", () => {
     act(() => addIncomingCall(makeCall()))
     renderOverlay()
 
-    // The visual card stays — the ring is still actionable, just silent.
     expect(screen.getByText("Ada is calling…")).toBeInTheDocument()
     expect(ringTone.startRing).not.toHaveBeenCalled()
   })
 
   it("should join through the server when a ?call deep-link finds no ring in-store", () => {
-    // Cold PWA open from a notification tap: the socket hasn't delivered the
-    // ring yet, so an empty store is not evidence the call ended — the server's
-    // expectedCallId guard decides.
     const info = vi.spyOn(toast, "info").mockReturnValue("t" as never)
 
     render(

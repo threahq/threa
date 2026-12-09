@@ -47,10 +47,6 @@ export function createWorkspaceUserMiddleware({ pool, workspaceService, controlP
 
     let user = access.user
     if (!user) {
-      // No regional `users` row. The control plane is the source of truth for
-      // membership: if this region's DB drifted behind it (failed accept-sync,
-      // restored snapshot) a confirmed member would otherwise be permanently
-      // 403'd. Self-heal by re-provisioning from the CP's confirmation.
       user = await selfHealMissingUser({
         workspaceService,
         controlPlaneClient,
@@ -79,8 +75,6 @@ async function selfHealMissingUser(params: {
 }): Promise<User | null> {
   const { workspaceService, controlPlaneClient, workspaceId, workosUserId, authUser } = params
 
-  // Need WorkOS identity to provision (email/name) and the CP client to
-  // confirm membership. Without either, fail closed with the 403.
   if (!authUser || !controlPlaneClient) {
     return null
   }
@@ -90,9 +84,6 @@ async function selfHealMissingUser(params: {
     const result = await controlPlaneClient.getWorkspaceMembership({ workspaceId, workosUserId })
     member = result.member
   } catch (error) {
-    // CP unreachable / non-2xx — fail closed rather than fabricate access.
-    // Self-heal logs carry no ids and no CP error text: this chain also guards
-    // push diagnostics, which run with analytics denied.
     logger.error(
       { errorCode: safeErrorCode(error) },
       "Self-heal aborted: could not confirm workspace membership with control plane"

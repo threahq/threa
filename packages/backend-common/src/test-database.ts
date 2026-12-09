@@ -5,7 +5,6 @@ export interface TestDatabase {
   name: string
   connectionString: string
   pool: Pool
-  /** Ends `pool` and drops the database. */
   cleanup: () => Promise<void>
 }
 
@@ -24,10 +23,6 @@ async function withAdminPool<T>(baseUrl: string, fn: (admin: Pool) => Promise<T>
   }
 }
 
-/**
- * An empty database of its own for one test file, named after `baseUrl`'s database plus `label` and a random suffix,
- * so concurrent runs on a shared server never meet. The base database itself is never created.
- */
 export async function createTestDatabase(params: { baseUrl: string; label: string }): Promise<TestDatabase> {
   const base = new URL(params.baseUrl)
   const baseName = decodeURIComponent(base.pathname.slice(1))

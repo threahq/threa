@@ -7,13 +7,6 @@ interface ProbeDirectory {
 
 const PROBE_PREFIX = ".opfs-sahpool-sync-check-"
 
-/**
- * The pool's install checks for a synchronous `close()` by creating and
- * deleting a randomly named file at the OPFS root, every time. The file lookup
- * that creates it has stalled installs for seconds on Android Chrome, so while
- * `install` runs the probe reuses one file per pool and leaves it in place;
- * pools stay apart so concurrent installs never contend for its handle.
- */
 export async function reuseVersionProbe<T>(
   directory: ProbeDirectory,
   poolName: string,

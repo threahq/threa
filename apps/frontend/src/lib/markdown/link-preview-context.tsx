@@ -3,7 +3,6 @@ import { createContext, useContext, useState, useCallback, useMemo, type ReactNo
 interface LinkPreviewContextValue {
   hoveredLinkUrl: string | null
   setHoveredLinkUrl: (url: string | null) => void
-  /** False in end-to-end encrypted streams: asking the server for a link's icon would reveal its host. */
   siteIcons: boolean
 }
 

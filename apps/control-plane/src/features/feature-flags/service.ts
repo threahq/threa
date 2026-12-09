@@ -13,11 +13,6 @@ import type { RegionalClient } from "../../lib/regional-client"
 
 export const OUTBOX_FEATURE_FLAGS_SYNC = "feature_flags_sync"
 
-/**
- * Outbox payload for the regional fan-out. Carries only the subject identity —
- * the handler re-reads that subject's overrides at delivery time, so rapid
- * changes collapse to the latest state and replays are idempotent.
- */
 export interface FeatureFlagsSyncPayload extends Record<string, unknown> {
   workspaceId: string
   subjectType: FeatureFlagScope
@@ -29,7 +24,6 @@ interface Dependencies {
   regionalClient: RegionalClient
 }
 
-/** A stored override still backed by the code registry — live key, declared value, and a scope the flag allows. */
 function isLiveOverride(record: FeatureFlagOverrideRecord): boolean {
   return (
     isFeatureFlagKey(record.flagKey) &&
@@ -38,12 +32,6 @@ function isLiveOverride(record: FeatureFlagOverrideRecord): boolean {
   )
 }
 
-/**
- * Source of truth for feature flag overrides. Backoffice admins set values
- * here — at workspace or user scope; every write emits a durable outbox event
- * that pushes that subject's raw overrides to the workspace's regional backend,
- * which resolves them against the same registry and broadcasts to live sessions.
- */
 export class ControlPlaneFeatureFlagService {
   private pool: Pool
   private regionalClient: RegionalClient
@@ -53,21 +41,11 @@ export class ControlPlaneFeatureFlagService {
     this.regionalClient = regionalClient
   }
 
-  /**
-   * All overrides stored for a workspace, filtered to keys/values/scopes still
-   * in the code registry so the backoffice never renders retired flags.
-   */
   async listWorkspaceOverrides(workspaceId: string): Promise<FeatureFlagOverrideRecord[]> {
     const rows = await FeatureFlagOverrideRepository.listByWorkspace(this.pool, workspaceId)
     return rows.filter(isLiveOverride)
   }
 
-  /**
-   * Set one subject's flag to a declared value. Choosing the flag's explicit
-   * default clears the override — only deviations from default are stored,
-   * mirroring workspace-settings. The override write and the fan-out outbox
-   * event commit atomically (INV-7).
-   */
   async setFlag(params: {
     workspaceId: string
     subjectType: FeatureFlagScope
@@ -82,9 +60,6 @@ export class ControlPlaneFeatureFlagService {
     if (!flagAllowsScope(flagKey, subjectType)) {
       throw new HttpError("Feature flag does not allow this scope", { status: 400, code: "FLAG_SCOPE_NOT_ALLOWED" })
     }
-    // The workspace layer is a single row keyed by the workspace itself; a
-    // subjectId other than the workspace id would orphan a second, unreadable
-    // workspace override (the PK permits it). Reject rather than normalize (INV-11).
     if (subjectType === "workspace" && subjectId !== workspaceId) {
       throw new HttpError("Workspace-scope override must target the workspace itself", {
         status: 400,
@@ -113,15 +88,9 @@ export class ControlPlaneFeatureFlagService {
     })
   }
 
-  /**
-   * Outbox handler: push one subject's raw overrides to the workspace's region.
-   * Reads current state (not event-time state) and filters through the registry
-   * so retired flags never reach the region; the region resolves the layers.
-   */
   async syncToRegion(payload: FeatureFlagsSyncPayload): Promise<void> {
     const workspace = await WorkspaceRegistryRepository.findById(this.pool, payload.workspaceId)
     if (!workspace) {
-      // Workspace deleted between write and drain — nothing to sync to.
       logger.warn({ workspaceId: payload.workspaceId }, "Feature flag sync skipped: workspace not in registry")
       return
     }

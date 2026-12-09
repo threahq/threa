@@ -15,7 +15,6 @@ const MAX_SECTION_LENGTH = 40
 const MAX_NAMED_ACTORS = 3
 
 interface DocActivityEventProps {
-  /** Adjacent `doc:activity` rows for one doc, oldest first. */
   events: StreamEvent[]
   workspaceId: string
 }
@@ -24,7 +23,6 @@ function payloadOf(event: StreamEvent): DocActivityEventPayload {
   return event.payload as DocActivityEventPayload
 }
 
-/** The host timeline's row for a run of `doc:activity` roll-ups: who edited the doc, where, and the link that opens it. */
 export function DocActivityEvent({ events, workspaceId }: DocActivityEventProps) {
   const docId = events[0] ? payloadOf(events[0]).docId : ""
   const { getPanelUrl } = usePanel()

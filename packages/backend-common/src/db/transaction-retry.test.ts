@@ -41,14 +41,12 @@ describe("withTransaction retry", () => {
 
     const result = await withTransaction(pool as unknown as Pool, async () => {
       calls++
-      if (calls === 1) throw pgError("40P01") // deadlock_detected on first attempt
+      if (calls === 1) throw pgError("40P01")
       return "ok"
     })
 
     expect(result).toBe("ok")
     expect(calls).toBe(2)
-    // Two attempts => two connections; the first is rolled back and returned to
-    // the pool intact (not destroyed), since a deadlocked connection stays healthy.
     expect(pool.clients).toHaveLength(2)
     expect(pool.clients[0].queries).toEqual(["BEGIN", "ROLLBACK"])
     expect(pool.clients[0].releasedDestroyed).toBe(false)
@@ -76,7 +74,7 @@ describe("withTransaction retry", () => {
     await expect(
       withTransaction(pool as unknown as Pool, async () => {
         calls++
-        throw pgError("23505") // unique_violation - a real failure, not transient
+        throw pgError("23505")
       })
     ).rejects.toMatchObject({ code: "23505" })
 

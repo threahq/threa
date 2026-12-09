@@ -28,8 +28,6 @@ describe("SlotsProvider", () => {
   })
 
   it("does not match a bare messageId key — only the canonical namespaced key", () => {
-    // A map still keyed by bare ids (the slot store never produces one) must not
-    // resolve: the lookup only consults `shared:<messageId>`.
     const { result } = renderHook(() => useSharedMessageSlot("msg_1"), {
       wrapper: ({ children }) => <SlotsProvider map={{ msg_1: okSlot }}>{children}</SlotsProvider>,
     })

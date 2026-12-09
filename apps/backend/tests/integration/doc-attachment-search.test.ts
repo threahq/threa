@@ -1,9 +1,3 @@
-/**
- * Explorer search over files embedded in docs, against the real schema (INV-68): a doc's files list under
- * the doc and under its host like a thread's do, only for readers of the doc (INV-62), and only while the
- * doc's current body still embeds them.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"

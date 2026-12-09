@@ -1,35 +1,18 @@
 import { test, expect } from "@playwright/test"
 import { createChannel, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * Tests for configurable message send mode feature.
- *
- * Two modes:
- * - "enter" (default): Enter sends, Shift+Enter creates newlines
- * - "cmdEnter": Cmd/Ctrl+Enter sends, Enter creates newlines
- *
- * Note: Cmd+Enter ALWAYS sends regardless of mode.
- */
-
 test.describe("Message Send Mode", () => {
   let testId: string
 
-  /**
-   * Helper to open settings dialog via keyboard shortcut.
-   * Uses Cmd+. (Mac) which is the app's default shortcut.
-   */
   async function openSettings(page: import("@playwright/test").Page) {
     await page.keyboard.press("Meta+.")
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5000 })
   }
 
-  /** Helper to change send mode in settings. */
   async function setSendMode(page: import("@playwright/test").Page, mode: "enter" | "cmdEnter") {
     await openSettings(page)
     const dialog = page.getByRole("dialog")
 
-    // Wait for the nav to mount before opening the page; checking visibility
-    // immediately races the dialog's deferred content render.
     const keyboardPage = dialog.getByRole("link", { name: "Keyboard & composer", exact: true })
     await expect(keyboardPage).toBeVisible({ timeout: 5000 })
     await keyboardPage.click()
@@ -48,7 +31,6 @@ test.describe("Message Send Mode", () => {
 
   test.describe("default enter mode", () => {
     test("should send message with Enter", async ({ page }) => {
-      // Create a scratchpad to test in
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
       await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
 
@@ -56,10 +38,8 @@ test.describe("Message Send Mode", () => {
       await page.locator("[contenteditable='true']").click()
       await page.keyboard.type(messageContent)
 
-      // Enter should send in default mode
       await page.keyboard.press("Enter")
 
-      // Message should appear in the page (sent successfully)
       await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
     })
 
@@ -72,8 +52,6 @@ test.describe("Message Send Mode", () => {
       await editor.click()
       await page.keyboard.type(messageContent)
 
-      // Chrome Android drops keydown Enter inside ProseMirror; the keystroke
-      // only surfaces as this event.
       await editor.evaluate((element) => {
         element.dispatchEvent(
           new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertParagraph" })
@@ -96,19 +74,16 @@ test.describe("Message Send Mode", () => {
       await page.keyboard.press("Shift+Enter")
       await page.keyboard.type(line2)
 
-      // Both lines should be in the editor
       const editor = page.locator("[contenteditable='true']")
       await expect(editor).toContainText(line1)
       await expect(editor).toContainText(line2)
 
-      // Verify message is still in editor (not sent)
       await expect(page.getByText("Start a conversation")).toBeVisible()
     })
   })
 
   test.describe("cmdEnter mode (via settings)", () => {
     test.beforeEach(async ({ page }) => {
-      // Change to cmdEnter mode
       await setSendMode(page, "cmdEnter")
     })
 
@@ -120,10 +95,8 @@ test.describe("Message Send Mode", () => {
       await page.locator("[contenteditable='true']").click()
       await page.keyboard.type(messageContent)
 
-      // Cmd+Enter should send in this mode
       await page.keyboard.press("Meta+Enter")
 
-      // Message should appear (sent successfully)
       await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
     })
 
@@ -139,84 +112,52 @@ test.describe("Message Send Mode", () => {
       await page.keyboard.press("Enter")
       await page.keyboard.type(line2)
 
-      // Both lines should be in the editor
       const editor = page.locator("[contenteditable='true']")
       await expect(editor).toContainText(line1)
       await expect(editor).toContainText(line2)
 
-      // Verify message not sent - "Start a conversation" still visible
       await expect(page.getByText("Start a conversation")).toBeVisible()
     })
   })
 
   test.describe("list behavior in enter mode", () => {
     test("should send after exiting list with Enter on empty item", async ({ page }) => {
-      // This test reproduces the reported issue:
-      // Type "- item 1", Shift+Enter, "- item 2", Enter
-      // Expected: list exits and message sends
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
       await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
 
       await page.locator("[contenteditable='true']").click()
 
-      // Create a bullet list
       await page.keyboard.type("- item 1")
-      // Shift+Enter in list creates a new list item
       await page.keyboard.press("Shift+Enter")
-      // Type second item (we're already in a list, so no need for "- ")
       await page.keyboard.type("item 2")
-      // Enter on non-empty item should create new item
       await page.keyboard.press("Enter")
-      // Now we're on an empty list item, Enter should exit list AND send
       await page.keyboard.press("Enter")
 
-      // Message should be sent - look for list items in the timeline
       await expect(page.locator("li").filter({ hasText: "item 1" }).first()).toBeVisible({ timeout: 5000 })
       await expect(page.locator("li").filter({ hasText: "item 2" }).first()).toBeVisible({ timeout: 5000 })
     })
   })
 
   test.describe("stale closure regression", () => {
-    /**
-     * These tests verify that keyboard handlers remain functional after
-     * various interactions that trigger re-renders.
-     *
-     * NOTE: These tests don't actually catch the stale closure bug that was
-     * fixed. The bug required conditions we couldn't reproduce in tests
-     * (possibly related to data volume causing more re-renders). The tests
-     * still have value as regression tests for "Enter-to-send works after
-     * complex interactions".
-     *
-     * The fix: Enter handling moved to handleKeyDown (fresh refs per keypress)
-     * instead of TipTap extension shortcuts (refs captured at initialization).
-     */
-
     test("should send after opening and closing mention suggestion", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
       await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
 
       await page.locator("[contenteditable='true']").click()
 
-      // Type something
       await page.keyboard.type("Hello ")
 
-      // Trigger mention suggestion (causes re-renders)
       await page.keyboard.type("@")
-      // Wait for suggestion popup to appear
       await expect(page.locator('[role="listbox"]')).toBeVisible()
 
-      // Close suggestion with Escape
       await page.keyboard.press("Escape")
       await expect(page.locator('[role="listbox"]')).not.toBeVisible()
 
-      // Continue typing
-      await page.keyboard.press("Backspace") // Remove the @
+      await page.keyboard.press("Backspace")
       await page.keyboard.type("world")
 
-      // Now try to send - this is where stale closures would fail
       await page.keyboard.press("Enter")
 
-      // Message should be sent
       await expect(page.locator("p").filter({ hasText: "Hello world" }).first()).toBeVisible({ timeout: 5000 })
     })
   })
@@ -227,7 +168,6 @@ test.describe("Message Send Mode", () => {
       await createChannel(page, channelName, { switchToAll: false })
       await expect(page).toHaveURL(/\/s\/stream_/)
 
-      // Change to cmdEnter mode (non-default)
       await setSendMode(page, "cmdEnter")
 
       async function waitForCmdEnterComposerReady() {
@@ -246,14 +186,10 @@ test.describe("Message Send Mode", () => {
         await expect(editor).toContainText(messageContent)
         await expect(sendButton).toBeEnabled({ timeout: 5000 })
 
-        // Enter should not send in cmdEnter mode.
         await page.keyboard.press("Enter")
         await expect(editor).toContainText(messageContent)
         await expect(sendButton).toBeEnabled({ timeout: 5000 })
 
-        // Completing the send through the button keeps this test focused on
-        // preference persistence. Cmd+Enter itself is covered in the dedicated
-        // cmdEnter-mode tests above.
         await sendButton.click()
         await expect(
           page.getByRole("main").locator(".message-item").filter({ hasText: messageContent }).first()
@@ -262,15 +198,12 @@ test.describe("Message Send Mode", () => {
         })
       }
 
-      // Verify behavior before reload.
       await assertCmdEnterMode(`CmdEnter-before-reload-${testId}-${Date.now()}`)
 
-      // Reload page
       await page.reload()
 
       await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 10000 })
 
-      // Verify behavior after reload - preference should persist.
       await assertCmdEnterMode(`CmdEnter-after-reload-${testId}-${Date.now()}`)
     })
   })

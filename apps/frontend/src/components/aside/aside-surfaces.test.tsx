@@ -37,7 +37,6 @@ const aside = createMockStream({
   parentAnchorId: "msg_anchor_1",
 })
 
-/** The aside the way a page's panes lay it out: a pane beside its stream, or a sheet where there is no room for one. */
 function Page() {
   const hostKey = useAsideHost()
   return (
@@ -100,9 +99,6 @@ beforeEach(() => {
   vi.spyOn(contextsModule, "useSidebar").mockReturnValue({ isMobile: false } as ReturnType<
     typeof contextsModule.useSidebar
   >)
-  // The chat pane is the real companion timeline; its data plumbing is out of
-  // scope here, so the barrel export renders a marker carrying the stream it
-  // was mounted against.
   spyOnExport(timelineModule, "StreamContent").mockReturnValue(((props: { streamId: string; autoFocus?: boolean }) => (
     <div
       data-testid="stream-content"
@@ -113,8 +109,6 @@ beforeEach(() => {
   spyOnExport(boundaryModule, "StreamErrorBoundary").mockReturnValue(((props: { children: React.ReactNode }) => (
     <>{props.children}</>
   )) as never)
-  // The thread panel is the page's own, mounted wholesale; here it is a marker
-  // that can be closed.
   spyOnExport(panelHostModule, "PanelHost").mockReturnValue((() => (
     <button data-testid="panel-host" onClick={usePanel().closePanel}>
       Close thread
@@ -126,12 +120,8 @@ afterEach(() => vi.restoreAllMocks())
 
 describe("aside surfaces", () => {
   it("should carry an agent reply into an aside draft, never the chat composer", async () => {
-    // The companion timeline's "Insert into draft" action, reduced to the one
-    // call it makes on the provider the pane mounts around it.
     spyOnExport(timelineModule, "StreamContent").mockReturnValue(((props: { streamId: string }) => {
       const agentBlock = useAgentBlock()
-      // The host pane mounts one of these too; only the aside's sits inside the
-      // provider, and only it offers the action.
       if (props.streamId !== ASIDE) return <div data-testid="stream-content" />
       return (
         <button
@@ -148,8 +138,6 @@ describe("aside surfaces", () => {
         </button>
       )
     }) as never)
-    // The editor's own append is covered in aside-draft-editor.test.tsx; here
-    // it reports what the pane handed it.
     spyOnExport(draftEditorModule, "AsideDraftEditor").mockReturnValue(((props: {
       scope: string
       pendingAgentBlocks?: { authorId: string }[]
@@ -168,8 +156,6 @@ describe("aside surfaces", () => {
     const editor = await screen.findByTestId("aside-draft-editor")
     expect(editor.getAttribute("data-draft-scope")).toMatch(/^aside:stream_aside_1:draft_/)
     expect(editor).toHaveAttribute("data-pending", "persona_01ARIADNE")
-    // The conversation stays on screen beside the draft — a draft is written
-    // FROM what was just said — and the block went nowhere but the draft.
     expect(screen.getByRole("button", { name: "insert into draft" })).toBeInTheDocument()
     expect(screen.getByTestId("aside-drafts")).toHaveAttribute("data-open", "true")
   })
@@ -226,16 +212,12 @@ describe("aside surfaces", () => {
     })
 
     it("takes the typing with it when opened from a composer, and rests at the peek otherwise", () => {
-      // Opened from a row or the palette: nothing held focus, the host stays
-      // readable above the peek, and no keyboard rises on its own.
       openOnHost()
       const { unmount } = renderPage()
       expect(screen.getByTestId("stream-content")).not.toHaveAttribute("data-auto-focus")
       unmount()
       resetAsideStoreCache()
 
-      // Opened from the host composer (`/aside`): that composer is now under
-      // the sheet, so its focus — and the keyboard — move to the aside's own.
       const hostEditor = document.createElement("div")
       hostEditor.setAttribute("contenteditable", "true")
       hostEditor.tabIndex = 0
@@ -257,7 +239,6 @@ describe("aside surfaces", () => {
 
       const handle = screen.getByTestId("aside-sheet-handle")
       const sheet = screen.getByTestId("aside-sheet")
-      // jsdom has no layout: the sheet reports its resting peek height.
       sheet.getBoundingClientRect = () => ({
         height: 360,
         top: 0,
@@ -275,8 +256,6 @@ describe("aside surfaces", () => {
       fireEvent.pointerMove(handle, { pointerId: 1, clientY: 500 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientY: 500 })
 
-      // Dragged to the floor: the aside is left, not parked. The anchor row in
-      // the host timeline is the way back in.
       expect(getAsideState()).toBeNull()
       expect(screen.queryByTestId("aside-sheet")).toBeNull()
     })
@@ -307,8 +286,6 @@ describe("aside surfaces", () => {
       })
       handle.setPointerCapture = vi.fn()
 
-      // Pull up to full, like the composer's own resize handle: preventDefault
-      // on pointerdown keeps focus — and the keyboard — where it is.
       const down = fireEvent.pointerDown(handle, { pointerId: 1, clientY: 500 })
       expect(down).toBe(false)
       fireEvent.pointerMove(handle, { pointerId: 1, clientY: 100 })

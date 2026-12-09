@@ -23,13 +23,8 @@ import * as dbModule from "../../db"
 
 const WORKSPACE_ID = "workspace_1"
 const CALLER_ID = "usr_1"
-// The existing lifecycle suites all acted as a workspace admin (the routes were
-// admin-gated pre user-scoped-personas); CALLER carries that. Personal-persona
-// suites below build their own member/owner callers.
 const CALLER: PersonaCaller = { userId: CALLER_ID, isAdmin: true }
 
-// Minimal registry: two assignable chat models, plus an embedding and a realtime
-// STT model that isChatModel must exclude from `availableModels` and assignment.
 const SAVANT = "subq:subq-savant-1.4"
 
 const FAKE_MODEL_CAPS: Record<string, ModelCapabilities> = {
@@ -77,7 +72,6 @@ const FAKE_MODEL_REGISTRY = {
   isSingleRegion: (id: string) => FAKE_MODEL_CAPS[id]?.singleRegion === true,
 } as unknown as ModelRegistry
 
-/** A deployment without a SubQ key, serving an unpinned workspace, unless a test says otherwise. */
 function modelOfferDeps({ pinned = false, subqKey = false }: { pinned?: boolean; subqKey?: boolean } = {}) {
   return {
     aiResidency: { isPinned: async () => pinned },
@@ -85,9 +79,6 @@ function modelOfferDeps({ pinned = false, subqKey = false }: { pinned?: boolean;
   }
 }
 
-// The workspace's delegable set (`subagentModels`), which is also what a
-// built-in's escalation model must come from. Sonnet 5 is deliberately absent so
-// an assignable-but-ungoverned escalation is expressible.
 const GOVERNED_MODELS = ["openrouter:anthropic/claude-haiku-4.5"]
 
 function setupTransaction() {
@@ -225,14 +216,12 @@ describe("PersonaConfigService.setOverride", () => {
         status: "active",
       },
     })
-    // Draft dropped on the same client the override wrote through (the txn).
     expect(deleteDraft).toHaveBeenCalledWith({}, WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER_ID)
     expect(insert).toHaveBeenCalledWith({}, "agent_config:updated", {
       workspaceId: WORKSPACE_ID,
       agentId: ARIADNE_AGENT_ID,
       persona: result.outcome === "written" ? result.persona : undefined,
     })
-    // A revision is appended on the same txn client (INV-7) capturing the committed patch.
     expect(revisionInsert).toHaveBeenCalledWith(
       {},
       {
@@ -366,7 +355,6 @@ describe("PersonaConfigService.restoreRevision", () => {
     )
 
     expect(result).toMatchObject({ outcome: "written", updatedAt: "2026-07-06T00:00:00.000Z" })
-    // setOverride ran with the revision's patch and the caller's optimistic token.
     expect(upsert).toHaveBeenCalledWith(
       {},
       {
@@ -376,7 +364,6 @@ describe("PersonaConfigService.restoreRevision", () => {
         expectedUpdatedAt: "2026-07-05T00:00:00.000Z",
       }
     )
-    // Restore appends its own revision — history stays append-only.
     expect(revisionInsert).toHaveBeenCalledWith(
       {},
       {
@@ -412,8 +399,6 @@ describe("PersonaConfigService.restoreRevision", () => {
       id: "acrev_old",
       agentId: ARIADNE_AGENT_ID,
       version: 1,
-      // enabledTools carrying a since-retired tool name — the stored JSONB is
-      // opaque, so this models a revision written before the enum changed.
       patch: { enabledTools: ["a_tool_that_was_removed"] } as unknown as PersonaConfigPatch,
       createdByKind: "user",
       createdById: "usr_1",
@@ -495,7 +480,6 @@ describe("PersonaConfigService draft lifecycle", () => {
 
     expect(archiveStream).toHaveBeenCalledWith("stream_test", WORKSPACE_ID, CALLER_ID)
     expect(deleteByOwner).toHaveBeenCalledWith({}, WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER_ID)
-    // Archive first so a failed archive leaves the pointer to retry, never orphans.
     expect(order).toEqual(["archive", "delete"])
   })
 
@@ -520,8 +504,6 @@ describe("PersonaConfigService draft lifecycle", () => {
     const result = await service.ensureTestStream(WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER)
 
     expect(result).toEqual({ streamId: "stream_new" })
-    // No empty-patch upsert (INV-20): binding is the only draft write, and it never
-    // touches patch, so a concurrent real saveDraft can't be clobbered back to {}.
     expect(upsert).not.toHaveBeenCalled()
     expect(bindTestStream).toHaveBeenCalledWith(
       {},
@@ -577,7 +559,6 @@ describe("PersonaConfigService.forkPersona", () => {
 
   it("materializes the source preset into the custom's free-text slots and writes a v1 revision + outbox", async () => {
     setupTransaction()
-    // Source: a built-in-shaped persona carrying preset keys (no free text).
     spyOn(PersonaRepository, "findById").mockResolvedValue(
       customPersona({ managedBy: "system", tonePreset: "direct", brevityPreset: "brief", tonePrompt: null })
     )
@@ -625,9 +606,6 @@ describe("PersonaConfigService.forkPersona", () => {
   })
 
   it("refuses a later draft naming the escalation the fork clamped away — the row's own value is null now", async () => {
-    // The fork landed with `escalationModel: null` (clamped above), so the
-    // ∪-current allowance has nothing to bless: the owner cannot re-enter the
-    // ungoverned model through the draft path either.
     spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({
       kind: "custom",
       row: customPersona({ managedBy: "user", ownerUserId: CALLER_ID, escalationModel: null }),
@@ -779,8 +757,6 @@ describe("PersonaConfigService.updateCustom", () => {
   })
 })
 
-// ── user-scoped personas ─────────────────────────────────────────────────────
-
 const MEMBER: PersonaCaller = { userId: "usr_member", isAdmin: false }
 const OWNER: PersonaCaller = { userId: "usr_owner", isAdmin: false }
 
@@ -809,7 +785,6 @@ describe("PersonaConfigService.forkPersona — scope (user-scoped-personas)", ()
 
   it("lets any member fork a personal persona: managed_by='user', owner=caller, broadcast carries ownerUserId", async () => {
     setupTransaction()
-    // Source: a workspace custom the member can resolve.
     spyOn(PersonaRepository, "findById").mockResolvedValue(customPersona())
     const inserted = personalPersona({ id: "persona_personal_new", slug: "helper", ownerUserId: MEMBER.userId })
     const insert = spyOn(PersonaRepository, "insertWorkspacePersona").mockResolvedValue(inserted)
@@ -820,7 +795,6 @@ describe("PersonaConfigService.forkPersona — scope (user-scoped-personas)", ()
 
     expect(persona).toMatchObject({ id: "persona_personal_new", kind: "personal", ownerUserId: MEMBER.userId })
     expect((insert.mock.calls[0]![1] as { ownerUserId?: string }).ownerUserId).toBe(MEMBER.userId)
-    // The broadcast payload carries ownerUserId → delivery-groups routes it to the owner only.
     expect(outbox).toHaveBeenCalledWith(
       {},
       "agent_config:updated",
@@ -829,8 +803,6 @@ describe("PersonaConfigService.forkPersona — scope (user-scoped-personas)", ()
   })
 
   it("404s when the source is another user's personal persona (invisible → not forkable)", async () => {
-    // findById is workspace-scoped and returns the row; the service filters it
-    // out because its owner is not the caller.
     spyOn(PersonaRepository, "findById").mockResolvedValue(personalPersona({ ownerUserId: "usr_other" }))
     const insert = spyOn(PersonaRepository, "insertWorkspacePersona")
     await expect(
@@ -873,14 +845,11 @@ describe("PersonaConfigService lifecycle authorization (user-scoped-personas)", 
   })
 
   it("a non-owner (or admin) acting on someone else's personal persona gets 404, never 403", async () => {
-    // Viewer-scoped resolveEditable returns null for a persona the caller can't
-    // see — invisible means invisible.
     const resolve = spyOn(PersonaRepository, "resolveEditable").mockResolvedValue(null)
     const admin: PersonaCaller = { userId: "usr_admin", isAdmin: true }
     await expect(
       makeService().updateCustom(WORKSPACE_ID, "persona_personal_1", validConfig, null, admin)
     ).rejects.toMatchObject({ status: 404, code: "PERSONA_NOT_FOUND" })
-    // resolveEditable was called with the caller as the viewer (not undefined).
     expect(resolve.mock.calls[0]![3]).toEqual({ userId: "usr_admin" })
   })
 
@@ -921,13 +890,10 @@ describe("PersonaConfigService.listArchived — caller-aware (user-scoped-person
   })
 })
 
-// ── persona context attachments (persona-context-attachments) ─────────────────
-
 const ADMIN: PersonaCaller = { userId: "usr_admin", isAdmin: true }
 
 const ATTACHMENT_ID = "attach_knowledge_1"
 
-/** A settled, scanned-clean, caller-owned, message-unbound workspace upload — the bindable happy state. */
 function settledAttachment(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: ATTACHMENT_ID,
@@ -943,14 +909,6 @@ function settledAttachment(overrides: Partial<Record<string, unknown>> = {}) {
   }
 }
 
-/**
- * Attachment-service seam for the bind path: `getById` returns the row to bind,
- * `getSharingBlockReason` is the settled-and-safe predicate (null = safe), and
- * `deleteIfUnbound` is the race-safe cap-race / remove cleanup (`{ deleted }`;
- * `false` = a message claimed the file, so its bytes were left intact — INV-20).
- * No S3 / createForUpload — the bytes already landed through the shared upload
- * transport (INV-35/37).
- */
 function makeBindDeps(overrides: { getById?: any; getSharingBlockReason?: any; deleteIfUnbound?: any } = {}): {
   attachmentService: any
 } {
@@ -1067,9 +1025,6 @@ describe("PersonaConfigService.bindAttachment — cap and conflicts", () => {
     await expect(
       makeService(undefined, deps).bindAttachment(WORKSPACE_ID, "persona_custom_1", ADMIN, ATTACHMENT_ID)
     ).rejects.toMatchObject({ status: 400, code: "PERSONA_ATTACHMENT_LIMIT" })
-    // The sweep never reaps a settled-but-unbound attachment (its tracking row is
-    // gone), so bind must delete it to avoid a permanent orphan — race-safely, so
-    // a file a message claimed in the meantime keeps its bytes (INV-20).
     expect(del).toHaveBeenCalledWith(WORKSPACE_ID, ATTACHMENT_ID)
   })
 
@@ -1089,7 +1044,6 @@ describe("PersonaConfigService.bindAttachment — cap and conflicts", () => {
   })
 })
 
-// A CLEAN, message-bound source the caller can read — the normal copy-on-attach case.
 function sourceAttachment(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: "attach_source_1",
@@ -1111,7 +1065,6 @@ function sourceAttachment(overrides: Partial<Record<string, unknown>> = {}) {
   }
 }
 
-/** A persona knowledge list row for the post-bind re-read (contextMode derivation). */
 function personaListRow(attachmentId: string, opts: { hasExtraction: boolean; processingStatus?: string }) {
   return {
     attachmentId,
@@ -1127,12 +1080,6 @@ function personaListRow(attachmentId: string, opts: { hasExtraction: boolean; pr
   }
 }
 
-/**
- * Attachment-service seam for the copy-on-attach path: `getById` returns the
- * SOURCE, `copyForPersona` records the generated new id and returns the copy row,
- * `deleteIfUnbound` is the cap-loss / error cleanup. A `streamService` with
- * `tryAccess` grants source readability for the bound-source cases.
- */
 function makeAttachDeps(
   overrides: {
     getById?: any
@@ -1210,7 +1157,6 @@ describe("PersonaConfigService.attachFromExisting — source gates", () => {
 
   it("404s when the caller cannot read the source stream and performs NO copy", async () => {
     spyOn(PersonaRepository, "resolveEditable").mockResolvedValue({ kind: "custom", row: customPersona() })
-    // Bound source, but tryAccess denies and the share/reference fallback also denies.
     spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
     spyOn(AttachmentReferenceRepository, "hasViewerAccessByReference").mockResolvedValue(false)
     const streamService = { tryAccess: mock(async () => null) }
@@ -1280,7 +1226,6 @@ describe("PersonaConfigService.attachFromExisting — copy, cap, and cleanup", (
         "attach_source_1"
       )
     ).rejects.toMatchObject({ status: 400, code: "PERSONA_ATTACHMENT_LIMIT" })
-    // The copy is the freshly-generated id, not the source — cleanup targets it.
     expect(del).toHaveBeenCalledWith(WORKSPACE_ID, capturedNewId())
     expect(capturedNewId()).not.toBe("attach_source_1")
   })

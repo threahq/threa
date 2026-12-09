@@ -22,21 +22,12 @@ import { BOARD_STREAM_TYPE_LABELS as TYPE_LABELS } from "@/lib/board/stream-type
 import { cn } from "@/lib/utils"
 import { SlotEmoji } from "@/components/workspace-emoji"
 
-/** Stream types offered in the pickers: the board's root-stream grains (shared
- *  with the backend validator). */
 const SCOPE_STREAM_TYPES = new Set<string>(BOARD_SCOPE_STREAM_TYPES)
 
-/** A dimension's include/exclude rewrite: both lists in one URL write. */
 export type FilterChange<T> = (include: T[], exclude: T[]) => void
 
-/** Chip/row glyph: lucide icons and the `STREAM_ICONS` components both fit. */
 export type FilterIcon = ComponentType<{ className?: string }>
 
-/**
- * One filter selection rendered as a removable chip. An `excluded` chip reads as
- * a veto: "Not:" prefix + destructive tint, so a narrowed board and a vetoed
- * stream can't be confused at a glance.
- */
 export function FilterChip({
   icon: Icon,
   label,
@@ -48,7 +39,6 @@ export function FilterChip({
   icon: FilterIcon
   label: string
   excluded?: boolean
-  /** Label color dot (labels only). */
   swatch?: string
   onRemove: () => void
   removeLabel: string
@@ -77,11 +67,6 @@ export function FilterChip({
   )
 }
 
-/**
- * Shared container for the board's filter pickers: popover for mouse input,
- * bottom drawer when a finger is active (the `SearchFilterMenu` split). One shell
- * so the pickers can't drift as sizing/a11y evolves.
- */
 export function FilterMenuShell({
   title,
   open,
@@ -89,7 +74,6 @@ export function FilterMenuShell({
   trigger,
   children,
 }: {
-  /** Screen-reader drawer title (visually hidden). */
   title: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -120,11 +104,6 @@ export function FilterMenuShell({
   )
 }
 
-/**
- * The exclude half of a tri-state picker row: a ban toggle that vetoes the row's
- * id. Same footprint pressed or not (INV-21); the destructive tint marks the
- * active veto.
- */
 function ExcludeToggle({ excluded, onToggle, subject }: { excluded: boolean; onToggle: () => void; subject: string }) {
   return (
     <button
@@ -142,13 +121,6 @@ function ExcludeToggle({ excluded, onToggle, subject }: { excluded: boolean; onT
   )
 }
 
-/**
- * Stream picker: a searchable tri-state multi-select over the workspace's root
- * streams (channels, DMs, scratchpads, system). The row toggles include
- * (`?in=`), the ban toggle vetoes (`?not-in=`); both rewrite through the caller.
- * Each list is capped at the shared server limit so the picker can't build a
- * URL the backend rejects.
- */
 export function BoardScopePicker({
   workspaceId,
   scopeStreamIds,
@@ -175,7 +147,6 @@ export function BoardScopePicker({
   const atIncludeCap = scopeStreamIds.length >= MAX_BOARD_SCOPE_STREAMS
   const atExcludeCap = excludeStreamIds.length >= MAX_BOARD_SCOPE_STREAMS
 
-  // Reopening always starts unfiltered.
   useEffect(() => {
     if (!open) setSearch("")
   }, [open])
@@ -297,11 +268,6 @@ export function BoardScopePicker({
   )
 }
 
-/**
- * Root-stream TYPE picker: a fixed tri-state multi-select over the board's root
- * grains. Matches by the conversation's effective root — a thread under a
- * channel counts as Channels — mirroring the stream picker's root rule.
- */
 export function BoardTypePicker({
   scopeStreamTypes,
   excludeStreamTypes,
@@ -374,14 +340,6 @@ export function BoardTypePicker({
   )
 }
 
-/**
- * Label picker: a searchable tri-state multi-select over the viewer's own
- * labels (labels are owner-scoped). Include (`?label=`) scopes the board to
- * conversations whose stream carries a label; the ban toggle (`?not-label=`)
- * vetoes them — e.g. exclude everything labeled "coding" in one move. A label
- * matches a conversation by its anchor or effective root stream, the same rule
- * as the stream picker.
- */
 export function BoardLabelPicker({
   myLabels,
   scopeLabelIds,

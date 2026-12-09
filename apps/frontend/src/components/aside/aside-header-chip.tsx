@@ -30,16 +30,8 @@ export interface AsideHeaderAction {
   run: () => void
 }
 
-/**
- * The aside's place on a stream. With no aside on this stream it opens one
- * anchored to what is on screen (the palette's "Open an aside here" by another
- * handle). With one, it carries the anchor row's state and resumes the newest,
- * so "she answered" is visible without scrolling to the row. Null where an
- * aside cannot be opened.
- */
 export function useAsideHeaderAction(workspaceId: string, stream: AsideHost | undefined): AsideHeaderAction | null {
   const hostId = stream?.id
-  // The stream pane reads this, and the list is rewritten on every message in the workspace.
   const selectNewest = useCallback(
     (streams: CachedStream[]) => {
       const row = streams
@@ -81,11 +73,9 @@ export function useAsideHeaderAction(workspaceId: string, stream: AsideHost | un
 
 interface AsideHeaderChipProps {
   action: AsideHeaderAction
-  /** Glyph only. */
   compact?: boolean
 }
 
-/** The aside's chip in the stream header, grey at rest or while Ariadne works, gold for an unread reply or while open. */
 export function AsideHeaderChip({ action, compact = false }: AsideHeaderChipProps) {
   const { attention, label } = action
   const highlighted = attention === "new" || attention === "open"

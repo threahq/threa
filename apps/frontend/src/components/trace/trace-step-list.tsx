@@ -15,17 +15,11 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ChevronRight, Loader2, TerminalSquare } from "lucide-react"
 
-/**
- * Tool work borrows the `tool_call` hue so a Working group reads as the same
- * family as the rows it collapses — and as a different type from the thinking
- * (amber) and response (green) rows it sits between.
- */
 const WORK_CONFIG = STEP_DISPLAY_CONFIG.tool_call
 const workHue = (alpha?: number) =>
   `hsl(${WORK_CONFIG.hue} ${WORK_CONFIG.saturation}% ${WORK_CONFIG.lightness}%${alpha === undefined ? "" : ` / ${alpha}`})`
 
 const MAX_TOOL_CHIPS = 3
-/** A phone fits two chips on the wrapped line; a third truncates all of them to noise. */
 const MAX_TOOL_CHIPS_MOBILE = 2
 
 interface TraceStepListProps {
@@ -56,12 +50,6 @@ export function TraceStepList({
   onRedirectSession,
 }: TraceStepListProps) {
   const highlightRef = useRef<HTMLDivElement>(null)
-  // Grouping and the collapsed-row chips read a sealed step's plaintext out of
-  // the module-global decrypt cache (the same entry `TraceStep` fills a level
-  // down), so the list needs to re-render when one lands. One global-version
-  // subscription for the whole list, not one per step: a trace is a bounded
-  // list rendered inside a dialog, and per-key subscriptions here would fan out
-  // across every step for a value only the group summary reads.
   useSyncExternalStore(subscribeDecryptCacheVersion, getDecryptCacheVersion, getDecryptCacheVersion)
   const displayItems = groupBotWorkByThinking(steps)
   let latestPhaseIndex = -1
@@ -143,7 +131,6 @@ function BotWorkingSection({
 }: {
   tools: AgentSessionStep[]
   active: boolean
-  /** A row the session ended with is closed only in the database, so an open row counts only while the session runs. */
   sessionRunning: boolean
   highlightedMessageId: string | null
   renderStep: (step: AgentSessionStep) => ReactNode
@@ -158,8 +145,6 @@ function BotWorkingSection({
   const running = active || (sessionRunning && tools.some((step) => !step.completedAt))
   const preview = running ? toolPreview(resolveStepContent(lastTool)) : null
 
-  // A tool call is two steps on the wire (the use and its result), so the count
-  // and the chips are derived from paired calls, never from step rows.
   const calls = useMemo(() => deriveToolCalls(tools), [tools])
   const callCount = calls.length
   const toolLabel = `${callCount} tool ${callCount === 1 ? "call" : "calls"}`
@@ -177,8 +162,6 @@ function BotWorkingSection({
       }}
     >
       <Collapsible open={open} onOpenChange={setDetailsOpen}>
-        {/* pl-[22px] + the 2px rail lands the icon on the same left edge as the
-            step pills in the rows above and below. */}
         <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-[22px] pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
           <span
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
@@ -202,14 +185,6 @@ function BotWorkingSection({
             </span>
           )}
 
-          {/* The collapsed row carries the work itself: the live tool headline
-              while the phase runs, else a chip per call. Once expanded the rows
-              below say it in full, so the chips step aside.
-
-              Both wrap to a full-width second line below `sm` (order-last keeps
-              them under the label + chevron); on `sm` and up they take the rest
-              of the first line. A phone can't fit a headline and its output on
-              one 44px line without truncating both to nothing. */}
           {preview && (
             <span className="order-last flex min-w-0 basis-full flex-col gap-0.5 sm:order-none sm:basis-0 sm:flex-1 sm:flex-row sm:items-baseline sm:gap-2">
               <span className="truncate font-mono text-[11.5px] text-foreground/90">{preview.headline}</span>
@@ -259,7 +234,6 @@ function ToolChip({ chip }: { chip: ToolChipItem }) {
 }
 
 interface ToolCall {
-  /** Identity for React keys: the id of the step that opened the call. */
   key: string
   headline: string
   isError: boolean
@@ -268,22 +242,8 @@ interface ToolCall {
 
 type ToolChipItem = ToolCall & { count: number }
 
-/**
- * One entry per tool call the agent actually made.
- *
- * A single call reaches the trace as TWO steps sharing one headline — the tool
- * use and its result — so counting `tool_call` rows doubles the number the
- * agent would recognise. The payload carries no tool id (the redactor strips
- * arguments, not just values), so the pairing identity is the section label:
- * Arguments/Details opens a call, Output/Error output closes the open one with
- * the same headline. A step carrying both labels, or a parsed trace with no
- * labelled sections (lifecycle rows), is a whole call on its own. Truncated or
- * undecryptable traces fall back to collapsing a consecutive same-headline run.
- */
 function deriveToolCalls(tools: AgentSessionStep[]): ToolCall[] {
   const calls: ToolCall[] = []
-  // Parallel tool batches arrive as [useA, useB, resA, resB], so a single open
-  // slot mispairs them; results bind FIFO, headline match preferred.
   const openIndices: number[] = []
 
   for (const step of tools) {
@@ -292,7 +252,6 @@ function deriveToolCalls(tools: AgentSessionStep[]): ToolCall[] {
     const role = toolStepRole(content)
     const isError = step.stepType === "tool_error"
 
-    // Legacy use rows are always stored completed, so an open one is a lifecycle row awaiting its finish.
     if (role === "single" || (role === "use" && !step.completedAt)) {
       calls.push({ key: step.id, headline, isError, durationMs: step.duration })
       continue
@@ -318,7 +277,6 @@ function deriveToolCalls(tools: AgentSessionStep[]): ToolCall[] {
   return calls
 }
 
-/** Consecutive identical calls become one chip carrying how many times it ran. */
 function dedupeChips(calls: ToolCall[]): ToolChipItem[] {
   const chips: ToolChipItem[] = []
   for (const call of calls) {
@@ -349,12 +307,6 @@ function toolStepRole(content: unknown): "use" | "result" | "single" | "unknown"
   return "single"
 }
 
-/**
- * A sealed step's `content` is undefined here — decryption happens inside
- * `TraceStep`, a level below the grouping. Read the same module-global cache
- * entry it fills so sealed traces group and chip like plaintext ones instead of
- * silently falling out of the Working section.
- */
 function resolveStepContent(step: AgentSessionStep): unknown {
   if (step.content !== undefined && step.content !== null) return step.content
   const cached = getCachedDecryption(step.id)

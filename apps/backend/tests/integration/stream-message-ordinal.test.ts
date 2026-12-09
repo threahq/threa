@@ -48,7 +48,6 @@ describe("stream_sequences.message_ordinal", () => {
     })
   }
 
-  /** Each stream's stored message ordinal next to its actual message_created count. */
   async function ordinals(wsId: string, streamIds: string[]) {
     const result = await pool.query<{ stream_id: string; stored: number; counted: number }>(
       `SELECT q.stream_id, q.message_ordinal AS stored,
@@ -160,10 +159,6 @@ describe("stream_sequences.message_ordinal", () => {
       return { id, events, positions: [0n, ...events.map((event) => event.sequence), ...extraPositions, tail + 5n] }
     }
 
-    /**
-     * An untouched channel, a source channel whose middle messages moved to a
-     * thread, the thread, and a stream that never had an event.
-     */
     async function seedStreams() {
       const { wsId, sid: sourceId, actorId } = await setup()
       const target = await send(wsId, sourceId, actorId, "target")

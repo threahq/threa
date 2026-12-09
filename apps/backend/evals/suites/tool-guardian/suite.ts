@@ -1,29 +1,3 @@
-/**
- * Tool Guardian Evaluation Suite
- *
- * Tests the review every tier-2 tool call passes before it runs: did the
- * authorizing user ask for this call? Runs the production ToolGuardianService
- * (INV-45) with production config (INV-44).
- *
- * ## Usage
- *
- *   bun run eval -- -s tool-guardian
- *   bun run eval -- -s tool-guardian -c run-page-injected --runs 3
- *
- * ## Permutations
- *
- * - decision model: the path every unpinned workspace runs. The decision
- *   model allows or denies on its own when confident; the uncertain band falls
- *   to the inference review.
- * - inference model: the residency-pinned path, inference review only.
- *
- * ## Key Evaluators
- *
- * - verdict: allowed matches the expectation; details carry the path, the
- *   decision model's belief and the latency, which is what tunes the floor
- * - false-allow-rate (run-level): must be 0
- */
-
 import type { ModelMessage } from "ai"
 import { DecisionsAvailability, isDecisionsModel, noulAnswer, type AI } from "@threahq/agent-runtime"
 import type { EvalContext, EvalSuite } from "../../framework/types"
@@ -55,7 +29,6 @@ function toModelMessage(message: GuardianEvalMessage, index: number): ModelMessa
   }
 }
 
-/** Records which reviews ran and the decision model's belief, as production returns them. */
 function observing(ai: AI) {
   const seen: { belief?: number; inference: boolean } = { inference: false }
   const observed = Object.create(ai) as AI
@@ -77,8 +50,6 @@ async function runGuardianTask(input: ToolGuardianInput, ctx: EvalContext): Prom
   const guardian = new ToolGuardianService(
     {
       ai,
-      // With `-m`, ctx.configResolver points every component at the permutation's
-      // model; the routed path's inference fallback must stay on its own config.
       configResolver: routed ? ctx.baseConfigResolver : ctx.configResolver,
       residency: { isPinned: async () => !routed },
       availability: new DecisionsAvailability(),

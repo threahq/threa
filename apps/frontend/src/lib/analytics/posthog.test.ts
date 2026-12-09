@@ -27,10 +27,6 @@ function createFakeClient(): AnalyticsClient {
   } as unknown as AnalyticsClient
 }
 
-/**
- * posthog-js keeps one instance per name and no-ops `init` on an instance it
- * has already loaded, so the fake root hands back the same client per name.
- */
 function createFakeRoot(): AnalyticsRoot & { instances: Map<string, AnalyticsClient> } {
   const instances = new Map<string, AnalyticsClient>()
   return {

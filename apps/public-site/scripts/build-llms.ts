@@ -1,24 +1,3 @@
-/*
- * Post-build step: derive agent-readable markdown from the built HTML.
- *
- * Runs after `astro build` (see the package build script) and writes into dist:
- *   - /developers/<page>.md — a markdown mirror of each docs page
- *   - /guide/<article>.md   — the user guide's articles, from their own markdown
- *   - /index.md, /about.md  — mirrors of the marketing pages
- *   - /llms.txt             — index per the llms.txt convention (llmstxt.org)
- *   - /llms-full.txt        — every docs page concatenated into one fetch
- *
- * The mirrors are what functions/_middleware.ts serves to a request carrying
- * `Accept: text/markdown`, so every page route has one.
- *
- * Developer markdown is converted from the same HTML the site ships, so it cannot
- * drift from the pages. Guide mirrors are the articles' own markdown, which the
- * guide pages render from. Code samples are taken from each block's raw
- * data-template (the visible HTML renders {{tokens}} as empty chips that the
- * playground fills client-side, so converting the <pre> would drop them) and
- * the tokens become literal placeholders an agent can substitute.
- */
-
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { groupGuideArticles, loadGuideArticles } from "@threahq/user-guide"
@@ -36,14 +15,10 @@ const TOKEN_DEFAULTS: Record<string, string> = {
 }
 
 interface Page {
-  /** URL path of the HTML page, also names the .md mirror. */
   route: string
-  /** Built HTML file under dist/. */
   html: string
-  /** .md mirror path under dist/ (and its URL). */
   md: string
   title: string
-  /** One-line description for the llms.txt index. */
   blurb: string
 }
 
@@ -131,8 +106,6 @@ const PAGES: Page[] = [
   },
 ]
 
-/* Marketing pages. Not part of llms.txt's "Docs" section — they exist as
-   mirrors so `Accept: text/markdown` works on every page route. */
 const SITE_PAGES: Page[] = [
   {
     route: "/",
@@ -157,8 +130,6 @@ const SITE_PAGES: Page[] = [
   },
 ]
 
-/* The user guide's pages. Unlike the docs they are not converted from HTML:
-   the articles are markdown already, so the mirror is the article itself. */
 const GUIDE_ARTICLES = loadGuideArticles()
 const GUIDE_INDEX: Page = {
   route: "/guide",
@@ -179,10 +150,6 @@ const GUIDE_PAGES: Page[] = [GUIDE_INDEX, ...GUIDE_ARTICLE_PAGES]
 
 const ALL_PAGES = [...PAGES, ...SITE_PAGES, ...GUIDE_PAGES]
 
-// ---------------------------------------------------------------------------
-// HTML -> markdown
-// ---------------------------------------------------------------------------
-
 type DomNode = TurndownService.Node & {
   classList: { contains(c: string): boolean }
   querySelector(sel: string): DomNode | null
@@ -201,8 +168,6 @@ const qsa = (el: DomNode, sel: string): DomNode[] => Array.from(el.querySelector
 const childrenWithClass = (el: DomNode, cls: string): DomNode[] =>
   (Array.from(el.children) as DomNode[]).filter((c) => c.classList?.contains(cls))
 
-/* A bare converter for table cells and other fragments, so the main service's
-   block rules don't recurse into themselves. */
 const inline = new TurndownService({ codeBlockStyle: "fenced" })
 inline.remove("button")
 const cellText = (cell: DomNode) => inline.turndown(cell.innerHTML).replace(/\n+/g, " ").replace(/\|/g, "\\|").trim()
@@ -214,8 +179,6 @@ function createConverter(): TurndownService {
     bulletListMarker: "-",
     emDelimiter: "*",
   })
-  // Product mockups (marketing illustrations, docs StreamPreview) are staged
-  // conversations; as markdown they would read like real Threa content.
   td.addRule("decorative", {
     filter: (node) => (node as DomNode).getAttribute?.("data-decorative") !== null,
     replacement: () => "",
@@ -224,8 +187,6 @@ function createConverter(): TurndownService {
   td.remove("style")
   td.remove("button")
 
-  // Decorative page eyebrow ("Developers", "Reference", …) and its marketing
-  // equivalent above each section heading — noise in markdown.
   td.addRule("eyebrow", {
     filter: (node) =>
       (node.nodeName === "P" && hasClass(node, "eyebrow")) ||
@@ -233,8 +194,6 @@ function createConverter(): TurndownService {
     replacement: () => "",
   })
 
-  // Code samples: use the raw template (with {{tokens}}) rather than the
-  // rendered <pre>, whose token chips are empty until the playground fills them.
   td.addRule("pg-block", {
     filter: (node) => hasClass(node, "pg-block"),
     replacement: (_content, node) => {
@@ -251,32 +210,25 @@ function createConverter(): TurndownService {
     },
   })
 
-  // The rendered math sample is KaTeX markup of the TeX fenced directly above
-  // it; in markdown it would be noise duplicating that block.
   td.addRule("math-render", {
     filter: (node) => node.nodeName === "DIV" && hasClass(node, "math-render"),
     replacement: () => "",
   })
 
-  // Callout boxes -> blockquotes.
   td.addRule("note", {
     filter: (node) => node.nodeName === "DIV" && hasClass(node, "note"),
     replacement: (content) => {
       const lines = content.trim().split("\n")
-      // The leading <strong> is the callout's title; set it off from the body.
       if (lines[0]?.startsWith("**")) lines[0] = lines[0].replace(/^(\*\*[^*]+\*\*) ?/, "$1 — ")
       return `\n\n${lines.map((l) => `> ${l}`).join("\n")}\n\n`
     },
   })
 
-  // Key-type cards: the "Use it when" strong runs straight into the text
-  // (spacing is CSS), so insert the separator markdown needs.
   td.addRule("keytype-use", {
     filter: (node) => node.nodeName === "DIV" && hasClass(node, "use"),
     replacement: (content) => `\n\n${content.trim().replace(/^\*\*([^*]+)\*\*\s*/, "**$1:** ")}\n\n`,
   })
 
-  // Plain docs tables -> GFM pipe tables.
   td.addRule("docs-table", {
     filter: (node) => node.nodeName === "TABLE",
     replacement: (_content, node) => {
@@ -287,13 +239,11 @@ function createConverter(): TurndownService {
     },
   })
 
-  // API reference: schema property trees -> nested bullet lists.
   td.addRule("api-props", {
     filter: (node) => node.nodeName === "DIV" && hasClass(node, "api-props"),
     replacement: (_content, node) => `\n\n${renderProps(node as DomNode, 0)}\n\n`,
   })
 
-  // API reference: "VERB /path" header div -> a real heading.
   td.addRule("api-op-head", {
     filter: (node) => node.nodeName === "DIV" && hasClass(node, "api-op-head"),
     replacement: (_content, node) => {
@@ -304,13 +254,11 @@ function createConverter(): TurndownService {
     },
   })
 
-  // The op's summary h3 would compete with the heading above; make it bold text.
   td.addRule("api-op-title", {
     filter: (node) => node.nodeName === "H3" && hasClass(node, "api-op-title"),
     replacement: (content) => `\n\n**${content.trim()}**\n\n`,
   })
 
-  // Required scopes line.
   td.addRule("api-scopes", {
     filter: (node) => node.nodeName === "P" && hasClass(node, "api-scopes"),
     replacement: (_content, node) => {
@@ -320,8 +268,6 @@ function createConverter(): TurndownService {
     },
   })
 
-  // Headings inside list items (the quickstart steps) break list rendering;
-  // demote them to bold text.
   td.addRule("li-heading", {
     filter: (node) => {
       if (!/^H[2-6]$/.test(node.nodeName)) return false
@@ -336,14 +282,10 @@ function createConverter(): TurndownService {
   return td
 }
 
-/* SchemaTable trees: each property renders as a bullet with its type, required
-   flag, constraints, and description; nested shapes indent. */
 function renderProps(propsEl: DomNode, depth: number): string {
   const indent = "  ".repeat(depth)
   const lines: string[] = []
   for (const prop of childrenWithClass(propsEl, "api-prop")) {
-    // Only this property's own head/note/desc — querySelector on the subtree
-    // would steal a nested child property's note.
     const head = childrenWithClass(prop, "api-prop-head")[0]
     const name = head?.querySelector(".api-prop-name")?.textContent?.trim() ?? ""
     const type = head?.querySelector(".api-prop-type")?.textContent?.trim() ?? ""
@@ -359,8 +301,6 @@ function renderProps(propsEl: DomNode, depth: number): string {
   return lines.join("\n")
 }
 
-/* Internal /developers links point at the .md mirrors so an agent following
-   them stays in markdown; every other root-relative link becomes absolute. */
 function rewriteLinks(markdown: string): string {
   return markdown.replace(/\]\((\/[^)#\s]*)(#[^)\s]*)?\)/g, (_m, path: string, hash = "") => {
     const page = ALL_PAGES.find((p) => p.route === path)
@@ -369,14 +309,12 @@ function rewriteLinks(markdown: string): string {
   })
 }
 
-/* Marketing pages also carry chrome: the nav and footer repeat on every page. */
 function createPageConverter(): TurndownService {
   const td = createConverter()
   td.addRule("chrome", {
     filter: (node) => /^(svg|header|nav|footer|form)$/i.test(node.nodeName),
     replacement: () => "",
   })
-  // A <br> inside a display heading would split the ATX line in two.
   td.addRule("heading-break", {
     filter: (node) => node.nodeName === "BR",
     replacement: (_content, node) => {
@@ -395,9 +333,6 @@ function extract(page: Page, html: string): { body: string; converter: TurndownS
     if (!body) throw new Error(`No <body> in ${page.html}`)
     return { body, converter: createPageConverter() }
   }
-  // The wrapper comes from DocsLayout.astro's <article class="docs-article">
-  // (plus variant classes like is-split); this extraction is what breaks if
-  // that layout renames or re-nests it.
   const article = html.match(/<article class="docs-article[^"]*">([\s\S]*?)<\/article>/)?.[1]
   if (!article) {
     throw new Error(`No <article class="docs-article…"> in ${page.html} — did DocsLayout.astro change its wrapper?`)
@@ -411,8 +346,6 @@ function pageToMarkdown(page: Page): string {
 
   let md = converter.turndown(body)
   md = md.replace(/\{\{(baseUrl|workspaceId|apiKey)\}\}/g, (_m, name: string) => TOKEN_DEFAULTS[name])
-  // Inside code samples the spec's single-brace path param should be a runnable
-  // placeholder too; headings and prose keep the {workspaceId} template form.
   md = md
     .split("```")
     .map((seg, i) =>
@@ -431,9 +364,6 @@ function pageToMarkdown(page: Page): string {
 function withMirrorHeader(page: Page, notes: string, md: string): string {
   const header = ["---", `source: ${SITE}${page.route}`, `notes: ${notes}`, "---"].join("\n")
   const mirror = `${header}\n\n${md}\n`
-  // The middleware tells a mirror from Pages' 200-HTML answer to a missing
-  // asset by this prefix alone, so a change to the front matter that broke it
-  // would silently turn negotiation off for every route.
   if (!mirror.startsWith(MIRROR_PREFIX)) {
     throw new Error(`${page.md} does not start with the mirror front matter the middleware matches on`)
   }
@@ -456,18 +386,11 @@ function guideToMarkdown(page: Page, body: string): string {
   return withMirrorHeader(page, GUIDE_NOTES, rewriteLinks(body))
 }
 
-// ---------------------------------------------------------------------------
-// Outputs
-// ---------------------------------------------------------------------------
-
 const missing = ALL_PAGES.filter((p) => !existsSync(dist(p.html)))
 if (missing.length) {
   throw new Error(`Built pages missing from dist (run astro build first): ${missing.map((p) => p.html).join(", ")}`)
 }
 
-// The inverse direction: a page added to src/pages/ without a PAGES or
-// SITE_PAGES entry would silently ship with no markdown mirror, so
-// `Accept: text/markdown` on its route would fall back to HTML.
 const DOCS_AREAS = ["developers", "guide"]
 const builtPages = DOCS_AREAS.flatMap((area) =>
   readdirSync(dist(area), { withFileTypes: true })
@@ -480,9 +403,6 @@ const builtPages = DOCS_AREAS.flatMap((area) =>
     .map((e) => (e.isDirectory() ? `${e.name}/index.html` : e.name))
     .filter((html) => existsSync(dist(html)))
 )
-// A route outside _routes.json never reaches functions/_middleware.ts, so its
-// mirror would ship with nothing able to negotiate for it — the one failure
-// that leaves every other guard here green.
 const routes = JSON.parse(readFileSync(dist("_routes.json"), "utf8")) as { include: string[]; exclude: string[] }
 const matches = (patterns: string[], route: string) =>
   patterns.some((pattern) =>
@@ -497,7 +417,6 @@ if (unroutable.length) {
   )
 }
 
-// Pages serves 404.html for missing routes outside the markdown middleware.
 const unlisted = builtPages.filter((html) => html !== "404.html" && !ALL_PAGES.some((p) => p.html === html))
 if (unlisted.length) {
   throw new Error(`Pages built without a PAGES/SITE_PAGES entry in scripts/build-llms.ts: ${unlisted.join(", ")}`)
@@ -570,8 +489,6 @@ ${SITE_PAGES.map((p) => `- [${p.title}](${SITE}/${p.md}): ${p.blurb}`).join("\n"
 
 writeFileSync(dist("llms.txt"), llmsTxt)
 
-// One fetch for everything: the mirrors with their front matter swapped for a
-// plain source line, so the only `---` lines are the page separators.
 const llmsFull = [
   `# Threa docs (full)\n\n> Concatenation of every page under ${SITE}/developers and ${SITE}/guide, generated at build.\n> Developer docs: the canonical API contract is the OpenAPI spec: ${SITE}/openapi.json\n> Developer docs placeholders: YOUR_WORKSPACE_ID is the ws_… id in the app URL after /w/; YOUR_API_KEY is a key from Settings > API keys.\n> User guide (rough draft): ${GUIDE_APP_LINKS}`,
   ...[...mirrors, ...guideMirrors].map(

@@ -44,17 +44,14 @@ export const HERMES_RUNTIME: RuntimeDescriptor = {
   manifest: { output: { reply: true, trace: true, sources: false } },
   busyStatusText: "Working in Hermes…",
   shutdownErrorMessage: "Hermes connector shut down",
-  // The Hermes gateway caps concurrent runs at 10 and answers 429 above it.
   maxConcurrentTurns: 4,
 }
 
 const TERMINAL_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "interrupted"])
 const STATUS_POLL_MS = 2000
-// A gateway restart takes a few seconds; five misses in a row (10 s) is a dead gateway, not a blip.
 const MAX_CONSECUTIVE_POLL_FAILURES = 5
 const STEER_REJECTED_CODE = "run_not_accepting_steer"
-// Hermes's default `approvals.timeout`: past it the gateway denies the command itself, so the card must not outlive it.
 const APPROVAL_CARD_EXPIRES_MS = 300_000
 const APPROVAL_OPTION_LABELS: Record<string, { label: string; tone?: "primary" | "destructive" }> = {
   once: { label: "Allow once", tone: "primary" },
@@ -79,7 +76,6 @@ export interface HermesTurnRunnerOptions {
   onForked?: (sourceId: string, forkId: string) => Promise<void>
 }
 
-/** A run being consumed: what the event stream and the status poll both act on. */
 interface ConsumedRun {
   runId: string
   streamId: string
@@ -195,12 +191,8 @@ export class HermesTurnRunner {
   private readonly forked: Set<string>
   private models: Record<string, ModelChoice>
   private readonly pendingSteers = new Map<string, string[]>()
-  // A denial note for an open run that was not `running` when it was answered:
-  // sent once the run resumes, else carried to the next turn.
   private readonly runSteers = new Map<string, string[]>()
   private readonly steerFlushes = new Map<string, Promise<void>>()
-  // Turns inside createRun: an interrupt or shutdown that lands during admission
-  // marks them here, and the run is stopped the moment Hermes returns its id.
   private readonly admitting = new Map<string, { abort: AbortController; streamId: string }>()
   readonly runs = new Map<string, OpenRun>()
 
@@ -272,7 +264,6 @@ export class HermesTurnRunner {
    */
   async steer(text: string, streamId: string): Promise<boolean> {
     const run = this.openRuns().find((open) => open.streamId === streamId)
-    // A denial note still waiting for the run to resume goes first.
     if (!run || this.runSteers.has(run.runId)) return false
     return this.trySteer(run.runId, text)
   }
@@ -372,8 +363,6 @@ export class HermesTurnRunner {
    */
   private async ensureConversation(turn: DeliveredTurn): Promise<void> {
     const root = this.session.rootStreamId
-    // Only a thread under the scratchpad inherits its conversation; a mention
-    // elsewhere starts its own, so scratchpad context never leaks into a channel.
     if (!root || turn.streamId === root || turn.rootStreamId !== root) return
     const forkId = this.conversationFor(turn.streamId)
     if (this.forked.has(forkId)) return
@@ -424,8 +413,6 @@ export class HermesTurnRunner {
     } finally {
       this.admitting.delete(turn.invocationId)
     }
-    // Held steer text is consumed only by an admitted run; a failed admission
-    // keeps it for the retry.
     this.pendingSteers.delete(turn.streamId)
     if (admission.signal.aborted) {
       void this.client.stopRun(created.runId).catch((error) => {
@@ -434,9 +421,6 @@ export class HermesTurnRunner {
       return
     }
     this.runs.set(turn.invocationId, { runId: created.runId, streamId: turn.streamId, abort })
-    // A replayed admission points at a run whose event transport may be gone
-    // already (Hermes drops it when the first subscriber leaves), so its status
-    // is the source of truth from the start.
     void this.consume(turn.invocationId, created.runId, turn.streamId, abort, created.replayed).catch((error) => {
       this.log(`run ${created.runId} bridge failed: ${this.summarize(error)}`)
       void this.session.failTurn(turn.invocationId, this.summarize(error)).catch(() => undefined)
@@ -473,12 +457,10 @@ export class HermesTurnRunner {
       await batcher.flush()
       if (terminal && !abort.signal.aborted) await this.settle(invocationId, terminal)
     } catch (error) {
-      // Shutdown aborts the poll mid-flight; the SDK's own shutdown fails the turn.
       if (abort.signal.aborted) return
       throw error
     } finally {
       await batcher.flush()
-      // A settled run can still hold an unanswered approval card; aborting withdraws it.
       abort.abort()
       await this.steerFlushes.get(runId)
       const pendingSteer = text(terminal?.pending_steer)
@@ -559,8 +541,6 @@ export class HermesTurnRunner {
         ? ""
         : rewriteMediaDirectives(typeof terminal.output === "string" ? terminal.output : "")
     const result = await this.session.reply(invocationId, replyText)
-    // The SDK returns refusals instead of throwing; a run that outlived its turn
-    // (idle timeout, superseded) would otherwise vanish without a trace.
     if (!result.ok)
       this.log(`run ${terminal.run_id} reply ${result.retryable ? "deferred" : "refused"}: ${result.message}`)
   }

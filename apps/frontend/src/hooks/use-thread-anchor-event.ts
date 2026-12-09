@@ -22,10 +22,6 @@ export function useThreadAnchorEvent(
     queryKey: threadAnchorEventKeys.detail(workspaceId, parentStreamId ?? "", anchorId ?? ""),
     queryFn: async () => {
       const result = await streamService.getEventsAround(workspaceId, parentStreamId!, anchorId!, 2)
-      // Persist the carrier under the PARENT stream: the anchor event lives there,
-      // so its pointer slots belong to the parent's slot map. The parent
-      // `useStreamBootstrap` in stream-content writes its own carrier through the
-      // normal bootstrap apply (Amendment A2/A3).
       await writeSlotCarrier({
         database: db,
         workspaceId,

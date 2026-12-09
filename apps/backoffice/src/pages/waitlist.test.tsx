@@ -72,15 +72,11 @@ describe("WaitlistPage", () => {
     await waitFor(() => {
       expect(screen.getByText("alice@example.com")).toBeInTheDocument()
     })
-    // Both signups render
     expect(screen.getByText("bob@example.com")).toBeInTheDocument()
-    // Source shows through, and a missing source falls back to "direct"
     expect(screen.getByText("marketing-hero")).toBeInTheDocument()
     expect(screen.getByText("direct")).toBeInTheDocument()
-    // Status badges
     expect(screen.getByText("pending")).toBeInTheDocument()
     expect(screen.getByText("invited")).toBeInTheDocument()
-    // Exact headline counts (Total / Pending / Invited each render their value)
     expect(screen.getByText("Total signups")).toBeInTheDocument()
     expect(screen.getByText("2")).toBeInTheDocument()
   })

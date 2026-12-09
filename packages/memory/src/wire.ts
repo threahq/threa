@@ -123,7 +123,6 @@ export type WireMemoRecall = z.infer<typeof memoRecallSchema>
 export type WireMemoDetail = z.infer<typeof memoDetailSchema>
 export type WireMemoSourceMessage = z.infer<typeof memoSourceMessageSchema>
 
-/** A query wrapped in double quotes, or `exact`, asks for an exact match on the unquoted text. */
 export function normalizeMemoSearchMode(query: string, exact?: boolean): { query: string; exact: boolean } {
   const trimmed = query.trim()
 
@@ -203,16 +202,16 @@ const searchRefinementSchema = z.union([
 export const searchQuerySchema = z.object({
   query: z.string().optional().default(""),
   phrases: z.array(z.string().min(1)).max(MAX_SEARCH_PHRASES).optional(),
-  from: z.string().optional(), // Single author ID
-  with: z.array(z.string()).optional(), // User or persona IDs (AND logic)
-  in: z.array(z.string()).optional(), // Stream IDs
-  type: z.array(z.enum(STREAM_TYPES)).optional(), // Stream types (OR logic)
-  status: z.array(z.enum(ARCHIVE_STATUSES)).optional(), // Archive status (active, archived)
-  before: z.string().datetime().optional(), // Exclusive (<)
-  after: z.string().datetime().optional(), // Inclusive (>=)
-  exact: z.boolean().optional(), // Use ILIKE substring matching instead of full-text
+  from: z.string().optional(),
+  with: z.array(z.string()).optional(),
+  in: z.array(z.string()).optional(),
+  type: z.array(z.enum(STREAM_TYPES)).optional(),
+  status: z.array(z.enum(ARCHIVE_STATUSES)).optional(),
+  before: z.string().datetime().optional(),
+  after: z.string().datetime().optional(),
+  exact: z.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
-  deep: z.boolean().optional(), // Rewrite into alternative phrasings, fuse, and rerank
+  deep: z.boolean().optional(),
   refine: z.array(searchRefinementSchema).max(MAX_SEARCH_REFINES).optional(),
 })
 
@@ -225,7 +224,6 @@ export function serializeSearchResult(result: SearchResult) {
     authorId: result.authorId,
     authorType: result.authorType,
     replyCount: result.replyCount,
-    // Always include metadata (empty object when unset) to match other message responses.
     metadata: result.metadata ?? {},
     ...(result.editedAt != null && { editedAt: result.editedAt.toISOString() }),
     createdAt: result.createdAt.toISOString(),

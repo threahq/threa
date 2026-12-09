@@ -1,13 +1,10 @@
 import { useLayoutEffect, useState } from "react"
 
 export interface ScrollEdges {
-  /** Content is scrolled past the top. */
   above: boolean
-  /** Content continues below the visible end. */
   below: boolean
 }
 
-/** Which edges of a scrolling element have content past them, tracked through scrolls, resizes and child changes. */
 export function useScrollEdges(element: HTMLElement | null): ScrollEdges {
   const [edges, setEdges] = useState<ScrollEdges>({ above: false, below: false })
   useLayoutEffect(() => {

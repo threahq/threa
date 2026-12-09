@@ -40,14 +40,10 @@ export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler<OutboxEvent
     const { workspaceId, streamId, event: messageEvent } = payload
     const { messageId, contentJson, contentMarkdown } = messageEvent.payload
 
-    // E2E streams: contentMarkdown is ciphertext, so the URL scanner
-    // would find nothing useful. Skip without inspecting the message.
     if (await E2eStreamsRepository.isE2eStream(this.db, workspaceId, streamId)) {
       return
     }
 
-    // For creates, skip if no content. For edits, always enqueue
-    // so stale previews are cleared even when all URLs are removed.
     if (!isEdit && !contentMarkdown) {
       return
     }
@@ -58,7 +54,6 @@ export class LinkPreviewOutboxHandler extends DebouncedOutboxHandler<OutboxEvent
       )
       return
     }
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.db, workspaceId, streamId)) return
 
     await this.jobQueue.send(JobQueues.LINK_PREVIEW_EXTRACT, {

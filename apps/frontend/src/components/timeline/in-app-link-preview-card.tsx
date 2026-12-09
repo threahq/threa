@@ -39,18 +39,6 @@ import type {
   StreamType,
 } from "@threahq/types"
 
-/**
- * Resolves in-app link data from one of two mutually-exclusive sources: a
- * persisted preview row (`previewId`, the posted-message timeline) or a raw
- * `url` (a draft chip with no persisted row). Both hit the same access-tiered
- * resolver; only the lookup key differs. Pass both undefined to no-op (a chip
- * that resolved its name locally and needs no fetch).
- *
- * Backed by a shared (in-memory, 5-min) query cache keyed on the lookup id, so a
- * link the composer already resolved renders resolved the instant the sent
- * message re-mounts on the timeline — no second round-trip and no pending-glyph
- * flash between the two surfaces (INV-21). `loading` is only true on a cold miss.
- */
 export function useResolvedInAppLink(
   workspaceId: string,
   previewId: string | undefined,
@@ -66,8 +54,6 @@ export function useResolvedInAppLink(
         : linkPreviewsApi.resolveInAppLinkByUrl(workspaceId, url!),
     enabled: hydrate && key !== null,
     staleTime: 5 * 60_000,
-    // Previews are non-critical; a failed resolve collapses to no card/chip
-    // rather than retrying and holding a skeleton.
     retry: false,
   })
 
@@ -82,11 +68,6 @@ interface InAppLinkPreviewCardProps {
 }
 
 export function InAppLinkPreviewCard({ preview, workspaceId, onDismiss, hydrate = true }: InAppLinkPreviewCardProps) {
-  // When the message was assembled for this viewer (history/catch-up fetch), the
-  // backend bakes the resolved, access-tiered data onto the preview. Render it
-  // synchronously — no skeleton, no second round-trip, and no reserved fixed
-  // footprint, so a short card sizes to its content. Only fall back to the async
-  // per-viewer resolve when the data is absent (the shared live broadcast).
   const baked = preview.inAppData
   const { data, loading } = useResolvedInAppLink(workspaceId, preview.id, undefined, hydrate && !baked)
   const resolved = baked ?? data
@@ -114,18 +95,11 @@ function skeletonVariant(contentType: LinkPreviewSummary["contentType"]): CardVa
   return "message"
 }
 
-// The timeline does not compensate a row that grows after its first paint — its
-// scroll anchor no-ops content resizes while reading history (use-timeline-scroll)
-// and `overflow-anchor` is off — so the skeleton and EVERY resolved tier must
-// commit the same height or the list jumps (INV-21). These reserve a fixed header
-// and body footprint that content can't exceed (single-line title via `truncate`,
-// body via `line-clamp-2`); the skeleton and the minimal tier mirror them. Two
-// body sizes because the memo card carries an extra source-stream line.
-const CARD_HEADER_H = "min-h-[2.0625rem]" // text/icon line + py-1.5 + border, fits the h-5 dismiss button
-const CARD_BODY_MESSAGE = "min-h-[5.5rem]" // avatar + author line + 2-line clamp
-const CARD_BODY_MEMO = "min-h-[7rem]" // tile + title + 2-line clamp + source line
-const CARD_BODY_CONVERSATION = "min-h-[8.5rem]" // tile + title + 2-line clamp + participants/count line + source stream line
-const CARD_BODY_DELEGATION = "min-h-[6.25rem]" // tile + title/status line + claimed-by line + source stream line
+const CARD_HEADER_H = "min-h-[2.0625rem]"
+const CARD_BODY_MESSAGE = "min-h-[5.5rem]"
+const CARD_BODY_MEMO = "min-h-[7rem]"
+const CARD_BODY_CONVERSATION = "min-h-[8.5rem]"
+const CARD_BODY_DELEGATION = "min-h-[6.25rem]"
 
 type CardVariant = "message" | "memo" | "conversation" | "delegation"
 
@@ -136,19 +110,11 @@ function cardBodyHeight(variant: CardVariant): string {
   return CARD_BODY_MESSAGE
 }
 
-/** Stream id of an in-app stream/message link, for client-side name resolution. */
 function streamIdFromUrl(url: string): string | null {
   const ref = classifyDraftLink(url)
   return ref && (ref.kind === "stream" || ref.kind === "message") ? ref.streamId : null
 }
 
-/**
- * Dispatches resolved data to the matching card. `onDismiss` is already bound.
- * `reserve` is true on the async path (a skeleton preceded this card, so the body
- * must commit the same fixed footprint to avoid an INV-21 jump) and false when the
- * data was baked into the payload (rendered synchronously — no skeleton, so the
- * card sizes to its content with no reserved padding).
- */
 function ResolvedInAppLink({
   data,
   url,
@@ -189,8 +155,6 @@ function MessageLinkCard({
   reserve: boolean
   onDismiss?: () => void
 }) {
-  // A DM/stream name is per-viewer and absent from the backend resolve, so
-  // prefer the locally-resolved name (same source the composer chip uses).
   const streamId = useMemo(() => streamIdFromUrl(url), [url])
   const localStreamName = useStreamName(workspaceId, streamId ?? "")
 
@@ -258,9 +222,6 @@ function MessageLinkCard({
     </CardBody>
   )
 
-  // `localStreamName` is already display-formatted (`#slug` for channels, a plain
-  // per-viewer name for DMs/scratchpads). The backend `streamName` is a bare slug,
-  // so it keeps the `#` channel prefix.
   let headerLabel = "Message"
   if (localStreamName) headerLabel = localStreamName
   else if (data.streamName) headerLabel = `#${data.streamName}`
@@ -304,8 +265,6 @@ function StreamLinkCard({
   workspaceId: string
   onDismiss?: () => void
 }) {
-  // A DM/stream name is per-viewer and absent from the backend resolve, so
-  // prefer the locally-resolved name (same source the composer chip uses).
   const streamId = useMemo(() => streamIdFromUrl(url), [url])
   const localStreamName = useStreamName(workspaceId, streamId ?? "")
 
@@ -432,7 +391,6 @@ function MemoLinkCard({
   )
 }
 
-/** Up to this many participant avatars render on a conversation card; the rest roll into "+N". */
 const CONVERSATION_MAX_AVATARS = 5
 
 function conversationStatusBadge(status?: ConversationStatus): ReactNode {
@@ -567,8 +525,6 @@ function DelegationLinkCard({
   reserve: boolean
   onDismiss?: () => void
 }) {
-  // The source-stream name is per-viewer and absent from the resolve, so resolve
-  // it locally (same source the composer chip uses).
   const localStreamName = useStreamName(workspaceId, data.streamId ?? "")
 
   if (data.accessTier === "cross_workspace") {
@@ -598,9 +554,6 @@ function DelegationLinkCard({
     )
   }
 
-  // Link straight to the delegation card's timeline row rather than through the
-  // `/delegations/:id` redirect — the redirect resolves to the same deep-link, so
-  // skipping it saves a fetch + navigation hop.
   let internalPath = getInternalPath(url)
   if (data.streamId) {
     const base = `/w/${workspaceId}/s/${data.streamId}`
@@ -648,7 +601,6 @@ function DelegationLinkCard({
   )
 }
 
-/** Rounded primary-tinted tile that anchors a stream/memo card the way an avatar anchors a message. */
 function IconTile({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">
@@ -708,12 +660,6 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
   )
 }
 
-/**
- * Loading placeholder. Reserves the SAME header + body footprint the resolved
- * card commits to (`CARD_HEADER_H` + the variant's `CARD_BODY_*`), so resolving
- * never changes the row height (INV-21). The variant comes from the preview's
- * content type, known before the resolve, so a memo card gets the taller body.
- */
 function CardSkeleton({ variant }: { variant: CardVariant }) {
   return (
     <div className={cn("animate-pulse overflow-hidden rounded-lg border bg-card", PREVIEW_CARD_WIDTH)}>
@@ -731,12 +677,6 @@ function CardSkeleton({ variant }: { variant: CardVariant }) {
   )
 }
 
-/**
- * Restricted-tier card (cross-workspace / private / deleted). Mirrors the full
- * card's header-bar + tile-anchored body so resolving to a minimal tier keeps the
- * same footprint as the skeleton and the full card (INV-21). The header names the
- * kind; the body carries the restricted-state message behind a muted lock tile.
- */
 function MinimalCard({
   kindIcon,
   kindLabel,
@@ -752,9 +692,7 @@ function MinimalCard({
   bodyIcon?: ReactNode
   label: string
   italic?: boolean
-  /** Match the skeleton/full-card footprint of the link's kind so the tier swap doesn't shift. */
   variant?: CardVariant
-  /** False when rendered synchronously from baked data — no skeleton preceded it, so no fixed footprint. */
   reserve?: boolean
   onDismiss?: () => void
 }) {

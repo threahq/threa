@@ -7,11 +7,6 @@ import type { Invitation } from "./repository"
 import type { InvitationService } from "./service"
 import { InvitationLinkError } from "./service"
 
-/**
- * Project an `Invitation` to its wire shape. We deliberately drop `tokenHash`
- * (no reason to expose it on responses) so callers only see the fields
- * declared in `WorkspaceInvitation`.
- */
 function toWire(invitation: Invitation) {
   const {
     tokenHash: _tokenHash,
@@ -143,10 +138,6 @@ export function createInvitationHandlers({ invitationService }: Dependencies) {
         expiresAt: parseOptionalExpiry(data.expiresAt),
       })
 
-      // Token returned exactly once. Frontend constructs the join URL from
-      // window.location.origin so we don't have to plumb a public-app-URL env
-      // through to the regional backend (and it just-works across staging,
-      // PR previews, and prod without per-env config).
       res.status(201).json({ invitation: toWire(invitation), token })
     },
 
@@ -164,11 +155,6 @@ export function createInvitationHandlers({ invitationService }: Dependencies) {
       res.json({ invitation: toWire(invitation) })
     },
 
-    /**
-     * Internal-only (called from CP): atomically claim a link by its token.
-     * Translates `InvitationLinkError` into `HttpError` so the central error
-     * middleware ships consistent error codes.
-     */
     async claimLink(req: Request, res: Response) {
       const result = claimLinkSchema.safeParse(req.body)
       if (!result.success) {

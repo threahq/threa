@@ -1,22 +1,12 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-#
-# CodeRabbit configuration for Threa.
-# Invariants live in docs/invariants.md and the app inventory in
-# docs/system-overview.md (registered as code guidelines below). Treat those as
-# the source of truth — do not duplicate a frozen description of them here.
 
 language: "en-US"
 early_access: true
 
 reviews:
-  # Thorough, detailed feedback — the point of review here is to catch invariant
-  # violations before human review. Calibration (what NOT to flag) lives in the
-  # path_instructions below. Switch to "chill" if review volume is too high.
   profile: "assertive"
   request_changes_workflow: false
 
-  # Walkthrough / summary presentation (lean output — no diagrams, effort
-  # estimates, issue cross-linking, label/reviewer suggestions, poem, or fortune).
   high_level_summary: true
   high_level_summary_in_walkthrough: true
   review_details: true
@@ -99,8 +89,6 @@ reviews:
     enabled: true
     auto_incremental_review: true
     drafts: false
-    # Review PRs targeting any base branch, not just the default — covers the
-    # stacked-PR workflow.
     base_branches:
       - ".*"
     ignore_usernames:
@@ -118,10 +106,8 @@ reviews:
       mode: "off"
 
   tools:
-    # ESLint runs in CI and pre-commit; let CodeRabbit focus on what lint can't catch.
     eslint:
       enabled: false
-    # PII detection.
     presidio:
       enabled: true
 

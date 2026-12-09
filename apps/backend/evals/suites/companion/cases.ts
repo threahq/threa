@@ -1,56 +1,28 @@
-/**
- * Test Cases for Companion Agent Evaluation
- *
- * Organized by invocation context (scratchpad, channel, thread, dm)
- * and message type (greeting, question, information, task).
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { StreamType, AgentTrigger, KnowledgeType } from "@threahq/types"
 
-/**
- * Input for companion evaluation.
- */
 export interface CompanionInput {
-  /** The user message to respond to */
   message: string
-  /** Stream type context */
   streamType: StreamType
-  /** Invocation trigger */
   trigger: AgentTrigger
-  /** Invocation time override for deterministic temporal evals */
   currentTime?: string
-  /** Invoking user's timezone override */
   timezone?: string
-  /** Conversation history (if any) */
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
-  /** Additional workspace context from other streams for cross-stream memory tests */
   workspaceContext?: Array<{
     streamType?: StreamType
     name?: string
     description?: string
-    /** Archived after its history is seeded. */
     archived?: boolean
     conversationHistory: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
-    /** Memos already extracted from this stream, each citing one of its seeded messages. */
     memos?: Array<{ title: string; abstract: string; knowledgeType: KnowledgeType }>
   }>
-  /** Additional context about the stream */
   streamContext?: {
     name?: string
     description?: string
     participants?: string[]
   }
-  /** Name of the user sending the message */
   userName?: string
-  /** Prepared recall arm; falls back to `EVAL_PREPARED_RECALL`, on when neither is set. */
   preparedRecall?: "on" | "off"
-  /**
-   * For `streamType: "aside"`: the host stream the aside is anchored to, seeded
-   * as its own stream with this history, plus a viewport context bag on the
-   * aside covering `visibleIndices` of that history (every row when omitted) —
-   * the snapshot an aside is created with in production.
-   */
   asideHost?: {
     name?: string
     conversationHistory: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
@@ -58,55 +30,23 @@ export interface CompanionInput {
   }
 }
 
-/**
- * Expected output for companion evaluation.
- */
 export interface CompanionExpected {
-  /** Whether the agent should respond */
   shouldRespond: boolean
-  /** Expected characteristics of the response */
   responseCharacteristics?: {
-    /** Should be brief (< 100 words) */
     brief?: boolean
-    /** Every one of these must appear — use only when each string is literally required (a date, a number, a name). */
     shouldContain?: string[]
-    /**
-     * At least one of these must appear. This is the right field for a set of
-     * CONCEPTS a good answer might cover, and `shouldContain` is not: at the
-     * 0.7 pass bar a three-item list silently means all three (2/3 = 0.67),
-     * so concept lists were scoring enumeration rather than correctness —
-     * against a persona whose own prompt says "keep responses short and
-     * direct". A terse-but-right answer failed; a padded one passed.
-     */
     shouldContainAny?: string[]
-    /** Should NOT include specific content */
     shouldNotContain?: string[]
-    /** Expected tone (friendly, professional, casual) */
     tone?: "friendly" | "professional" | "casual"
-    /** Should ask a clarifying question */
     shouldAskQuestion?: boolean
-    /** Should use web search */
     shouldUseWebSearch?: boolean
-    /** The agent should read an existing user-guide article with threa_guide. */
     shouldReadGuide?: boolean
-    /** Web search query should include these terms */
     webSearchQueryShouldContain?: string[]
-    /**
-     * The language the reply must be written in, judged by a model rather than
-     * matched against word lists. Answering in the user's language is a
-     * semantic property, and deciding it from English substrings is the exact
-     * shape INV-54 forbids — it also cannot tell a Swedish reply from a
-     * Norwegian one, which is the failure that matters here.
-     */
     responseLanguage?: string
   }
-  /** Reason for this expected behavior */
   reason: string
 }
 
-/**
- * Create a test case with ID prefix based on context.
- */
 function createCase(
   id: string,
   name: string,
@@ -121,10 +61,6 @@ function createCase(
     expectedOutput,
   }
 }
-
-// =============================================================================
-// Scratchpad Cases (Personal context, companion mode)
-// =============================================================================
 
 const scratchpadCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -260,10 +196,6 @@ const scratchpadCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// Temporal Grounding Cases
-// =============================================================================
-
 const temporalGroundingCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "temporal-now-001",
@@ -346,10 +278,6 @@ const temporalGroundingCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// Channel Cases (Collaborative context, @mention trigger)
-// =============================================================================
-
 const channelCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "mention-question-001",
@@ -415,10 +343,6 @@ const channelCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     }
   ),
 ]
-
-// =============================================================================
-// Thread Cases (Nested discussion, context from parent)
-// =============================================================================
 
 const threadCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -489,10 +413,6 @@ const threadCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// DM Cases (Two-party, focused conversation)
-// =============================================================================
-
 const dmCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "dm-question-001",
@@ -553,10 +473,6 @@ const dmCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     }
   ),
 ]
-
-// =============================================================================
-// Workspace Memory Cases (Cross-stream retrieval)
-// =============================================================================
 
 const workspaceMemoryCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -644,15 +560,6 @@ const workspaceMemoryCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// Prepared Recall Cases (memory the message never asks for)
-// =============================================================================
-
-/**
- * A personal memo among unrelated ones, in a stream other than the one the
- * message arrives in. None of the messages mention it, so a reply only uses it
- * if memory reaches the turn without the model deciding to search.
- */
 const recallWorkspace: NonNullable<CompanionInput["workspaceContext"]> = [
   {
     streamType: "scratchpad",
@@ -739,10 +646,6 @@ const preparedRecallCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// Edge Cases
-// =============================================================================
-
 const edgeCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "edge-empty-001",
@@ -823,10 +726,6 @@ console.log(data)
   ),
 ]
 
-// =============================================================================
-// Behavior Consistency Cases
-// =============================================================================
-
 const consistencyCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "consistency-persona-001",
@@ -881,14 +780,6 @@ const consistencyCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     }
   ),
 ]
-
-// =============================================================================
-// Export all cases
-// =============================================================================
-
-// =============================================================================
-// Aside Cases (viewport snapshot grounding)
-// =============================================================================
 
 const asideCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -952,10 +843,6 @@ const asideCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     }
   ),
 ]
-
-// =============================================================================
-// Multilingual Cases (INV-54: no English-only semantic behaviour)
-// =============================================================================
 
 const multilingualCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -1029,10 +916,6 @@ const multilingualCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// User Guide Cases (how-to questions about Threa itself)
-// =============================================================================
-
 const guideCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "guide-quiet-companion-001",
@@ -1073,10 +956,6 @@ const guideCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
-// =============================================================================
-// Source Fidelity Cases (what the agent cites, and whether it cites at all)
-// =============================================================================
-
 const sourceFidelityCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
     "sources-current-fact-001",
@@ -1115,16 +994,6 @@ const sourceFidelityCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     }
   ),
 ]
-
-// =============================================================================
-// Restraint Cases (the companion failure mode users actually complain about)
-// =============================================================================
-//
-// Before these, exactly ONE of 36 cases expected silence, so
-// `response-decision-accuracy` could sit at 0.86 while telling us almost
-// nothing: a model that answers everything scores nearly as well as one with
-// judgement. Over-eagerness is the behaviour that makes a companion in a
-// scratchpad tiresome, and it is where models differ most.
 
 const restraintCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   createCase(
@@ -1214,7 +1083,6 @@ export const companionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ...asideCases,
 ]
 
-// Export case subsets for targeted testing
 export {
   scratchpadCases,
   temporalGroundingCases,

@@ -86,7 +86,6 @@ describe("action item owner and due date", () => {
     return id
   }
 
-  /** Each test reads a whole workspace, so each gets its own. */
   async function seedWorkspace(): Promise<void> {
     ws = workspaceId()
     open = streamId()
@@ -127,7 +126,6 @@ describe("action item owner and due date", () => {
     await pool.end()
   })
 
-  /** A conversation between Ada and Bea in the open channel, queued for the next batch. */
   async function queueConversation(): Promise<{ conversation: string; messages: string[] }> {
     const conversation = conversationId()
     const messages = [await seedMessage(open, ada.id), await seedMessage(open, bea.id)]

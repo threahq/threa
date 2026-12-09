@@ -283,8 +283,6 @@ describe("TranscriptTracer", () => {
     })
 
     tracer.beginTurn("binv_trace_test")
-    // The decoy gets unrelated traffic; the real file echoes the invocation id
-    // (as Claude Code does when the channel prompt lands) and then does work.
     appendFileSync(decoy, `${assistantLine([{ type: "text", text: "decoy work" }])}\n`)
     appendFileSync(
       real,
@@ -346,9 +344,7 @@ describe("TranscriptTracer", () => {
       tracer.endTurn(invocationId)
     }
 
-    // Sealed turn: constructor default is headline, the per-turn override is full.
     await runTurn("binv_sealed_full", "rm -rf ./build", "full")
-    // Next turn is plaintext — no override — and must be redacted again.
     await runTurn("binv_plain_after", "cat /etc/passwd")
     tracer.stop()
 
@@ -383,7 +379,6 @@ describe("TranscriptTracer", () => {
     while (calls === 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
-    // Give it a couple more polls to prove it stopped.
     appendFileSync(file, `${assistantLine([{ type: "text", text: "two" }])}\n`)
     await new Promise((resolve) => setTimeout(resolve, 120))
     tracer.stop()

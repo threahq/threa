@@ -140,7 +140,6 @@ describe("QueueManager per-queue maxRetries override", () => {
     const failDlq = mock(async () => {})
     const manager = createManager({
       queueRepository: { fail, failDlq } as any,
-      // Manager-wide default budget.
       maxRetries: 5,
     })
     return { manager, fail, failDlq }
@@ -154,7 +153,6 @@ describe("QueueManager per-queue maxRetries override", () => {
     const { manager, fail, failDlq } = createFailureManager()
     manager.registerHandler("test.enclave", failingHandler, { maxRetries: 10 })
 
-    // failedCount 5 would DLQ under the default (6 >= 5) but must retry under 10.
     await (manager as any).processMessage(
       {
         id: "qm_1",

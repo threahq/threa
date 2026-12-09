@@ -99,8 +99,6 @@ describe("createAuthMiddleware", () => {
   })
 
   test("empty permission claim is preserved as empty array (not coerced to null)", async () => {
-    // Bootstrap callers rely on this distinction: `[]` means "WorkOS sent an
-    // empty grant" (no fallback), `null` means "no claim — fall back to role".
     const middleware = createAuthMiddleware({
       sessionCookies,
       authService: new FakeAuthService({
@@ -180,9 +178,6 @@ describe("createAuthMiddleware", () => {
   })
 
   test("refuses a duplicated assertion header instead of reading past it", async () => {
-    // Express hands a repeated header over as an array. A `typeof === "string"`
-    // guard skips it, so a client that sends the header twice would sail past
-    // the very check the header exists to enforce.
     const middleware = authenticatedMiddleware("user_b")
     const req = {
       cookies: { [sessionCookieName]: "session" },

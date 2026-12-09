@@ -6,12 +6,6 @@ import { logger } from "../logger"
 
 export { INTERNAL_API_KEY_HEADER }
 
-/**
- * The shape of what arrived in place of the key, never the key. A header that
- * is neither absent nor one string has been seen once, from a caller that sent
- * the right key once. A runtime may also join a repeated header into one
- * string, so every refusal says how often the name was on the wire.
- */
 function describeProvided(req: Request, provided: unknown) {
   if (provided === undefined) return { header: "absent" }
   const name = INTERNAL_API_KEY_HEADER.toLowerCase()
@@ -26,10 +20,6 @@ function describeProvided(req: Request, provided: unknown) {
   }
 }
 
-/**
- * Middleware that validates inter-service requests using a shared secret.
- * Uses timing-safe comparison to prevent side-channel leakage.
- */
 export function createInternalAuthMiddleware(internalApiKey: string) {
   const expectedBuf = Buffer.from(internalApiKey)
 

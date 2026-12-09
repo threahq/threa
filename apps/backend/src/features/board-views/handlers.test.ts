@@ -69,7 +69,6 @@ describe("Board view handlers", () => {
   })
 
   test("create degrades a retired lens to `all` instead of rejecting", async () => {
-    // An SW-cached bundle still saves `decisions`; a saved view, not a 400.
     await handlers.create(mockReq({ body: { name: "x", baseLens: "decisions" } }), mockRes())
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ baseLens: "all" }))
   })

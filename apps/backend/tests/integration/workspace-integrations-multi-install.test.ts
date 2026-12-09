@@ -8,13 +8,6 @@ import {
 } from "../../src/features/workspace-integrations/repository"
 import { workspaceIntegrationId } from "../../src/lib/id"
 
-/**
- * Real-Postgres coverage for the multi-install schema (two partial unique
- * indexes) and the row-scoped `update`. The headline risk is a write matching
- * more than one of a workspace's N GitHub installations; these tests exercise
- * the ON CONFLICT targets and `installation_id IS NOT DISTINCT FROM $scope`
- * against the actual indexes, not by eyeballing SQL.
- */
 const WS = "ws_multi_install"
 
 function githubUpsert(overrides: Partial<UpsertWorkspaceIntegrationParams> = {}): UpsertWorkspaceIntegrationParams {
@@ -73,7 +66,6 @@ describe("workspace_integrations multi-install", () => {
         WorkspaceIntegrationProviders.GITHUB
       )
       expect(installs).toHaveLength(1)
-      // Conflict keeps the original row id and bumps the version.
       expect(second.id).toBe(first.id)
       expect(second.version).toBe(first.version + 1)
       expect(second.metadata.organizationName).toBe("after")
@@ -101,11 +93,6 @@ describe("workspace_integrations multi-install", () => {
     })
   })
 
-  // Linear stores its org id in installation_id, so it lands on the multi-install
-  // index (#1), not the NULL index. Its single-row guarantee is upheld by the
-  // id-keyed upsert: reconnecting the same row to a different org must REPLACE it
-  // (rewrite installation_id on the reused ULID), never insert a second row or
-  // collide on the primary key.
   test("Linear org switch replaces the single row via id-keyed upsert (no PK collision, no second row)", async () => {
     await withTestTransaction(pool, async (client) => {
       const linearRow = (id: string, installationId: string): UpsertWorkspaceIntegrationParams => ({
@@ -124,9 +111,6 @@ describe("workspace_integrations multi-install", () => {
         linearRow(workspaceIntegrationId(), "orgA"),
         "id"
       )
-      // Reconnect the SAME row (reused ULID) to a different org — the failure mode
-      // was an installation-keyed arbiter missing on the org switch and raising a
-      // duplicate-key error on the reused id.
       const switched = await WorkspaceIntegrationRepository.upsert(client, linearRow(orgA.id, "orgB"), "id")
 
       const rows = await WorkspaceIntegrationRepository.listByWorkspaceAndProvider(

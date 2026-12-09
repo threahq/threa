@@ -14,7 +14,6 @@ import { seedStream } from "./perf-fixtures"
 import { installRenderCounter, measureRenders, type RenderSample } from "./render-counter"
 import { RENDER_BUDGETS, type RenderBudgetAction } from "./render-budgets"
 
-// A budget failure repeats on every attempt, so retrying it only delays the red.
 test.describe.configure({ timeout: 300_000, retries: 0 })
 
 const REPETITIONS = 5
@@ -70,9 +69,6 @@ function checkBudget(action: RenderBudgetAction, samples: RenderSample[]): void 
     ].join("\n")
   }
 
-  // Stragglers from the previous action inflate a sample and a window that
-  // closes early deflates one. The lowest sample is immune to the first and the
-  // median to the second, so each direction is judged on the one it can trust.
   if (lowest.renders > max) {
     expect
       .soft(
@@ -100,8 +96,6 @@ test("component render counts stay within their budgets", async ({ page, browser
   const { testId } = await loginAndCreateWorkspace(page, "render-budget")
   const workspaceId = workspaceIdFromUrl(page)
 
-  // A third stream takes the off-screen messages so the switch target's
-  // timeline, and with it the switch's render count, stays the same size.
   const backgroundName = `rb-background-${testId}`
   await createChannel(page, backgroundName)
   const backgroundStreamId = streamIdFromUrl(page)
@@ -116,8 +110,6 @@ test("component render counts stay within their budgets", async ({ page, browser
   const mainStreamId = streamIdFromUrl(page)
   await seedStream(page, workspaceId, mainStreamId, SEED_COUNT, `main-${testId}`)
 
-  // Incoming messages come from another member: the viewer's own messages skip
-  // the unread raise, the Inbox arrival and the read commit that real traffic pays for.
   const sender = await loginInNewContext(browser, `rb-sender-${testId}@example.com`, `RB Sender ${testId}`)
   await expectApiOk(
     await sender.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
@@ -188,8 +180,6 @@ test("component render counts stay within their budgets", async ({ page, browser
       })
     )
 
-    // Reported, not gated: under CPU contention a send intermittently re-renders
-    // every mounted timeline row (~4k renders become ~9k), so no band holds it.
     sendSamples.push(
       await measureRenders(page, "send a message", async () => {
         await page.keyboard.press("Enter")
@@ -201,8 +191,6 @@ test("component render counts stay within their budgets", async ({ page, browser
     const incoming = `incoming-${rep}-${generateTestId()}`
     samples["incoming message in the open stream"].push(
       await measureRenders(page, "incoming message in the open stream", async () => {
-        // The read commit trails the row by a debounce plus a round trip, which
-        // can outlast the quiet window; its renders belong to this action.
         const readCommit = page.waitForResponse(
           (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith(`/streams/${mainStreamId}/read`)
         )
@@ -225,8 +213,6 @@ test("component render counts stay within their budgets", async ({ page, browser
     )
     await openStream(mainLink, mainName, "main")
 
-    // The dropped pane mounts its timeline once the panes have glided into the new arrangement. Everything
-    // rendered before the glide's first frame holds that frame back, so it is gated on its own.
     const beside = await at(page.getByTestId("main-pane"), 0.95, 0.4)
     const drop = await measureRenders(page, "drop a pane beside the open stream", async () => {
       await drag(page, otherSidebarRow, beside)

@@ -3,9 +3,6 @@ import { createWorkspaceSchema } from "../../src/features/workspaces/handlers"
 
 describe("createWorkspaceSchema timezone", () => {
   it("rejects a zone the region would reject", () => {
-    // The control plane must not enqueue a value its region will 400 on: the
-    // regional-create call would fail permanently, leaving the workspace
-    // registered here but never provisioned.
     expect(createWorkspaceSchema.safeParse({ name: "Acme", timezone: "Mars/Olympus" }).success).toBe(false)
     expect(createWorkspaceSchema.safeParse({ name: "Acme", timezone: "UTC+1" }).success).toBe(false)
     expect(createWorkspaceSchema.safeParse({ name: "Acme", timezone: "" }).success).toBe(false)

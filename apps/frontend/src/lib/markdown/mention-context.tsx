@@ -4,21 +4,9 @@ import type { Mentionable } from "@/components/editor/triggers/types"
 export type MentionType = "user" | "persona" | "bot" | "broadcast" | "me"
 
 interface MentionContextValue {
-  /** Null for a slug outside the roster: it names nobody, so it isn't a chip. */
   getMentionType: (slug: string) => MentionType | null
-  /**
-   * True for a personal bot the viewer doesn't own: the mention renders but
-   * the backend won't dispatch an invocation for it (owner-only). Checked by
-   * id when the pointer path has one, else by slug.
-   */
   isMentionOnlyBot: (slugOrId: string) => boolean
-  /** By id: a shared channel's copied message can mention a host user whose slug a local viewer also holds. */
   isCurrentUser: (id: string) => boolean
-  /**
-   * `id` is the resolved actor id from a pointer-link mention (INV-64) — when
-   * present, navigate by it directly rather than re-resolving the slug (slugs
-   * are mutable). The bare-slug render path omits it.
-   */
   onMentionClick?: (slug: string, type: MentionType, id?: string) => void
 }
 
@@ -57,7 +45,6 @@ export function MentionProvider({ mentionables, onMentionClick, children }: Ment
   return <MentionContext.Provider value={value}>{children}</MentionContext.Provider>
 }
 
-/** Falls back to broadcast-only lookup when used outside a MentionProvider. */
 export function useMentionType(): (slug: string) => MentionType | null {
   const context = useContext(MentionContext)
   if (!context) {
@@ -74,13 +61,11 @@ export function useMentionClick(): ((slug: string, type: MentionType, id?: strin
   return context?.onMentionClick
 }
 
-/** Falls back to "never" outside a MentionProvider (no roster to check against). */
 export function useIsMentionOnlyBot(): (slugOrId: string) => boolean {
   const context = useContext(MentionContext)
   return context?.isMentionOnlyBot ?? (() => false)
 }
 
-/** Falls back to "never" outside a MentionProvider (no viewer to compare against). */
 export function useIsCurrentUser(): (id: string) => boolean {
   const context = useContext(MentionContext)
   return context?.isCurrentUser ?? (() => false)

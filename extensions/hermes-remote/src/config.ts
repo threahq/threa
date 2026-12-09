@@ -11,11 +11,6 @@ import {
 
 export const DEFAULT_HERMES_API_URL = "http://127.0.0.1:8642"
 
-/**
- * A Hermes profile id, as `hermes profile create` accepts it, capped shorter:
- * the name goes into the derived instance id, and the 64-char id budget must
- * still fit the full hash that keeps two installs apart.
- */
 const PROFILE_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 /**
@@ -71,14 +66,8 @@ export function hermesInstall(input: { homeDir: string; profile?: string }): Her
     logDir: join(configDir, "log"),
     cliConfigPath: join(configDir, "threa-cli.json"),
     hermesHome,
-    // A multiplexed gateway serves every secondary profile on the one listener
-    // under /p/<profile>/, and 404s the prefix when it does not serve it — so a
-    // named connector that reached the wrong agent fails instead of cross-talking.
     hermesApiUrl: named ? `${DEFAULT_HERMES_API_URL}/p/${named}` : DEFAULT_HERMES_API_URL,
     identity: {
-      // hm/hms stable-id prefixes, so a Hermes connector never collides with a
-      // Claude Code one in the same directory; the profile joins them because
-      // two units share a WorkingDirectory and would otherwise derive one id.
       idPrefix: named ? `hm-${named}` : "hm",
       sessionIdPrefix: named ? `hms-${named}` : "hms",
       displayNamePrefix: named ? `Hermes ${named}` : "Hermes",

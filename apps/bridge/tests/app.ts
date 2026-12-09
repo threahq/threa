@@ -23,7 +23,6 @@ export const SYNTHETIC_SLACK = {
   tokenSecret: "synthetic-token-secret-of-32-chars!",
 } satisfies SlackAppConfig
 
-/** Slack's request headers for `body`, signed as Slack signs them; `timestamp` defaults to now, in seconds. */
 export function slackHeaders(
   body: string,
   options: { timestamp?: number; signingSecret?: string } = {}
@@ -43,7 +42,6 @@ export interface BridgeTestApp {
   db: TestDatabase
   bridge: ComposedBridge
   baseUrl: string
-  /** POSTs `body` to `/slack/events` with `headers`, signed for `body` unless given. */
   postEvent: (body: string, headers?: Record<string, string>) => Promise<Response>
   stop: () => Promise<void>
 }
@@ -63,20 +61,13 @@ export async function createBridgeTestDatabase(
 }
 
 export interface BridgeTestAppOptions {
-  /** Where accepted events are delivered; unset, any delivery throws. */
   target?: IngestTarget
   slackBaseUrl?: string
-  /** The bridge's public origin; its scheme decides the OAuth cookie's name. */
   publicUrl?: string
-  /** Memory's public origin for `memory connect` sign-ins; unset, `/slack/connect` is off. */
   memoryPublicUrl?: string
-  /** The port to listen on; an ephemeral one when unset. */
   port?: number
-  /** False leaves the queue stopped, so received events stay `received`. */
   runQueue?: boolean
-  /** Unset, every conversation may be read, as without `SLACK_CHANNEL_ALLOWLIST`. */
   channelAllowlist?: ChannelAllowlist
-  /** Set, the bridge runs in Socket Mode with this app-level token and no signing secret. */
   appToken?: string
 }
 
@@ -85,7 +76,6 @@ const noTarget = async (): Promise<never> => {
 }
 const unreachableTarget: IngestTarget = { deliver: noTarget, vouch: noTarget, listOffContainers: noTarget }
 
-/** The composed bridge on a migrated database of its own, listening on an ephemeral port, its queue started. */
 export async function startBridgeTestApp(label: string, options: BridgeTestAppOptions = {}): Promise<BridgeTestApp> {
   const db = await createBridgeTestDatabase(label)
   const bridge = composeBridge({
@@ -107,7 +97,6 @@ export async function startBridgeTestApp(label: string, options: BridgeTestAppOp
   try {
     if (options.runQueue !== false) {
       await bridge.start()
-      // Tests run the reconciler directly; a cron pass in the background would add Slack calls and batches to theirs.
       await db.pool.query(sql`UPDATE cron_schedules SET enabled = false WHERE workspace_id = ${SYNTHETIC_TENANT_ID}`)
     }
     server = await new Promise<Server>((resolve) => {

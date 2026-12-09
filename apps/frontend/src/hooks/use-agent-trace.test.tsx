@@ -17,7 +17,6 @@ const COMPLETED = { workspaceId: WORKSPACE_ID, streamId: "stream_1", event: { pa
 
 type Handler = (payload: unknown) => void
 
-/** Minimal socket stub that records listeners so tests can fire server events. */
 function makeFakeSocket() {
   const handlers = new Map<string, Set<Handler>>()
   const socket = {
@@ -169,7 +168,6 @@ describe("useAgentTrace", () => {
     const getSessionSpy = vi
       .spyOn(agentSessionsApi, "getSession")
       .mockResolvedValueOnce(makeSessionResponse([makeStep(1)]))
-      // Steps 2-3 landed while the socket was down; only a refetch can recover them.
       .mockResolvedValue(makeSessionResponse([makeStep(1), makeStep(2), makeStep(3)]))
 
     const { result, rerender } = renderHook(() => useAgentTrace(WORKSPACE_ID, SESSION_ID), {
@@ -180,8 +178,6 @@ describe("useAgentTrace", () => {
     reconnectCount = 1
     rerender()
 
-    // The re-arm must be a background heal: already-fetched steps stay on
-    // screen (no skeleton swap) while the room is re-joined and refetched.
     expect(result.current.isLoading).toBe(false)
     expect(result.current.steps).toHaveLength(1)
 
@@ -189,8 +185,6 @@ describe("useAgentTrace", () => {
     await waitFor(() => expect(getSessionSpy).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(result.current.steps.map((s) => s.stepNumber)).toEqual([1, 2, 3]))
 
-    // The re-armed subscription must keep receiving live events — including the
-    // terminal one, which is what lets the dialog leave the "running" state.
     act(() => {
       fire("agent_session:completed", COMPLETED)
     })
@@ -201,8 +195,6 @@ describe("useAgentTrace", () => {
     const { socket, fire } = makeFakeSocket()
     vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
     vi.spyOn(socketRoomModule, "joinRoomWithAck").mockResolvedValue(undefined)
-    // Bootstrap keeps reporting "running" — the terminal socket event raced
-    // ahead of the session row's status flip becoming visible to the fetch.
     const getSessionSpy = vi.spyOn(agentSessionsApi, "getSession").mockResolvedValue(makeSessionResponse([makeStep(1)]))
 
     const { result, rerender } = renderHook(() => useAgentTrace(WORKSPACE_ID, SESSION_ID), {
@@ -219,10 +211,6 @@ describe("useAgentTrace", () => {
     reconnectCount = 1
     rerender()
 
-    // Terminal status must not flash back to the bootstrap's "running" while
-    // the re-join + refetch are in flight. In-flight streaming content is
-    // deliberately dropped (stale after the gap; full content re-arrives on
-    // the next progress tick).
     expect(result.current.status).toBe("completed")
     expect(result.current.streamingContent).toEqual({})
 

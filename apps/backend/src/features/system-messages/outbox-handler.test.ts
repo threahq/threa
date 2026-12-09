@@ -14,7 +14,6 @@ function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
 }
 
 function mockCursorLock(onRun?: (result: ProcessResult) => void) {
-  // bun's spyOn resolves mockImplementation arg to `never` for class constructor exports
   ;(spyOn(cursorLockModule, "CursorLock") as any).mockImplementation(makeFakeCursorLock(onRun))
 }
 
@@ -56,7 +55,6 @@ describe("SystemMessageOutboxHandler", () => {
     const { handler, systemMessageService } = createHandler()
     handler.handle()
 
-    // Let the debouncer fire
     await new Promise((r) => setTimeout(r, 300))
 
     expect(fetchSpy).toHaveBeenCalled()

@@ -30,7 +30,6 @@ import {
 } from "../../src/features/stream-connections"
 import { attachmentId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-/** Answers the partner's bridge calls from the host's export service in-process. */
 class DirectBridgeClient extends BridgeClient {
   constructor(private readonly exporter: StreamConnectionExportService) {
     super({ routerUrl: "http://bridge.invalid", apiKey: "unused" })

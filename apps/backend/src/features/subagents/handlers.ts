@@ -17,13 +17,6 @@ const subagentIdParamsSchema = z.object({
   id: z.string().min(1),
 })
 
-/**
- * First-party HTTP surface for subagent runs: the card's Cancel and Try again
- * buttons. The card itself renders from the `subagent:created` payload with no
- * fetch. Access is gated on the PARENT stream, not ownership — a subagent is
- * shared surface like a delegation, so any member who can see the stream can
- * stop or restart it, and a 404 hides existence from everyone else.
- */
 export function createSubagentHandlers({ pool, subagentService }: Dependencies) {
   const loadAccessible = async (req: Request) => {
     const userId = req.user!.id
@@ -38,12 +31,6 @@ export function createSubagentHandlers({ pool, subagentService }: Dependencies) 
   }
 
   return {
-    /**
-     * The run as the database holds it. The card normally needs no read — it is
-     * drawn from its own event payload plus the in-window patches — but a
-     * surface whose window cannot contain those patches (a deep link into a
-     * finished subagent's thread) has nothing else to ask.
-     */
     async get(req: Request, res: Response) {
       const { run } = await loadAccessible(req)
       res.json({
@@ -74,8 +61,6 @@ export function createSubagentHandlers({ pool, subagentService }: Dependencies) 
         cancelledBy: { actorId: userId, actorType: AuthorTypes.USER },
       })
 
-      // `null` means the run already settled — the cancel lost the race. Report
-      // which happened rather than erroring, so a double-click is harmless.
       res.json({ cancelled: cancelled !== null })
     },
 

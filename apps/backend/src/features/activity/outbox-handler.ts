@@ -27,23 +27,6 @@ const DEFAULT_CONFIG = {
   baseBackoffMs: 1_000,
 }
 
-/**
- * Builds the activity feed from message + reaction events.
- *
- * For message:created, it creates mention rows, thread-activity rows, and a
- * self row for the author (so they see their own messages in the Me feed).
- *
- * For reaction:added, it creates a notification row for the message author
- * (thread-activity tier, common-case semantics: only the author is pinged,
- * not every stream watcher) and a self row for the reactor.
- *
- * For reaction:removed, it deletes the rows created by the matching add.
- *
- * Every created/removed activity is echoed as an activity:created outbox
- * event so connected clients update live. Self rows carry `isSelf: true`
- * in that payload so downstream consumers (push service, frontend unread
- * counters) skip them.
- */
 export class ActivityFeedHandler implements OutboxHandler {
   readonly listenerId = "activity-feed"
 
@@ -103,8 +86,6 @@ export class ActivityFeedHandler implements OutboxHandler {
             const activities = await this.processReactionAdded(event)
             await this.publishActivityCreated(activities)
           } else if (event.eventType === "reaction:removed") {
-            // Removed rows don't currently emit a compensating event —
-            // frontend subscribers detect stale entries on next fetch.
             await this.processReactionRemoved(event)
           } else if (event.eventType === "saved_reminder:fired") {
             const activities = await this.processSavedReminderFired(event)
@@ -139,14 +120,8 @@ export class ActivityFeedHandler implements OutboxHandler {
 
     const { streamId, workspaceId, event: messageEvent } = payload
 
-    // E2E streams: mention detection runs against ciphertext (useless) and
-    // the activity feed isn't the unread surface for E2E DMs. Short-circuit.
     if (await E2eStreamsRepository.isE2eStream(this.db, workspaceId, streamId)) return []
 
-    // Skip system-authored messages (join/leave notices etc.) — no meaningful
-    // content for mention detection or notification-level activity. Member and
-    // persona messages both get processed: agents can @mention people and their
-    // messages should surface in the activity feed based on notification levels.
     if (messageEvent.actorType === AuthorTypes.SYSTEM) return []
     if (!messageEvent.actorId) return []
 
@@ -160,10 +135,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       contentJson: messageEvent.payload.contentJson,
     }
 
-    // Sequential: mentions first, then notification-level activities.
-    // A mentioned user gets a "mention" activity (more specific) instead of both
-    // "mention" + "message". The dedup index allows both types per message, so we
-    // exclude mentioned users explicitly rather than relying on the DB constraint.
     const mentionActivities = await this.activityService.processMessageMentions(common)
     const mentionedUserIds = new Set(mentionActivities.map((a) => a.userId))
 
@@ -172,8 +143,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       excludeUserIds: mentionedUserIds,
     })
 
-    // Self-row for the message author so they can find their own messages in
-    // the Me feed. Inserted already read — no unread, no push.
     const selfActivity = await this.activityService.processSelfMessageActivity(common)
 
     const all: Activity[] = [...mentionActivities, ...notificationActivities]
@@ -195,8 +164,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       return []
     }
 
-    // E2E streams: reactions on E2E messages don't surface in the activity
-    // feed in Phase 1.
     if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
       return []
     }
@@ -213,8 +180,6 @@ export class ActivityFeedHandler implements OutboxHandler {
 
   private async processSavedReminderFired(event: { id: bigint; payload: unknown }): Promise<Activity[]> {
     const payload = event.payload as SavedReminderFiredOutboxPayload
-    // Standalone (message-less) saved items legitimately carry null
-    // messageId/streamId — only reject when the fields are absent entirely.
     if (
       !payload ||
       typeof payload.workspaceId !== "string" ||
@@ -229,13 +194,10 @@ export class ActivityFeedHandler implements OutboxHandler {
       )
       return []
     }
-    // E2E streams: never surface ciphertext previews in the activity feed.
     if (payload.streamId && (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId))) {
       return []
     }
 
-    // Standalone items preview their own title; message saves preview the
-    // live message content.
     const markdown = payload.saved?.message?.contentMarkdown
     const contentPreview = markdown != null ? truncateCodePoints(markdown, 200) : (payload.saved?.title ?? null)
     const streamName = payload.saved?.message?.streamName ?? null
@@ -267,8 +229,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       return []
     }
 
-    // E2E streams: member-added activity is delivered through the stream
-    // bootstrap path, not the activity feed, for E2E participants.
     if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
       return []
     }
@@ -294,8 +254,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       return
     }
 
-    // E2E streams: nothing to remove because we never inserted activity
-    // rows for E2E reactions in the first place.
     if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
       return
     }
@@ -308,24 +266,11 @@ export class ActivityFeedHandler implements OutboxHandler {
     })
   }
 
-  /**
-   * Publish an activity:created outbox event for each activity row. Grouped in
-   * one transaction per call to keep outbox writes batched.
-   */
   private async publishActivityCreated(activities: Activity[]): Promise<void> {
-    // A born-read recipient row (read_at set at insert because the recipient had
-    // already read the source message) must not push a live activity:created: the
-    // client holds every non-self event as unread (the payload carries no read_at
-    // to check), so emitting one would re-add the row to the badge the instant the
-    // read cleared it. Self rows are also born read but stay emittable — the client
-    // skips them via isSelf, and the emission still refreshes the Activity feed.
-    // Born-read recipient rows surface as read on the feed's next fetch instead.
     const emittable = activities.filter((activity) => activity.isSelf || activity.readAt === null)
     if (emittable.length === 0) return
 
     await withTransaction(this.db, async (client) => {
-      // Activities from one source event share a workspace, but group
-      // defensively rather than assume it.
       const byWorkspace = new Map<string, Activity[]>()
       for (const activity of emittable) {
         const group = byWorkspace.get(activity.workspaceId) ?? []
@@ -334,13 +279,6 @@ export class ActivityFeedHandler implements OutboxHandler {
       }
 
       for (const [workspaceId, group] of byWorkspace) {
-        // Ordering barrier against activity:read (see findStillUnreadIds): a
-        // row can be read — and its activity:read logged — between the source
-        // transaction's commit and this publish. Re-read under FOR SHARE and
-        // skip non-self rows that are already read; a concurrent read UPDATE
-        // blocks on the lock until this transaction commits, so the sync log
-        // can never order a creation after its read. Self rows are born read
-        // and never appear in a read delta — published unconditionally.
         const stillUnread = await ActivityRepository.findStillUnreadIds(
           client,
           workspaceId,

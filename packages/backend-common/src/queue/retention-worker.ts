@@ -21,11 +21,6 @@ const DEFAULT_CONFIG: QueueRetentionWorkerConfig = {
   maxBatchesPerRun: 20,
 }
 
-/**
- * Periodically purges terminal queue_messages (completed / cancelled / DLQ)
- * past their per-category retention window. Deletes in bounded batches so a
- * large backlog is drained across ticks instead of one long-running DELETE.
- */
 export class QueueRetentionWorker {
   private readonly ticker: Ticker
   private readonly config: QueueRetentionWorkerConfig

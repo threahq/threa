@@ -16,12 +16,6 @@ interface AsideAnchorEventProps {
   workspaceId: string
 }
 
-/**
- * What the row is telling the reader. `open`: the aside is on screen. `working`:
- * Ariadne is answering in it. `new`: an answer landed since the aside was last
- * read — the aside's own unread, which only its companion can raise (the
- * creator is its one member, and own sends never count). `quiet`: nothing new.
- */
 export type AsideAnchorAttention = "open" | "working" | "new" | "quiet"
 
 export function resolveAttention(isOpen: boolean, working: boolean, unread: number): AsideAnchorAttention {
@@ -37,16 +31,6 @@ export const ATTENTION_LABEL: Record<AsideAnchorAttention, string> = {
   quiet: "",
 }
 
-/**
- * The creator-only trace of an aside in its host stream (`aside:anchored`).
- * Title and archived state are a live join against the cached aside stream row
- * (the event is immutable); an archived aside leaves no row. The row is the
- * resume handle: Resume reveals on hover/focus (opacity only, INV-21) and
- * re-opens the aside in the surface it was last read in — silently (INV-63).
- * The aside is a pull surface with no badge anywhere else, so this row is also
- * where an answer written while it was closed shows: gold when there is one,
- * grey until then.
- */
 export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) {
   const payload = event.payload as AsideAnchoredEventPayload | undefined
   const asideId = payload?.asideId
@@ -61,16 +45,11 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
 
   const isOpen = open?.asideId === asideId
   const attention = resolveAttention(isOpen, working, unread)
-  // Gold only when there is something here for the reader: an answer not yet
-  // read, or the aside itself on screen. Waiting on Ariadne is grey too — the
-  // spinner says she is working, the colour would say "come and look".
   const highlighted = attention === "new" || attention === "open"
   const title = aside ? streamLabel(aside) : streamFallbackLabel(StreamTypes.ASIDE, "generic")
   const age = formatRelativeTime(new Date(event.createdAt), new Date(), undefined, { terse: true })
 
   return (
-    // The label's space is reserved: it fades in rather than appearing, so a
-    // hovered row never changes height and the timeline never shifts (INV-21).
     <button
       type="button"
       onClick={() =>

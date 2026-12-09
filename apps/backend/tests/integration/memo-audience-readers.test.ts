@@ -1,12 +1,3 @@
-/**
- * The readers of memo content pass who reads them. Every case uses three agent memos located in
- * the guest_public stream `loc`, sourced from `loc`, `pub` and `priv` respectively, so a reader that
- * only checks location (the pre-gate behaviour) returns all three and one that passes its audience
- * returns only those whose source it reads. Real rows, real statements (INV-68).
- *
- * `loc` is guest_public, so a guest passes the location filter for every memo here.
- */
-
 import {
   MemoExplorerService,
   MemoRepository,

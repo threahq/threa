@@ -111,7 +111,6 @@ describe("E2eStreamsRepository.excludeE2eRootedStreamIds", () => {
     const owner = (await addTestMember(pool, wsId, userId())).id
     for (const [id, rootStreamId] of [
       [orphanThreadId, streamId()],
-      // A plaintext root with this id exists, but in another workspace: never this thread's root.
       [foreignRootThreadId, otherWsPlainId],
     ] as const) {
       await StreamRepository.insert(pool, {

@@ -37,8 +37,6 @@ export function createVoiceTranscriptionHandlers({ voiceTranscriptionService }: 
         provider: row.provider,
         region: row.region,
         expiresAt: row.expiresAt.toISOString(),
-        // The gateway force-stops a take at this duration; surface it so the
-        // client can show a countdown and the auto-stop isn't a surprise.
         maxDurationMs: voiceConfig.maxSessionMs,
       })
     },

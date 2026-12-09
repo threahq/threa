@@ -63,7 +63,6 @@ describe("org workspace ensure endpoint", () => {
     return result.rows
   }
 
-  /** Resolves once `count` backends are blocked on a lock while running a statement like `pattern`. */
   async function untilBlocked(count: number, pattern: string) {
     for (const deadline = Date.now() + 10_000; Date.now() < deadline; await Bun.sleep(20)) {
       const { rows } = await pool.query<{ blocked: number }>(
@@ -95,8 +94,6 @@ describe("org workspace ensure endpoint", () => {
     const cy = { name: "Cy", email: `cy-${run}@acme.example`, externalIdentity: identity("U_CY") }
     const dee = { name: "Dee", email: null, externalIdentity: identity("U_DEE") }
 
-    // A new workspace's PK insert alone would serialize the race; an existing one leaves it to the row lock.
-    // Holding that lock until both ensures wait on it makes them overlap.
     await ensure(request([ada]))
     const blocker = await pool.connect()
     let responses

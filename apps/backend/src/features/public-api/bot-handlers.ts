@@ -81,12 +81,10 @@ interface BotHandlerDeps {
   pool: Pool
 }
 
-/** Resolve the workspace-scoped user id from the request context. */
 export function resolveWorkspaceUserActorId(req: Request): string | null {
   return req.user?.id ?? req.userApiKey?.userId ?? null
 }
 
-/** Like resolveWorkspaceUserActorId but also considers bot API key identity. */
 function resolveGrantActorId(req: Request): string | null {
   return resolveWorkspaceUserActorId(req) ?? req.botApiKey?.botId ?? null
 }
@@ -99,7 +97,6 @@ export function createBotHandlers({
   pool,
 }: BotHandlerDeps) {
   return {
-    /** POST /api/workspaces/:workspaceId/bots */
     async create(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
 
@@ -113,8 +110,6 @@ export function createBotHandlers({
         slug: slugInput,
       } = validateRequest(createBotSchema, req.body)
 
-      // Gate depends on the `type` field in the request body, which isn't
-      // known at route registration time, so the check lives in the handler.
       if (type === BotTypes.PERSONAL) {
         if (!sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL)) {
           throw new HttpError("Insufficient permissions to create personal bots", {
@@ -129,8 +124,6 @@ export function createBotHandlers({
         })
       }
 
-      // Server-derived from the authenticated actor, never the request body, so
-      // callers can't spoof ownership.
       const actorId = resolveWorkspaceUserActorId(req)
       if (type === BotTypes.PERSONAL && !actorId) {
         throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHORIZED" })
@@ -179,7 +172,6 @@ export function createBotHandlers({
       res.status(201).json({ data: serializeBot(bot) })
     },
 
-    /** PATCH /api/workspaces/:workspaceId/bots/:botId */
     async update(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -233,24 +225,12 @@ export function createBotHandlers({
       res.json({ data: serializeBot(bot) })
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/bots
-     *
-     * Lists shared (workspace-wide) bots only. Personal bots are private to
-     * their owner and listed via `/api/v1/workspaces/:wid/me/bots`.
-     */
     async list(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const bots = await BotRepository.listByWorkspace(pool, workspaceId, { type: BotTypes.SHARED })
       res.json({ data: bots.map(serializeBot) })
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/bots/:botId
-     *
-     * Visibility rules mirror `list()`: shared bots are visible to any
-     * workspace member; personal bots are visible only to their owner.
-     */
     async get(req: Request, res: Response) {
       const { botId: id } = req.params
       const bot = await BotRepository.findById(pool, req.workspaceId!, id)
@@ -263,12 +243,6 @@ export function createBotHandlers({
       res.json({ data: serializeBot(bot) })
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/bots/:botId/profile
-     *
-     * Streams are the bot's grants filtered to those the viewer can read, so
-     * the card never reveals a private stream's existence.
-     */
     async profile(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -293,7 +267,6 @@ export function createBotHandlers({
       res.json({ data: profile })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/archive */
     async archive(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -318,7 +291,6 @@ export function createBotHandlers({
       res.json({ data: serializeBot(bot) })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/restore */
     async restore(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -351,7 +323,6 @@ export function createBotHandlers({
       res.json({ data: serializeBot(bot) })
     },
 
-    /** GET /api/workspaces/:workspaceId/bots/:botId/keys */
     async listKeys(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -359,7 +330,6 @@ export function createBotHandlers({
       res.json({ data: keys.map(serializeBotKey) })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/keys */
     async createKey(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -382,7 +352,6 @@ export function createBotHandlers({
       res.status(201).json({ key: serializeBotKey(row), value })
     },
 
-    /** PATCH /api/workspaces/:workspaceId/bots/:botId/keys/:keyId */
     async updateKey(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id, keyId } = req.params
@@ -407,7 +376,6 @@ export function createBotHandlers({
       res.json({ data: serializeBotKey(row!) })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/keys/:keyId/revoke */
     async revokeKey(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id, keyId } = req.params
@@ -415,7 +383,6 @@ export function createBotHandlers({
       res.status(204).send()
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/avatar */
     async uploadAvatar(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -428,7 +395,6 @@ export function createBotHandlers({
         throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
       }
 
-      // Process synchronously — bot avatar uploads are infrequent
       const rawS3Key = await avatarService.uploadRawForBot({
         buffer: req.file.buffer,
         workspaceId,
@@ -443,8 +409,6 @@ export function createBotHandlers({
 
       const oldAvatarUrl = req.bot!.avatarUrl
 
-      // On transaction failure (e.g. concurrent archive), clean up the orphaned
-      // processed images.
       let updated
       try {
         updated = await withTransaction(pool, async (client) => {
@@ -465,7 +429,6 @@ export function createBotHandlers({
         throw error
       }
 
-      // Clean up old S3 files after transaction succeeds
       if (oldAvatarUrl) {
         avatarService.deleteAvatarFiles(oldAvatarUrl)
       }
@@ -473,7 +436,6 @@ export function createBotHandlers({
       res.json({ data: serializeBot(updated) })
     },
 
-    /** DELETE /api/workspaces/:workspaceId/bots/:botId/avatar */
     async removeAvatar(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -502,13 +464,11 @@ export function createBotHandlers({
         return result
       })
 
-      // Clean up old S3 files after transaction succeeds
       avatarService.deleteAvatarFiles(oldAvatarUrl)
 
       res.json({ data: serializeBot(updated) })
     },
 
-    /** GET /api/workspaces/:workspaceId/bots/:botId/avatar/:file */
     async serveAvatarFile(req: Request, res: Response) {
       const { workspaceId, botId: id, file } = req.params
       if (!workspaceId || !id || !file) {
@@ -535,7 +495,6 @@ export function createBotHandlers({
       }
     },
 
-    /** GET /api/workspaces/:workspaceId/bots/:botId/streams */
     async listStreamGrants(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id } = req.params
@@ -543,13 +502,6 @@ export function createBotHandlers({
       res.json({ data: grants })
     },
 
-    /**
-     * POST /api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant
-     *
-     * Authorization is enforced by the requireBotManagement middleware (sets
-     * req.bot). Personal-bot owners additionally must be members of the target
-     * stream — checked inside the transaction below.
-     */
     async grantStreamAccess(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id, streamId } = req.params
@@ -567,7 +519,6 @@ export function createBotHandlers({
       res.status(204).send()
     },
 
-    /** DELETE /api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant */
     async revokeStreamAccess(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { botId: id, streamId } = req.params
@@ -576,7 +527,6 @@ export function createBotHandlers({
       res.status(204).send()
     },
 
-    /** GET /api/workspaces/:workspaceId/streams/:streamId/bots — list bot IDs with access to a stream */
     async listStreamBots(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { streamId } = req.params

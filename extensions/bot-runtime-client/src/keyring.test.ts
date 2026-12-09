@@ -221,8 +221,6 @@ describe("E2eKeyring", () => {
 
     keyring.dropStream("stream_a")
 
-    // Only the revoked stream's key goes, and it goes from the store too — a
-    // record left on disk would come back on the next start and be advertised.
     expect(keyring.presenceFields()).toEqual({
       e2eKeys: [{ keyId: "bik_2", publicKey: "pub", streamId: "stream_b" }],
     })

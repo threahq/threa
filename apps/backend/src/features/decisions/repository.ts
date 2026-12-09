@@ -31,7 +31,6 @@ interface DecisionRequestRow {
   updated_at: Date
 }
 
-/** In-process shape: dates stay `Date` here and serialize at the boundary. */
 export interface DecisionRequestRecord {
   id: string
   workspaceId: string
@@ -64,7 +63,6 @@ export interface InsertDecisionRequestParams {
   title: string
   bodyMarkdown: string | null
   options: DecisionOption[]
-  /** Sealed card: the question itself, opaque here (INV-E7). Both or neither. */
   ciphertext: string | null
   envelope: EnclaveStreamEnvelope | null
   allowNote: boolean
@@ -102,7 +100,6 @@ function mapRow(row: DecisionRequestRow): DecisionRequestRecord {
   }
 }
 
-/** Wire shape (`@threahq/types`): ISO dates, absent rather than null. */
 export function serializeDecisionRequest(record: DecisionRequestRecord): DecisionRequest {
   return {
     id: record.id,
@@ -146,7 +143,6 @@ export const DecisionRequestRepository = {
     return mapRow(result.rows[0])
   },
 
-  /** Read one decision, workspace-scoped (INV-8). */
   async findById(db: Querier, workspaceId: string, id: string): Promise<DecisionRequestRecord | null> {
     const result = await db.query<DecisionRequestRow>(sql`
       SELECT ${sql.raw(COLUMNS)} FROM decision_requests
@@ -155,11 +151,6 @@ export const DecisionRequestRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `open → resolved` on the version the resolver saw (INV-66). Two people
-   * answering the same card race here: the loser gets `null` and reads back the
-   * answer that landed.
-   */
   async resolve(
     db: Querier,
     params: { workspaceId: string; id: string; expectedVersion: number; resolution: DecisionResolution }
@@ -179,11 +170,6 @@ export const DecisionRequestRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `open → cancelled`. `expectedVersion` is optional: the requesting bot
-   * withdrawing its own question has no version in hand, and `status = 'open'`
-   * already makes the write single-shot.
-   */
   async cancel(
     db: Querier,
     params: { workspaceId: string; id: string; expectedVersion?: number }
@@ -203,7 +189,6 @@ export const DecisionRequestRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Set-based expiry of every lapsed open decision (INV-56), returning what moved. */
   async expireDue(db: Querier, now: Date): Promise<DecisionRequestRecord[]> {
     const result = await db.query<DecisionRequestRow>(sql`
       -- threa:cross-workspace decision_requests -- the expiry sweep covers every workspace

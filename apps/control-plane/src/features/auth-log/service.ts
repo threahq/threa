@@ -12,22 +12,12 @@ interface Dependencies {
   pool: Pool
 }
 
-/** Client-supplied context for own-handler auth failure rows. */
 export interface AuthLogRequestContext {
   email: string | null
   ip: string | null
   userAgent: string | null
 }
 
-/**
- * Owns writes to `auth_log`. The poller feeds {@link ingestEvent} the WorkOS
- * events it can see; the CP auth handlers feed the two failure recorders the
- * rows WorkOS structurally cannot (AuthKit hosts the login UI, so exchange /
- * verify failures never reach WorkOS as events).
- *
- * Own-handler recorders are best-effort: they never throw, so an audit-insert
- * failure can't mask the real 401 the handler is about to return.
- */
 export class AuthLogService {
   private readonly pool: Pool
 
@@ -35,7 +25,6 @@ export class AuthLogService {
     this.pool = pool
   }
 
-  /** Ingest one WorkOS event. Idempotent on `workos_event_id`. */
   async ingestEvent(event: WorkosEvent): Promise<void> {
     await AuthLogRepository.insert(this.pool, mapWorkosEventToAuthLogRow(event))
   }
@@ -44,12 +33,6 @@ export class AuthLogService {
     await this.recordOwnFailure(AUTH_LOG_CP_CALLBACK_FAILED, ctx)
   }
 
-  /**
-   * One row per backoffice request — platform-admin access to customer data
-   * (workspace lists, member emails, invitations) must be forensically
-   * answerable, and WorkOS events only cover identity lifecycle, not what an
-   * admin actually read or changed. Best-effort: never throws.
-   */
   async recordBackofficeRequest(params: {
     workosUserId: string | null
     email: string | null

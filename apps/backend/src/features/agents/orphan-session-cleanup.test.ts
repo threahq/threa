@@ -42,10 +42,8 @@ describe("failSessionWithLifecycle", () => {
     const won = await failSessionWithLifecycle(pool, io, ORPHAN, ERROR)
 
     expect(won).toBe(true)
-    // Conditional transition: never clobbers a session that already left RUNNING.
     expect(update.mock.calls[0]!.slice(1, 4)).toEqual(["ws_1", "session_1", AgentSessionStatuses.FAILED])
     expect(update.mock.calls[0]![4]).toMatchObject({ error: ERROR, onlyIfStatus: AgentSessionStatuses.RUNNING })
-    // The lifecycle event is what unblocks the inline indicator + keeps refresh consistent.
     expect(insertEvent.mock.calls[0]![1]).toMatchObject({
       streamId: "stream_1",
       eventType: "agent_session:failed",
@@ -59,7 +57,7 @@ describe("failSessionWithLifecycle", () => {
     const tx = {} as never
     spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
       fn(tx)) as never)
-    spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(null) // transition not won
+    spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(null)
     const insertEvent = spyOn(StreamEventRepository, "insert")
     const insertOutbox = spyOn(OutboxRepository, "insert")
     const { io, emit } = fakeIo()

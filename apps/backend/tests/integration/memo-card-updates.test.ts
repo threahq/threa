@@ -1,13 +1,3 @@
-/**
- * `memo:updated` — the only thing allowed to change a rendered memo card.
- *
- * The card no longer fetches, so this event is how a retitle reaches a reader
- * who already has the message on screen. It is stream-scoped and gated per
- * citing room by the same predicate the write path uses, which is what stops it
- * becoming a workspace-wide broadcast of a memo's title. (`memo:created` is
- * scoped the same way, per `memo-created-routing.test.ts`.)
- */
-
 import { MemoExplorerService, MemoRepository, StubReranker, unpinnedResidency } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -100,7 +90,6 @@ describe("memo:updated", () => {
       }
     })
 
-    // A memo sourced in a PUBLIC channel, so every room may see its summary.
     memo = memoId()
     const sourceMsg = messageId()
     await withTransaction(pool, async (client) => {
@@ -168,8 +157,6 @@ describe("memo:updated", () => {
   })
 
   test("skips a citing stream whose room may not see the memo", async () => {
-    // A second memo, this one sourced in a PRIVATE channel, cited from a public
-    // one. The citation exists; the public room may not be told what it says.
     const privateMemo = memoId()
     const sourceMsg = messageId()
     await withTransaction(pool, async (client) => {
@@ -245,8 +232,6 @@ describe("memo:updated", () => {
     ])
   })
 
-  // The card version is what lets the client order a raced edit payload
-  // against a memo:updated patch absolutely — ms updatedAt can tie.
   test("every card-field update bumps the card version monotonically", async () => {
     await explorer.update(
       testWorkspaceId,
@@ -263,9 +248,6 @@ describe("memo:updated", () => {
       `SELECT payload FROM outbox WHERE event_type = 'memo:updated' AND payload->>'memoId' = $1 ORDER BY id ASC`,
       [memo]
     )
-    // Two updates so far (test 1's retitle, this one); each fans out to two
-    // citing streams with the SAME version — monotone across updates, equal
-    // within one.
     const versions = result.rows.map((r) => r.payload.summary.version)
     expect([...versions].sort((a, b) => a - b)).toEqual(versions)
     expect(versions.at(-1)).toBeGreaterThan(versions[0])

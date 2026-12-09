@@ -174,23 +174,14 @@ function handleQuoteReplyClick(
 }
 
 export interface QuoteReplyAttrs {
-  /** The ID of the quoted message */
   messageId: string
-  /** The stream containing the quoted message */
   streamId: string
-  /** Display name of the quoted message author (denormalized) */
   authorName: string
-  /** The ID of the quoted message author */
   authorId: string
-  /** The actor type of the quoted message author */
   actorType: string
-  /** The quoted text snippet */
   snippet: string
-  /** Source message revision this quote is pinned to; null = unpinned */
   version: number | null
-  /** Span inside the pinned version; null = the whole message */
   range: ContentRange | null
-  /** Server-set: the author couldn't read the source, so only the ids remain */
   private: boolean
 }
 

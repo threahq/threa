@@ -5,7 +5,6 @@ import { applyServerUpdate } from "./block-rescue"
 import { docLockName, type DocLocalCopies } from "./doc-local-copy"
 import type { DocsApi } from "./doc-sync"
 
-/** Thrown while a tab holds the doc open: delivering beside it could rescue the same edits twice, so the row waits until no tab does. */
 export class DocOpenElsewhereError extends Error {
   constructor() {
     super("The doc is open in a tab, which sends its edits")
@@ -20,7 +19,6 @@ function withDocLock<T>(workspaceId: string, docId: string, fn: () => Promise<T>
   }) as Promise<T>
 }
 
-/** Every row of the doc's log after `after`, in seq order, a page at a time. */
 export async function* rowsAfter(
   api: DocsApi,
   workspaceId: string,
@@ -36,11 +34,6 @@ export async function* rowsAfter(
   }
 }
 
-/**
- * Sends a queued doc edit the way an open doc would: from the doc's local copy, caught
- * up row by row, so a move or rewrite since the copy was saved cannot drop it. Without
- * a copy there is no base to rescue against, and the bytes go as they are.
- */
 export function deliverQueuedDocUpdate(params: {
   workspaceId: string
   docId: string
@@ -66,11 +59,8 @@ export function deliverQueuedDocUpdate(params: {
         seq = row.seq
       }
       const edits = Y.encodeStateAsUpdate(local, Y.encodeStateVector(server))
-      // Saved before the POST: a retry after a lost response starts from here, not from the copy's old base, which
-      // would see the edit's own row as a change to rescue against and add it twice.
       await localCopies.write(workspaceId, docId, { state: Y.encodeStateAsUpdate(server), seq, unsent: edits })
       const result = await api.postUpdate(workspaceId, docId, bytesToBase64(edits))
-      // Any other answer leaves the edits unplaced in the server's log; kept as unsent, the next open re-sends them as a no-op.
       if (result.applied && result.seq === seq + 1) {
         Y.applyUpdate(server, edits)
         await localCopies.write(workspaceId, docId, {

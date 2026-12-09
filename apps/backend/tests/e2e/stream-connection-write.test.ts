@@ -41,7 +41,6 @@ describe("Stream connection partner writes", () => {
     await pool.end()
   })
 
-  /** A host channel shared with a partner workspace and copied there, with one host message `root` in it. */
   async function setup(options: { partnerVisibility?: Visibility } = {}) {
     n++
     const hostClient = new TestClient()
@@ -106,7 +105,6 @@ describe("Stream connection partner writes", () => {
     return value
   }
 
-  /** The message as a reader in the workspace sees it, null where the workspace has no row. */
   async function view(wsId: string, id: string) {
     const message = (await MessageRepository.findByIds(pool, wsId, [id])).get(id)
     if (!message) return null

@@ -72,9 +72,6 @@ describe("envelope round-trip", () => {
       aad,
     })
 
-    // Mutate the AAD stored in the envelope (simulating an attacker repointing
-    // it at a different message). HPKE verifies AAD against what the sender
-    // bound in, so this must fail.
     const tampered = {
       ...envelope,
       aad: btoa("stream_evil|msg_evil|usr_evil"),

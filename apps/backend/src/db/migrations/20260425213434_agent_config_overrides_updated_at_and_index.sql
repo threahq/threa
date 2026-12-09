@@ -1,6 +1,3 @@
--- Follow-up for `agent_config_overrides`:
--- - Drop a redundant partial index (the table already has UNIQUE (workspace_id, agent_id))
--- - Keep `updated_at` fresh on UPDATE (mirrors other tables that maintain this column in-app)
 
 DROP INDEX IF EXISTS idx_agent_config_overrides_workspace_active;
 

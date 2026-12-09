@@ -1,11 +1,3 @@
-/**
- * E2E tests for sandbox tokens on the public API: code in an agent's sandbox
- * reads the streams its turn captured, uploads output bound to the agent's
- * stream, streams attachment bytes, and is refused everything else.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-sandbox.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { SandboxSessionTokenService, StreamSandboxRepository } from "../../src/features/sandboxes"
@@ -45,7 +37,6 @@ describe("Public API v1 — sandbox tokens", () => {
   let token: string
   let tokenId: string
 
-  /** A token for a command in `agentStreamId`'s sandbox, which must exist for its reads to be served. */
   async function mint(agentStreamId = capturedId, capturedStreamIds = [capturedId]) {
     await StreamSandboxRepository.insertIfAbsent(pool, {
       workspaceId,
@@ -77,8 +68,6 @@ describe("Public API v1 — sandbox tokens", () => {
     const user = await loginAs(client, `sandbox-${testRunId}@test.com`, `Sandbox User ${testRunId}`)
     const workspace = await createWorkspace(client, `Sandbox WS ${testRunId}`)
     workspaceId = workspace.id
-    // No control-plane in the e2e harness: seed the invoker's permissions
-    // mirror, without which the sandbox token 401s OWNER_INACTIVE.
     await pool.query(
       `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
        VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,

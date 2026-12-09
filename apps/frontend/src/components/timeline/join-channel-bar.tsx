@@ -9,7 +9,6 @@ interface JoinChannelBarProps {
   workspaceId: string
   streamId: string
   streamName: string
-  /** A public top-level doc is joined like a channel, to edit it. */
   streamType?: typeof StreamTypes.CHANNEL | typeof StreamTypes.DOC
   onJoined: (membership: StreamMember) => void
   onHeightChange?: (px: number, opts: { initial: boolean }) => void
@@ -27,11 +26,6 @@ export function JoinChannelBar({
   const noun = getStreamTypeLabel(streamType)
   const [isJoining, setIsJoining] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The join bar stands in for the composer for non-members, so it must own
-  // `--composer-height` while it's mounted: the timeline scroller docks above
-  // that variable, and the composer that would otherwise set it is not rendered
-  // for non-members. Without this the scroller keeps the stale height a prior
-  // composer left behind and the bar can float over messages.
   const composerHeightRef = useComposerHeightPublish({ onHeightChange })
 
   const handleJoin = async () => {

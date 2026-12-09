@@ -7,13 +7,6 @@ import { useSettingsLinkHistory, type SettingsLinkHistory } from "@/components/s
 const SETTINGS_LINK_CLASS =
   "relative rounded-sm font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:after:hidden [@media(pointer:coarse)]:after:block"
 
-/**
- * An inline link to another setting in the settings window: one of yours or
- * the workspace's by id (the page comes from the registry), or a stream page
- * by url. On phones and touch screens its hit area grows to 44px tall
- * without moving the text around it. It moves within the window as every
- * in-window link does; `leavesWindow` for a link to somewhere else.
- */
 export function SettingsLink(
   props: { children: ReactNode; leavesWindow?: boolean } & ({ setting: SettingId } | { to: string })
 ) {

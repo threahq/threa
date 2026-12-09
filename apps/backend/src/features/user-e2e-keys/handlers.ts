@@ -3,12 +3,6 @@ import type { Request, Response } from "express"
 import { HttpError } from "../../lib/errors"
 import type { UserE2eKeysService } from "./service"
 
-// All binary fields travel as base64 on the wire — the server stores opaque
-// bytes (BYTEA) and never inspects them. Keep an explicit ceiling so a
-// pathological client can't blow up the row size: 32-byte X25519 pubkey,
-// ~80-byte AES-GCM wrapped 32-byte private key, 16-byte salt. 4 KiB of base64
-// is ~3 KiB raw — far more than any legitimate field needs and small enough
-// that a malicious payload is bounded.
 const BASE64_MAX = 4096
 const base64String = z.base64().min(1).max(BASE64_MAX)
 
@@ -55,7 +49,6 @@ function serializeKey(key: {
 
 export function createUserE2eKeysHandlers({ userE2eKeysService }: Dependencies) {
   return {
-    /** Returns the active key for the calling user, or 404 if not set up. */
     async get(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -68,11 +61,6 @@ export function createUserE2eKeysHandlers({ userE2eKeysService }: Dependencies) 
       res.json({ key: serializeKey(key) })
     },
 
-    /**
-     * Set or rotate the user's active key. Body holds only ciphertext +
-     * public key — the server never sees the passphrase or unwrapped private
-     * material.
-     */
     async set(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -100,11 +88,6 @@ export function createUserE2eKeysHandlers({ userE2eKeysService }: Dependencies) 
       })
     },
 
-    /**
-     * Revoke the active key. This is destructive — any existing E2E content
-     * encrypted to this key becomes permanently unreadable on this account.
-     * The frontend gates this behind an explicit confirmation.
-     */
     async revoke(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!

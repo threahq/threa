@@ -12,12 +12,10 @@ const IMPORT_CHUNK_ROWS = 500
 
 type Ask = (request: MirrorRequest) => Promise<Extract<MirrorReply, { ok: true }>>
 
-/** The installed database as it stands, without upgrading it; `null` when there is none. */
 export function openInstalled(name: string): Promise<IDBDatabase | null> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name)
     let absent = false
-    // Aborting the upgrade that would create it leaves no database behind.
     request.onupgradeneeded = () => {
       absent = true
       request.transaction?.abort()
@@ -39,13 +37,6 @@ function encodeRows(store: string, keys: readonly IDBValidKey[], values: readonl
   }
 }
 
-/**
- * Copies every row IndexedDB holds of `stores` into SQLite, replacing what
- * SQLite held of them, then runs `record`, after which SQLite is the primary
- * copy. The copied stores, and the bookkeeping older builds kept beside them,
- * are cleared from IndexedDB after that, in the background: nothing reads them
- * again. Progress drives the upgrade lock the app waits behind.
- */
 export async function importIndexedDb(
   name: string,
   stores: readonly string[],
@@ -73,7 +64,6 @@ export async function importIndexedDb(
         await yieldToEventLoop()
       }
     }
-    // Commits are not flushed one by one, and IndexedDB is cleared once SQLite is the primary copy.
     await ask({ type: "checkpoint" })
     await record()
     getPerfCapture().mark("sqlite.import", performance.now() - startedAt)
@@ -87,7 +77,6 @@ export async function importIndexedDb(
 }
 
 async function clearImported(idb: IDBDatabase): Promise<void> {
-  // An upgrade by this tab's own open, or another tab's, must not wait for the clear.
   idb.onversionchange = () => idb.close()
   try {
     const cleared = [...idb.objectStoreNames].filter(

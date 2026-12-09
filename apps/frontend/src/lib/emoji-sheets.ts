@@ -17,12 +17,10 @@ emojiSheets.forEach(({ stems, columns }, sheet) => {
   })
 })
 
-/** Where a standard emoji's art sits in the sheets, or null when it has none and is drawn as its character. */
 export function emojiTile(glyph: string): EmojiTile | null {
   return tiles.get(emojiArtStem(glyph)) ?? null
 }
 
-/** The class that draws from the tile's sheet (`index.css`). */
 export function emojiSheetClass(tile: EmojiTile): string {
   return `emoji-sheet-${tile.sheet}`
 }
@@ -30,7 +28,6 @@ export function emojiSheetClass(tile: EmojiTile): string {
 let status: EmojiSheetStatus = "loading"
 let loading: Promise<void> | null = null
 const listeners = new Set<() => void>()
-// A sheet whose image is dropped may be discarded by the browser and decoded again on the next paint.
 const decodedSheets: HTMLImageElement[] = []
 
 function setStatus(next: EmojiSheetStatus): void {
@@ -64,12 +61,6 @@ async function decodeSheet(url: string): Promise<void> {
   }
 }
 
-/**
- * One rule per sheet, and one element that always matches it. A browser keeps its loaded images apart for pages a
- * service worker controls, so an emoji first drawn after a worker takes the page over would fetch and decode its
- * sheet again, blank until it had. The rule owns the image it loaded at start, and the element keeps that image in
- * use, so every later emoji draws from it.
- */
 function installSheetStyles(): void {
   const cell = EMOJI_SHEET_CELL / EMOJI_SHEET_TILE
   const gutter = (EMOJI_SHEET_CELL - EMOJI_SHEET_TILE) / 2 / EMOJI_SHEET_TILE
@@ -92,14 +83,8 @@ function installSheetStyles(): void {
   })
 }
 
-// The workspace waits for the sheets, so a download that stalls must not hold it for good.
 const SHEET_DEADLINE_MS = 30_000
 
-/**
- * Decodes every sheet before anything draws from it: an image that has only loaded still paints text without its
- * emoji for a while in Firefox. Settles once per session, so emoji never switch between art and characters: a sheet
- * that arrives after the deadline is kept for the next visit, not drawn in this one.
- */
 export function loadEmojiSheets(): Promise<void> {
   if (loading) return loading
   installSheetStyles()
@@ -113,7 +98,6 @@ export function loadEmojiSheets(): Promise<void> {
       reject(new Error("emoji sheet deadline"))
     }
   })
-  // A tab in the background may not decode an image until it is shown, so only time spent visible counts.
   const countWhileVisible = () => {
     clearTimeout(deadline)
     if (document.visibilityState === "visible") deadline = setTimeout(expire, SHEET_DEADLINE_MS)
@@ -132,7 +116,6 @@ export function loadEmojiSheets(): Promise<void> {
   return loading
 }
 
-/** @internal Test-only: settle the sheets without loading them, or forget a load so it runs again. */
 export function setEmojiSheetStatusForTests(next: EmojiSheetStatus): void {
   loading = null
   decodedSheets.length = 0

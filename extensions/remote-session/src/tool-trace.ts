@@ -1,4 +1,3 @@
-// Wire format parsed by `apps/frontend/src/components/trace/trace-step.tsx`; duplicated because this package installs standalone.
 const TOOL_TRACE_FORMAT = "pi_tool_trace"
 const TOOL_TRACE_MAX_CHARS = 9_500
 const HEADLINE_MAX_CHARS = 500

@@ -1,8 +1,6 @@
-// Generic outbox infrastructure — re-exported from @threahq/backend-common
 export { OutboxDispatcher, type OutboxHandler } from "@threahq/backend-common"
 export { OutboxRetentionWorker } from "@threahq/backend-common"
 
-// Domain-specific outbox code
 export { BroadcastHandler } from "./broadcast-handler"
 export { resolveAudiences } from "./audiences"
 export {

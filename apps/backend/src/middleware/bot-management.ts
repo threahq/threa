@@ -15,20 +15,10 @@ declare global {
   }
 }
 
-/**
- * Prefers the local DB user (req.user.id) over the WorkOS user ID
- * (req.authUser.id) — bot.ownerUserId stores the local DB user ID.
- */
 function resolveActorId(req: Request): string | null {
   return req.user?.id ?? req.authUser?.id ?? req.userApiKey?.userId ?? null
 }
 
-/**
- * Personal bots: ownership only — the owner can always manage their bot
- * regardless of workspace permission configuration. Shared bots: bots:manage,
- * resolved in requireWorkspacePermission's order — session JWT, role fallback,
- * API key.
- */
 export function canManageBot(req: Request, bot: Bot): boolean {
   if (bot.type === BotTypes.PERSONAL) {
     const actorId = resolveActorId(req) ?? req.botApiKey?.botId ?? null

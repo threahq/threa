@@ -6,7 +6,6 @@ export const MemoSearchPluginKey = new PluginKey("memoSearch")
 
 export type MemoSearchOptions = InlineSearchOptions<Memo>
 
-/** `/memos <query>`: picks a memo from workspace memory and inserts an inline `memoEmbed` chip. */
 export const MemoSearchExtension = createInlineSearchExtension<Memo>({
   name: "memoSearch",
   trigger: "/memos",

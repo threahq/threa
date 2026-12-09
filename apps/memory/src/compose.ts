@@ -71,25 +71,19 @@ const PIPELINE_QUEUES = [
 
 export interface ComposeMemoryDeps {
   pool: Pool
-  /** Holds the outbox dispatcher's LISTEN connection, apart from `pool` so it cannot starve transactions. */
   listenPool: Pool
   ai: MemoryAIParts
   analyticsReporter?: AnalyticsReporter
-  /** Sign-in with `memory connect`; without it the device-grant routes answer 404. */
   connect?: ConnectConfig | null
-  /** The clock of the memo service's prompts and of device-grant expiry; tests move it forward instead of waiting. */
   now?: () => Date
-  /** Queries one personal key may make per minute; tests lower it. */
   queryRateLimitMax?: number
 }
 
 export interface ComposedMemory {
   app: Express
   keys: KeyService
-  /** Migrates, then starts the queue, crons, outbox dispatcher and retention, in that order. */
   start: () => Promise<void>
   stop: () => Promise<void>
-  /** Resolves once the outbox and the pipeline queues are at rest and no memo item is pending; throws otherwise. */
   drain: (options?: { timeoutMs?: number }) => Promise<void>
 }
 

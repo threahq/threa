@@ -29,7 +29,6 @@ describe("OutboxRepository", () => {
   })
 
   beforeEach(async () => {
-    // Clean up test data between tests
     await pool.query("DELETE FROM outbox_dead_letters")
     await pool.query("DELETE FROM outbox_listeners WHERE listener_id LIKE 'test_%'")
     await pool.query(
@@ -38,7 +37,6 @@ describe("OutboxRepository", () => {
   })
 
   describe("OutboxRepository.fetchAfterId", () => {
-    // Helper to create test event payload
     const testEventPayload = (streamId: string) => ({
       workspaceId: "ws_test",
       streamId,
@@ -56,17 +54,12 @@ describe("OutboxRepository", () => {
 
     test("should fetch events after cursor", async () => {
       await withTestTransaction(pool, async (client) => {
-        // Insert some test events
         await OutboxRepository.insert(client, "message:created", testEventPayload("stream_1"))
         const second = await OutboxRepository.insert(client, "message:created", testEventPayload("stream_2"))
         const third = await OutboxRepository.insert(client, "message:created", testEventPayload("stream_3"))
 
-        // Fetch events after the second one
         const events = await OutboxRepository.fetchAfterId(client, second.id)
 
-        // Assert presence/absence rather than length — the test runs under
-        // READ COMMITTED, so background workers on the test server can commit
-        // unrelated outbox rows in parallel and inflate the count.
         const ids = events.map((e) => e.id)
         expect(ids).toContain(third.id)
         expect(ids).not.toContain(second.id)
@@ -149,7 +142,6 @@ describe("OutboxRepository", () => {
 
     test("should delete only rows at or below watermark and older than cutoff", async () => {
       await withTestTransaction(pool, async (client) => {
-        // Delete all pre-existing events so ORDER BY id LIMIT picks our test events
         await client.query("DELETE FROM outbox")
 
         const first = await OutboxRepository.insert(client, "message:created", testEventPayload("stream_1"))

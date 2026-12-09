@@ -5,7 +5,6 @@ import { Reranker, sanitizeOrder } from "./reranker"
 
 describe("sanitizeOrder", () => {
   it("appends omitted indices in original order (recall protection)", () => {
-    // Model only ranked 2 of 4 candidates; the rest must survive at the tail.
     expect(sanitizeOrder([3, 1], 4)).toEqual([3, 1, 0, 2])
   })
 

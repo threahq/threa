@@ -16,7 +16,6 @@ const privateScratchpad: SelfKnowledge = {
   subagentModel: null,
 }
 
-/** The card's bullet list, which is the part that varies by tool and context. */
 function capabilities(card: string): string[] {
   return card
     .split("What you can do:\n")[1]!

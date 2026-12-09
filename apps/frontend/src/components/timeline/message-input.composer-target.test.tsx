@@ -38,9 +38,6 @@ import * as xhrTransport from "@/lib/uploads/xhr-upload"
 import { resetUploadManager } from "@/lib/uploads/upload-manager"
 import type { JSONContent } from "@threahq/types"
 
-// The real draft composer runs here (only `useAttachments` is stubbed), so this
-// file covers what a mocked composer cannot: which draft row the editor renders
-// and which draft row a keystroke lands in.
 const workspaceId = "ws_target"
 const streamId = "stream_host"
 const hostScope = "stream:stream_host"
@@ -138,8 +135,6 @@ beforeEach(async () => {
     data: undefined,
   } as unknown as ReturnType<typeof hooksModule.useStreamBootstrap>)
   spyOnExport(streamCommandsModule, "useStreamCommands").mockReturnValue((() => []) as never)
-  // `/aside` in the composer creates a stream through the stream service, which
-  // these tests deliberately mount without a ServicesProvider.
   spyOnExport(openAsideModule, "useOpenAside").mockReturnValue((async () => {}) as never)
   vi.spyOn(hooksModule, "useMentionStreamContext").mockReturnValue(
     undefined as unknown as ReturnType<typeof hooksModule.useMentionStreamContext>
@@ -201,8 +196,6 @@ beforeEach(async () => {
     children: ReactNode
     hidden?: boolean
   }) => (hidden ? null : <div>{children}</div>)) as unknown as typeof composerModule.FloatingComposerShell)
-  // Renders the composer's live content and offers a keystroke, so a test can
-  // read which draft is on screen and write into whichever draft is open.
   vi.spyOn(composerModule, "MessageComposer").mockImplementation((({
     content,
     onContentChange,
@@ -284,9 +277,6 @@ function mount(initialEntries: string[] = ["/"], mountStreamId: string = streamI
   return render(strict ? <StrictMode>{tree}</StrictMode> : tree)
 }
 
-/** The same tree with a different stream — `MessageInput` is NOT remounted per
- *  stream in the app (same route, param-only change), so a navigation is a
- *  rerender and any ref that outlives it is shared across streams. */
 function rerenderAtStream(view: ReturnType<typeof mount>, nextStreamId: string) {
   view.rerender(
     <QueryClientProvider client={queryClient}>
@@ -310,7 +300,6 @@ async function seedDrafts() {
   })
 }
 
-/** Let pending liveQuery emissions, effects and microtasks land. */
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -324,7 +313,6 @@ function SearchParamsProbe() {
 
 async function bodyOf(scope: string): Promise<string> {
   const rows = await db.drafts.where("scope").equals(scope).toArray()
-  // Sorted: rows come back in draft-id order, and two ids minted in the same millisecond order at random.
   return rows
     .map((row) => docText(row.contentJson))
     .sort()
@@ -567,7 +555,6 @@ describe("the timeline composer's durable target", () => {
     await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("board body"))
     first.unmount()
 
-    // Same durable state, brand new component tree — the arm is not session state.
     resetDraftStoreCache()
     await act(async () => {
       await seedDraftCacheFromIdb(workspaceId)
@@ -597,24 +584,18 @@ describe("the timeline composer's durable target", () => {
 
     mount()
 
-    // Positive sync point first: the stored row exists and the component has had
-    // its liveQuery emission flushed. Without this the assertions below would run
-    // before the target was ever observed and would pass with the carve-out gone.
     await waitFor(async () => expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined())
     await settle()
 
     expect(screen.getByTestId("editor-body")).not.toHaveTextContent("board body")
     expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument()
     expect(await bodyOf(boardScope)).toBe("board body")
-    // The target survives — the carve-out declines to apply it, it does not
-    // delete it, so unlocking or leaving the encrypted stream restores the arm.
     expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
   })
 
   it("does not route a restored arm — a page load must not open the panel or focus", async () => {
     await seedDrafts()
     await setComposerTarget(workspaceId, hostScope, boardScope)
-    // Someone continued the conversation in a thread overnight.
     lastActiveStreamId = "stream_thread"
 
     mount()
@@ -622,14 +603,11 @@ describe("the timeline composer's durable target", () => {
     await waitFor(() => expect(screen.getByTestId("conversation-reply-strip")).toBeInTheDocument())
     await settle()
     expect(openPanelSpy).not.toHaveBeenCalled()
-    // Still armed and still editing the board draft — the strip is the whole
-    // effect of a restored arm.
     expect(screen.getByTestId("editor-body")).toHaveTextContent("board body")
     expect(await db.composerTarget.get([workspaceId, hostScope])).toBeDefined()
   })
 
   it("disarms and restores when a ?stash= deep link names one of this stream's own rows", async () => {
-    // A stashed row at the host's own scope: written, then detached.
     await upsertLoadedDraft(workspaceId, hostScope, { contentJson: makeDoc("stashed stream body"), attachments: [] })
     const stashedId = await stashLoadedDraft(workspaceId, hostScope)
     await upsertLoadedDraft(workspaceId, boardScope, { contentJson: makeDoc("board body"), attachments: [] })
@@ -641,11 +619,9 @@ describe("the timeline composer's durable target", () => {
     mount([`/?stash=${stashedId}`])
 
     await waitFor(() => expect(screen.getByTestId("editor-body")).toHaveTextContent("stashed stream body"))
-    // The deep link is an explicit "work on this one": the arm yields to it.
     expect(await db.composerTarget.get([workspaceId, hostScope])).toBeUndefined()
     expect(screen.queryByTestId("conversation-reply-strip")).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId("search-params")).toHaveTextContent(""))
-    // The board draft stays where it was written (the × semantics).
     expect(await bodyOf(boardScope)).toBe("board body")
   })
 
@@ -715,8 +691,6 @@ describe("a file picked while the previous message is sending", () => {
   beforeEach(async () => {
     resetUploadManager()
     await db.uploadJobs.clear()
-    // The real attachment hook, over a reservation that answers at once and
-    // bytes that never finish (send binds reserved ids while they stream).
     vi.mocked(useAttachmentsModule.useAttachments).mockRestore()
     vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => reservation(input))
     vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
@@ -759,21 +733,16 @@ describe("a file picked while the previous message is sending", () => {
     try {
       mount()
       await settle()
-      // The first message, text only, is still sending...
       await userEvent.click(screen.getByRole("button", { name: "type" }))
       await userEvent.click(screen.getByRole("button", { name: "send" }))
-      // ...when a file is picked and goes out with the next message.
       await userEvent.upload(screen.getByLabelText("attach"), new File(["b"], "second.csv", { type: "text/csv" }))
       await waitFor(() => expect(chips()).toEqual(["second.csv"]))
       await userEvent.click(screen.getByRole("button", { name: "type" }))
       await userEvent.click(screen.getByRole("button", { name: "send" }))
       const secondSubmit = lastSubmit
       watchSentFile = true
-      // A sync sweep holds the rendered draft pointer while both sends land, as
-      // socket events for the sent messages do in a busy tab.
       beginApplyWindow()
       try {
-        // A third file is picked while both sends are in flight.
         await userEvent.upload(screen.getByLabelText("attach"), new File(["c"], "third.png", { type: "image/png" }))
         await act(async () => {
           finishFirstSend({})

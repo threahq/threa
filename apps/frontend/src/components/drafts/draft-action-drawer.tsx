@@ -4,12 +4,6 @@ import { ActionDrawerList } from "@/components/actions/action-drawer-list"
 import { groupVisibleActions } from "@/components/actions/action-model"
 import { type DraftAction, type DraftActionContext, getVisibleDraftActions } from "./draft-actions"
 
-/**
- * Long-press bottom sheet for a drafts-explorer row. The timeline's
- * `MessageActionDrawer` wraps the same `ActionDrawerList` rows in message
- * chrome (author preview, emoji bar, quote selection) — none of which a draft
- * has — so this sheet is that shared list under the row's own label.
- */
 export function DraftActionDrawer({
   open,
   onOpenChange,

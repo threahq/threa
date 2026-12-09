@@ -143,8 +143,6 @@ beforeEach(() => {
   resetWorkspaceTableRegistry()
   localStorage.clear()
   __resetCallPrefsForTests()
-  // Default resolves to the floating square now; pin the sidebar dock so the dock-
-  // specific cases below exercise their surface. The routing suite overrides per test.
   setDesktopCallSurface("sidebar")
   seedUsers()
   vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_self" } as ReturnType<typeof authModule.useUser>)
@@ -165,8 +163,6 @@ describe("CallDock — idle", () => {
   it("says where the call went after another device took it over, and offers it back", async () => {
     const manager = makeManager()
     renderDock(manager)
-    // The manager writes this after its teardown; the surface it was rendering is
-    // already gone, so this chip is the only thing left that explains why.
     act(() =>
       setDisplacedCall({
         callId: "call_1",
@@ -179,8 +175,6 @@ describe("CallDock — idle", () => {
 
     expect(screen.getByText(/moved to another device/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Rejoin here" }))
-    // Asks for takeover outright: this chip only exists because the other device
-    // holds the call, so a plain join would 409 and re-ask what the chip answered.
     expect(manager.startCall).toHaveBeenCalledWith(
       expect.objectContaining({ streamId: "stream_1", expectedCallId: "call_1", takeover: true })
     )
@@ -203,7 +197,6 @@ describe("CallDock — connected roster", () => {
     expect(tiles).toHaveLength(2)
     expect(screen.getByText("Ada (you)")).toBeInTheDocument()
     expect(screen.getByText("Grace")).toBeInTheDocument()
-    // Peer is muted + reconnecting.
     expect(screen.getByLabelText("Muted")).toBeInTheDocument()
     expect(screen.getByText(/Reconnecting/i)).toBeInTheDocument()
   })
@@ -226,9 +219,6 @@ describe("CallDock — connected roster", () => {
 
 describe("CallDock — pre-join permission taxonomy", () => {
   async function launchWithError(name: string, message = "") {
-    // The taxonomy is derived from startCall's own typed capture failure (single
-    // media acquisition in the manager), so the fake manager rejects startCall with
-    // a CallCaptureError wrapping the raw getUserMedia DOMException.
     const startCall = vi.fn(async () => {
       throw new CallCaptureError("capture_failed", Object.assign(new Error(message), { name }))
     })
@@ -257,7 +247,6 @@ describe("CallDock — pre-join permission taxonomy", () => {
   })
 
   it("offers to move the call here when another device holds it, and retries with takeover", async () => {
-    // The server's 409 for "this user already has a live endpoint elsewhere".
     const startCall = vi.fn(async () => {
       throw new ApiError(409, "CALL_ENDPOINT_ACTIVE", "An active endpoint already exists for this user")
     })
@@ -266,7 +255,6 @@ describe("CallDock — pre-join permission taxonomy", () => {
 
     await userEvent.click(screen.getByText("launch"))
     expect(await screen.findByText(/in this call on another device/i)).toBeInTheDocument()
-    // A choice, not a failure — no generic retry affordance.
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
 
     await userEvent.click(screen.getByRole("button", { name: "Join on this device" }))
@@ -279,10 +267,6 @@ describe("CallDock — pre-join permission taxonomy", () => {
   })
 
   it("should ignore a second launch while the first is still awaiting the server", async () => {
-    // phase stays "idle" until the REST start resolves, so only the provider's
-    // synchronous in-flight guard separates this from startCall's "already
-    // active" throw — which would paint a false join_error over a live join
-    // (StrictMode double effect on the ?call= path, or a double-tap).
     const { toast } = await import("sonner")
     const error = vi.spyOn(toast, "error").mockReturnValue("t" as never)
     const startCall = vi.fn(() => new Promise<void>(() => {}))
@@ -348,8 +332,6 @@ describe("CallDock — pre-join permission taxonomy", () => {
     const manager = makeManager()
     renderDock(manager)
     await userEvent.click(screen.getByText("launch"))
-    // The launch request is passed through untouched — a plain join carries no
-    // takeover, so the server's 409 (and the prompt) is what introduces it.
     expect(manager.startCall).toHaveBeenCalledWith({
       workspaceId: WORKSPACE_ID,
       streamId: "stream_1",
@@ -368,7 +350,6 @@ describe("CallDock — mobile drawer vs desktop dock", () => {
     const manager = makeManager()
     renderDock(manager)
     enterConnectedCall([participant({ userId: "usr_self", endpointId: "callep_self" })])
-    // Mobile now opens into the first open state (compact bar), not the min Tab.
     expect(screen.getByTestId("mobile-call-drawer")).toHaveAttribute("data-mode", "compact")
     await userEvent.click(screen.getByLabelText("Leave call"))
     expect(manager.leaveCall).toHaveBeenCalled()
@@ -402,8 +383,6 @@ describe("CallDock — lock-screen media session title", () => {
   }
 
   it("resolves a DM to the peer's name — the case a hand-rolled lookup gets wrong", () => {
-    // A DM the viewer can open is not necessarily in the streams cache, and its
-    // `displayName` is null on the wire; only the peer lookup gets this right.
     seedStreams([], [{ streamId: "stream_dm", userId: "usr_peer" }])
     const manager = makeManager()
     renderDock(manager)

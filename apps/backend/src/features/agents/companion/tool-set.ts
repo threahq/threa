@@ -77,91 +77,29 @@ export interface ToolSetConfig {
   webSearchEngines?: WebSearchEngine[]
   guideArticles?: readonly GuideArticle[]
   pageBrowser?: PageBrowser
-  /** Judges web tool output for text aimed at the agent. Absent on stub AI, where every output goes unjudged. */
   screenOutput?: ToolOutputScreen
-  /** Judges web_search results against the query. Absent on stub AI, where results go unjudged. */
   judgeSearch?: WebSearchJudge
-  /** Invocation time used to ground current/latest/recent web searches. */
   currentTime?: string
   timezone?: string
   runWorkspaceAgent?: (query: string, opts: RunWorkspaceAgentOptions) => Promise<WorkspaceAgentResult>
   runGeneralResearch?: (query: string, opts: RunGeneralResearchOptions) => Promise<GeneralResearchResult>
   workspace?: WorkspaceToolDeps
-  /**
-   * Reaction callbacks bound to the running persona. Present only on the live
-   * companion turn (not the general-researcher sub-agent), gating the
-   * `react_to_message` tool — the researcher reads/searches, it never reacts.
-   */
   reactions?: ReactionToolDeps
-  /**
-   * Follow-up scheduling callback bound to the running persona/session/stream.
-   * Present only on the live companion turn (not the researcher sub-agent),
-   * gating the `schedule_follow_up` tool — the researcher reads/searches, it
-   * never schedules durable work.
-   */
   followUps?: FollowUpToolDeps
-  /**
-   * Brief-maintenance callback bound to the running persona/stream, gating the
-   * `update_stream_brief` tool. Present only on the live companion turn (not the
-   * researcher sub-agent — it reads/searches, it never curates durable state).
-   */
   brief?: UpdateStreamBriefToolDeps
-  /**
-   * The brief's version as read at context time — seeds the tool's optimistic
-   * write so a concurrent human edit surfaces as a conflict rather than a silent
-   * clobber. Defaults to 0 (no brief yet → create).
-   */
   briefVersion?: number
-  /** Doc callbacks bound to the turn's host stream and invoking user, gating the doc tools. Live companion turn only. */
   docs?: DocToolDeps
-  /**
-   * Delegation callback bound to the running persona/session/stream and the
-   * invoking user, gating the `delegate_task` tool. Present only on the live
-   * companion turn — and only when the stream is not sealed and a human
-   * triggered the turn (the brief resolves against that user's access).
-   */
   delegation?: DelegateTaskToolDeps
-  /**
-   * Subagent delegation callback bound to the running persona/session/stream and
-   * the invoking user, gating the `start_subagent` tool. Absent — so the tool
-   * is never built — on sealed streams, on turns without a human trigger, and
-   * inside a subagent thread (that absence IS the no-nesting rule).
-   */
   subagentDelegation?: StartSubagentToolDeps
-  /**
-   * Run-closing callback bound to the subagent run this turn is executing,
-   * gating the `report_back` tool. Present ONLY inside a subagent thread.
-   */
   reportBack?: ReportBackToolDeps
-  /**
-   * Memo-save callback bound to the running persona/stream/session, gating the
-   * `save_memo` tool. Present only on the live companion turn (not the researcher
-   * sub-agent — it reads/searches, it never writes durable memory).
-   */
   saveMemo?: SaveMemoToolDeps
-  /**
-   * Settings-change callback bound to the INVOKING USER, gating the
-   * `update_user_settings` tool. Present only when the turn is a human-triggered
-   * one in that user's own scratchpad (or a thread rooted in one) and the stream
-   * is not sealed — settings are personal, so a channel or DM never offers this,
-   * and a turn with no human trigger has no user whose settings to change.
-   */
   settings?: UpdateUserSettingsToolDeps
-  /**
-   * The stream's sandbox, gating `run_command`. Absent when the backend has no
-   * sandbox runner and on sealed streams, whose plaintext must not reach it.
-   */
   sandbox?: RunCommandToolDeps
   github?: GitHubToolDeps
   linear?: LinearToolDeps
   supportsVision?: boolean
 }
 
-/**
- * Build the complete tool set for a companion agent session.
- * Each tool receives its dependencies at construction time.
- * Returns AgentTool[] — send_message is NOT included (the runtime handles it).
- */
 export function buildToolSet(config: ToolSetConfig): AgentTool[] {
   const {
     enabledTools,
@@ -216,12 +154,8 @@ export function buildToolSet(config: ToolSetConfig): AgentTool[] {
     : null
 
   const tools: Array<AgentTool | null> = [
-    // Workspace research (available when agent has trigger context)
     runWorkspaceAgent ? createWorkspaceResearchTool({ runWorkspaceAgent }) : null,
 
-    // General research — bounded multi-surface research (workspace + web +
-    // integrations). Like workspace_research it needs the trigger context that
-    // populates `runGeneralResearch`; additionally gated by persona enablement.
     runGeneralResearch && isToolEnabled(enabledTools, AgentToolNames.GENERAL_RESEARCH)
       ? createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
       : null,
@@ -253,9 +187,6 @@ export function buildToolSet(config: ToolSetConfig): AgentTool[] {
     workspace && isToolEnabled(enabledTools, AgentToolNames.SEARCH_ATTACHMENTS)
       ? createSearchAttachmentsTool(workspace)
       : null,
-    // One reader for every file type. Image bytes ride along only on a
-    // vision-capable model; text/PDF/Excel reads (and large-file paging) work
-    // regardless, so this is gated on workspace access, not vision.
     workspace && isToolEnabled(enabledTools, AgentToolNames.READ_ATTACHMENT)
       ? createReadAttachmentTool(workspace, { supportsVision: Boolean(supportsVision) })
       : null,
@@ -292,16 +223,12 @@ export function buildToolSet(config: ToolSetConfig): AgentTool[] {
     subagentDelegation && isToolEnabled(enabledTools, AgentToolNames.START_SUBAGENT)
       ? createStartSubagentTool(subagentDelegation)
       : null,
-    // Not gated on persona enablement: the run exists because the persona was
-    // delegated to, and a subagent with no way to close its own run would leave
-    // the card waiting forever.
     reportBack ? createReportBackTool(reportBack) : null,
     saveMemo && isToolEnabled(enabledTools, AgentToolNames.SAVE_MEMO) ? createSaveMemoTool(saveMemo) : null,
     settings && isToolEnabled(enabledTools, AgentToolNames.UPDATE_USER_SETTINGS)
       ? createUpdateUserSettingsTool(settings)
       : null,
 
-    // GitHub tools (workspace-scoped via installed GitHub App; read-only)
     github && isToolEnabled(enabledTools, AgentToolNames.GITHUB_REPOS) ? createGithubReposTool(github) : null,
     github && isToolEnabled(enabledTools, AgentToolNames.GITHUB_COMMITS) ? createGithubCommitsTool(github) : null,
     github && isToolEnabled(enabledTools, AgentToolNames.GITHUB_PULLS) ? createGithubPullsTool(github) : null,
@@ -310,7 +237,6 @@ export function buildToolSet(config: ToolSetConfig): AgentTool[] {
     github && isToolEnabled(enabledTools, AgentToolNames.GITHUB_RELEASES) ? createGithubReleasesTool(github) : null,
     github && isToolEnabled(enabledTools, AgentToolNames.GITHUB_ISSUES) ? createGithubIssuesTool(github) : null,
 
-    // Linear tools (workspace-scoped via installed Linear OAuth app; read-only)
     linear && isToolEnabled(enabledTools, AgentToolNames.LINEAR_LIST_ISSUES)
       ? createLinearListIssuesTool(linear)
       : null,

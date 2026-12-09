@@ -80,11 +80,6 @@ function parseParam<T extends string>(value: string | null, allowed: readonly T[
   return allowed.includes(value as T) ? (value as T) : fallback
 }
 
-/**
- * Route is `/w/:workspaceId/streams/:tab?`; bare `/streams` is the All tab.
- * `?archived=1`, `?sort=`, `?show=` and the Threads tab's `?in=` ride in the
- * query, so every view survives refresh and shared links (INV-59).
- */
 export function StreamsPage() {
   const { workspaceId, tab: tabParam } = useParams<{ workspaceId: string; tab?: string }>()
   const [searchParams] = useSearchParams()
@@ -378,7 +373,6 @@ function MostActiveCard({
   )
 }
 
-/** True once the element has scrolled into view; stays true so a row warms once. */
 function useSeen(ref: React.RefObject<HTMLElement | null>, enabled: boolean): boolean {
   const [seen, setSeen] = useState(false)
 
@@ -498,7 +492,6 @@ function DirectoryItem({
   )
 }
 
-/** Fourteen daily bars, oldest on the left; `activity[0]` is the last 24h. */
 function ActivitySparkline({ activity, className }: { activity: number[]; className?: string }) {
   const peak = Math.max(1, ...activity)
   const total = activity.reduce((sum, count) => sum + count, 0)

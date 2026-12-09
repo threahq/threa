@@ -102,7 +102,6 @@ function modifierHint(actionId: string): string {
   return isMac() ? "Hold ⌘, ⌥ or ⌃ with the key." : "Hold Ctrl or Alt with the key."
 }
 
-/** Plain Tab moves focus on; with a modifier it is a chord being captured (⌃Tab). */
 function isFocusTab(event: KeyboardEvent): boolean {
   return event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey
 }
@@ -112,7 +111,6 @@ export function KeyboardSettings({
 }: { onCaptureStateChange?: (isCapturing: boolean) => void } = {}) {
   const { preferences, updatePreference, updateAccessibility, resetKeyboardShortcut, resetAllKeyboardShortcuts } =
     usePreferences()
-  // Spread over the defaults: a cached blob written before a field existed lacks it.
   const accessibility = { ...DEFAULT_ACCESSIBILITY, ...preferences?.accessibility }
   const customBindings = useMemo(() => preferences?.keyboardShortcuts ?? {}, [preferences?.keyboardShortcuts])
   const shortcuts = useMemo(() => getShortcutsByCategory(), [])
@@ -137,7 +135,6 @@ export function KeyboardSettings({
   })).filter(({ actions }) => actions.length > 0)
   const visibleCount = visibleShortcuts.reduce((count, { actions }) => count + actions.length, 0)
 
-  // A link to a shortcut the filter hides clears the filter, in this render, so the landing finds the row.
   const settings = useOptionalSettings()
   const landingOn = settings?.activeSetting?.startsWith(SHORTCUT_ANCHOR_PREFIX)
     ? settings.activeSetting.slice(SHORTCUT_ANCHOR_PREFIX.length)
@@ -185,7 +182,6 @@ export function KeyboardSettings({
     function handleKeyDown(event: KeyboardEvent) {
       if (!edit) return
       if (edit.phase === "conflict") {
-        // The choice is ordinary buttons, so only Escape is ours.
         if (event.key !== "Escape") return
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -196,8 +192,6 @@ export function KeyboardSettings({
         cancel(edit.actionId, false)
         return
       }
-      // Window capture phase, so nothing else (the settings window's Escape, app
-      // shortcuts) sees the keys being recorded.
       event.preventDefault()
       event.stopImmediatePropagation()
       if (event.key === "Escape") {
@@ -236,7 +230,6 @@ export function KeyboardSettings({
     const action = getShortcutAction(actionId)
     const defaultKey = action && defaultKeyOf(action)
     focusShortcut(actionId)
-    // Under "Changed", the reset row leaves the list.
     const control = document.getElementById(shortcutIds(actionId).control)
     if (control) focusAfterRemoval(control)
     try {
@@ -377,7 +370,6 @@ export function KeyboardSettings({
         </SettingsSection>
         {shortcutSections}
       </div>
-      {/* Last, so the sr-only node never takes the first section's place in the page's spacing. */}
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
@@ -388,7 +380,6 @@ export function KeyboardSettings({
 interface ShortcutRowProps {
   action: ShortcutAction
   customBindings: Record<string, string>
-  /** Other actions whose current keys collide with this one. */
   sharedWith: string[]
   edit: ShortcutEdit | null
   onStartCapture: (actionId: string) => void
@@ -539,7 +530,6 @@ function ConflictChoice({
   )
 }
 
-/** Every word of the filter appears in the action's name, description, category or keys. */
 function matchesFilter(action: ShortcutAction, words: string[], customBindings: Record<string, string>): boolean {
   if (words.length === 0) return true
   const binding = getEffectiveKeyBinding(action.id, customBindings)

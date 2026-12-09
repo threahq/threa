@@ -55,7 +55,6 @@ export type MemoServiceBase = Omit<MemoServiceConfig, "classifier" | "memorizer"
 
 type ProviderConfig = Extract<MemoryAIConfig, { useStubAI: false }>
 
-/** Every part of the engine that calls a model, real or stubbed together. */
 export interface MemoryAIParts {
   embeddingService: EmbeddingServiceLike
   reranker: RerankerLike
@@ -82,10 +81,6 @@ export function createStubAIParts(overrides: Partial<MemoryAIParts> = {}): Memor
   }
 }
 
-/**
- * The one place provider credentials become a model client. Every workspace shares it today; a per-workspace key
- * would be resolved here.
- */
 function createProviderAI(config: ProviderConfig, pool: Pool): AI {
   if (config.dailyBudgetMicroUsd === null) {
     logger.info("No AI spend cap: MEMORY_AI_DAILY_BUDGET_USD is unset")
@@ -110,17 +105,12 @@ function createProviderAI(config: ProviderConfig, pool: Pool): AI {
 
 type ComponentPath = (typeof MEMORY_COMPONENT_PATHS)[keyof typeof MEMORY_COMPONENT_PATHS]
 
-/** A language model on the decisions path replaces the decision model everywhere it would run. */
 function kindsFor(path: ComponentPath): readonly ModelKind[] {
   if (path === MEMORY_COMPONENT_PATHS.EMBEDDING) return ["embedding"]
   if (path === MEMORY_COMPONENT_PATHS.DECISIONS) return ["decisions", "language"]
   return ["language"]
 }
 
-/**
- * Resolves every component's model, failing boot when one is unknown, of the wrong kind for its path, on a provider
- * without a key, or handed a temperature it does not take.
- */
 async function resolveRunnableModels(
   ai: AI,
   configResolver: ConfigResolver,

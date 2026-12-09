@@ -63,8 +63,6 @@ describe("projectActiveAgentSessions", () => {
   it("drops a session whose root the viewer cannot access (INV-62)", () => {
     const sessions = [
       row({ sessionId: "s_visible", rootStreamId: "stream_public", streamId: "stream_public" }),
-      // Running in a private stream (or a thread of one) the viewer is not a
-      // member of: its root is absent from the accessible set, so it must not leak.
       row({ sessionId: "s_private", rootStreamId: "stream_private", streamId: "stream_private_thread" }),
     ]
     const accessible = new Set(["stream_public"])

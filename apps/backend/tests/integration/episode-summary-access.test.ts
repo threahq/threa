@@ -17,10 +17,6 @@ describe("episode summaries: source stream access", () => {
     await pool.end()
   })
 
-  /**
-   * A stream with three summarized sessions: one cited a shared channel, one a private one, one researched
-   * nothing. Decoys that must never be injected: another stream's, another persona's, a running session's.
-   */
   async function seedSessions() {
     const ids = {
       workspaceId: workspaceId(),

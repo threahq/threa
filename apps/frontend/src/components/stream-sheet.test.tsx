@@ -13,12 +13,6 @@ import * as useStreamsModule from "@/hooks/use-streams"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as activeBotPresenceModule from "@/hooks/use-active-bot-presence"
 
-// The sheet is the mobile home for everything the phone-width topbar can't
-// keep inline. The contract under test: the full name and stream type are
-// always shown, a scratchpad colocates the agent settings (companion mode)
-// with the action list, a non-scratchpad doesn't, and action rows close the
-// sheet before running.
-
 function makeStream(overrides: Partial<VirtualStream> = {}): VirtualStream {
   return {
     id: "stream_1",
@@ -114,7 +108,6 @@ describe("StreamSheet", () => {
     expect(screen.getByText("Big plans")).toBeInTheDocument()
     expect(screen.getByText("Scratchpad")).toBeInTheDocument()
 
-    // The agent settings the desktop pill hides behind a popover are inline.
     const quiet = screen.getByRole("radio", { name: "Quiet" })
     expect(screen.getByRole("radio", { name: "On" })).toBeChecked()
     await userEvent.click(quiet)

@@ -19,18 +19,6 @@ export const e2eKeyWrapKeys = {
   list: (workspaceId: string, streamId: string) => ["e2e-key-wraps", workspaceId, streamId] as const,
 }
 
-/**
- * Decides the setup/unlock call-to-action for a stream surface, or null when
- * none is warranted: the stream isn't encrypted, the provider is absent (unit
- * harnesses), the user isn't resolved yet, we're still hydrating (`unknown`),
- * or the session is unlocked (nothing to unlock).
- *
- * Deliberately provider-free — it touches no react-query — so the always-mounted
- * composer notice doesn't force a `QueryClientProvider` onto every composer test.
- * The repair probe (which does use react-query) lives in a child that only
- * mounts for encrypted streams. Both header and composer share this hook so
- * "how do I unlock?" has one answer per state instead of drifting per surface.
- */
 function useStreamEncryptionAction(workspaceId: string, encrypted: boolean): EncryptionAction | null {
   const unlock = useE2eUnlockOptional()
   const userId = useWorkspaceUserId(workspaceId)
@@ -44,7 +32,6 @@ function useStreamEncryptionAction(workspaceId: string, encrypted: boolean): Enc
     case "unlocking":
       return { kind: "unlock", unlock, pending: session.status === "unlocking" }
     default:
-      // `unlocked` (handled by the repair probe) and `unknown` (loading) render nothing here.
       return null
   }
 }
@@ -54,27 +41,6 @@ interface OwnerWrapRepair {
   pending: boolean
 }
 
-/**
- * Probes whether an unlocked owner's stream is missing its own SSK wrap — the
- * orphaned-create state where the stream was minted but the wrap store failed,
- * leaving an unwritable scratchpad (we don't tear the stream down on failure).
- * Returns a one-click re-provision when so, else null.
- *
- * Uses react-query, so it's only invoked from the repair child components that
- * mount exclusively for encrypted streams — which always live under the app's
- * `QueryClientProvider`. Re-provisioning is only offered when the wrap set is
- * empty: a non-empty set means ciphertext may already be sealed under an SSK we
- * must not replace.
- *
- * Scoped to a *top-level* scratchpad. A thread carries no wraps of its own by
- * design — it shares the root's SSK and readers resolve the key against the
- * root — so an empty wrap set on a thread is expected, not a broken setup.
- * Probing the thread's (always-empty) set would surface a spurious "Finish
- * setup", and acting on it would mint a stray thread-bound SSK that no reader
- * resolves against (corrupting the thread). We therefore only probe once the
- * stream row confirms this is the root (`rootStreamId == null`); while the row
- * is unhydrated we stay silent rather than risk that false positive.
- */
 function useOwnerWrapRepair(workspaceId: string, streamId: string): OwnerWrapRepair | null {
   const userId = useWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
@@ -112,25 +78,6 @@ function useOwnerWrapRepair(workspaceId: string, streamId: string): OwnerWrapRep
   return null
 }
 
-/**
- * Headless self-heal for stale actor wraps: when the unlocked *owner* views an
- * encrypted stream whose invited actor has a live key with no wrap at the
- * current generation — an enclave restart minted a fresh EIK after the invite
- * — silently re-wrap the current SSK to it. Server-side, the turn that hit the
- * missing wrap is parked on the queue's retry/backoff, so this heal is what
- * revives it; no dialog, no CTA, the user never learns it happened (a "you
- * need to fix encryption" prompt would be the UX failure here).
- *
- * One attempt per missing-set signature: a server reject (e.g. the key went
- * stale mid-flight) doesn't loop, and the next refetch recomputes the set.
- *
- * The wraps (and the SSK to re-wrap) live on the *root*, so a thread shares its
- * root's actor wraps and carries none of its own. Resolve against the root —
- * via the stream row's `rootStreamId`, falling back to self for a top-level
- * stream — so the heal fires correctly even when the owner is viewing a thread.
- * Gate on the row being hydrated so we never probe a bare thread id whose root
- * we don't yet know.
- */
 function useActorWrapRevive(workspaceId: string, streamId: string): void {
   const userId = useWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
@@ -156,9 +103,6 @@ function useActorWrapRevive(workspaceId: string, streamId: string): void {
     if (!sessionReady || !data || !userId || !ownerKeyId || !ownerPrivateKey || !rootStreamId) return
     if (data.ownerUserId !== userId) return
 
-    // The shared slot computation (current generation for every actor, plus
-    // the enclave's already-held older generations — E2EE-7) so this probe
-    // can't drift from what `reviveStaleActorWraps` actually heals.
     const missing = computeMissingActorWraps(data)
     if (missing.length === 0) return
 
@@ -181,12 +125,6 @@ function useActorWrapRevive(workspaceId: string, streamId: string): void {
   }, [sessionReady, data, userId, ownerKeyId, ownerPrivateKey, workspaceId, rootStreamId, queryClient])
 }
 
-/**
- * Inline unlock affordance for the stream header — sits beside the "Encrypted"
- * pill so a locked stream can be unlocked in place, without detouring through
- * Settings. Renders nothing for unencrypted or already-unlocked streams; an
- * unlocked stream missing its owner wrap gets a repair button via the child.
- */
 export function StreamHeaderEncryptionAction({
   workspaceId,
   encrypted,
@@ -198,8 +136,6 @@ export function StreamHeaderEncryptionAction({
 }) {
   const action = useStreamEncryptionAction(workspaceId, encrypted)
 
-  // `shrink-0`: these live in the header's scrollable chip strip — keep their
-  // size and let the strip scroll rather than squishing the label.
   if (action?.kind === "setup") {
     return (
       <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
@@ -230,8 +166,6 @@ export function StreamHeaderEncryptionAction({
 
 function StreamHeaderRepairAction({ workspaceId, streamId }: { workspaceId: string; streamId: string }) {
   const repair = useOwnerWrapRepair(workspaceId, streamId)
-  // Piggybacks on this mount point (every unlocked encrypted stream view) —
-  // the heal is headless, so it renders nothing of its own.
   useActorWrapRevive(workspaceId, streamId)
   if (!repair) return null
   return (
@@ -248,13 +182,6 @@ function StreamHeaderRepairAction({ workspaceId, streamId }: { workspaceId: stri
   )
 }
 
-/**
- * Composer banner shown above the message input when an encrypted stream is
- * locked (or not yet set up). Encrypting a message needs the in-memory key, so
- * this gives the user a one-click way to unlock right where they're about to
- * type. Renders nothing once unlocked or for unencrypted streams — except when
- * an unlocked stream is missing its owner wrap, where the child offers a repair.
- */
 export function ComposerEncryptionNotice({
   workspaceId,
   encrypted,

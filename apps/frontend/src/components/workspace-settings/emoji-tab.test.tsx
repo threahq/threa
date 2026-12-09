@@ -522,7 +522,6 @@ function listEmojis(emojis: EmojiEntry[]) {
   })) as never)
 }
 
-/** A pack read again: `kitty` as it was, `kitty_nod` changed, `kitty_jam` new, `kitty_nap` passed over before, `kitty_old` gone. */
 async function openRecheck(uploader: string) {
   const emojis = [packed("kitty", uploader), packed("kitty_nod", uploader), packed("kitty_old", uploader)]
   const [kitty, nod, old] = emojis
@@ -545,7 +544,6 @@ async function openRecheck(uploader: string) {
   return { ...rendered, dialog, kitty, nod, old }
 }
 
-/** Each section of the review by its heading: the names it can add, its boxes with their state, what it can take in. */
 function reviewOf(dialog: HTMLElement) {
   return Object.fromEntries(
     within(dialog)
@@ -702,7 +700,6 @@ function renderPacks(emojis: EmojiEntry[], permissions: string[] = []) {
 
 type User = ReturnType<typeof userEvent.setup>
 
-/** The items of the acme pack's actions menu, left open. */
 async function packActions(user: User): Promise<string[]> {
   await user.click(screen.getByRole("button", { name: "Actions for acme/emoji-pack" }))
   await screen.findByRole("menu")

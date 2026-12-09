@@ -29,7 +29,6 @@ export interface LogReport {
   findings: Finding[]
 }
 
-/** Collapses ids, hashes, numbers and timestamps so repeated lines group under one template. */
 export function templateOf(message: string): string {
   return message
     .trim()
@@ -47,7 +46,6 @@ export function noiseReason(message: string): string | null {
   return null
 }
 
-/** Stack frames and blank lines arrive as their own Railway lines; fold them into the preceding event per service. */
 export function collapseContinuations(lines: RailwayLogLine[]): RailwayLogLine[] {
   const out: RailwayLogLine[] = []
   const lastByService = new Map<string | null, RailwayLogLine>()

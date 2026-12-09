@@ -100,7 +100,6 @@ interface WebhookFormProps {
   streams: TargetStream[]
   initialName: string
   initialStreamId: string | null
-  /** The saved target when it can no longer be picked (archived, encrypted): shown in its place, kept on save. */
   unselectableStreamName?: string
   submitLabel: string
   pendingLabel: string
@@ -204,7 +203,6 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
       .sort((a, b) => streamLabel(a).localeCompare(streamLabel(b)))
   }, [wsBootstrap])
 
-  // Webhooks only ever target channels and scratchpads, so DM peer resolution has nothing to do.
   const streamNameFor = (id: string) =>
     resolveStreamName(id, { streams: wsBootstrap?.streams ?? [], users: [], dmPeers: [] }) ?? id
 

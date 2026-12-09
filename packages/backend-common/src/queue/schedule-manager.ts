@@ -4,9 +4,9 @@ import { CronRepository } from "./cron-repository"
 import { logger } from "../logger"
 
 export interface ScheduleManagerConfig {
-  lookaheadSeconds: number // How far ahead to generate ticks (default: 60)
-  intervalMs: number // How often to run (default: 10000 = 10s)
-  batchSize: number // Max schedules to process per run (default: 100)
+  lookaheadSeconds: number
+  intervalMs: number
+  batchSize: number
 }
 
 const DEFAULT_CONFIG: ScheduleManagerConfig = {
@@ -15,12 +15,6 @@ const DEFAULT_CONFIG: ScheduleManagerConfig = {
   batchSize: 100,
 }
 
-/**
- * Pre-generates tick tokens for schedules whose next execution falls inside the
- * lookahead window. Two-phase by design: this runs infrequently (10s) to create
- * future ticks, while QueueManager's ticker (100ms) discovers and executes due
- * ones — so we avoid polling every schedule every 100ms.
- */
 export class ScheduleManager {
   private readonly ticker: Ticker
   private readonly config: ScheduleManagerConfig
@@ -66,8 +60,6 @@ export class ScheduleManager {
         return
       }
 
-      // Deterministic executeAt preserves one canonical tick per schedule
-      // interval across all nodes.
       const ticksToCreate = schedules.map((schedule) => {
         return {
           scheduleId: schedule.id,

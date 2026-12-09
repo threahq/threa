@@ -12,12 +12,6 @@ interface AsideConversationProps {
   onInsertAgentBlock: (data: AgentBlockData) => void
 }
 
-/**
- * The aside's chat: the companion timeline against the aside stream. It IS a
- * companion stream with Ariadne — the same `StreamContent` a scratchpad or a
- * thread panel mounts — so nothing here is special-cased beyond the empty
- * state, which has to say what a surface with no messages in it is for.
- */
 export function AsideConversation({
   workspaceId,
   asideId,

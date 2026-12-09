@@ -83,9 +83,7 @@ export function writeSessionPresence(snapshot: Omit<SessionPresenceSnapshot, "up
     mkdirSync(sessionPresenceDir(), { recursive: true })
     const record: SessionPresenceSnapshot = { ...snapshot, updatedAt: new Date().toISOString() }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`)
-  } catch {
-    // Losing the snapshot costs held presence while suspended, never the turn.
-  }
+  } catch {}
 }
 
 /**
@@ -139,7 +137,5 @@ export function clearSessionPresence(runtimeSessionId: string): void {
   if (!path) return
   try {
     rmSync(path, { force: true })
-  } catch {
-    // A leftover snapshot is only replayed for a row harnessd suspended itself.
-  }
+  } catch {}
 }

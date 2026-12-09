@@ -21,8 +21,6 @@ async function main(): Promise<void> {
   const config = result.config
   mkdirSync(install.workDir, { recursive: true, mode: 0o700 })
 
-  // Hermes' own `threa` MCP server reads this file through THREA_CONFIG, so it
-  // speaks as the same bot with the same workspace this connector is linked to.
   writeCliConfig(install.cliConfigPath, {
     apiKey: config.apiKey,
     workspaceId: config.workspaceId,

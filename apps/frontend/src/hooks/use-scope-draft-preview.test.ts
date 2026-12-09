@@ -73,8 +73,6 @@ describe("useThreadDraft", () => {
     })
     await waitFor(() => expect(result.current?.draftId).toBe("draft_thread"))
 
-    // The promotion rescope, exactly as `rescopeScopeDrafts` does it: one
-    // transaction, so no emission can observe the row under neither key.
     seen.length = 0
     await db.transaction("rw", db.drafts, async () => {
       const row = await db.drafts.get("draft_thread")
@@ -85,8 +83,6 @@ describe("useThreadDraft", () => {
     expect(seen.filter((entry) => entry === null)).toEqual([])
     expect(result.current?.draftId).toBe("draft_thread")
 
-    // Proof the read now comes through the stream key: without the thread id
-    // there is no anchor-keyed row left to find.
     const anchorOnly = renderHook(() => useThreadDraft(workspaceId, anchorId))
     expect(anchorOnly.result.current).toBeNull()
   })
@@ -101,8 +97,6 @@ describe("useThreadDraft", () => {
       clientUpdatedAt: 2000,
       stashedAt: 1500,
     })
-    // Control on the same snapshot: a live thread draft on another anchor still
-    // advertises, so the null below is the stash flag's doing.
     await seed("draft_live", "thread:msg_other", "live", 1000)
 
     const { result } = renderHook(() => useThreadDraft(workspaceId, anchorId))
@@ -145,8 +139,6 @@ describe("stashed rows (durable stash, chunk 4)", () => {
       clientUpdatedAt: 2000,
       stashedAt: 1500,
     })
-    // Control: an OLDER roamed (non-stashed) sibling is what gets advertised —
-    // proving the filter picked by flag, not by recency accident.
     await seed("d_roamed", scope, "roamed body", 1000)
 
     const { result } = renderHook(() => useScopeDraftPreview(workspaceId, scope))
@@ -197,12 +189,6 @@ describe("membership vs advertising (payloadScopes)", () => {
   })
 })
 
-// Named after the staging failure it guards (Kris, 2026-08-06): "stashing on the
-// board … leaves the board's preview composer (the button) still showing it as
-// if the draft is there and then loads with the drafts despite explicitly
-// stashing". The full round-trip through the REAL stash machinery: stash →
-// button rests (no advertisement, so no auto-restore either) while the pile
-// still offers the row.
 describe("staging repro: stash on the board sticks", () => {
   it("after stashLoadedDraft the resting button advertises nothing and the pile still has the row", async () => {
     const { stashLoadedDraft, upsertLoadedDraft } = await import("./use-draft-message")
@@ -233,19 +219,13 @@ describe("staging repro: stash on the board sticks", () => {
     await upsertLoadedDraft(workspaceId, rtScope, { contentJson: doc("typed on the board"), attachments: [] })
     await seedDraftCacheFromIdb(workspaceId)
 
-    // Observe the loaded advertisement first so the negative assertion below
-    // cannot pass merely because the live query has not hydrated yet.
     const preview = renderHook(() => useScopeDraftPreview(workspaceId, rtScope))
     await waitFor(() => expect(preview.result.current).toMatchObject({ preview: "typed on the board" }))
 
     const stashedId = await stashLoadedDraft(workspaceId, rtScope)
     expect(stashedId).not.toBeNull()
 
-    // Button rests: nothing advertised, so the open-time auto-restore
-    // (restoreStashedIdOnMount derives from this same preview) has nothing to fire.
     await waitFor(() => expect(preview.result.current).toBeNull())
-    // The pile still offers the row — stash hides it from the button, never
-    // from the picker.
     const pile = renderHook(() => useStashedDrafts(workspaceId, rtScope))
     await waitFor(() => expect(pile.result.current.drafts.map((d) => d.id)).toContain(stashedId))
     preview.unmount()

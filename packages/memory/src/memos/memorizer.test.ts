@@ -26,7 +26,6 @@ describe("resolveSourceMessageIds", () => {
   })
 
   it("anchors to the single most-recent message (not the whole conversation) when nothing valid is cited", () => {
-    // msg_2 is newest by createdAt even though it isn't last in array order.
     expect(resolveSourceMessageIds(["msg_nope"], messages)).toEqual(["msg_2"])
     expect(resolveSourceMessageIds([], messages)).toEqual(["msg_2"])
   })

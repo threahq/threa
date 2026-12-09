@@ -6,18 +6,12 @@ import { db } from "@/db"
 import { readCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
 import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 
-// The bootstrap query cache mirrors the IDB tables the publication gate diffs;
-// an optimistic write that touches only IDB would leave the cache stale behind
-// an anyChanged=false apply if the reconciling broadcast is lost.
 function patchBootstrapUsers(queryClient: QueryClient, workspaceId: string, update: (users: User[]) => User[]): void {
   queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (prev) =>
     prev ? { ...prev, users: update(prev.users) } : prev
   )
 }
 
-// Server is the source of truth; the regional event poller reconciles Dexie
-// within a few seconds, so optimistic writes only need to survive that
-// window.
 export function useChangeWorkspaceMemberRole(workspaceId: string) {
   const queryClient = useQueryClient()
   return useActionMutation({

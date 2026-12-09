@@ -4,64 +4,26 @@ import { parseAsidePanel } from "@/contexts"
 import { closePanelTab, panelIdsOf, primaryPanelOf, soleFirstPanelOf, type PanelLayout } from "@/lib/panel-tabs"
 import type { AgentBlockData } from "@/components/timeline/agent-block-context"
 
-/**
- * Module store for the one aside surface open on the current page. An aside is
- * stream-bound: the state is keyed by the host page (`hostKey`, the route
- * pathname) and the page's surface mount drops it on unmount, so navigating
- * away leaves no aside chrome anywhere else by construction and coming back
- * restores nothing — the anchor row is the way back in.
- *
- * INV-59 exemption, the call dock's shape (`call-dock.tsx`): which aside is
- * open is transient view state that must NOT survive a refresh or a shared
- * link (a private aside re-opening from a URL would leak its existence into
- * the address bar), so it lives here. `?panel=` carries only where it sits,
- * `aside:<hostStreamId>`, never the aside's id; a pane this store holds no
- * aside for is dropped.
- * Registered in `flushModuleStoreCaches` (account-scope.tsx) like every
- * sibling store.
- */
-
-/**
- * Where a phone's sheet is resting. Only the sheet has detents, so this never
- * decides what is rendered, only how much of it you can see.
- */
 export type AsideSheetDetent = "peek" | "full"
 
 export interface OpenAsideState {
-  /** The page hosting the surface — {@link asideHostKey} of its pathname. */
   hostKey: string
   hostStreamId: string
   asideId: string
-  /**
-   * The draft scope a hand-off files into: the host stream's own composer, or
-   * the conversation's reply composer when the aside was opened on one. Fixed
-   * at open, so what you send lands where you were writing.
-   */
   originScope: string
 }
 
-/**
- * The page an aside is open on. A stream page's route names whichever stream
- * pane is worked in, so the page is the key there, not the stream it names.
- */
 export function asideHostKey(pathname: string): string {
   const streamPage = matchPath("/w/:workspaceId/s/:streamId", pathname)
   return streamPage ? `/w/${streamPage.params.workspaceId}/s` : pathname
 }
 
-/** `layout` without the aside's panes, which the sheet stands in for. */
 export function withoutAsidePanes(layout: PanelLayout): PanelLayout {
   return panelIdsOf(layout)
     .filter((pane) => parseAsidePanel(pane) !== null)
     .reduce(closePanelTab, layout)
 }
 
-/**
- * The pane the aside's sheet holds instead of the page: the first one open
- * beside the page's own (`tabbed`), unless it is the aside's own host. An
- * aside opened from inside a thread has that thread as its host, and the host
- * view already shows it — a panel on top would be two chromes for one stream.
- */
 export function asidePaneOf(layout: PanelLayout, hostStreamId: string, tabbed: boolean): string | null {
   const shown = withoutAsidePanes(layout)
   const sole = tabbed ? soleFirstPanelOf(shown) : null
@@ -69,26 +31,14 @@ export function asidePaneOf(layout: PanelLayout, hostStreamId: string, tabbed: b
   return pane !== hostStreamId ? pane : null
 }
 
-/** How tall the drafts half of the aside is, between its own floor and whatever
- *  the surface can spare — the conversation's floor is enforced by the pane. */
 export const ASIDE_DRAFT_MIN_HEIGHT = 180
 export const ASIDE_DRAFT_DEFAULT_HEIGHT = 320
 
 let state: OpenAsideState | null = null
 const listeners = new Set<() => void>()
-// The phone sheet's detent. One aside is open at a time, so one value.
 let sheetDetent: AsideSheetDetent = "peek"
-// The draft open for writing, per aside. Here rather than in the surface
-// component because the pane and the phone sheet are different components:
-// holding it locally would close the draft mid-sentence on the crossover.
 const openDraftByAside = new Map<string, string>()
-// Agent replies queued by "Insert into draft" and not yet appended — the
-// editor takes them once its draft has hydrated. Here for the same reason as
-// the open draft above: unmounting the only copy during that hydration would
-// lose the block.
 const pendingAgentBlocksByAside = new Map<string, AgentBlockData[]>()
-// How the drafts half is split against the conversation, and whether the tray
-// of pills is unfolded. Session-scoped per aside, like the aside itself.
 const draftHeightByAside = new Map<string, number>()
 const trayExpandedByAside = new Map<string, boolean>()
 
@@ -106,8 +56,6 @@ export function getAsideState(): OpenAsideState | null {
 }
 
 export function openAside(next: OpenAsideState): void {
-  // A sheet always opens at the peek: the host you asked about stays on screen
-  // above it, and pulling up is one gesture away.
   sheetDetent = "peek"
   setState(next)
 }
@@ -132,20 +80,15 @@ export function useAsideSheetDetent(): AsideSheetDetent {
 
 export function closeAside(): void {
   if (!state) return
-  // A block queued for an editor that never hydrated dies with the surface: it
-  // would otherwise append itself into whatever draft is open the next time
-  // this aside is reopened, minutes or hours later.
   pendingAgentBlocksByAside.delete(state.asideId)
   setState(null)
 }
 
-/** Drop the surface when its host page goes away; a no-op for any other host. */
 export function dropAsideForHost(hostKey: string): void {
   if (state?.hostKey !== hostKey) return
   setState(null)
 }
 
-/** Drop the surface when its host stream's pane closes on its page; a no-op for any other stream. */
 export function dropAsideForHostStream(hostKey: string, hostStreamId: string): void {
   if (state?.hostKey !== hostKey || state.hostStreamId !== hostStreamId) return
   setState(null)
@@ -160,7 +103,6 @@ export function resetAsideStoreCache(): void {
   setState(null)
 }
 
-/** The draft scope open for writing in this aside, or null. */
 export function asideOpenDraft(asideId: string): string | null {
   return openDraftByAside.get(asideId) ?? null
 }
@@ -171,7 +113,6 @@ export function setAsideOpenDraft(asideId: string, scope: string | null): void {
   emit()
 }
 
-/** The draft open in `asideId`, whichever surface is showing it. */
 export function useAsideOpenDraft(asideId: string): string | null {
   return useSyncExternalStore(
     subscribe,
@@ -182,7 +123,6 @@ export function useAsideOpenDraft(asideId: string): string | null {
 
 const NO_PENDING_BLOCKS: AgentBlockData[] = []
 
-/** Agent replies waiting to be appended to `asideId`'s open draft. */
 function asidePendingAgentBlocks(asideId: string): AgentBlockData[] {
   return pendingAgentBlocksByAside.get(asideId) ?? NO_PENDING_BLOCKS
 }
@@ -197,12 +137,10 @@ export function clearAsideAgentBlocks(asideId: string): void {
   emit()
 }
 
-/** The queue's contents, for the store's own tests — components read the hook. */
 export function asidePendingAgentBlocksForTest(asideId: string): AgentBlockData[] {
   return asidePendingAgentBlocks(asideId)
 }
 
-/** The queue for `asideId`, whichever surface is showing it. */
 export function useAsidePendingAgentBlocks(asideId: string): AgentBlockData[] {
   return useSyncExternalStore(
     subscribe,
@@ -211,7 +149,6 @@ export function useAsidePendingAgentBlocks(asideId: string): AgentBlockData[] {
   )
 }
 
-/** How tall this aside's drafts half was last dragged to, or the default. */
 function asideDraftHeight(asideId: string): number {
   return draftHeightByAside.get(asideId) ?? ASIDE_DRAFT_DEFAULT_HEIGHT
 }
@@ -221,7 +158,6 @@ export function setAsideDraftHeight(asideId: string, height: number): void {
   emit()
 }
 
-/** The drafts-half height for `asideId`, re-rendering the pane as it is dragged. */
 export function useAsideDraftHeight(asideId: string): number {
   return useSyncExternalStore(
     subscribe,
@@ -230,8 +166,6 @@ export function useAsideDraftHeight(asideId: string): number {
   )
 }
 
-/** Whether this aside's tray of draft pills is unfolded. Folded by default: the
- *  count is the resting state, the pills are what you ask for. */
 function asideTrayExpanded(asideId: string): boolean {
   return trayExpandedByAside.get(asideId) ?? false
 }
@@ -262,7 +196,6 @@ export function useAsideState(): OpenAsideState | null {
   )
 }
 
-/** The aside open on `hostKey`'s page, or null. */
 export function useAsideForHost(hostKey: string): OpenAsideState | null {
   const current = useAsideState()
   return current?.hostKey === hostKey ? current : null

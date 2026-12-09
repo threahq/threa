@@ -11,7 +11,6 @@ import { MemoryJobQueues } from "@threahq/memory"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../app"
 import { author, container, message } from "../ingest-ops"
 
-/** Holds every call to `target[method]` until `open()`, then lets each through; `held` settles once they all have. */
 function holdCalls<T extends object, K extends keyof T>(target: T, method: K) {
   const original = target[method] as (...args: unknown[]) => Promise<unknown>
   const gate = Promise.withResolvers<void>()
@@ -24,7 +23,6 @@ function holdCalls<T extends object, K extends keyof T>(target: T, method: K) {
   return { calls, open: () => gate.resolve(), held: () => Promise.allSettled(calls) }
 }
 
-/** Calls `open` once the real `stop` of any `cls` instance has begun. */
 function openOnStop(cls: { prototype: { stop: () => unknown } }, open: () => void) {
   const originalStop = cls.prototype.stop
   spyOn(cls.prototype, "stop").mockImplementation(function (this: unknown) {
@@ -49,7 +47,6 @@ describe("memory service shutdown", () => {
     app = undefined
   })
 
-  /** Resolves `memory.stop()`, then lets the held work run on, and counts the pool checkouts made after stop resolved. */
   async function poolCheckoutsAfterStop(running: MemoryTestApp, held: () => Promise<unknown>): Promise<number> {
     const connect = spyOn(Pool.prototype, "connect")
     await running.memory.stop()

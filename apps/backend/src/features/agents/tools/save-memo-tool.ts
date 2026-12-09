@@ -63,13 +63,6 @@ Use \`save_memo\` to explicitly remember a durable fact, decision, procedure, or
 - If the same knowledge is already captured, the tool tells you (\`deduped: true\`) and returns the existing memo instead of creating a duplicate — don't re-save it.
 - The save is visible in the stream's timeline, so there's no need to also announce it at length.`
 
-/**
- * `save_memo`: an explicit "remember this" that writes a persona-authored memo
- * through `MemoService.saveMemo` (roadmap 6.2) — the same dedup + embedding +
- * capture-event pipeline the passive extractor uses (INV-35). The workspace /
- * stream / session identity is bound by the caller; the tool supplies only the
- * memo content and its source-message anchors.
- */
 export function createSaveMemoTool(deps: SaveMemoToolDeps) {
   return defineAgentTool({
     name: AgentToolNames.SAVE_MEMO,
@@ -119,8 +112,6 @@ Use when the user asks you to remember something, or when something clearly wort
       stepType: AgentStepTypes.TOOL_CALL,
       formatContent: (input) =>
         JSON.stringify({ tool: AgentToolNames.SAVE_MEMO, title: input.title, knowledgeType: input.knowledgeType }),
-      // A deduped save wrote nothing — it returned the memo that was already
-      // there — so it declares no effect rather than claiming a capture.
       effects: (_input, result) => {
         const parsed = JSON.parse(result.output) as { ok: boolean; memoId?: string; title?: string; deduped?: boolean }
         if (!parsed.ok || parsed.deduped || !parsed.memoId) return []

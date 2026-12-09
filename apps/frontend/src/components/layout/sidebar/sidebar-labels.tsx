@@ -4,12 +4,6 @@ import { useWorkspaceLabels, useWorkspaceLabelAssignments } from "@/stores/works
 import { LabelGlyphStack } from "@/components/labels/label-chip"
 import type { CachedLabel } from "@/hooks"
 
-/**
- * Per-stream label lookup for the sidebar. Built once from the workspace store
- * (labels + assignments) and shared via context so each row reads its labels
- * with a single map lookup instead of its own `useResourceLabelAssignments`
- * hook — one derivation for the whole list rather than one per row.
- */
 const EMPTY: CachedLabel[] = []
 const SidebarLabelsContext = createContext<Map<string, CachedLabel[]>>(new Map())
 
@@ -40,20 +34,12 @@ export function SidebarLabelsProvider({ workspaceId, children }: { workspaceId: 
   return <SidebarLabelsContext.Provider value={byStreamId}>{children}</SidebarLabelsContext.Provider>
 }
 
-/** Active labels applied to a stream, sorted by name. Empty array when none. */
 export function useStreamLabels(streamId: string): CachedLabel[] {
   return useContext(SidebarLabelsContext).get(streamId) ?? EMPTY
 }
 
 const STACK_LIMIT = 3
 
-/**
- * Label indicator for a stream row: up to three label glyphs stacked like the
- * top bar's, with a corner count for the rest. The stack is right-aligned, so
- * rows line up on one column however many labels they carry. No hover fan —
- * hovering the row swaps the labels for its actions. Returns null when the
- * stream has no labels.
- */
 export function StreamLabelDots({ streamId }: { streamId: string }) {
   const labels = useStreamLabels(streamId)
   if (labels.length === 0) return null

@@ -8,13 +8,6 @@ interface SegmentedOption<T extends string> {
   disabled?: boolean
 }
 
-/**
- * Two to four short, mutually exclusive options as native radios: arrow keys
- * move between them and Tab leaves the group. `value` of `null` checks none.
- * `busy` ignores changes but keeps the radios focusable, so a pending
- * write doesn't throw keyboard focus back to the page.
- * Four or more segments pair up in a 2×2 grid on phones.
- */
 export function SegmentedControl<T extends string>({
   name,
   value,

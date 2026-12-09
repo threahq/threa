@@ -1,17 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Seeds the reproduction fixtures behind `docs/perf/reproduction-matrix.md`.
- *
- * Thin driver: the profile → work mapping lives in `lib/perf-seed-plan.ts` and
- * is unit-tested without a network. This file only resolves the plan's keys to
- * real ids and pushes the operations over the REST API.
- *
- * Every profile but `missed-entries` is idempotent — it counts what its own
- * marker prefix already put in the workspace and tops up. Re-running is safe;
- * it is the intended way to grow a fixture. `missed-entries` instead marks each
- * run separately and drives the workspace sync head forward by the requested
- * delta, so every invocation opens a fresh gap.
- */
 
 import {
   PERF_SEED_FIXED_PROFILES,
@@ -28,17 +15,10 @@ import {
 
 const BATCH_SIZE = 5
 const EVENT_PAGE_SIZE = 200
-/** `stream_events.event_type` for a posted message — not the socket/outbox `message:created` name. */
 const MESSAGE_EVENT_TYPE = "message_created"
 const DEFAULT_EMAIL = "perf-seed@example.com"
-/**
- * Message creation is rate-limited per user (120/min, `middleware/rate-limit.ts`),
- * which alone would put `large-stream` at ~42 minutes. Seeding round-robins over
- * this many stub authors instead — a busy channel has many authors anyway.
- */
 const DEFAULT_AUTHORS = 6
 const RATE_LIMIT_RETRIES = 6
-/** Past any real sync id, so the head probe returns the head and no entries. */
 const HEAD_PROBE_CURSOR = "9223372036854775807"
 
 function authorCount(raw: string | undefined): number {
@@ -50,7 +30,6 @@ function authorCount(raw: string | undefined): number {
   return parsed
 }
 
-/** `perf-seed@example.com` + index 2 → `perf-seed+2@example.com`. */
 function authorEmail(base: string, index: number): string {
   if (index === 0) return base
   const [local, domain] = base.split("@")
@@ -143,8 +122,6 @@ function parseArgs(argv: string[]): Args {
   if (!baseUrl) {
     throw new Error("No --base-url and no DEV_TEST_BACKEND_PORT in the environment. See --help.")
   }
-  // Local-only tool. Any non-loopback deployment running stub auth (a preview
-  // env, a misconfigured staging) would happily accept the whole fixture.
   const host = new URL(baseUrl).hostname
   if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) {
     throw new Error(`perf-seed only targets a local stack; refusing host "${host}".`)
@@ -160,20 +137,11 @@ function parseArgs(argv: string[]): Args {
   }
 }
 
-/**
- * Minimal cookie-carrying client. Bun's fetch does not keep a jar, and the stub
- * session rides a cookie, so every later request has to replay it.
- */
 class SeedClient {
   private cookie = ""
 
   constructor(private readonly baseUrl: string) {}
 
-  /**
-   * True when the caller can already read the workspace, i.e. is a member.
-   * Only auth-shaped statuses mean "not a member" — a 429/5xx must not be
-   * mistaken for one and trigger a join.
-   */
   async canReach(path: string): Promise<boolean> {
     const response = await fetch(`${this.baseUrl}${path}`, {
       headers: { ...(this.cookie ? { cookie: this.cookie } : {}) },
@@ -199,8 +167,6 @@ class SeedClient {
       this.cookie = setCookie.map((c) => c.split(";")[0]).join("; ")
     }
 
-    // A 429 is expected under sustained seeding and is retryable; everything
-    // else is not.
     if (response.status === 429) {
       if (attempt < RATE_LIMIT_RETRIES) {
         await response.text().catch(() => "")
@@ -212,9 +178,6 @@ class SeedClient {
       )
     }
 
-    // Fail loudly (INV-11): a half-seeded fixture that reported success is
-    // worse than no fixture, because every later measurement is against a
-    // silently wrong shape.
     if (!response.ok) {
       const text = await response.text().catch(() => "<unreadable body>")
       throw new Error(`${method} ${path} failed: ${response.status} ${response.statusText} — ${text}`)
@@ -238,9 +201,6 @@ async function loginOnly(client: SeedClient, email: string): Promise<void> {
 
 async function login(client: SeedClient, workspaceId: string, email: string): Promise<void> {
   await loginOnly(client, email)
-  // The stub join is an add, not an upsert: it errors for a user who is already
-  // a member (the common case — the workspace's creator). Only join when the
-  // workspace is out of reach.
   if (!(await client.canReach(`/api/workspaces/${workspaceId}`))) {
     await client.request("POST", `/api/dev/workspaces/${workspaceId}/join`, {})
   }
@@ -256,14 +216,12 @@ async function listStreams(client: SeedClient, workspaceId: string): Promise<Str
   return [...channels.streams, ...threads.streams]
 }
 
-/** A slot's stream is identified by slug for channels and by display name for threads (threads have no slug). */
 function findSlotStream(streams: StreamRow[], slot: PlannedStreamSlot): StreamRow | undefined {
   return slot.kind === "channel"
     ? streams.find((s) => s.slug === slot.key)
     : streams.find((s) => s.type === "thread" && s.displayName === slot.key)
 }
 
-/** Marker-bearing messages already in a stream. Pages backwards through the event log. */
 async function countMarkedMessages(
   client: SeedClient,
   workspaceId: string,
@@ -303,8 +261,6 @@ async function readExistingState(
     const found = findSlotStream(streams, slot)
     if (!found) continue
     streamIds.set(slot.key, found.id)
-    // A slot with no message target has nothing to top up, and paging its whole
-    // event log to learn that costs more the longer the fixture lives.
     messageCounts[slot.key] =
       slot.messageTarget === 0 ? 0 : await countMarkedMessages(client, workspaceId, found.id, slot.key)
   }
@@ -324,18 +280,12 @@ async function readExistingState(
   return { existing: { messageCounts, draftKeys }, streamIds }
 }
 
-/** Give every author a membership so it can post into `streamId`. Idempotent server-side. */
 async function joinStream(authors: SeedClient[], workspaceId: string, streamId: string): Promise<void> {
   for (const author of authors) {
     await author.request("POST", `/api/dev/workspaces/${workspaceId}/streams/${streamId}/join`, {})
   }
 }
 
-/**
- * Post messages in bounded parallel batches — the `infinite-scroll.spec.ts`
- * shape — round-robining authors so the per-user create limit is not the
- * bottleneck.
- */
 const joinedStreams = new Set<string>()
 
 async function postMessages(
@@ -369,10 +319,6 @@ async function postMessages(
   }
 }
 
-/**
- * The workspace sync head. Catch-up returns it regardless of the cursor, so a
- * cursor far past the end is the cheapest probe: no entries come back.
- */
 async function readSyncHead(client: SeedClient, workspaceId: string): Promise<bigint> {
   const response = (await client.request(
     "GET",
@@ -381,11 +327,6 @@ async function readSyncHead(client: SeedClient, workspaceId: string): Promise<bi
   return BigInt(response.head)
 }
 
-/**
- * Post batches until the sync head has advanced by `entries`, re-reading the
- * head between batches. Entries per message are workload-dependent, so the only
- * honest stopping condition is the measured delta. Returns what was achieved.
- */
 async function advanceSyncLog(
   authors: SeedClient[],
   workspaceId: string,
@@ -398,8 +339,6 @@ async function advanceSyncLog(
   let posted = 0
   while (head - startHead < BigInt(entries)) {
     const remaining = entries - Number(head - startHead)
-    // Bounded rounds: the head is re-read between them, so a huge target can
-    // never turn into one unbounded posting loop.
     const batch = Math.min(messagesForMissedEntries(remaining), 100)
     await postMessages(authors, workspaceId, streamId, runMarker, posted + 1, batch)
     posted += batch
@@ -452,8 +391,6 @@ async function main(): Promise<void> {
     await login(author, args.workspaceId, authorEmail(args.email, i))
     authors.push(author)
   }
-  // Reads, stream creation and drafts all run as the first author, so the
-  // fixture has one owner and one draft scope regardless of --authors.
   const client = authors[0]!
 
   const { existing, streamIds } = await readExistingState(client, args.workspaceId, args.profile)

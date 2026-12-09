@@ -37,11 +37,6 @@ import type {
   StreamConversation,
 } from "@threahq/types"
 
-/**
- * Where a board post lands: an existing channel/DM the user picked, or a
- * brand-new scratchpad created for the post (`companionMode` distinguishes a
- * companion AI scratchpad from a plain quick note).
- */
 export type BoardPostTarget =
   | { type: "stream"; streamId: string }
   | { type: "newScratchpad"; companionMode: CompanionMode }
@@ -50,12 +45,9 @@ export interface CreateBoardPostInput {
   target: BoardPostTarget
   contentJson: JSONContent
   attachmentIds?: string[]
-  /** Full attachment summaries (not just ids) so the optimistic card renders
-   *  thumbnails immediately instead of popping them in on refetch. */
   attachments?: AttachmentSummary[]
 }
 
-/** Shared stable empty list so a disabled/loading query returns one identity. */
 const EMPTY_CONVERSATIONS: StreamConversation[] = []
 
 const conversationKeysRoot = ["conversations"] as const
@@ -79,7 +71,6 @@ export const conversationKeys = {
       limit?: number
     }
   ) => [...conversationKeys.all, "workspaceList", workspaceId, options ?? {}] as const,
-  /** One workspace's board feed lists, whatever filters — the invalidation prefix. */
   workspaceLists: (workspaceId: string) => [...conversationKeysRoot, "workspaceList", workspaceId] as const,
   byId: (workspaceId: string, conversationId: string) =>
     [...conversationKeys.all, "detail", workspaceId, conversationId] as const,
@@ -95,9 +86,7 @@ interface ConversationCreatedPayload {
   workspaceId: string
   streamId: string
   conversation: ConversationWithStaleness
-  /** For thread conversations, the parent channel's stream ID */
   parentStreamId?: string
-  /** Omitted by emitters that don't read settling state (unchanged); `[]` means none settling. */
   settlingMessageIds?: string[]
 }
 
@@ -106,9 +95,7 @@ interface ConversationUpdatedPayload {
   streamId: string
   conversationId: string
   conversation: ConversationWithStaleness
-  /** For thread conversations, the parent channel's stream ID */
   parentStreamId?: string
-  /** Omitted by emitters that don't read settling state (unchanged); `[]` means none settling. */
   settlingMessageIds?: string[]
 }
 
@@ -119,9 +106,7 @@ interface ConversationMessageAssignedPayload {
   conversationId: string
   isPrimary: boolean
   reason: string
-  /** For thread messages, the parent channel's stream ID. */
   parentStreamId?: string
-  /** True when the placement is provisional (a warm-conversation attach awaiting the extractor). */
   settling?: boolean
 }
 
@@ -140,18 +125,6 @@ interface UseConversationsOptions {
   enabled?: boolean
 }
 
-/**
- * Cross-stream conversation feed for the workspace board, keyset-paginated.
- *
- * This is the board's FETCH/SEED engine, not its read authority: every fetched
- * page is written into the `conversations` IDB store (subscribe-then-fetch,
- * INV-53), and the board renders reactively from IDB via `useBoardPosts` — the
- * same rails the timeline rides. Live `conversation:*` events (gate-applied in
- * `registerWorkspaceSocketHandlers`) and optimistic writes re-sort the IDB feed
- * in place without a refetch; this query just keeps the head fresh on open and
- * pages older cards in. `refetchOnReconnect` is left ON as the catch-up backstop
- * for the unsynced board surface.
- */
 export function useWorkspaceConversations(
   workspaceId: string,
   options?: {
@@ -169,9 +142,6 @@ export function useWorkspaceConversations(
 ) {
   const conversationService = useConversationService()
   const { status, lens, limit, showArchived } = options ?? {}
-  // Canonicalize the scopes for the query key: order-insensitive, and re-split
-  // so the key holds stable primitive-derived arrays rather than the caller's
-  // per-render array identities.
   const canonList = (list: string[] | undefined): string[] | undefined =>
     list && list.length > 0 ? [...list].sort().join(",").split(",") : undefined
   const streams = canonList(options?.streams)
@@ -217,9 +187,6 @@ export function useWorkspaceConversations(
     enabled: !!workspaceId,
   })
 
-  // Seed IDB from whatever pages are loaded so the reactive board reflects the
-  // server snapshot. `bulkPut` reconciles cards in place — it never clears rows
-  // a page omits, so live/optimistic rows outside the fetched window survive.
   const { data } = query
   useEffect(() => {
     if (!data) return
@@ -232,25 +199,6 @@ export function useWorkspaceConversations(
   return query
 }
 
-/**
- * Author a board post through the STANDARD message send — a post is just a
- * message; there is no board-specific endpoint.
- *
- *  - Existing channel/DM: declare a fresh conversation
- *    (`conversation: { intent: "new" }`), which the backend creates synchronously
- *    in the send's transaction so the board reflects it immediately. The send
- *    carries a `clientMessageId` so a retried request can't double-post.
- *  - New scratchpad / quick note: reuse the same draft-scratchpad +
- *    promote-on-send components the sidebar uses (`createScratchpad` +
- *    `queueDraftMessage`). The server scratchpad row is born WITH its first
- *    message via `promoteDraft` — never created empty — and the durable queue
- *    keys the send by clientId (idempotent on retry). A fresh scratchpad's first
- *    message is trivially a new conversation, which the boundary extractor mints,
- *    so no directive is needed on this path.
- *
- * On success the board feed is invalidated so the just-created conversation
- * appears (the board has no socket subscription yet).
- */
 export function useCreateBoardPost(workspaceId: string) {
   const messageService = useMessageService()
   const { createScratchpad } = useDraftScratchpads(workspaceId)
@@ -262,9 +210,6 @@ export function useCreateBoardPost(workspaceId: string) {
     mutationFn: async ({ target, contentJson, attachmentIds, attachments }: CreateBoardPostInput) => {
       if (target.type === "newScratchpad") {
         const draftId = await createScratchpad(target.companionMode)
-        // Mint the conversation id up front so the card can land the instant the
-        // composer clears (below) and the send honors the same id — the card
-        // reconciles by it, no promote+send wait, no temp-id swap.
         const conversationId = generateConversationId()
         const { clientId } = await queueDraftMessage(
           { contentJson, attachmentIds, attachments },
@@ -273,22 +218,10 @@ export function useCreateBoardPost(workspaceId: string) {
             streamId: draftId,
             streamCreation: { type: StreamTypes.SCRATCHPAD, companionMode: target.companionMode },
             draftId,
-            // Declare the fresh conversation with our client-minted id so the
-            // promote-on-send backend assigns it synchronously (honoring the id)
-            // instead of leaving it to the async extractor. `intent: "new"` because
-            // an authored post is always a new topic boundary.
             conversation: { intent: "new", conversationId },
           }
         )
 
-        // Slot the card at composer-clear, keyed by the minted conversation id —
-        // a new scratchpad post appears immediately, like a timeline optimistic
-        // message, rather than after the promote+send round-trips. It's a stub
-        // under the DRAFT stream id (rootStreamType scratchpad); the queue drain
-        // refines it with the real stream/message ids + server-resolved markdown
-        // post-promotion, and the echo/refetch clears `_status` — all by the same
-        // id. Best-effort: a local IDB failure must not fail the send. A cancelled
-        // send drops the stub via `deleteOptimisticBoardPost` (see deleteMessage).
         if (currentUserId) {
           try {
             await putOptimisticBoardPost(workspaceId, {
@@ -317,12 +250,6 @@ export function useCreateBoardPost(workspaceId: string) {
         conversation: { intent: "new" },
       })
 
-      // Slot the card the instant the send returns, keyed by the real conversation
-      // id the backend minted synchronously — so it's on screen as the composer
-      // clears, not after the echo + board-head refetch. Reconciled in place by
-      // both (same id, `_status` cleared). A channel/DM is its own effective root.
-      // Best-effort: the message is already committed server-side, so a local IDB
-      // write failure must not fail the send (which would risk a duplicate resend).
       const stream = streams.find((s) => s.id === target.streamId)
       if (conversationId && currentUserId && stream) {
         try {
@@ -331,9 +258,6 @@ export function useCreateBoardPost(workspaceId: string) {
             messageId: message.id,
             streamId: target.streamId,
             authorId: currentUserId,
-            // Server-resolved markdown (mentions → ids, INV-64), not a client
-            // re-serialize that could show a bare `@slug` until reconcile — matches
-            // the drain path.
             contentMarkdown: message.contentMarkdown,
             rootStreamId: stream.rootStreamId ?? stream.id,
             rootStreamType: stream.type as BoardScopeStreamType,
@@ -354,43 +278,17 @@ export function useCreateBoardPost(workspaceId: string) {
 }
 
 export interface ReplyToBoardPostInput {
-  /** The post's conversation — supplies the host stream and the attach target. */
   conversation: Pick<ConversationWithStaleness, "id" | "streamId">
-  /** The post's opening message id — the thread parent for a lone-message reply. */
   openingMessageId: string | null
-  /** Host stream type (`channel` | `dm` | `scratchpad` | `thread` | undefined). */
   hostStreamType: string | undefined
-  /** Count of messages in the conversation, deciding the lone-root case. */
   messageCount: number
-  /**
-   * The conversation's most-recently-active stream — its latest message's stream
-   * (a conversation can span its root + threads, one root). A continuation targets
-   * this, not the anchor: once a conversation has moved into a thread, replying in
-   * the root would re-interleave the channel; continuation is recency-biased.
-   * Omit to fall back to the conversation's anchor stream.
-   */
   lastActiveStreamId?: string | null
   contentJson: JSONContent
   attachmentIds?: string[]
-  /** Full attachment info for the optimistic event so files render in place. */
   attachments?: AttachmentSummary[]
-  /** Queue for the linked session's next turn instead of delivering now (`/enqueue`). */
   enqueue?: true
 }
 
-/**
- * Reply to a board post from the feed, routed by {@link planBoardReply}. Eager
- * and offline-first: the reply is written as an optimistic `message_created`
- * event into the same `db.events` rail the card reads (and a durable pending row
- * the background queue drains), so it shows the instant the user sends — no
- * round-trip — exactly like a stream send. The server echo swaps the optimistic
- * event for the real one. Returns the resolved plan for the caller. Both kinds
- * render in place: a `convertToThread` reply lands in a thread off the opener but
- * joins the SAME conversation (no card swap), and an `intoConversation` reply
- * attaches to the conversation directly — each is tagged with the conversation so
- * it shows under the card that produced it (see `useQueueDraftMessage` /
- * `useBoardCardMessages`).
- */
 export function useReplyToBoardPost(workspaceId: string) {
   const { queueDraftMessage } = useQueueDraftMessage(workspaceId)
 
@@ -416,13 +314,6 @@ export function useReplyToBoardPost(workspaceId: string) {
       const plan = planBoardReply({ hostStreamType, messageCount, openingMessageId })
 
       if (plan.kind === "convertToThread") {
-        // Promote a draft thread off the opener, mirroring the timeline's
-        // thread-reply path (`stream-panel.tsx`): the queue create-or-finds the
-        // thread (idempotent server-side on (parentStreamId, parentMessageId))
-        // then sends into it. The `threadFromMessage` directive attaches this reply
-        // to the SAME source conversation as a cross-stream member (root opener +
-        // thread reply, one root), so the board keeps one card and the reply renders
-        // in place. A lone channel/DM root is never E2E, so no sealing.
         const panelId = createDraftPanelId(conversation.streamId, plan.parentMessageId)
         await queueDraftMessage(input, {
           workspaceId,
@@ -438,11 +329,6 @@ export function useReplyToBoardPost(workspaceId: string) {
         return { plan }
       }
 
-      // Recency-biased continuation: target the conversation's most-recently-active
-      // stream (the thread, if it has moved there), not its anchor — posting into
-      // the anchor root would re-interleave the channel a convert avoided.
-      // The same-root `existing` guard accepts a reply from
-      // any stream under the conversation's root.
       await queueDraftMessage(input, {
         workspaceId,
         streamId: lastActiveStreamId ?? conversation.streamId,
@@ -466,37 +352,16 @@ function toBoardViewPost(workspaceId: string, post: BoardPost): BoardViewPost {
 }
 
 export interface ConversationBoardPost {
-  /** The post projection for the conversation panel, or null until it resolves. */
   post: BoardViewPost | null
-  /** True only before any source (the reactive store or the by-id fetch) resolves. */
   isLoading: boolean
-  /** The server answered 404 — gone, emptied, or not readable. Terminal; retrying won't help. */
   notFound: boolean
-  /**
-   * The fetch failed for any other reason (5xx, transport, auth blip). NOT
-   * terminal: `retry: false` makes a single failure final for this query, so a
-   * caller that destroys state on failure would do it on one bad response.
-   */
   loadFailed: boolean
   refetch: () => void
 }
 
-/**
- * The board post backing the conversation side panel (Mechanism B), reachable by
- * id from any surface. Prefers the reactive board-store row — already live and
- * already feeding the board — and falls back to a by-id fetch when the panel is
- * opened without the board feed having seeded it (a `/s/:id` deep-link or the
- * in-stream conversation list). The fetched projection is held in query cache,
- * NOT seeded into the board store, so opening a conversation panel never surfaces
- * a spurious card / "N new" bump on the board. Either way the panel body reads
- * live message rows off the `db.events` rail (use-board-card-messages), so a
- * synthesized projection still fills in and patches in place.
- */
 export function useConversationBoardPost(workspaceId: string, conversationId: string | null): ConversationBoardPost {
   const conversationService = useConversationService()
   const cached = useBoardPost(workspaceId, conversationId)
-  // Fetch only once the store has resolved to genuinely no row (`null`, not the
-  // still-loading `undefined`) — a card already on the board never round-trips.
   const shouldFetch = !!conversationId && cached === null
 
   const {
@@ -522,16 +387,12 @@ export function useConversationBoardPost(workspaceId: string, conversationId: st
       loadFailed: false,
       refetch: () => void refetch(),
     }
-  // Only a 404 (gone/empty/cross-workspace) is a verdict about the conversation.
-  // Everything else is a failed request: callers that discard state on the answer
-  // must not act on a 502 or a token-refresh blip.
   const failed = shouldFetch && isError
   const notFound = failed && ApiError.isApiError(error) && error.status === 404
   const isLoading = cached === undefined || (shouldFetch && fetchLoading)
   return { post: null, isLoading, notFound, loadFailed: failed && !notFound, refetch: () => void refetch() }
 }
 
-/** The stream a timeline's conversation membership comes from: a thread's root, a channel or DM itself, nothing for other types. */
 export function conversationMembershipStreamId(
   stream: { id: string; type: string; rootStreamId?: string | null } | undefined
 ): string | null {
@@ -540,7 +401,6 @@ export function conversationMembershipStreamId(
   return stream.type === StreamTypes.CHANNEL || stream.type === StreamTypes.DM ? stream.id : null
 }
 
-/** Only the unfiltered list is the stream's whole list, so only it is persisted and read back. */
 function isWholeStreamList(filter: { status?: string; limit?: number }): boolean {
   return filter.status === undefined && filter.limit === undefined
 }
@@ -551,18 +411,11 @@ function isStreamListKey(key: readonly unknown[]): key is StreamListKey {
   return key[0] === conversationKeysRoot[0] && key[1] === "list"
 }
 
-/** Lists the query cache got from `db.streamConversations`, which the store does not write back. */
 const listsFromStore = new WeakSet<StreamConversation[]>()
 
-/**
- * Keeps `db.streamConversations` equal to each stream's whole list in the query
- * cache. Every write lands here — the fetch, the `conversation:*` handlers and
- * the mutations' `setQueryData` — so none of them writes the store itself.
- */
 export function usePersistStreamConversations() {
   const queryClient = useQueryClient()
   useEffect(() => {
-    // A cache write that changed nothing keeps the same array: no put for it.
     const lastWritten = new WeakMap<object, StreamConversation[]>()
     return queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "success") return
@@ -584,14 +437,9 @@ export function useConversations(workspaceId: string, streamId: string, options?
   const queryClient = useQueryClient()
   const socket = useSocket()
   const reconnectCount = useSocketReconnectCount()
-  // Optional: conversation overlays can mount outside the workspace SyncEngine provider.
   const syncEngine = useOptionalSyncEngine()
   const queryEnabled = enabled && !!workspaceId && !!streamId
 
-  // The persisted whole list goes into the query cache until the request
-  // answers, so the first paint already has the membership the last session
-  // saw, and the mutations and `conversation:*` handlers that write the cache
-  // reach it like any other list. `_cachedAt` keeps it as stale as it is.
   const readsLocalCopy = queryEnabled && isWholeStreamList({ status, limit })
   const localCopyKey = `${workspaceId}:${streamId}`
   const [localCopyReadFor, setLocalCopyReadFor] = useState<string | null>(null)
@@ -603,7 +451,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
     db.streamConversations
       .get([workspaceId, streamId])
       .then((row) => {
-        // The request may have answered while the store was read; its list wins.
         if (cancelled || !row || queryClient.getQueryData(listKey) !== undefined) return
         listsFromStore.add(row.conversations)
         queryClient.setQueryData(listKey, row.conversations, { updatedAt: row._cachedAt })
@@ -629,31 +476,14 @@ export function useConversations(workspaceId: string, streamId: string, options?
     queryKey: conversationKeys.list(workspaceId, streamId, { status, limit }),
     queryFn: () => conversationService.listByStream(workspaceId, streamId, { status, limit }),
     enabled: queryEnabled,
-    // Reconnect-driven refetch is owned by the INV-53 effect below, which
-    // listens to socket reconnects (the authoritative signal — a socket can
-    // resubscribe without `navigator.onLine` flipping). Suppress TanStack's
-    // network-online refetch so a coincident wake-from-sleep doesn't fire two
-    // HTTP requests for the same recovery.
     refetchOnReconnect: false,
   })
-  // Stable empty fallback: a fresh `[]` here would change identity every render
-  // while the query is disabled/loading, defeating downstream `useMemo`s keyed
-  // on the list (e.g. the overlay model rebuild) and re-rendering every
-  // consumer of the derived map.
   const conversations = list ?? EMPTY_CONVERSATIONS
 
-  // Pending until there is a list to group by: the local copy, or the request's answer.
   const awaitingLocalCopy = readsLocalCopy && !localCopyRead
   const requestCanStillAnswer = queryStatus !== "error" && fetchStatus !== "paused"
   const listPending = queryEnabled && list === undefined && (awaitingLocalCopy || requestCanStillAnswer)
 
-  // INV-53: invalidate bootstrap on resubscribe (reconnect) so any events
-  // missed during the disconnect are reconciled from the server.
-  //
-  // When a SyncEngine is mounted its workspace catch-up cursor replays the
-  // missed conversation events (stream-scoped sync-log entries) through the
-  // gate-registered handlers, so the blanket invalidation is redundant there.
-  // Mounts outside the SyncEngine provider (no engine) keep this healing.
   useEffect(() => {
     if (reconnectCount === 0 || !workspaceId || !streamId || !enabled) return
     if (syncEngine) return
@@ -664,7 +494,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
     if (!socket || !workspaceId || !streamId || !enabled) return
 
     const handleCreated = (payload: ConversationCreatedPayload) => {
-      // Accept events for this stream OR thread conversations whose parent is this stream
       if (payload.streamId !== streamId && payload.parentStreamId !== streamId) return
 
       const created: StreamConversation = {
@@ -672,9 +501,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
         settlingMessageIds: payload.settlingMessageIds ?? [],
       }
       const listKey = conversationKeys.list(workspaceId, streamId, { status, limit })
-      // No list to add to: a one-row list is not the stream's list, and the
-      // store would persist it as the whole one. Ask for the list instead; a
-      // request already out is left to answer.
       if (queryClient.getQueryData(listKey) === undefined) {
         void queryClient.invalidateQueries({ queryKey: listKey }, { cancelRefetch: false })
         return
@@ -686,14 +512,12 @@ export function useConversations(workspaceId: string, streamId: string, options?
     }
 
     const handleUpdated = (payload: ConversationUpdatedPayload) => {
-      // Accept events for this stream OR thread conversations whose parent is this stream
       if (payload.streamId !== streamId && payload.parentStreamId !== streamId) return
 
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, { status, limit }),
         (old: StreamConversation[] | undefined) => {
           if (!old) return old
-          // For thread conversations viewed from parent channel, add if not present
           const exists = old.some((c) => c.id === payload.conversationId)
           if (!exists) {
             return [...old, { ...payload.conversation, settlingMessageIds: payload.settlingMessageIds ?? [] }]
@@ -710,20 +534,8 @@ export function useConversations(workspaceId: string, streamId: string, options?
       )
     }
 
-    // Per-message membership updates. The conversation aggregate (with the
-    // updated messageIds/secondaryMessageIds arrays) already flows through
-    // `conversation:updated` for the touched conv(s), so the list shape is
-    // refreshed by `handleUpdated` above. These finer-grained events drive
-    // the per-conv messages query — when a message is added or moved, the
-    // expanded `ConversationMessages` panel needs to refetch so its row set
-    // reflects the new membership.
     const handleMessageAssigned = (payload: ConversationMessageAssignedPayload) => {
       if (payload.streamId !== streamId && payload.parentStreamId !== streamId) return
-      // Reflect the new membership in the list aggregate immediately so the
-      // message→conversation map (and "Show in conversation") updates from this
-      // per-message event, not only when the heavier `conversation:updated`
-      // aggregate replace lands. Idempotent: skip when the id is already
-      // present, append to the field its primacy selects.
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, { status, limit }),
         (old: StreamConversation[] | undefined) =>
@@ -748,11 +560,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
       queryClient.invalidateQueries({ queryKey: conversationKeys.messages(workspaceId, payload.toConversationId) })
     }
 
-    // In active sync mode, register through the engine's event gate so
-    // these handlers receive catch-up replays and respect buffer-and-splice
-    // ordering exactly like engine-owned handlers — conversation events are
-    // stream-scoped sync-log entries, and a raw-socket registration would
-    // never see them replayed after a gap.
     const eventSource = syncEngine?.getLiveEventSource() ?? socket
     eventSource.on("conversation:created", handleCreated)
     eventSource.on("conversation:updated", handleUpdated)
@@ -776,13 +583,6 @@ export function useConversations(workspaceId: string, streamId: string, options?
   }
 }
 
-/**
- * User correction from the conversation overlay: move a message's primary
- * membership to another conversation. The server response carries both
- * updated conversations, which are written straight into the list cache so
- * the overlay recolors immediately — the `conversation:updated` socket
- * events that follow are idempotent overwrites of the same rows.
- */
 export function useReassignConversationMessage(workspaceId: string, streamId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -802,12 +602,8 @@ export function useReassignConversationMessage(workspaceId: string, streamId: st
             return incoming ? mergeConversationByTitleRevision(c, incoming) : c
           })
       )
-      // Apply the returned aggregates to the board store now, so the board card /
-      // panel re-file on the HTTP response instead of waiting for the socket echo
-      // (which then lands as an idempotent overwrite). No-op for uncached rows.
       void mergeBoardConversation(workspaceId, conversation.id, conversation)
       if (previousConversation) void mergeBoardConversation(workspaceId, previousConversation.id, previousConversation)
-      // The expanded per-conversation message panels refetch their row sets.
       queryClient.invalidateQueries({ queryKey: conversationKeys.messages(workspaceId, conversation.id) })
       if (previousConversation) {
         queryClient.invalidateQueries({ queryKey: conversationKeys.messages(workspaceId, previousConversation.id) })
@@ -816,14 +612,6 @@ export function useReassignConversationMessage(workspaceId: string, streamId: st
   })
 }
 
-/**
- * The confirm half of the settling pair: "Keep here" settles the row where it
- * already sits. Nothing moves, so only the settling set changes — the returned
- * aggregate and set are written into the list cache, the board store and the
- * by-id post cache so the mark fades on the response rather than the socket
- * echo (which then lands as an idempotent overwrite). Success is silent
- * (INV-63): the mark fading IS the confirmation.
- */
 export function useSettleConversationMessage(workspaceId: string, streamId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -854,15 +642,6 @@ export function useSettleConversationMessage(workspaceId: string, streamId: stri
   })
 }
 
-/**
- * Batch counterpart of {@link useReassignConversationMessage}: reassign a set of
- * selected messages to another conversation, or split them into a new one
- * (`targetConversationId` omitted). The response carries the destination and
- * every source that lost messages; they're written straight into the list cache
- * so the overlay recolors immediately — a minted destination is appended if it
- * isn't already present. The `conversation:*` socket events that follow are
- * idempotent overwrites of the same rows.
- */
 export function useReassignMessagesToConversation(workspaceId: string, streamId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -885,7 +664,6 @@ export function useReassignMessagesToConversation(workspaceId: string, streamId:
             const incoming = updatedById.get(c.id)
             return incoming ? mergeConversationByTitleRevision(c, incoming) : c
           })
-          // A minted destination isn't in the list yet — append it.
           return old.some((c) => c.id === conversation.id) ? merged : [...merged, conversation]
         }
       )
@@ -896,11 +674,6 @@ export function useReassignMessagesToConversation(workspaceId: string, streamId:
   })
 }
 
-/**
- * Ask the clustering model how a conversation should be split. Read-only — the
- * mutation returns the proposal and writes nothing; the caller renders it for
- * confirmation and applies it via {@link useApplySplit}.
- */
 export function useProposeSplit(workspaceId: string) {
   const conversationService = useConversationService()
   return useActionMutation({
@@ -909,13 +682,6 @@ export function useProposeSplit(workspaceId: string) {
   })
 }
 
-/**
- * Apply a confirmed split proposal. Mirrors {@link useReassignMessagesToConversation}'s
- * cache handling: the re-titled source and every minted conversation are written
- * straight into the list cache (minted ones appended) so the board/overlay recolor
- * immediately; the `conversation:*` socket events that follow are idempotent
- * overwrites of the same rows. Messages for touched conversations are invalidated.
- */
 export function useApplySplit(workspaceId: string, streamId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -933,7 +699,6 @@ export function useApplySplit(workspaceId: string, streamId: string) {
             const incoming = updatedById.get(c.id)
             return incoming ? mergeConversationByTitleRevision(c, incoming) : c
           })
-          // Minted conversations aren't in the list yet — append the new ones.
           const present = new Set(old.map((c) => c.id))
           return [...merged, ...newConversations.filter((c) => !present.has(c.id))]
         }
@@ -945,20 +710,6 @@ export function useApplySplit(workspaceId: string, streamId: string) {
   })
 }
 
-/**
- * Rename a conversation's topic and/or mark it resolved/reopened from the board
- * card or conversation panel. Optimistic + self-reconciling: the change shows the
- * instant it's dispatched and settles on the HTTP response, no socket wait.
- *
- * Patches WHICHEVER cache holds the row — the board-seeded IDB card
- * (`db.conversations`) AND/OR the by-id `boardPost` query cache a deep-linked
- * panel reads (that panel is deliberately not seeded into IDB, so a rename from
- * it would otherwise show nothing until a `conversation:updated` echo that, for a
- * private/DM/scratchpad conversation, is never broadcast workspace-wide). On
- * success `mergeBoardConversation` runs the same idempotent authoritative write
- * the socket echo would (clearing the optimistic `_status`); on error both caches
- * roll back and a single `toast.error` fires (INV-63 — success is silent).
- */
 export function useUpdateConversation(workspaceId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -1014,12 +765,6 @@ export function useUpdateConversation(workspaceId: string) {
   })
 }
 
-/**
- * Bootstrap the viewer's board exclusions (hidden cards + muted streams) into IDB
- * (subscribe-then-fetch, INV-53; `refetchOnReconnect` closes the gap after a drop).
- * The reactive store then drives the board filter live; socket `board:*` events
- * (workspace-sync) patch IDB between fetches.
- */
 export function useBoardExclusions(workspaceId: string) {
   const conversationService = useConversationService()
   const query = useQuery({
@@ -1034,12 +779,6 @@ export function useBoardExclusions(workspaceId: string) {
   return query
 }
 
-/**
- * Hide a conversation card from the board (snooze until it revives). Optimistic:
- * the exclusion store write drops the card immediately; the server `hiddenAt`
- * reconciles the watermark on success. No success toast — the card vanishing is
- * the signal (INV-63); errors roll back and `toast.error`.
- */
 export function useHideConversation(workspaceId: string) {
   const conversationService = useConversationService()
   return useActionMutation({
@@ -1106,14 +845,6 @@ export function useUnmuteStream(workspaceId: string) {
   })
 }
 
-/**
- * Split a soft thread out of its parent conversation into its own topic (the
- * board seam gesture). The card visibly re-forms into a nested branch group, so
- * no success toast (INV-63); the board feed is invalidated so the new
- * conversation and the shrunken source re-project, and the
- * `conversation:created`/`updated` sync events converge the card in place. A
- * failure surfaces as an error toast — the gesture has no other on-screen signal.
- */
 export function useSplitThread(workspaceId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()

@@ -30,12 +30,6 @@ import type { RemoteSessionConfig } from "./identity"
 import { type ClaimedInvocation, type ThreaClient } from "./client"
 import { fireIdleTimeout, gate } from "./session.test-support"
 
-// End-to-end sealed session behavior with REAL crypto: an "owner" wraps a
-// stream key to the session's BIK and seals a trigger; the session must open
-// it, deliver decrypted content to the runtime, and seal everything it posts
-// back (steps, interims, replies, timeout notes) so the owner's key opens it —
-// with zero plaintext writes along the way.
-
 const ROOT_STREAM = "stream_root"
 const BOT_SENDER = "bot_1"
 
@@ -88,10 +82,6 @@ interface FakeCalls {
   plainSteps: Array<{ id: string }>
 }
 
-/**
- * A session over a fake client/transport whose claim() shifts from `queue` —
- * push a sealed claim in AFTER building it against the session's BIK.
- */
 function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sealed-session-"))
   tempDirs.push(dir)
@@ -106,15 +96,9 @@ function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
     sealedSteps: [],
     plainSteps: [],
   }
-  // Every upload a sealed turn makes: it must be ciphertext-only, e2e-flagged,
-  // under the placeholder filename — the assertions read these captures.
   const uploads: Array<{ filename: string; type: string; e2e: unknown; bytes: Uint8Array }> = []
-  // Every sealed completion ATTEMPT, failures included — a retry must re-send
-  // the same body, which only the attempt log can show.
   const completeSealedAttempts: Array<{ id: string; callbackToken: string; body: Record<string, unknown> }> = []
   const sealedMessageAttempts: SealedReplyBody[] = []
-  // Fault injection for the sealed-messages POST, plus a hook that runs while an
-  // attachment upload is in flight (retry- and race-path tests).
   const control: {
     failNextSealedMessage: number
     failNextCompleteSealed: number
@@ -238,7 +222,6 @@ function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
   return { session, calls, queue, uploads, control, completeSealedAttempts, sealedMessageAttempts, observations }
 }
 
-/** The owner's half of the ceremony: wrap a fresh SSK to the session's BIK and seal trigger + history under it. */
 async function ownerBuildsSealedClaim(
   session: RemoteSession,
   overrides: Partial<ClaimedInvocation> = {},
@@ -347,7 +330,6 @@ describe("sealed claim hydration + delivery", () => {
     expect(delivered).toHaveLength(1)
     expect(delivered[0]).toContain("Please refactor the auth module")
     expect(delivered[0]).toContain("earlier note")
-    // The forwarded note went out sealed, and nothing plaintext moved.
     expect(calls.sealedSteps).toHaveLength(1)
     expect(calls.plainSteps).toHaveLength(0)
     expect(await openSealed(calls.sealedSteps[0]!.frames[0]!)).toBe("Forwarded to the runtime.")
@@ -450,7 +432,6 @@ describe("sealed claim hydration + delivery", () => {
         { id: "binv_sealed_2" },
         { attachmentRefs: [ref] }
       )
-      // The busy session-control claim finds nothing; the running-turn claim takes the message.
       made.queue.push(null, invocation)
       await drain(made.session)
 
@@ -581,7 +562,6 @@ describe("sealed output paths", () => {
     expect(sealed.callbackToken).toBe("cbtok")
     const reply = sealed.body.reply as SealedReplyBody
     expect(await openSealed(reply)).toBe("All done — auth module refactored.")
-    // The seal is bound to the fresh message id in the root stream's AAD.
     expect(new TextDecoder().decode(base64ToBytes(reply.envelope.aad))).toBe(
       `${ROOT_STREAM}|${reply.messageId}|${BOT_SENDER}`
     )
@@ -600,12 +580,10 @@ describe("sealed output paths", () => {
     expect(result.ok).toBe(true)
     expect([...calls.sendMessage, ...calls.invocationMessages]).toHaveLength(0)
     expect(calls.sealedMessages).toHaveLength(1)
-    // The upload was ciphertext-only, flagged e2e, under the placeholder name.
     expect(uploads).toHaveLength(1)
     expect(uploads[0]!.e2e).toBe("true")
     expect(uploads[0]!.filename).toBe("encrypted")
     expect(Array.from(uploads[0]!.bytes)).not.toEqual(Array.from(plaintext))
-    // The wire body binds the row; the sealed payload carries the ref that opens it.
     const wire = calls.sealedMessages[0]!.body as SealedReplyBody & { attachmentIds?: string[] }
     expect(wire.attachmentIds).toEqual(["att_up_1"])
     const payload = await openSealedPayload(calls.sealedMessages[0]!.body)
@@ -817,7 +795,6 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       wrapCt: string
     }>
     expect(wraps.map((w) => w.recipientKind).sort()).toEqual(["bot", "user"])
-    // The owner's private key opens the user-slot wrap — the ceremony is real.
     const ownerWrap = wraps.find((w) => w.recipientKind === "user")!
     const opened = await ownerSuite.open(
       { recipientKey: owner.privateKey, enc: base64ToBytes(ownerWrap.wrapEnc) },

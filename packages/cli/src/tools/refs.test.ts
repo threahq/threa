@@ -58,6 +58,5 @@ test("a stream tool errors with UNRESOLVED_REF when given an @user-slug (DM not 
   const payload = textPayload(result)
   expect(payload.code).toBe("UNRESOLVED_REF")
   expect(String(payload.message)).toContain("usr_p")
-  // The main read never fired: no single-stream GET happened.
   expect(calledPaths().some((p) => p === "/api/v1/workspaces/ws_1/streams/stream_x")).toBe(false)
 })

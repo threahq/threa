@@ -17,8 +17,6 @@ const ELSEWHERE = "/elsewhere"
 const BARE = "/s/stream_1"
 const PAGE = `${BARE}?panel=x`
 
-/** A `?trace=` cover with its `?highlight=` companion, opened the ways covers
- *  open in the product: a push, a `<Link>`, a replace, or a launch rebuild. */
 function Probe({ cover }: { cover: Cover }) {
   const location = useLocation()
   const navigate = useNavigate()

@@ -33,7 +33,6 @@ describe("agent-activity-store", () => {
 
   it("re-seed replaces the set, dropping entries whose end was missed (reconnect)", () => {
     seedAgentActivity(WS, [session({ sessionId: "s1", streamId: "stream_a" })])
-    // Reconnect bootstrap no longer lists s1 → it must clear.
     seedAgentActivity(WS, [session({ sessionId: "s2", streamId: "stream_c" })])
     expect(getAgentActivityForStream(WS, "stream_a")).toEqual([])
     expect(getAgentActivityForStream(WS, "stream_c").map((s) => s.sessionId)).toEqual(["s2"])
@@ -116,9 +115,6 @@ describe("agent-activity-store", () => {
   })
 
   it("a reconnect re-seed keeps a still-running session's live progress", () => {
-    // Reconnect order: the rejoin's bootstrap tick lands first, THEN the workspace
-    // bootstrap re-seed. The bootstrap projection carries no progress fields, so a
-    // blind replace would blank the row back to "0 steps • 0 messages sent".
     seedAgentActivity(WS, [session({ sessionId: "s1" })])
     updateAgentSessionProgress(WS, "s1", { stepCount: 4, messageCount: 2, substep: "Evaluating results…" })
 
@@ -180,8 +176,6 @@ describe("agent-activity-store", () => {
     })
 
     it("an aside reports none, so its companion never lights the host message", () => {
-      // Asides carry `parent_anchor_id` too. Reporting it would paint the host
-      // row as working and point its "Reply in thread" at the aside.
       expect(
         agentActivityStreamContext({
           id: "stream_aside",

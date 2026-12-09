@@ -1,7 +1,5 @@
 name: Browser E2E Tests
 
-# Pull requests call this with the smoke journeys plus the specs of the areas
-# they touch. Main pushes, manual runs and `/e2e` run every spec.
 on:
   push:
     branches: [main]
@@ -43,9 +41,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # About 40 cases per shard keeps each shard near three minutes. The calls
-      # project runs one mesh at a time for about four minutes, so it gets its own
-      # job instead of stretching whichever shard it lands in.
       - name: Plan shards
         id: shards
         run: |
@@ -122,7 +117,6 @@ jobs:
 
       - name: Start MinIO
         run: |
-          # Registry manifest fetches fail transiently and shards pull concurrently.
           for attempt in 1 2 3 4 5; do
             if docker pull chrislusf/seaweedfs:4.47; then
               break

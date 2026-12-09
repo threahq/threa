@@ -4,16 +4,6 @@ import { HttpError } from "@threahq/backend-common"
 import { hashCallbackToken } from "./callback-token"
 import { type AgentSession } from "./session-repository"
 
-/**
- * The guards every sealed session callback must pass, shared by every
- * sealed-capable driver — the enclave's session callbacks today and an
- * owner-granted external bot harness's sealed `/steps`/`/complete` next (§2.6).
- * They live in the neutral agents feature because each one is a property of the
- * `agent_sessions` row, not of any one transport: only the header the token
- * rides in differs between drivers, so each call site reads its own header and
- * hands the value here.
- */
-
 function assertSessionStatus(
   session: AgentSession | null,
   allowed: readonly AgentSession["status"][]
@@ -44,16 +34,6 @@ export function assertSessionRunningOrCompletedOrFailed(session: AgentSession | 
   ])
 }
 
-/**
- * Bind a sealed callback to the runner the session was assigned to (Phase 2.4b,
- * E2EE-21). The cleartext token was minted at claim and delivered only inside
- * the sealed assignment/claim to the winning instance — possession proves the
- * caller is that runner, a stronger binding than a self-reported instance id
- * that any workspace-key holder could copy. The row holds only the sha256
- * digest, so the presented value is hashed before the timing-safe compare (both
- * sides are fixed-length hex). The token is mandatory: an absent token — like a
- * NULL row hash, which no token can match — is rejected outright.
- */
 export function verifyCallbackToken(
   session: Pick<AgentSession, "callbackTokenHash">,
   presented: string | undefined
@@ -68,12 +48,6 @@ export function verifyCallbackToken(
   }
 }
 
-/**
- * A seal under any generation other than the one the assignment/claim prescribed
- * would persist as a permanently undecryptable row — reject it loudly so the turn
- * fails visibly instead (E2EE-21). Sessions dispatched before the column shipped
- * (NULL) are exempt.
- */
 export function assertReplyKeyGeneration(
   session: Pick<AgentSession, "replyKeyGeneration">,
   envelope: { keyGeneration: number } | undefined

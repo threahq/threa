@@ -17,7 +17,6 @@ const WORKSPACE_ID = "ws_1"
 const USER_ID = "usr_1"
 
 function setupService() {
-  // withTransaction invokes the callback with a fake client.
   spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
   return new SidebarConfigService({} as any)
 }
@@ -36,7 +35,6 @@ describe("SidebarConfigService.getConfig", () => {
 
   it("migrates a pre-v2 document: boolean enabled → visibility, and adds the quick-links section", async () => {
     const service = setupService()
-    // A v1 row: no version, quick links carried boolean `enabled`, no quick-links section.
     spyOn(SidebarConfigRepository, "find").mockResolvedValue({
       basePreset: "smart",
       sections: [{ id: "recent", spec: { kind: "smart", bucket: "recent" } }],
@@ -64,7 +62,6 @@ describe("SidebarConfigService.updateConfig", () => {
     const upsert = spyOn(SidebarConfigRepository, "upsert").mockResolvedValue(undefined)
     const outboxInsert = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
 
-    // A canonical v2 document, so normalization is idempotent (result === next).
     const next: SidebarConfig = {
       version: SIDEBAR_CONFIG_VERSION,
       basePreset: "all",
@@ -88,8 +85,6 @@ describe("SidebarConfigService.updateConfig", () => {
 
 describe("updateSidebarConfigSchema", () => {
   it("tolerates a retired quick-link key instead of 400ing the PATCH", () => {
-    // A stale client still sends the removed "board" link; the schema accepts it
-    // (normalizeSidebarConfig drops unknown keys on write) rather than rejecting.
     const result = updateSidebarConfigSchema.safeParse({
       basePreset: "smart",
       sections: [{ id: QUICK_LINKS_SECTION_ID, spec: { kind: "quicklinks" } }],

@@ -1,8 +1,3 @@
--- Durable per-device push delivery: workflow state (INV-57) for activity,
--- saved-reminder and rewrap-nudge pushes, plus integer generations that let a
--- delayed retry prove its subscription/reminder is still the one it planned for.
--- Generations are trigger-owned so replicas running the previous build (which
--- never write these columns) still bump them during the rolling deploy.
 
 ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS generation INTEGER NOT NULL DEFAULT 1;
 
@@ -46,8 +41,6 @@ BEFORE UPDATE ON saved_messages
 FOR EACH ROW
 EXECUTE FUNCTION bump_saved_reminder_generation();
 
--- One plan per (source outbox event, recipient): a replayed event finds it and
--- plans nothing. Holds references only, never content or subscription keys.
 CREATE TABLE IF NOT EXISTS push_delivery_plans (
   id                TEXT PRIMARY KEY,
   workspace_id      TEXT NOT NULL,
@@ -65,9 +58,6 @@ CREATE TABLE IF NOT EXISTS push_delivery_plans (
 CREATE INDEX IF NOT EXISTS idx_push_delivery_plans_expires_at
   ON push_delivery_plans (expires_at);
 
--- One row per targeted device. `version` is the claim/lease identity: every
--- claim and every settle increments it, so a worker whose lease was taken over
--- can never settle the row.
 CREATE TABLE IF NOT EXISTS push_deliveries (
   id                      TEXT PRIMARY KEY,
   workspace_id            TEXT NOT NULL,

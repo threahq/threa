@@ -11,7 +11,6 @@ export interface BoundaryExtractionWorkerDeps {
   service: BoundaryExtractionService
 }
 
-/** Thrown while an earlier message of the same root stream still waits to be placed; the host defers the job. */
 export class PlacementNotYetError extends Error {
   constructor(readonly rootStreamId: string) {
     super(`Placement waits its turn in root stream ${rootStreamId}`)
@@ -19,7 +18,6 @@ export class PlacementNotYetError extends Error {
   }
 }
 
-/** The queue `deferFor` delay for a message still waiting its turn; null for every other failure. */
 export function deferWaitingPlacement(error: Error): number | null {
   return error instanceof PlacementNotYetError ? PLACEMENT_WAIT_FALLBACK_MS : null
 }

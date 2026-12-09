@@ -41,15 +41,10 @@ async function openScratchpad(page: Page, name: string): Promise<void> {
   await expect(composerEditor(page)).toBeVisible({ timeout: 10000 })
 }
 
-/**
- * The row first mounts under an optimistic `temp_` id and remounts under the
- * server id, which drops an edit form opened in between.
- */
 async function expectLastMessageConfirmed(page: Page): Promise<void> {
   await expect(lastMessage(page)).not.toHaveAttribute("data-message-id", /^temp_/, { timeout: 10000 })
 }
 
-/** Pastes a PNG into the composer and waits for its pill to finish uploading. */
 async function pasteImage(page: Page): Promise<Locator> {
   await composerEditor(page).focus()
   await composerEditor(page).evaluate((editor, bytes) => {
@@ -74,7 +69,6 @@ test.describe("Composer task lists and inline images", () => {
     await page.keyboard.press("Shift+Enter")
     await page.keyboard.type("done")
     await expect(taskItems(composerEditor(page))).toHaveCount(2)
-    // The second item's checkbox is the composer's own control.
     await taskItems(composerEditor(page)).nth(1).locator("input[type='checkbox']").check()
     await sendComposer(page)
 
@@ -101,8 +95,6 @@ test.describe("Composer task lists and inline images", () => {
 
     const body = lastMessage(page).locator(".markdown-content")
     await expect(body.locator(`img[alt='${IMAGE_NAME}']`)).toBeVisible({ timeout: 10000 })
-    // The inline image and the attachment strip tile are both buttons named after the file:
-    // the one in the body is the inline image, and the message holds no second one.
     await expect(body.getByRole("button", { name: IMAGE_NAME, exact: true })).toHaveCount(1)
     await expect(lastMessage(page).getByRole("button", { name: IMAGE_NAME, exact: true })).toHaveCount(1)
     await expectLastMessageConfirmed(page)

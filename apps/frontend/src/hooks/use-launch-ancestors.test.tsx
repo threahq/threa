@@ -7,12 +7,6 @@ import { PanelProvider, usePanel } from "@/contexts/panel-context"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import { resetLaunchAncestorsForTests, useRebuildLaunchAncestors } from "./use-launch-ancestors"
 
-/**
- * A cold launch has no history beneath the page. These mount the real router
- * on a single entry, let the hook rebuild, and assert where `navigate(-1)`
- * (the back gesture) lands.
- */
-
 const WS = "ws_1"
 const CHANNEL = { id: "chan", type: "channel", parentStreamId: null, rootStreamId: null }
 const THREAD = { id: "thr", type: "thread", parentStreamId: "chan", rootStreamId: "chan" }
@@ -28,7 +22,6 @@ function Probe() {
   )
 }
 
-/** `rerender` stands in for the streams cache resolving: the live store would re-render the host itself. */
 function Host() {
   useRebuildLaunchAncestors(WS)
   const [, setTick] = useState(0)

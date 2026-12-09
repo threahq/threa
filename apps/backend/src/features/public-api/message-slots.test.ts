@@ -51,7 +51,6 @@ describe("resolvePublicMessageSlots", () => {
         attachments: [{ id: "att_1", filename: "f.png", mimeType: "image/png", sizeBytes: 10 }],
       },
     })
-    // The canonical rich-text JSON never reaches the public wire (INV-58).
     expect((slots["shared:msg_src"] as Record<string, unknown>).contentJson).toBeUndefined()
   })
 
@@ -128,7 +127,6 @@ describe("resolvePublicMessageSlots", () => {
     ]
     expect(ws).toBe("ws_1")
     expect([...accessibleSet].sort()).toEqual(["stream_x", "stream_y"])
-    // Deduped across rows.
     expect([...refs].map((r) => r.messageId).sort()).toEqual(["msg_a", "msg_b"])
   })
 })

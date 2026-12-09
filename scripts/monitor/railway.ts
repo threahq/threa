@@ -65,7 +65,6 @@ export class RailwayClient {
     return this.scope
   }
 
-  /** serviceId → name, for resolving log/metric tags. */
   async getServiceNames(): Promise<Map<string, string>> {
     if (this.serviceNames) return this.serviceNames
     const { projectId } = await this.getScope()
@@ -112,11 +111,6 @@ export class RailwayClient {
     }))
   }
 
-  /**
-   * Logs across all deployments of the environment, oldest-first. Railway ignores
-   * `afterDate`/`beforeDate` (only `anchorDate` positions the window), pads with lines before the
-   * anchor despite `beforeLimit: 0`, and has no upper bound, so both bounds are enforced client-side.
-   */
   async environmentLogs(params: {
     filter: string
     after: string

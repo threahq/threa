@@ -50,7 +50,6 @@ export function createLabelHandlers({ labelService, labelAssignmentService, labe
       res.json({ labels, assignments })
     },
 
-    /** Messages the viewer has filed under a label, hydrated for the label page. */
     async listMessages(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!

@@ -15,23 +15,14 @@ export type { DraftPreview, DraftPreviewStatus } from "@/lib/drafts/decryption"
 
 export interface DraftPreviewInput {
   draft: CachedDraft
-  /** Encrypted root whose SSK seals the body; null/undefined for a plaintext draft. */
   rootStreamId: string | null | undefined
 }
 
-/**
- * Decrypt-on-read previews for a LIST of drafts (the stash picker, the /drafts
- * explorer). Components rendering many rows can't call the per-row
- * `useDecryptedDraftContent` in a loop, so this batches: it watches the cache's
- * global version, reads each id via the shared decrypt core, and fires a decrypt
- * for any sealed row that's missing one. Plaintext lives in memory only (E2EE-4).
- */
 export function useDecryptedDraftPreviews(workspaceId: string, inputs: DraftPreviewInput[]): Map<string, DraftPreview> {
   const userId = useCurrentWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
   const unlocked = isE2eUnlocked(session)
 
-  // Re-render on any decrypt-cache change so previews fill in as bodies decrypt.
   const cacheVersion = useSyncExternalStore(
     subscribeDecryptCacheVersion,
     getDecryptCacheVersion,
@@ -51,6 +42,5 @@ export function useDecryptedDraftPreviews(workspaceId: string, inputs: DraftPrev
       )
     }
     return map
-    // `cacheVersion` is the read-trigger: getCachedDecryption is read fresh when it bumps.
   }, [inputs, unlocked, cacheVersion])
 }

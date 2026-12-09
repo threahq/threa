@@ -8,23 +8,13 @@ type RefineChipState = "idle" | "pending" | "failed"
 
 interface SearchRefineChipsProps {
   refines: SearchRefinement[]
-  /** Row titles by conversation id, for the chips that name a row. */
   conversationTitles: Map<string, string>
   onRemove: (index: number) => void
-  /** Reopens the refine row on that chip's prose; the text is inert without it. */
   onEdit?: (index: number) => void
-  /** A search carrying these refinements is in flight. */
   pending?: boolean
-  /** The last request could not apply the refinement. */
   failed?: boolean
 }
 
-/**
- * Removable chips for the committed refinements, in the order they were given.
- * Renders as `display: contents` so each chip wraps as its own flex item in the
- * caller's row next to the filter chips. The newest chip carries the state of
- * the request it belongs to.
- */
 export function SearchRefineChips({
   refines,
   conversationTitles,
@@ -83,7 +73,6 @@ export function SearchRefineChips({
   )
 }
 
-/** A row refinement whose conversation left the list still reads as itself, by action alone. */
 function refineLabel(refine: SearchRefinement, conversationTitles: Map<string, string>): string {
   if (typeof refine === "string") return refine
   const action = refine.kind === "more" ? "More like" : "Drop"

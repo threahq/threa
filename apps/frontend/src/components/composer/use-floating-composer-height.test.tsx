@@ -21,7 +21,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** A shell whose measured height is driven by the test. */
 function Shell({
   anchorEl,
   ownerId,
@@ -94,7 +93,6 @@ describe("useFloatingComposerHeight", () => {
 
     expect(onHeightChange.mock.calls).toEqual([[84, { initial: true }]])
 
-    // A resize tick at the same height is not a change; a real growth is.
     for (const trigger of observers) trigger()
     height.current = 120
     for (const trigger of observers) trigger()

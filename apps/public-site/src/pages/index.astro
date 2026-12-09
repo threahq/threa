@@ -22,8 +22,6 @@ const installTabs: { platform: InstallPlatform; label: string }[] = [
   { platform: "firefox", label: "Firefox" },
 ]
 
-// URLs derive from astro.config.mjs's site so the @id cross-reference always
-// matches the Organization entity BaseHead emits.
 const site = Astro.site!
 const schema = [
   {
@@ -575,7 +573,6 @@ const schema = [
       </div>
     </section>
 
-    {/* The app is on another origin, so beforeinstallprompt never fires here. */}
     <section class="section section-compact" id="install" aria-labelledby="install-title">
       <div class="wrap split install-shell">
         <div class="copy install-copy">

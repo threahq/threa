@@ -58,7 +58,6 @@ describe("apiFetch error parsing", () => {
 describe("apiFetch request timeout", () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    // Never settles on its own — only the AbortController timeout ends it.
     globalThis.fetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))
@@ -241,7 +240,6 @@ describe("account assertion", () => {
 
     const err = (await api.post("/messages", {}).catch((e) => e)) as ApiError
     expect(isAccountMismatchError(err)).toBe(true)
-    // Queues reconcile permanent rejections away — a mismatch must survive.
     expect(isPermanentApiError(err)).toBe(false)
   })
 

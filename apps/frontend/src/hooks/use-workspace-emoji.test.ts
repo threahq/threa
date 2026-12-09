@@ -46,8 +46,6 @@ describe("useWorkspaceEmoji", () => {
 
   describe("getEmoji", () => {
     it("should resolve an alias, not just the primary shortcode", () => {
-      // The backend accepts every alias in `:shortcode:` markdown, so the
-      // composer input rule and renderer must resolve them too.
       mockMetadata = {
         id: workspaceId,
         workspaceId,
@@ -89,7 +87,6 @@ describe("useWorkspaceEmoji", () => {
         () => useEmoticonConversion(useWorkspaceEmoji(workspaceId).fromEmoticon),
         { wrapper: createTestWrapper(queryClient) }
       )
-      // The editor keeps the first callback for its lifetime, so that is the one that has to follow the preference.
       const toEmoji = result.current
       const on = [toEmoji(":p"), toEmoji(":P"), toEmoji(":pray")]
 

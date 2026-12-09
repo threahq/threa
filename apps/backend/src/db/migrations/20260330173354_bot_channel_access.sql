@@ -1,6 +1,3 @@
--- Migrate api_key_channel_access to bot_channel_access.
--- The old table was keyed on WorkOS api_key_id (now removed).
--- The new table is keyed on bot_id for bot stream access grants.
 
 DROP TABLE IF EXISTS api_key_channel_access;
 

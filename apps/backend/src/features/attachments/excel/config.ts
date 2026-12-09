@@ -5,28 +5,18 @@ export const EXCEL_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const EXCEL_SUMMARY_TEMPERATURE = 0.3
 
 export const EXCEL_MIME_TYPES = [
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // .xlsx
-  "application/vnd.ms-excel", // .xls
-  "application/vnd.ms-excel.sheet.macroEnabled.12", // .xlsm
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  "application/vnd.ms-excel.sheet.macroEnabled.12",
 ] as const
 
 export const EXCEL_EXTENSIONS = [".xlsx", ".xls", ".xlsm"] as const
 
-/**
- * xlsx shares PK magic bytes with docx (both are ZIP archives).
- * Format detection after routing uses internal ZIP structure to distinguish.
- */
 export const EXCEL_MAGIC_BYTES = {
-  /** XLSX/XLSM: ZIP archive starting with PK (0x50 0x4B) */
   xlsx: [0x50, 0x4b, 0x03, 0x04] as const,
-  /** XLS: OLE compound document */
   xls: [0xd0, 0xcf, 0x11, 0xe0] as const,
 } as const
 
-/**
- * Thresholds based on total cells across all sheets: tabular data is dense, so
- * cell count is more meaningful than byte count.
- */
 export const EXCEL_SIZE_THRESHOLDS = {
   smallCells: 5_000,
   mediumCells: 20_000,
@@ -41,10 +31,6 @@ export const EXCEL_SAMPLE_ROWS = 5
 
 export const EXCEL_MAX_ROWS_PER_REQUEST = 500
 
-/**
- * Treats "application/octet-stream" as Excel when the extension matches, since
- * some clients upload spreadsheets with a generic MIME type.
- */
 export function isExcelAttachment(mimeType: string, filename: string): boolean {
   if (EXCEL_MIME_TYPES.includes(mimeType as (typeof EXCEL_MIME_TYPES)[number])) {
     return true

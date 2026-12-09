@@ -19,12 +19,8 @@ function fnv1a(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0")
 }
 
-// The pool locks its directory exclusively, so each database gets its own; a
-// tab inheriting ownership retries while the previous owner's worker lets go.
 async function installPool(sqlite3: Awaited<typeof sqlite3Ready>["sqlite3"], idbName: string) {
   const name = `threa-mirror-${fnv1a(idbName)}`
-  // Without both flags a failed install deletes the pool's files, then caches the failure.
-  // forceReinitIfPreviouslyFailed is honoured at runtime but missing from the typings.
   const options = {
     name,
     directory: `.${name}`,
@@ -59,8 +55,6 @@ const handler = createMirrorHandler(async (idbName) => {
   const connectStartedAt = performance.now()
   const installMs = Math.round(connectStartedAt - installStartedAt)
   const db = new pool.OpfsSAHPoolDb(DATABASE_FILE)
-  // The pool VFS has no shared memory, so WAL needs exclusive locking from the first read. A rollback journal costs
-  // several OPFS flushes a commit, WAL one; NORMAL in WAL may lose the last commits on power loss but never corrupts.
   db.exec("PRAGMA locking_mode=EXCLUSIVE")
   const mode = db.selectValue("PRAGMA journal_mode=WAL")
   if (mode !== "wal") {

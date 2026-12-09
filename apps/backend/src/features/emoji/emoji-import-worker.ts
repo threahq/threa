@@ -4,10 +4,6 @@ import type { EmojiImportReadJobData, EmojiImportStageJobData, EmojiImportSweepJ
 import { EMOJI_IMPORT_FAILURES } from "@threahq/types"
 import { failEmojiImport, failEmojiImportItem, type EmojiImportService } from "./emoji-import-service"
 
-/**
- * A source image may be 50 MB and decodes to far more, so a process stages this many at once whatever the
- * queue hands it: the heavy tier alone allows its token budget times the per-token concurrency.
- */
 const MAX_PARALLEL_STAGES = 3
 
 export function createEmojiImportReadWorker(deps: {

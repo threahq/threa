@@ -1,22 +1,3 @@
-/**
- * Half B / CF-3 — reachability + TLS-443 / TURN fallback (answers CLOUDFLARE_API.md Q6).
- *
- * Enterprise reachability against Cloudflare's anycast is only partly automatable
- * from a script (the decisive test is a real browser behind a strict/enterprise
- * firewall, which is the manual checklist below). What this DOES probe:
- *   - TCP reachability of the CF Realtime API host on 443,
- *   - reachability of CF's anycast STUN (stun.cloudflare.com) on 3478 TCP and the
- *     TURN-over-TLS 443 path (`turn.cloudflare.com:443`),
- *   - that the authenticated API answers (createSession round-trip), which is the
- *     signaling-plane reachability the media plane depends on.
- * ICE/TURN candidate gathering and the actual TLS-443 media fallback are exercised
- * by cf-2's browser peers (getStats / candidate types); the manual matrix covers
- * strict-NAT / enterprise egress that no lab machine here reproduces.
- *
- * BLOCKED without a CF dev app for the API round-trip — see cf-env.ts. The raw TCP
- * probes still print (they need no creds) so partial reachability is visible.
- */
-
 import * as net from "net"
 import { requireCfCreds, makeLiveCf } from "./cf-env"
 
@@ -57,8 +38,6 @@ Manual reachability matrix (no lab machine reproduces these — run on the real 
 async function main() {
   console.log("CF-3 reachability — live probe\n")
 
-  // Creds-free TCP probes first, so partial reachability is visible even with no CF
-  // dev app (the signaling round-trip below still fails fast without creds).
   const probes = await Promise.all([
     tcpProbe("rtc.live.cloudflare.com", 443),
     tcpProbe("stun.cloudflare.com", 3478),
@@ -67,7 +46,7 @@ async function main() {
   ])
   for (const p of probes) console.log(`  ${p.open ? "reachable" : "UNREACHABLE"}  ${p.host}:${p.port} (${p.ms}ms)`)
 
-  const creds = requireCfCreds() // signaling round-trip needs the dev app
+  const creds = requireCfCreds()
   const cf = makeLiveCf(creds)
   try {
     const s = await cf.createSession()

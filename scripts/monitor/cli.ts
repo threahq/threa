@@ -81,7 +81,6 @@ export function pickSections(only?: string, skip?: string): Set<Section> {
   return sections
 }
 
-/** An unknown name would filter to zero lines, which reads as "nothing errored". Reject it instead. */
 export function pickLogServices(service: string | undefined): string[] {
   if (!service) return [...PROD.logServices]
   if (!(PROD.logServices as readonly string[]).includes(service))
@@ -112,7 +111,6 @@ async function cmdVerify(deps: Deps, flags: Flags): Promise<number> {
   const timeoutMs = parseDuration(flags.timeout as string | undefined, THRESHOLDS.verifyTimeoutMs)
   const intervalMs = parseDuration(flags.interval as string | undefined, THRESHOLDS.verifyIntervalMs)
   const deadline = deps.now().getTime() + timeoutMs
-  // Progress goes to stderr under --json so stdout stays a single JSON document (the final status).
   const progress = flags.json ? console.error : console.log
   let lastRender = ""
   let verdict: Level = "pending"
@@ -138,7 +136,6 @@ async function cmdVerify(deps: Deps, flags: Flags): Promise<number> {
     await sleep(intervalMs)
   }
   if (verdict !== "ok") {
-    // Carries the last poll's planes and errors so --json consumers see why, not just that it failed.
     if (flags.json)
       console.log(
         JSON.stringify({ verified: false, sha, level: verdict, revision: last.revision, errors: last.errors }, null, 2)
@@ -164,7 +161,6 @@ async function cmdWatch(deps: Deps, flags: Flags): Promise<number> {
       ? diffFindings(prev.findings, snapshot.findings)
       : { added: snapshot.findings, changed: [], resolved: [] }
     if (flags.json) {
-      // One JSON line per poll: the first carries the full snapshot, later ones only the deltas.
       console.log(
         JSON.stringify(
           prev

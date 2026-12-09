@@ -37,20 +37,6 @@ The stream brief is the durable working document for this stream — standing co
 - \`reason\` is a one-line note shown on the timeline row members see, so make it describe the change.
 - A concurrent human edit can move the brief between your read and your write; the tool tells you when that happens and hands you the current content — reconcile and call again if your change still applies.`
 
-/**
- * Maintain the stream's durable brief (roadmap 4.2). Full-replacement write
- * through the 4.1 `StreamBriefService`, attributed to the running persona and
- * appended as a visible `brief_updated` timeline row (INV-69 spirit — brief
- * changes are never silent).
- *
- * Optimistic concurrency: the tool writes against the version the turn read at
- * context time (`opts.currentVersion`), advancing its own `knownVersion` after
- * each write so a follow-up write in the same turn targets the fresh version. A
- * concurrent human edit yields a `version_conflict` carrying the current
- * content; the tool surfaces that to the model (with the fresh version already
- * armed) so it can reconcile and retry once rather than blindly clobbering an
- * edit it never saw.
- */
 export function createUpdateStreamBriefTool(deps: UpdateStreamBriefToolDeps, opts: { currentVersion: number }) {
   let knownVersion = opts.currentVersion
   return defineAgentTool({
@@ -68,8 +54,6 @@ export function createUpdateStreamBriefTool(deps: UpdateStreamBriefToolDeps, opt
           expectedVersion: knownVersion,
         })
         if (!result.ok) {
-          // Arm the fresh version so an immediate retry writes on top of the
-          // human edit instead of re-conflicting on the stale version.
           knownVersion = result.currentVersion
           return {
             output: JSON.stringify({
@@ -100,10 +84,6 @@ export function createUpdateStreamBriefTool(deps: UpdateStreamBriefToolDeps, opt
     trace: {
       stepType: AgentStepTypes.TOOL_CALL,
       formatContent: (input) => JSON.stringify({ tool: "update_stream_brief", reason: input.reason }),
-      // Target-less: the write lands on the stream the trace is already in.
-      // `before` is the version written against — the repo advances the brief by
-      // exactly one per accepted write (`version = version + 1`, creation at 1
-      // from an expected 0), so it is derivable from the result alone.
       effects: (_input, result) => {
         const parsed = JSON.parse(result.output) as { ok: boolean; version?: number }
         if (!parsed.ok || parsed.version === undefined) return []

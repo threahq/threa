@@ -25,12 +25,6 @@ export interface DroppedContextRef {
 export interface ValidateContextRefsParams {
   pool: Pool
   workspaceId: string
-  /**
-   * The invoking USER's reach (their `AgentAccessSpec` resolved to stream ids).
-   * The delegation ruling (#1118, roadmap 5.1): the hand-off may carry only
-   * what the requesting user can see — the user owns the local agent and its
-   * credentials, so the persona's own scope never widens the brief.
-   */
   accessibleStreamIds: string[]
   refs: string[]
 }
@@ -40,7 +34,6 @@ export interface ValidateContextRefsResult {
   dropped: DroppedContextRef[]
 }
 
-/** A parsed ref, or `null` when the string matches none of the supported schemes. */
 type ParsedRef =
   | { kind: "message"; streamId: string; messageId: string }
   | { kind: "memo"; memoId: string }
@@ -56,26 +49,12 @@ function parseRef(ref: string): ParsedRef | null {
   return null
 }
 
-/**
- * Validate a delegation's pointer URLs (`shared-message:` / `memo:` /
- * `attachment:`) against the invoking user's access before they are persisted
- * onto the card. Mirrors `stripInaccessibleAgentRefs` (companion write path)
- * decision-for-decision AND shape-for-shape: a parse pass collects ids, one
- * batched lookup per kind resolves them, then each ref is classified — never
- * a round trip per ref. The input form differs (pointer-URL strings, not a
- * content tree), which is why this isn't the same function.
- *
- * LLMs hallucinate ids, so unresolvable refs are dropped (and reported to the
- * tool so the model can correct), never persisted: a card whose "Copy prompt"
- * includes dead or inaccessible pointers hands the local agent garbage.
- */
 export async function validateDelegationContextRefs(
   params: ValidateContextRefsParams
 ): Promise<ValidateContextRefsResult> {
   const { pool, workspaceId, refs } = params
   const accessibleSet = new Set(params.accessibleStreamIds)
 
-  // Pass 1: parse and collect candidate ids so lookups batch per kind.
   const parsed = refs.map((ref) => ({ ref, parsed: parseRef(ref) }))
   const messageIds = new Set<string>()
   const memoIds = new Set<string>()
@@ -97,9 +76,6 @@ export async function validateDelegationContextRefs(
   ])
   const attachmentMap = new Map(attachments.map((a) => [a.id, a]))
 
-  // Attachment reachability: direct stream in scope, else any referencing
-  // stream in scope — the reference-projection fallback, batched like the
-  // strip path's Promise.all.
   const attachmentReachable = new Map<string, boolean>()
   await Promise.all(
     [...attachmentIds].map(async (id) => {
@@ -118,7 +94,6 @@ export async function validateDelegationContextRefs(
     })
   )
 
-  // Pass 2: classify each ref in input order.
   const accepted: string[] = []
   const dropped: DroppedContextRef[] = []
   for (const { ref, parsed: p } of parsed) {
@@ -153,7 +128,6 @@ function classifyParsedRef(
 
   if (parsed.kind === "message") {
     const message = lookups.messageMap.get(parsed.messageId)
-    // Cross-workspace collapses into "not found" (INV-8) — the lookup is workspace-scoped.
     if (!message) return "message-not-found"
     if (message.streamId !== parsed.streamId) return "stream-mismatch"
     if (!lookups.accessibleSet.has(parsed.streamId)) return "stream-out-of-scope"
@@ -173,7 +147,6 @@ function classifyParsedRef(
   return lookups.attachmentReachable.get(parsed.attachmentId) ? null : "attachment-out-of-scope"
 }
 
-/** `attachment:<id>` — single `[\w-]+` segment, same strictness as `parseMemoHref`. */
 function parseAttachmentRef(ref: string): string | null {
   if (!ref.startsWith("attachment:")) return null
   const id = ref.slice("attachment:".length)

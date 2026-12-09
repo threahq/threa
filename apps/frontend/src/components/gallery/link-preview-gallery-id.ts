@@ -1,7 +1,6 @@
 import type { LinkPreviewSummary } from "@threahq/types"
 import type { GalleryItem } from "@/components/image-gallery"
 
-// External slides use this sentinel to gate attachment-only actions.
 const LINK_PREVIEW_GALLERY_PREFIX = "link-preview:"
 
 export function linkPreviewGalleryId(identity: string): string {

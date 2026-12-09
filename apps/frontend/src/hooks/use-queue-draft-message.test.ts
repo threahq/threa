@@ -98,7 +98,6 @@ describe("useQueueDraftMessage", () => {
       )
     })
 
-    // The SSK and AAD are bound to the encrypted root, not the (not-yet-created) thread.
     expect(sealSpy).toHaveBeenCalledWith(
       expect.objectContaining({ streamId: ROOT_STREAM_ID, messageId: expect.any(String), keyGeneration: 3 })
     )
@@ -110,9 +109,6 @@ describe("useQueueDraftMessage", () => {
         streamCreation: threadCreation,
       })
     )
-    // The optimistic event must carry contentJson so the post-promotion server
-    // echo can seed the decrypt cache (stream-sync needs both markdown + JSON) —
-    // otherwise an encrypted reply flashes the placeholder for its own author.
     expect(mockEventsAdd).toHaveBeenCalledWith(
       expect.objectContaining({ payload: expect.objectContaining({ contentJson: CONTENT }) })
     )
@@ -214,8 +210,6 @@ describe("useQueueDraftMessage", () => {
 
   it("refuses to queue a send whose account switched while the body was sealing", async () => {
     mockUnlockedSession()
-    // The switch lands mid-seal: `db` now points at the arriving account, so
-    // everything after this await would be written into their database.
     vi.spyOn(streamKeyCacheModule, "resolveCurrentStreamKey").mockImplementation(async () => {
       bumpAccountGeneration()
       return { key: new Uint8Array(32), keyGeneration: 3 }
@@ -236,7 +230,6 @@ describe("useQueueDraftMessage", () => {
       )
     ).rejects.toThrow(/no longer active/)
 
-    // Nothing persisted, nothing on screen, nothing dispatched under the new account.
     expect(mockPendingAdd).not.toHaveBeenCalled()
     expect(mockEventsAdd).not.toHaveBeenCalled()
     expect(mockMarkPending).not.toHaveBeenCalled()
@@ -259,9 +252,6 @@ describe("useQueueDraftMessage", () => {
       )
     })
 
-    // Both helpers default to the *active* database. Reading it inside the
-    // transaction would look at the replacement account after a switch, so the
-    // captured handle has to be passed explicitly.
     expect(anchorSpy).toHaveBeenCalledWith(WORKSPACE_ID, PANEL_ID, captured)
     expect(nextSpy).toHaveBeenCalledWith(WORKSPACE_ID, PANEL_ID, undefined, captured)
     expect(mockEventsAdd).toHaveBeenCalledWith(

@@ -72,8 +72,6 @@ describe("seedWorkspaceCache publication gating", () => {
   })
 
   it("seedWorkspaceCache with publish:false still advances the write-ordering version", async () => {
-    // IDB holds the stale row; the cache is about to receive the fresh one from
-    // a non-publishing seed while seedCacheFromIdb is mid-flight.
     await db.workspaces.put(makeWorkspace())
     await db.workspaceUsers.put(makeUser("Stale"))
 

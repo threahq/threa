@@ -47,13 +47,6 @@ import { ApiError, readApiError } from "@/api/client"
 import { cn } from "@/lib/utils"
 import { formatDateTime } from "@/lib/format"
 
-/**
- * How long the re-sync banner keeps polling outbox-event status before it
- * gives up and shows "still pending". Picked to comfortably cover the
- * outbox dispatcher's healthy drain latency (NOTIFY debounce ≤ 200ms +
- * regional round-trip) while bounding the worst case so an operator sees a
- * clear "still pending" outcome instead of a banner that polls forever.
- */
 const RESYNC_POLL_TIMEOUT_MS = 15_000
 const RESYNC_POLL_INTERVAL_MS = 1_500
 
@@ -128,9 +121,6 @@ export function WorkspaceDetailMembersPage() {
     enabled: !!id,
   })
 
-  // Cache-only observer (the layout owns the actual fetch). We read the
-  // workspace to differentiate "not linked to WorkOS" from "linked but empty"
-  // in the empty state, since both currently come back as `members: []`.
   const workspaceQ = useQuery({
     queryKey: id ? backofficeKeys.workspace(id) : ["backoffice", "workspaces", "missing"],
     queryFn: () => (id ? (queryClient.getQueryData<WorkspaceDetail>(backofficeKeys.workspace(id)) ?? null) : null),
@@ -140,10 +130,6 @@ export function WorkspaceDetailMembersPage() {
 
   const notLinked = workspaceQ.data ? workspaceQ.data.workosOrganizationId === null : false
 
-  // `pollStartedAt` is the wall-clock anchor for the timeout — TanStack's
-  // refetchInterval can't read a ref synchronously without re-renders, so
-  // state is the right shape here. Reset alongside the mutation so the next
-  // re-sync starts a fresh polling window.
   const [pollStartedAt, setPollStartedAt] = useState<number | null>(null)
   const [didTimeout, setDidTimeout] = useState(false)
 
@@ -156,8 +142,6 @@ export function WorkspaceDetailMembersPage() {
       if (!id) return
       queryClient.invalidateQueries({ queryKey: backofficeKeys.workspaceMembers(id) })
       setDidTimeout(false)
-      // No events means "already up to date"; skip polling entirely so the
-      // banner doesn't flash "0 of 0" before settling.
       setPollStartedAt(data.outboxEventIds.length > 0 ? Date.now() : null)
     },
   })
@@ -175,16 +159,10 @@ export function WorkspaceDetailMembersPage() {
       return RESYNC_POLL_INTERVAL_MS
     },
     refetchIntervalInBackground: false,
-    // Background timeline: the data describes a specific moment in fan-out,
-    // not a cacheable resource. Always re-fetch when we mount or focus.
     staleTime: 0,
     gcTime: 0,
   })
 
-  // Stop polling once we've crossed the timeout with anything still pending,
-  // so the banner can render the "still pending" terminal state instead of
-  // looping forever. Recorded in state because refetchInterval returning
-  // `false` doesn't trigger a re-render on its own.
   useEffect(() => {
     if (pollStartedAt === null) return
     const data = statusQ.data
@@ -205,8 +183,6 @@ export function WorkspaceDetailMembersPage() {
     return () => window.clearTimeout(t)
   }, [pollStartedAt, statusQ.data])
 
-  // Clear the resync banner when navigating to a different workspace —
-  // otherwise a success/error from workspace A briefly leaks onto workspace B.
   const { reset: resetResync } = resyncMutation
   useEffect(() => {
     resetResync()
@@ -217,8 +193,6 @@ export function WorkspaceDetailMembersPage() {
   const resyncError = readApiError(resyncMutation.error)
   const isPolling = pollStartedAt !== null
 
-  // Patch the cached members list in place. The WorkOS event poller will
-  // reconcile within ~5s, so we skip a full refetch per click.
   const patchMembers = (mutate: (members: WorkspaceMember[]) => WorkspaceMember[]) => {
     if (!id) return
     queryClient.setQueryData<WorkspaceMember[]>(backofficeKeys.workspaceMembers(id), (prev) =>
@@ -440,17 +414,11 @@ function ResyncBanner({
 
   const summary = describeChanges(membershipsUpserted, membershipsRemoved)
 
-  // No events to track — fan-out path was empty. We shouldn't hit this when
-  // `totalChanges > 0`, but the early return keeps the rest of the function
-  // working with a non-empty event set.
   if (outboxEventIds.length === 0) {
     return <InlineBanner tone="success">Re-sync complete — {summary}.</InlineBanner>
   }
 
   const total = outboxEventIds.length
-  // `statuses` lags the mutation by one network round-trip; treat the
-  // pre-first-poll window as "all pending" rather than rendering "0 of N
-  // processed" momentarily as a deceptive success state.
   const known = statuses ?? outboxEventIds.map((id) => ({ id, status: "pending" as const }))
   const processed = known.filter((s) => s.status === "processed").length
   const deadLettered = known.filter((s) => s.status === "dead_lettered").length

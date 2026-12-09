@@ -1,8 +1,3 @@
-/**
- * A bot key reacts as the bot, only in streams it can write. Outside its
- * grants the message is hidden (404), same as any other bot write.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import type { Request, Response } from "express"
 import { Pool } from "pg"

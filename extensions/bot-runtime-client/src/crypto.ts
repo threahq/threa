@@ -1,45 +1,9 @@
-/**
- * Vendored subset of `@threahq/crypto` (the repo's `packages/crypto`).
- *
- * The bot-runtime extensions ship standalone — they are copied to the user's
- * machine (e.g. `~/.pi/agent/extensions/`) and installed there, where the
- * private, unpublished `@threahq/crypto` workspace package cannot resolve. So the
- * slice the sealed (E2EE) bot path needs is copied here verbatim and depends
- * only on the published `@hpke/*` packages plus WebCrypto. Both harnesses
- * (pi-remote, claude-code-remote via remote-session) consume this one copy.
- *
- * Source of truth: `packages/crypto/src/{encoding,hpke,stream-key,envelope,sealed-payload,attachment}.ts`.
- * `crypto.parity.test.ts` imports BOTH this module and the canonical package and
- * asserts byte-for-byte agreement on the AAD builders, envelope/payload versions,
- * and cross seal/open + wrap/unwrap round-trips — so a drift here fails loudly.
- * Keep the two in sync; if the canonical AAD layout or envelope version changes,
- * the owner's client can no longer open this harness's sealed replies.
- *
- * Only the recipient/seal half lives here: the harness unwraps the stream key
- * with its identity private key, opens history/prompt, and seals replies/steps
- * under the stream key. It never wraps a key to another recipient, so the HPKE
- * `seal`/`wrapStreamKey` direction is deliberately omitted.
- */
-
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
-// Pure-JS (noble) X25519 KEM, NOT `@hpke/core`'s native one. The harnesses run
-// in whatever runtime hosts them; Bun's WebCrypto lacks X25519 `deriveBits`, so
-// the native KEM throws `EncapError/DecapError: The algorithm is not supported`
-// there. The noble KEM works in any JS runtime and is the identical RFC 9180
-// DHKEM(X25519, HKDF-SHA256) — wire-compatible with the canonical native KEM the
-// owner's browser/enclave wraps with (`@hpke` supports mixing the two; keys
-// serialize to the same 32 raw bytes).
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
 
-// WebCrypto key types derived from the `crypto` global in scope rather than
-// named: the bare `CryptoKey` type exists under DOM and Bun typings but not
-// under @types/node, so a Node consumer of the published declarations would
-// not resolve it. This alias is emitted verbatim and resolves in every setup.
 type CryptoKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>
 type CryptoKeyPair = { publicKey: CryptoKey; privateKey: CryptoKey }
 export type { CryptoKey as WebCryptoKey }
-
-// ── encoding ────────────────────────────────────────────────────────────────
 
 export function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -74,8 +38,6 @@ export function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   }
   return out
 }
-
-// ── HPKE (RFC 9180: DHKEM(X25519, HKDF-SHA256) + HKDF-SHA256 + AES-256-GCM) ────
 
 let suite: CipherSuite | null = null
 
@@ -112,10 +74,6 @@ export async function importRecipientPublicKey(raw: Uint8Array | ArrayBuffer): P
   return getSuite().kem.deserializePublicKey(buf)
 }
 
-/**
- * Decrypt an HPKE-sealed payload. Throws if `aad` does not match what the
- * sender used (the GCM tag fails verification).
- */
 async function hpkeOpen(params: {
   recipientPrivateKey: CryptoKey
   enc: Uint8Array
@@ -130,7 +88,6 @@ async function hpkeOpen(params: {
   return new Uint8Array(buf)
 }
 
-/** HPKE-seal a payload to a recipient public key (the wrap direction of `hpkeOpen`). */
 async function hpkeSeal(params: {
   recipientPublicKey: CryptoKey
   payload: Uint8Array
@@ -140,18 +97,11 @@ async function hpkeSeal(params: {
   return { enc: new Uint8Array(sealed.enc), ct: new Uint8Array(sealed.ct) }
 }
 
-// ── per-stream symmetric key (SSK) ───────────────────────────────────────────
-
 /** Stream-envelope version; a reader switches on `envelope.v`. */
 export const STREAM_ENVELOPE_VERSION = 2
-const SSK_LENGTH = 32 // AES-256
+const SSK_LENGTH = 32
 const IV_LENGTH = 12
 
-/**
- * Reject empty AAD at the boundary. Slot-binding is a security invariant of the
- * SSK design, so an empty `aad` is always a caller bug rather than a valid
- * "unbound" mode — fail loud instead of producing ciphertext that binds to nothing.
- */
 function assertBoundAad(fn: string, aad: Uint8Array): void {
   if (aad.length === 0) {
     throw new Error(`${fn}: aad must be non-empty (see buildMessageAad/buildWrapAad)`)
@@ -387,12 +337,6 @@ function decisionAad(label: string, streamId: string, decisionId: string, actorI
   )
 }
 
-// ── E2E attachment bytes (per-file single-use key) ────────────────────────────
-
-// Domain-separation label bound as GCM AAD. The per-attachment key is random
-// and used exactly once, so relocation/confusion attacks gain nothing and the
-// AAD's only job is to satisfy the AEAD interface and pin the ciphertext to
-// this scheme. It carries no secret and is reconstructed verbatim on decrypt.
 export const ATTACHMENT_AAD = utf8Encode("threa-attachment-v1")
 /** Single-key scheme: attachment keys are per-file, never rotated. */
 export const ATTACHMENT_KEY_GENERATION = 0
@@ -444,8 +388,6 @@ export async function decryptAttachmentBytes(input: {
     ciphertext: input.ciphertext,
   })
 }
-
-// ── sealed payload wrapper ────────────────────────────────────────────────────
 
 export const E2E_PAYLOAD_VERSION = 1
 
@@ -551,9 +493,7 @@ export function parseSealedPayload(raw: string): ParsedSealedPayload {
         const draftContentJson = isDocLike(parsed.draftContentJson) ? parsed.draftContentJson : null
         return { contentMarkdown: parsed.contentMarkdown, attachmentRefs, sources, draftContentJson }
       }
-    } catch {
-      // Not our wrapper — fall through and treat the whole string as markdown.
-    }
+    } catch {}
   }
   return { contentMarkdown: raw, attachmentRefs: [], sources: [], draftContentJson: null }
 }

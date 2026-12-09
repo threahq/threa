@@ -66,7 +66,6 @@ describe("memo sources: deleted and edited messages", () => {
     messageIds: string[]
   }
 
-  /** A resolved two-message conversation in its own public channel, with nothing queued. */
   async function seedConversation(
     memoryMode: MemoryMode = MemoryModes.AUTO,
     stream: { type: StreamType; visibility: Visibility; originWorkspaceId?: string } = {
@@ -139,7 +138,6 @@ describe("memo sources: deleted and edited messages", () => {
     ])
   }
 
-  /** A thread under the conversation's first message, holding one reply. */
   async function seedThreadReply(seeded: Seeded): Promise<{ threadId: string; replyId: string }> {
     const threadId = streamId()
     const replyId = messageId()
@@ -183,7 +181,6 @@ describe("memo sources: deleted and edited messages", () => {
     } as unknown as OutboxEvent)
   }
 
-  /** Resolves once `deletion` has finished, or is waiting on the stream's memo save lock. */
   async function finishedOrBlocked(deletion: Promise<void>, rootStreamId: string): Promise<void> {
     let finished = false
     void deletion.finally(() => {
@@ -215,7 +212,6 @@ describe("memo sources: deleted and edited messages", () => {
     } as unknown as OutboxEvent)
   }
 
-  /** A batch whose memorizer captures one memo citing every message it was shown. */
   function capturingService(classify: () => Promise<ConversationClassification> = async () => worthy): MemoService {
     return new MemoService({
       host: memoryHost,
@@ -499,7 +495,6 @@ describe("memo sources: deleted and edited messages", () => {
       await editMessage(seeded, seeded.messageIds[0])
     }
 
-    /** Runs a batch whose classifier answers `revise`, returning the memo ids it was shown. */
     async function reconsider(seeded: Seeded, revise: boolean, supersedes: string[] = []): Promise<string[]> {
       const shown: string[] = []
       await new MemoService({

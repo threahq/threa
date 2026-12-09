@@ -21,19 +21,6 @@ const ReactToMessageSchema = z.object({
     .describe("Whether to add the reaction (default) or remove a reaction the persona previously added."),
 })
 
-/**
- * Add or remove an emoji reaction on a message, acting as the running persona.
- *
- * Runs inline like any other tool — when the model calls it the reaction is
- * applied immediately and the result is fed back into the same turn, so the
- * agent can react at any point in a tool chain (not just as a terminal action
- * like `send_message`).
- *
- * Access scope: the persona may only react to messages whose stream is within
- * its invocation-bounded `accessibleStreamIds` (the same gate the workspace
- * search/quote surfaces use). A message outside that reach — or a deleted /
- * cross-workspace id — is rejected without writing.
- */
 export function createReactToMessageTool(workspace: WorkspaceToolDeps, reactions: ReactionToolDeps) {
   const { db, workspaceId, accessibleStreamIds } = workspace
   const { addReaction, removeReaction } = reactions

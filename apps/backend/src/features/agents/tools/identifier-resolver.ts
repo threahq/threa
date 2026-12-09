@@ -1,8 +1,3 @@
-/**
- * Resolves flexible stream identifiers to entity IDs so agents can reference streams
- * without knowing the exact format: "stream_xxx" (ID), "general" (slug), "#general" (prefixed slug)
- */
-
 import type { Querier } from "../../../db"
 import { StreamRepository } from "../../streams"
 import { logger } from "../../../lib/logger"
@@ -17,10 +12,6 @@ function normalizeStreamRef(value: string): string {
   return value.replace(/^#/, "").trim()
 }
 
-/**
- * Resolve a stream identifier (ID, slug, or #slug) to its ID. When
- * `accessibleStreamIds` is provided, resolution fails for streams outside it.
- */
 export async function resolveStreamIdentifier(
   db: Querier,
   workspaceId: string,

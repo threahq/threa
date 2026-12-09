@@ -1,7 +1,3 @@
--- Grant Ariadne read-only access to workspace GitHub integration via new tool set.
--- Scope: list/read repos, branches, commits, pull requests, file contents, code search,
--- workflow runs (CI), releases, and issues. All writes (creating PRs, merging, commenting,
--- pushing, etc.) remain unavailable.
 UPDATE personas
 SET enabled_tools = ARRAY[
   'send_message',

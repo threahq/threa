@@ -3,16 +3,6 @@ import { CalendarDays, ChevronLeft } from "lucide-react"
 import { Calendar } from "@/components/ui/calendar"
 import { getPastDatePresets } from "@/lib/dates"
 
-/**
- * The body of a jump-to-date popover: quick presets, then a calendar behind a
- * "specific date" step. Shared by the timeline's floating date pill and the
- * "In this stream" panel's day markers so the two jumps offer the same choices
- * and read the same way — the panel's jump moves its own list, the timeline's
- * moves the messages, but the menu is one implementation (INV-35).
- *
- * Owns only its preset/calendar step state; the caller owns the popover and
- * closes it from `onPick`.
- */
 export function DateJumpMenu({ defaultMonth, onPick }: { defaultMonth: Date; onPick: (date: Date) => void }) {
   const [showCalendar, setShowCalendar] = useState(false)
 

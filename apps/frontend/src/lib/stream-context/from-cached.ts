@@ -22,24 +22,10 @@ import type { CachedStreamContextItem } from "@/db"
 import { linkPreviewBadge } from "./derive"
 import type { ContextItem } from "./types"
 
-/**
- * Adapt an indexed row into the `ContextItem` union `StreamContextRow` already
- * renders, so the index path and the derive path share one row component.
- *
- * The wire `detail` is joined live server-side and is empty on a locally derived
- * row that hasn't reconciled yet, so every field is treated as optional here:
- * a link with no preview falls back to its href, an attachment with no metadata
- * to its ref id. Returns null when the row can't be rendered at all (a file row
- * with no attachment id, a PR row whose ref isn't a PR URL), and for a `link`
- * row holding a PR URL: projected before PRs had their own category, it can
- * outlive the server-side backfill in this device's cache.
- */
 export function contextItemFromCached(row: CachedStreamContextItem): ContextItem | null {
   const base = {
     key: row.key,
     createdAt: row.occurredAt,
-    // Delegations, card-anchored threads and hosted docs have no source message;
-    // they jump by the event that anchors them, which `?m=` resolves just as well.
     sourceMessageId: row.sourceMessageId ?? row.anchorEventId ?? null,
     snippet: row.snippet,
   }

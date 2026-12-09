@@ -22,7 +22,6 @@ import { useUnreadCounts } from "./use-unread-counts"
 const mockMarkAsRead =
   vi.fn<(workspaceId: string, streamId: string, lastEventId: string) => Promise<MarkAsReadResponse>>()
 
-/** A response from a backend that predates the post-write reconciliation fields. */
 function legacyReadResponse(membership: StreamMember | null = memberRow()): MarkAsReadResponse {
   return { membership }
 }
@@ -200,12 +199,6 @@ async function seedEvent(id: string, streamId: string, sequence: string, status?
   })
 }
 
-/**
- * `mockMarkAsRead` resolving only means the mutation fn returned — the frontier
- * writes happen afterwards, in `onSuccess`. React Query keeps a mutation
- * `pending` until its callbacks resolve, so this is the signal that the whole
- * handler has run. Without it a "nothing changed" assertion can pass vacuously.
- */
 async function waitForReadHandlerToSettle(queryClient: QueryClient) {
   await waitFor(() => {
     expect(
@@ -229,7 +222,6 @@ describe("useUnreadCounts", () => {
       value: { controller: { postMessage: mockPostMessage } },
     })
     await clearAllCachedData()
-    // A previous test's live query, kept through its teardown grace, would otherwise answer this test's first render.
     resetWorkspaceTableRegistry()
   })
 
@@ -278,7 +270,6 @@ describe("useUnreadCounts", () => {
       result.current.markAsRead("stream_1", "event_new")
     })
 
-    // The frontier lands in stream_read_state; membership is never written on a read.
     await waitFor(async () => {
       await expect(db.streamReadState.get("ws_1:stream_1")).resolves.toMatchObject({
         lastReadEventId: "event_new",
@@ -291,10 +282,6 @@ describe("useUnreadCounts", () => {
   })
 
   it("does not drag the frontier backward when marking read up to a row below the watermark", async () => {
-    // "Mark as read up to here" on an older row. The server's store is monotonic
-    // (ReadStateRepository.advance rejects the stale advance and returns the
-    // higher frontier), so lowering it locally would resurface an already-read
-    // run as unread until the echo landed.
     const queryClient = new QueryClient()
     queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
       ...makeBootstrap(),
@@ -361,16 +348,12 @@ describe("useUnreadCounts", () => {
       expect(bootstrap?.streamReadState?.stream_1?.lastReadEventId).toBe("event_mid")
     })
 
-    // Pointer advanced, but the badge is untouched — the server `stream:read`
-    // round-trip owns the true remaining count (no sticky optimistic zero).
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.unreadCounts.stream_1).toBe(2)
     expect(await db.unreadState.get("ws_1")).toMatchObject({ unreadCounts: { stream_1: 2 } })
   })
 
   it("writes nothing when the server reports the read as a no-op", async () => {
-    // A 200 with a null readState means the event id resolved to nothing: the
-    // server wrote nothing, so neither counters nor frontier may move locally.
     const queryClient = new QueryClient()
     queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap())
     await db.unreadState.put({
@@ -460,17 +443,12 @@ describe("useUnreadCounts", () => {
       wrapper: createWrapper(queryClient),
     })
 
-    // A temp_ id is an unconfirmed optimistic event with no server stream_events
-    // row; persisting it would pin the watermark to sequence 0 and report the whole
-    // stream — including the user's own messages — as unread. The mutation is skipped.
     act(() => {
       result.current.markAsRead("stream_1", "temp_optimistic")
     })
     expect(mockMarkAsRead).not.toHaveBeenCalled()
-    // No read advanced, so no notification is dismissed for the optimistic id.
     expect(mockPostMessage).not.toHaveBeenCalled()
 
-    // The real event id (after the server echo swaps it in) is sent normally.
     act(() => {
       result.current.markAsRead("stream_1", "event_new")
     })
@@ -550,8 +528,6 @@ describe("useUnreadCounts", () => {
       lastReadEventId: "event_ahead",
       lastReadSequence: "200",
       lastReadAt: null,
-      // Pre-departure state: backdated so the touched-at guard treats it as
-      // pre-existing, not a mid-flight touch.
       _cachedAt: Date.now() - 5000,
     })
     await db.unreadState.put({
@@ -566,8 +542,6 @@ describe("useUnreadCounts", () => {
       _cachedAt: Date.now(),
     })
 
-    // A stale/replayed snapshot (sequence 100 < local 200) must not move the
-    // frontier backward, though the counter still clears.
     mockMarkAllAsRead.mockResolvedValue({
       updatedStreamIds: ["stream_1"],
       frontiers: [
@@ -600,10 +574,6 @@ describe("useUnreadCounts", () => {
     expect(bootstrap?.streamReadState?.stream_1?.lastReadSequence).toBe("200")
   })
 
-  // Ordering guard: the mutation captures its departure time; a read-state
-  // write that lands while the request is in flight (the request's own socket
-  // echo, or a LATER action) owns the stream, so the stale HTTP success is a
-  // no-op. An old read must not erase a later explicit unread, and vice versa.
   function memberResponse(): StreamMember {
     return {
       streamId: "stream_1",
@@ -637,9 +607,6 @@ describe("useUnreadCounts", () => {
     })
     await waitFor(() => expect(mockMarkAsRead).toHaveBeenCalledWith("ws_1", "stream_1", "evt_100"))
 
-    // A LATER explicit unread lands while the read is in flight: its
-    // stream:read_set echo SETs the standalone frontier back to evt_50 and
-    // stamps the touched time.
     await db.streamReadState.put({
       id: "ws_1:stream_1",
       workspaceId: "ws_1",
@@ -650,15 +617,12 @@ describe("useUnreadCounts", () => {
       _cachedAt: Date.now(),
     })
 
-    // The stale read response finally resolves — it must NOT restore evt_100.
     await act(async () => {
       resolveRead({ membership: memberResponse() })
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
 
     expect(await db.streamReadState.get("ws_1:stream_1")).toMatchObject({ lastReadEventId: "evt_50" })
-    // The stale success wrote nothing: no frontier publish in the cache, no
-    // membership row fabricated, and a full read would have zeroed the badge.
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.streamReadState?.stream_1?.lastReadEventId).toBeUndefined()
     expect(bootstrap?.unreadCounts.stream_1).toBe(2)
@@ -666,11 +630,6 @@ describe("useUnreadCounts", () => {
     expect(await db.unreadState.get("ws_1")).toMatchObject({ unreadCounts: { stream_1: 2 } })
   })
 
-  // Mark-all ordering guard: the mutation captures its departure time; the
-  // response is filtered PER STREAM inside the single atomic transaction. A
-  // stream touched after departure (the request's own stream:read_all echo, or
-  // a LATER explicit unread) skips every response effect — an old mark-all
-  // must not erase a later unread. Untouched streams still apply.
   function makeActivity(id: string, streamId: string): Activity {
     return {
       id,
@@ -745,9 +704,6 @@ describe("useUnreadCounts", () => {
     })
     await waitFor(() => expect(mockMarkAllAsRead).toHaveBeenCalledWith("ws_1"))
 
-    // The request's own stream:read_all socket echo lands first: zeroes both
-    // counters, clears the overlays and held activities, and stamps every
-    // frontier row (sync-log order owns the state from here).
     const echoAt = Date.now()
     await db.unreadState.put({
       ...(await db.unreadState.get("ws_1"))!,
@@ -771,8 +727,6 @@ describe("useUnreadCounts", () => {
       unreadActivityCount: 0,
     }))
 
-    // The delayed HTTP success resolves with the same streams — every stream
-    // was touched by the echo, so the success is a no-op.
     await act(async () => {
       resolveMarkAll({ updatedStreamIds: ["stream_1", "stream_2"] })
       await new Promise((resolve) => setTimeout(resolve, 10))
@@ -782,7 +736,6 @@ describe("useUnreadCounts", () => {
     expect(state?.unreadCounts).toEqual({ stream_1: 0, stream_2: 0 })
     expect(state?.readMessageIds).toEqual({})
     expect(state?.unreadActivities).toEqual([])
-    // Frontier rows keep the echo's values AND stamp — the HTTP success writes nothing.
     expect(await db.streamReadState.get("ws_1:stream_1")).toMatchObject({
       lastReadEventId: "event_old",
       lastReadSequence: "10",
@@ -810,14 +763,11 @@ describe("useUnreadCounts", () => {
       result.current.markAllAsRead()
     })
 
-    // Cache publication precedes the transaction and still applies.
     await waitFor(() => {
       const updated = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
       expect(updated?.unreadCounts).toEqual({ stream_1: 0, stream_2: 0 })
     })
 
-    // The transaction aborts as a unit: no stream zeroed in IDB, overlays and
-    // held activities intact — the single atomic transaction's failure semantics.
     await waitFor(() => expect(putSpy).toHaveBeenCalledTimes(1))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
@@ -888,8 +838,6 @@ describe("useUnreadCounts", () => {
     }
 
     it("rolls back only the streams that were actually held before the failed clear", async () => {
-      // stream_2 wasn't held to begin with — a failed clear must not
-      // manufacture a hold for it.
       await seedUnreadState({ inboxHeldStreamIds: ["stream_1"] })
       const queryClient = new QueryClient()
       queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), makeBootstrap())

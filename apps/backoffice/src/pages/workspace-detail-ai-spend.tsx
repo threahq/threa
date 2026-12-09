@@ -58,7 +58,6 @@ export function WorkspaceAISpendSection({ workspaceId }: { workspaceId: string }
               onChange={(e) => mutation.mutate({ ...controls, operatorAiDisabled: e.target.checked })}
             />
           </label>
-          {/* Re-keying on the stored ceiling resets the input after a save or refetch. */}
           <CeilingForm
             key={controls.operatorCeilingUsd}
             ceilingUsd={controls.operatorCeilingUsd}

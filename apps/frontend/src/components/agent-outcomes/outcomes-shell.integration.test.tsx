@@ -151,9 +151,6 @@ describe("OutcomesShell", () => {
   })
 
   it("shows one row when a page repeats an outcome the previous page already carried", async () => {
-    // `occurs_at` is a delegation's last transition, so a row that changes
-    // status between two fetches shifts past the cursor and comes back on the
-    // next page. Seeded as two pages because jsdom never fires the sentinel.
     const repeated = makeFollowUp()
     vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([repeated]))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -178,8 +175,6 @@ describe("OutcomesShell", () => {
   })
 
   it("fills the split layout's detail pane with the first row, and walks it with the arrow keys", async () => {
-    // Derived, not written: the default nobody picked stays out of the URL, so
-    // it cannot race a filter chip or leave a history entry behind.
     vi.spyOn(mobileModule, "useIsSplitCapable").mockReturnValue(true)
     const second = makeFollowUp({ id: "fup_2", title: "Chase the rollback" })
     vi.spyOn(agentOutcomesApiModule.agentOutcomesApi, "list").mockResolvedValue(page([makeFollowUp(), second]))
@@ -192,8 +187,6 @@ describe("OutcomesShell", () => {
       url: searchParams().get("aSelected"),
     }).toEqual({ detail: true, url: null })
 
-    // The arrows are scoped to this surface (they keep their default behaviour
-    // in the sidebar next to it), so the focus has to be on a row first.
     const user = userEvent.setup()
     await user.click(screen.getAllByText("Check in on the migration")[0]!)
     await user.keyboard("{ArrowDown}")

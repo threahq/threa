@@ -6,7 +6,6 @@ import type { ModeLock } from "./storage-mode"
 
 let tabs = 0
 
-/** Tabs on one in-memory channel; the first to claim owns until it resigns. */
 export function createBus() {
   const listeners = new Set<(message: ReadWriteMessage) => void>()
   const watchers = new Map<string, Set<() => void>>()
@@ -24,7 +23,6 @@ export function createBus() {
     holder?.(true)
   }
   return {
-    /** Delays every broadcast until `release`, as a busy channel would. */
     hold() {
       held = []
     },
@@ -33,7 +31,6 @@ export function createBus() {
       held = null
       for (const deliver of deliveries) deliver()
     },
-    /** One tab's side of the mode lock, as Web Locks grant it; `close` stands for the tab's end. */
     modeLock(): ModeLock & { close(): void } {
       const tab = {}
       return {
@@ -57,7 +54,6 @@ export function createBus() {
         },
       }
     },
-    /** `tabId` is the database handle's writer id, as in the browser; the tab's death also releases `lock`. */
     coordination(
       tabId = `tab-${++tabs}`,
       lock?: { close(): void }
@@ -79,7 +75,6 @@ export function createBus() {
           return () => watching.delete(onGone)
         },
         resigned: () => resigned,
-        /** The tab is killed: it hears nothing more and its locks are released. */
         die() {
           lock?.close()
           for (const listener of own) listeners.delete(listener)
@@ -99,7 +94,6 @@ export function createBus() {
           }
         },
         resign,
-        /** The tab's mirror is gone, the page not: it resigns and hears nothing more. */
         dispose() {
           resign()
           for (const listener of own) listeners.delete(listener)
@@ -122,12 +116,6 @@ export function createBus() {
   }
 }
 
-/**
- * Settles in a task of its own, as a worker's reply arrives: a chain of
- * microtasks instead would starve the zone echoes Dexie keeps a transaction's
- * scope alive across native awaits with. The task is the one fake-indexeddb
- * answers in, so suites see the timing they see without the mirror.
- */
 function asWorkerReply(reply: MirrorReply): Promise<MirrorReply> {
   return new Promise((resolve) => setImmediate(() => resolve(reply)))
 }

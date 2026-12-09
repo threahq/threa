@@ -65,7 +65,6 @@ describe("LinkPreviewList", () => {
     const streamPreview: LinkPreviewSummary = { ...preview, id: "p_stream", contentType: "stream_link" }
     renderList([streamPreview, preview])
 
-    // The stream link has no card; the web preview in the same message still does.
     expect(screen.getByText("Preview title")).toBeInTheDocument()
   })
 

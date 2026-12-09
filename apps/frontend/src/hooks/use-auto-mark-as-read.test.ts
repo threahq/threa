@@ -9,9 +9,6 @@ import * as usePointerModule from "./use-pointer"
 
 const mockMarkAsRead = vi.fn()
 
-// The hook reports into the workspace ReadCommitQueue; give every render a
-// real queue wired straight to the markAsRead mock so the tests exercise the
-// actual debounce/flush pipeline.
 let queue: ReadCommitQueue
 const wrapper = ({ children }: { children: ReactNode }) =>
   createElement(ReadCommitQueueContext.Provider, { value: queue }, children)
@@ -21,8 +18,6 @@ let unreadCount = 1
 let activityCount = 0
 let hasFocus = true
 let visibilityState: DocumentVisibilityState = "visible"
-// Device shape — drives the phone-like focus relaxation. Defaults are a desktop
-// (fine pointer, wide viewport): focus is required. Touch/tablet tests flip these.
 let isMobileViewport = false
 let isCoarsePointer = false
 
@@ -113,12 +108,6 @@ describe("useAutoMarkAsRead", () => {
   })
 
   it("marks read on a phone-like device (coarse + narrow) that is visible but reports no focus", () => {
-    // Mobile browsers / installed PWAs routinely report `document.hasFocus()` ===
-    // false while the page is the foreground the user is looking at (and the
-    // resume `focus` event often never fires). On a phone-like device, visible
-    // must be enough — otherwise auto-mark wedges off and a stream the user is
-    // clearly reading stays unread (a persisted mark-unread divider stuck red
-    // across a cold app resume).
     hasFocus = false
     isMobileViewport = true
     isCoarsePointer = true
@@ -133,11 +122,6 @@ describe("useAutoMarkAsRead", () => {
   })
 
   it("does NOT mark read on a coarse-but-wide device (tablet / iPad split view) while unfocused", () => {
-    // A coarse pointer alone is not "phone-like": an iPad in Split View / Stage
-    // Manager is coarse but wide, and an unfocused pane there means the user is
-    // working in the OTHER app — exactly the false-positive the focus gate
-    // exists to prevent. The relaxation requires BOTH coarse and a phone-width
-    // viewport, so a wide coarse device stays focus-gated.
     hasFocus = false
     isCoarsePointer = true
     isMobileViewport = false
@@ -202,10 +186,6 @@ describe("useAutoMarkAsRead", () => {
   })
 
   it("flushes a pending mark when the stream switches mid-debounce (glance triage)", () => {
-    // The frontier counted the rows as seen; the debounce is network
-    // coalescing, not a dwell requirement. Switching away inside the window
-    // must commit the old stream's mark — dropping it left glanced streams
-    // unread on the server while the local viewing-pin showed them read.
     const { rerender } = renderHook(({ streamId, lastEventId }) => useAutoMarkAsRead("ws_123", streamId, lastEventId), {
       initialProps: { streamId: "stream_a", lastEventId: "event_a" },
     })
@@ -218,7 +198,6 @@ describe("useAutoMarkAsRead", () => {
     rerender({ streamId: "stream_b", lastEventId: "event_b" })
     expect(mockMarkAsRead).toHaveBeenCalledWith("stream_a", "event_a", { partial: false })
 
-    // The new stream's own mark still debounces normally.
     act(() => {
       vi.advanceTimersByTime(500)
     })
@@ -244,12 +223,6 @@ describe("useAutoMarkAsRead", () => {
   })
 
   it("heals an undismissable activity at the watermark when no frontier advance exists (born-read member_added)", () => {
-    // Being added to a stream born-reads the member_added event — the watermark
-    // IS the tail, so the frontier never advances and lastEventId stays
-    // undefined. The MEMBER_ADDED activity row still lights the sidebar, and
-    // its only dismissal is the mark this hook fires. The heal anchors the
-    // mark at the watermark itself: monotonic no-op advance, activity clear
-    // runs. Partial, so nothing is optimistically zeroed.
     unreadCount = 0
     activityCount = 1
 

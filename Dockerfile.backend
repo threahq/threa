@@ -3,7 +3,6 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
-# Copy lockfile + all workspace package.json for frozen-lockfile compatibility
 COPY package.json bun.lock ./
 COPY packages/types/package.json packages/types/
 COPY packages/prosemirror/package.json packages/prosemirror/
@@ -26,10 +25,8 @@ COPY apps/public-site/package.json apps/public-site/
 COPY apps/memory/package.json apps/memory/
 COPY apps/bridge/package.json apps/bridge/
 COPY patches/ patches/
-# Remove prepare script (husky) so post-install scripts still run (sharp needs native binaries)
 RUN sed -i '/"prepare"/d' package.json && bun install --frozen-lockfile --production
 
-# Copy source
 COPY packages/types/ packages/types/
 COPY packages/user-guide/ packages/user-guide/
 COPY packages/prosemirror/ packages/prosemirror/
@@ -39,11 +36,9 @@ COPY packages/backend-common/ packages/backend-common/
 COPY packages/record/ packages/record/
 COPY packages/memory/ packages/memory/
 COPY packages/cli/ packages/cli/
-# The CLI imports these sources, which resolve their packages from the CLI's.
 COPY extensions/bot-runtime-client/src/ extensions/bot-runtime-client/src/
 RUN ln -s ../../packages/cli/node_modules extensions/bot-runtime-client/node_modules
 COPY apps/backend/ apps/backend/
-# Sandboxes get the CLI bundled at runtime: fail the image, not the first box.
 RUN bun -e 'const f = await (await import("./apps/backend/src/features/sandboxes/box-files.ts")).buildBoxFiles(); await Bun.write("/tmp/threa.js", f.cli)' \
   && bun /tmp/threa.js --help > /dev/null && rm /tmp/threa.js
 

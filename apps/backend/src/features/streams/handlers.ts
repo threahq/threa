@@ -53,7 +53,6 @@ import {
   notificationLevelSchema,
 } from "../../lib/schemas"
 
-/** Client-minted scratchpad draft ids: `draft_` + a short base36/ULID tail. */
 const DRAFT_ID_PATTERN = /^draft_[A-Za-z0-9]{1,64}$/
 
 const DOC_UNSUPPORTED_CREATE_FIELDS = [
@@ -98,48 +97,13 @@ const createStreamSchema = z
     companionMode: companionModeSchema.optional(),
     companionPersonaId: z.string().optional(),
     parentStreamId: z.string().optional(),
-    /** Canonical thread anchor (`msg_…` message / `event_…` card). */
     parentAnchorId: z.string().optional(),
-    /**
-     * Aside only: the conversation it was opened from (board card / conversation
-     * panel). Must belong to `parentStreamId`; stamped on the anchor row so the
-     * board projection places it on that card.
-     */
     conversationId: z.string().optional(),
     memberIds: z.array(z.string().min(1)).max(50).optional(),
-    /**
-     * Optional context-bag attached at creation time. Powers "Discuss with
-     * Ariadne": when present on a scratchpad, the pre-compute handler warms
-     * the shared summary cache so the first real user turn is fast.
-     *
-     * `z.lazy` defers dereferencing `contextBagSchema` until parse time. The
-     * agents-barrel re-export lives behind a transitive cycle
-     * (streams/handlers → messaging/sharing → agents → streams → handlers),
-     * so without lazy evaluation the binding is in TDZ at module-eval and
-     * the backend crashes on boot.
-     */
     contextBag: z.lazy(() => contextBagSchema).optional(),
-    /**
-     * E2E activation at stream-creation time. When `e2eEnabled` is true,
-     * `ownerKeyId` must reference the caller's active key in
-     * `user_e2e_keys`; the handler verifies ownership and the service marks
-     * the stream in `e2e_streams` inside the same transaction as the
-     * stream insert. Only scratchpads can be E2E in Phase 1.
-     */
     e2eEnabled: z.literal(true).optional(),
     e2eOwnerKeyId: z.string().min(1).optional(),
-    /**
-     * Optional tool-privacy policy set at creation time (scratchpads only).
-     * `null`/absent = unrestricted; an array (incl. `[]`) restricts the agent
-     * to those categories. Persisted to `stream_policies` in the create
-     * transaction, like the E2E flag and context bag.
-     */
     allowedToolCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable().optional(),
-    /**
-     * Scratchpads only: the client draft id this scratchpad is promoted from.
-     * Keys the create idempotently per caller and re-points the draft's
-     * composer drafts onto the new stream.
-     */
     draftId: z.string().regex(DRAFT_ID_PATTERN).optional(),
   })
   .refine((data) => data.draftId === undefined || data.type === "scratchpad", {
@@ -210,13 +174,8 @@ const createStreamSchema = z
     path: ["allowedToolCategories"],
   })
 
-// Canonical base64 (correct alphabet + padding/length). Rejects e.g. "!!!!" or
-// "YWJj$" so a malformed sealed ciphertext can't be Buffer.from-decoded to junk.
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
-// Sealed display name for an E2E stream: SSK-sealed ciphertext + its framing.
-// The server stores these opaque (it can't read them); the envelope shape
-// mirrors `StreamEnvelope` from @threahq/crypto without importing it here.
 const sealedNameEnvelopeSchema = z.object({
   v: z.number(),
   keyGeneration: z.number().int().min(0),
@@ -237,10 +196,6 @@ const updateStreamSchema = z
     descriptionJson: threaDocumentSchema.optional(),
     visibility: visibilitySchema.optional(),
     memoryMode: memoryModeSchema.optional(),
-    // Optional encrypted name. Strict base64 so a malformed ciphertext can't be
-    // decoded to garbage by the permissive Buffer.from. `null` on both clears the
-    // sealed name (rename without a fresh seal); a ciphertext without its
-    // envelope (or vice versa) is unopenable.
     sealedNameCiphertext: z.string().min(1).regex(BASE64_PATTERN, "must be base64").nullable().optional(),
     sealedNameEnvelope: sealedNameEnvelopeSchema.nullable().optional(),
   })
@@ -248,9 +203,9 @@ const updateStreamSchema = z
     (v) => {
       const c = v.sealedNameCiphertext
       const e = v.sealedNameEnvelope
-      if (c === undefined && e === undefined) return true // omitted: leave untouched
-      if (c === null && e === null) return true // cleared together
-      return typeof c === "string" && e != null // set together
+      if (c === undefined && e === undefined) return true
+      if (c === null && e === null) return true
+      return typeof c === "string" && e != null
     },
     {
       message: "sealedNameCiphertext and sealedNameEnvelope must be set together, cleared together, or omitted",
@@ -276,9 +231,6 @@ const updateCompanionModeSchema = z.object({
   companionPersonaId: z.string().nullable().optional(),
 })
 
-// `null` = no restriction (clears the policy row); an array (including `[]` =
-// no tools) restricts the agent to exactly those categories. `messaging` is
-// always allowed regardless, so the picker never offers it.
 const updateToolPolicySchema = z.object({
   allowedCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable(),
 })
@@ -308,8 +260,6 @@ const addMemberSchema = z.object({
 const inviteActorSchema = z
   .object({
     kind: z.enum(E2E_ACTOR_KINDS),
-    // The pinned principal. Required for a bot (its bot_id); ignored for the
-    // enclave, which always uses its singleton sentinel id server-side.
     actorId: z.string().min(1).max(128).optional(),
   })
   .refine((d) => d.kind !== "bot" || !!d.actorId, {
@@ -317,31 +267,16 @@ const inviteActorSchema = z
     path: ["actorId"],
   })
 
-// Revoke names the actor row as listed: `kind` plus the pinned id the row
-// carries, which for the enclave is its singleton sentinel.
 const revokeActorParamsSchema = z.object({
   kind: z.enum(E2E_ACTOR_KINDS),
   actorId: z.string().min(1).max(128),
 })
 
-/**
- * Owner SSK wrap body. The wraps are tiny (X25519 enc + AES-wrapped 32-byte
- * key, base64), so a kilobyte cap is generous while bounding a malformed
- * client. The slot is derived server-side from the stream's owner key — the
- * client only supplies the opaque HPKE bytes.
- */
 const storeKeyWrapSchema = z.object({
   wrapEnc: z.string().min(1).max(1024),
   wrapCt: z.string().min(1).max(1024),
 })
 
-/**
- * Generation-roll body: a fresh SSK wrapped to every recipient at the new
- * generation. Same per-wrap byte caps as `storeKeyWrapSchema`. The recipient
- * list is bounded so a malformed client can't ask us to insert an unbounded
- * batch — a scratchpad's recipient set (owner + a bot's instances + live
- * enclaves) is small.
- */
 const rollKeySchema = z.object({
   keyGeneration: z.number().int().min(1),
   wraps: z
@@ -357,16 +292,6 @@ const rollKeySchema = z.object({
     .max(64),
 })
 
-/**
- * Actor-wrap revive body: re-wraps of already-granted SSK generations
- * (generation 0 is valid — an owner-only stream that never rolled) to
- * invited actors' live keys. The top-level generation is the client's view
- * of current; a wrap's own `keyGeneration` (defaulting to it) may name an
- * older one — the service allows that only for the enclave actor, and only
- * for a generation it already held (E2EE-7). Same per-wrap caps as
- * `rollKeySchema`; the service rejects `user` recipients and keys that
- * aren't live actor keys.
- */
 const actorRewrapSchema = z.object({
   keyGeneration: z.number().int().min(0),
   wraps: z
@@ -383,7 +308,6 @@ const actorRewrapSchema = z.object({
     .max(64),
 })
 
-/** Audit ref for a range read: the stream plus the min/max sequence loaded. */
 function streamSequenceRangeRef(streamId: string, events: readonly { sequence: string | bigint }[]): AuditSubjectRef {
   const ref: AuditSubjectRef = { type: "stream", id: streamId }
   if (events.length === 0) return ref
@@ -417,7 +341,6 @@ const listEventsAroundQuerySchema = z
   .object({
     eventId: z.string().optional(),
     messageId: z.string().optional(),
-    /** ISO datetime — jump to the first message on or after this instant, else the last before it. */
     date: z.string().datetime().optional(),
     limit: z.coerce.number().int().min(2).max(100).optional(),
   })
@@ -520,8 +443,6 @@ export function createStreamHandlers({
     async previewHistory(req: Request, res: Response) {
       const { streamIds } = validateRequest(previewHistorySchema, req.body)
       const result = await previewHistoryService.get(req.workspaceId!, req.user!.id, streamIds)
-      // The batch is 200 whatever each result is, so a refused id listed as a
-      // subject would read as a successful access to that stream.
       setAuditSubjects(
         res,
         result.results.flatMap((entry) =>
@@ -574,11 +495,6 @@ export function createStreamHandlers({
         draftId,
       } = data
 
-      // Verify the caller owns the referenced E2E key BEFORE we hand off to
-      // the service. Phase 1 invariant: the stream's `owner_user_key_id`
-      // must always be an active key the caller actually controls — anything
-      // else would let an attacker bind a scratchpad to someone else's
-      // pubkey and lock the real owner out.
       let resolvedE2eOwnerKeyId: string | undefined
       if (e2eEnabled) {
         const key = await UserE2eKeysRepository.getByKeyId(pool, workspaceId, e2eOwnerKeyId!)
@@ -591,45 +507,21 @@ export function createStreamHandlers({
         resolvedE2eOwnerKeyId = key.keyId
       }
 
-      // When a contextBag is attached, the stream must be a companion-mode
-      // scratchpad with Ariadne as the persona — otherwise subsequent user
-      // turns against the bag have no persona to respond as. The client never
-      // sends Ariadne's id directly; we resolve it server-side so the persona
-      // id stays an implementation detail. INV-33: persona slug is the source
-      // of truth.
       let resolvedCompanionMode = companionMode
       let resolvedPersonaId = companionPersonaId
       if (e2eEnabled) {
-        // Encrypted scratchpads run Ariadne in the *enclave* (sealed), never the
-        // plaintext companion path — CompanionHandler skips E2E, so companion
-        // mode here can't leak plaintext. It's a real setting: it gates the
-        // enclave auto-reply (EnclaveDispatchHandler). Default ON so encrypted
-        // Ariadne works out of the box; an explicit "off" means a silent
-        // encrypted dump. Persona stays unset — the enclave always runs the
-        // built-in Ariadne regardless of `companionPersonaId`.
         resolvedCompanionMode = companionMode ?? CompanionModes.ON
         resolvedPersonaId = undefined
       }
       if (contextBag) {
-        // Verify the caller can read every referenced ref BEFORE we persist
-        // the bag. INV-8 workspace scoping plus per-kind access checks
-        // (membership / visibility) — bag creators can only point at streams
-        // they could already see. Bag resolution at render time re-enforces
-        // the check, but rejecting at create time gives the user a crisp
-        // error instead of a silent empty-context scratchpad.
         for (const ref of contextBag.refs) {
           await assertRefAccess(pool, ref, userId, workspaceId)
         }
       }
-      // An aside is always a companion chat with Ariadne, bag or no bag.
       if (contextBag || type === StreamTypes.ASIDE) {
         // oxlint-disable-next-line threa/mention-identity-by-id -- the built-in persona's fixed slug, not a mention
         const ariadne = await PersonaRepository.findBySlug(pool, ARIADNE_PERSONA_SLUG, workspaceId)
         if (!ariadne) {
-          // Workspace-config state, not an internal error: 503 + a domain
-          // code so dashboards can filter without flagging this as a server
-          // fault. Surfaces clearly to the client during onboarding races
-          // (workspace created but Ariadne seed not yet run).
           return res.status(503).json({
             error: {
               code: "ARIADNE_PERSONA_MISSING",
@@ -640,22 +532,10 @@ export function createStreamHandlers({
         resolvedCompanionMode = CompanionModes.ON
         resolvedPersonaId = ariadne.id
       }
-      // A client-supplied companion pin is otherwise unvalidated at create — a
-      // pre-existing gap that becomes a cross-user leak once personal personas
-      // exist. Validate it against the caller (INV-11) so a foreign, archived,
-      // or another user's personal persona is rejected here rather than
-      // degrading at dispatch. The e2e/contextBag branches force/omit the id
-      // server-side (validated or Ariadne), and the default-resolution branch
-      // below only runs when no explicit id was given, so those stay untouched.
       if (companionPersonaId != null && !e2eEnabled && !contextBag && type !== StreamTypes.ASIDE) {
         await assertAssignablePersona(pool, companionPersonaId, workspaceId, { callerUserId: userId })
       }
       if (type === StreamTypes.SCRATCHPAD && !e2eEnabled && !resolvedPersonaId) {
-        // No explicit pick: resolve the creator's default (user pref → workspace
-        // setting → Ariadne) NOW and pin the concrete id. Scratchpads are locked
-        // to the persona they were created with — a later default change must
-        // never switch an existing scratchpad's agent mid-run; dispatch reads
-        // the pointer and never re-resolves.
         const defaultPersona = await resolveDefaultPersona(pool, workspaceId, userId)
         resolvedPersonaId = defaultPersona?.id
       }
@@ -718,7 +598,6 @@ export function createStreamHandlers({
         sealedNameEnvelope,
       } = data
 
-      // Schema guarantees one of: both set, both null (clear), or both omitted.
       let sealedName: { ciphertext: string; envelope: unknown } | null | undefined
       if (sealedNameCiphertext != null && sealedNameEnvelope != null) {
         sealedName = { ciphertext: sealedNameCiphertext, envelope: sealedNameEnvelope }
@@ -804,8 +683,6 @@ export function createStreamHandlers({
 
       const stream = await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
-      // Date jumps resolve to the message nearest the instant and carry
-      // an explicit scroll anchor; id jumps center on the given event/message.
       let result: Awaited<ReturnType<typeof eventService.listEventsAround>>
       let anchorMessageId: string | null | undefined
       if (date) {
@@ -939,9 +816,6 @@ export function createStreamHandlers({
 
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
-      // A null membership is a successful unread by a viewer with access but no
-      // membership row (INV-62) — the service throws MESSAGE_NOT_FOUND itself
-      // when the message isn't in the stream; null here must not 404.
       const { membership, readState } = await streamService.markUnread(workspaceId, streamId, userId, data.messageId)
 
       res.json({ membership, readState })
@@ -985,15 +859,9 @@ export function createStreamHandlers({
       const afterSequence = query.after ? BigInt(query.after) : undefined
 
       const stream = await streamService.validateStreamAccess(streamId, workspaceId, userId)
-      // A doc read through a share grant alone shows nothing of its host, or of its own members when it is top-level.
       const hostHidden =
         stream.type === StreamTypes.DOC && !(await streamService.readsDocWithoutGrant(stream, workspaceId, userId))
 
-      // Start the scratchpad tool-policy reads now so they run alongside the
-      // rest of bootstrap instead of serially after enrichment. Only scratchpads
-      // carry a policy; other types resolve to [null, undefined]. The picker uses
-      // `configuredToolCategories` to show only the categories the workspace has
-      // tooling for (GitHub/Linear only when connected).
       const toolPolicyReads: Promise<[ToolPrivacyPolicy, ToolPrivacyCategory[] | undefined]> =
         stream.type === StreamTypes.SCRATCHPAD
           ? Promise.all([
@@ -1002,13 +870,6 @@ export function createStreamHandlers({
             ])
           : Promise.resolve([null, undefined])
 
-      // Captured BEFORE the parallel queries fire. Shipped on the wire as the
-      // bootstrap's freshness watermark. The frontend stamps `_patchedAt` on
-      // any IDB row mutated by a socket handler, and at apply time skips
-      // bootstrap merge for rows whose `_patchedAt` is newer than this — so a
-      // stale enrichment subquery (e.g. `getThreadSummaries` reading just
-      // before a reply commits) can't clobber a fresher socket-delivered
-      // value. See `writeBootstrapEventsAndStream` in stream-sync.ts.
       const snapshotAt = new Date().toISOString()
 
       const [
@@ -1027,8 +888,6 @@ export function createStreamHandlers({
         streamService.getViewerReadState(workspaceId, streamId, userId),
         eventService.getLatestSequence(workspaceId, streamId),
         activityService?.getUnreadCountsForStream(userId, workspaceId, streamId),
-        // Archiving writes only the target row, so a stream's own
-        // `archivedAt` cannot tell the client it is sealed by an ancestor.
         stream.parentStreamId && !hostHidden
           ? streamService.findArchivedAncestor(workspaceId, streamId)
           : Promise.resolve(null),
@@ -1055,18 +914,11 @@ export function createStreamHandlers({
         })
       )
 
-      // Read frontier for EVERY viewer with access (non-member unlock): sourced
-      // solely from stream_read_state; an access-without-membership viewer (INV-62)
-      // with no row reads as never-read (everything unread).
       const { unreadCount, totalCount: messageCount } = await streamService.getEffectiveUnreadSummary(
         workspaceId,
         streamId,
         userId
       )
-      // The viewer's frontier rides the per-stream response so non-member legs
-      // resolve theirs on open (the workspace bootstrap stays member-keyed).
-      // Sequence resolved off the watermark event, same as the workspace
-      // bootstrap's streamReadState map.
       const readStateSequence = viewerReadState?.lastReadEventId
         ? ((await streamService.getSequencesByEventIds(workspaceId, [viewerReadState.lastReadEventId])).get(
             viewerReadState.lastReadEventId
@@ -1089,21 +941,6 @@ export function createStreamHandlers({
         hasOlderEvents = events.length === EVENTS_DEFAULT_LIMIT
       }
 
-      // Thread enrichment only applies to messages in this bootstrap window, so
-      // scope the (otherwise whole-stream) thread queries to the loaded message
-      // IDs. Runs after the event window is finalized rather than in the upfront
-      // Promise.all — keeps deep streams from scanning every thread they own.
-      //
-      // Append mode widens the scan to the whole stream: an append response only
-      // carries events past the client's cursor, so a thread patch the client
-      // missed live (`thread:updated` is a broadcast-sequence-less patch — gap
-      // detection can't see it, and the parent row is behind the cursor) would
-      // otherwise stay stale until a hard refresh. The full map rides the
-      // response as `threadStates` so the client can heal already-persisted
-      // parent rows.
-      // Candidate anchors = message ids of message_created events + event ids of
-      // threadable card events (delegation:created, call_started). One anchor
-      // track: a message anchors by its `msg_` id, a card by its `event_` id.
       const candidateAnchorIds = collectThreadAnchorIds(events)
       const threadScope = syncMode === "append" ? undefined : candidateAnchorIds
       const { threadDataMap, threadSummaryMap } = await streamService.getViewerThreads(
@@ -1134,16 +971,8 @@ export function createStreamHandlers({
       )
       const { slots, sharedMessages } = await hydrateSlotsForEvents(pool, workspaceId, userId, eventsWithLinkPreviews)
 
-      // Fold the stream's persisted ContextBag into the bootstrap so the
-      // timeline message-context badge renders synchronously from cached
-      // data (no second fetch, no layout shift on first render). Access
-      // check is skipped because `validateStreamAccess` above already
-      // verified it. INV-8: per-ref read access is still re-verified inside
-      // `fetchStreamBag` via the resolver.
       const contextBag = await fetchStreamBag(pool, { workspaceId, streamId, userId }, { skipAccessCheck: true })
 
-      // Resolve the tool-policy reads started up front (parallel with the rest
-      // of bootstrap, not serial after enrichment).
       const [allowedToolCategories, configuredToolCategories] = await toolPolicyReads
 
       const bootstrapRef: AuditSubjectRef = { type: "stream", id: streamId, toSeq: Number(latestSequence ?? 0n) }
@@ -1151,10 +980,6 @@ export function createStreamHandlers({
       else if (events.length > 0) bootstrapRef.fromSeq = Number(events[0].sequence)
       setAuditSubjects(res, [bootstrapRef])
 
-      // The live call on this stream, if any (roadmap 1.4) — the INV-53 pair for
-      // the timeline card's live state and the reload rejoin bar. Access already
-      // validated above. Calls exist only on channel/DM roots, so skip the lookup
-      // entirely for stream types that can structurally never carry one.
       const canCarryCall = stream.type === StreamTypes.CHANNEL || stream.type === StreamTypes.DM
       const activeCall =
         callService && canCarryCall ? await callService.getStreamActiveCall({ workspaceId, streamId, userId }) : null
@@ -1245,9 +1070,6 @@ export function createStreamHandlers({
 
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
-      // `stream` carries Date fields (Express serializes them to ISO on the
-      // wire); `keyRoll` is already the wire shape. Mirrors how the other
-      // stream handlers return `{ stream }` without a wire-type annotation.
       const { stream, keyRoll } = await streamService.inviteActor(workspaceId, streamId, userId, kind, actorId)
       res.json({ stream, keyRoll })
     },

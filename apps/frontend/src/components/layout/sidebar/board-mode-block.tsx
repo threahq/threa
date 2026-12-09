@@ -45,10 +45,7 @@ import { SettingsMenuItem } from "@/components/in-context-settings/settings-gear
 
 interface BoardModeBlockProps {
   workspaceId: string
-  /** Streams the viewer has unread (muted excluded) — badges the Unread row. */
   unreadStreamCount: number
-  /** Per-lens workspace topic totals for the Lenses row counts, from the sidebar's
-   *  single stats pass; `null`/absent while it resolves (render no count). */
   lensTotals?: Record<BoardLens, number> | null
 }
 
@@ -56,21 +53,11 @@ const ROW_CLASS = "flex items-center gap-2.5 rounded-lg px-4 py-2 text-sm font-m
 const SECTION_LABEL_CLASS =
   "m-0 px-4 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
 
-/**
- * The board block sits below the quick links in the sidebar while on `/board`
- * Top-to-bottom: the Filters group (the stream/type/label
- * pickers + the unread/archived toggles the deleted filter header used to host),
- * the active-filter chips, the viewer's saved Views, and the board Lenses. Every
- * navigational entry is a `<Link>` — the board's whole state is URL
- * (INV-40/INV-59) — built with the same helpers the pickers use
- * (`lensHref`, `savedViewHref`) so the surfaces can't drift (INV-35).
- */
 export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: BoardModeBlockProps) {
   const { collapseOnMobile } = useSidebar()
   const location = useLocation()
   const prefs = usePreferencesOptional()
 
-  // One shared URL derivation (INV-35) — the chips block and filters read it too.
   const { currentLens, selection } = useBoardSelection()
 
   const { data: views } = useBoardViews(workspaceId)
@@ -78,11 +65,8 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
   const update = useUpdateBoardView(workspaceId)
   const remove = useDeleteBoardView(workspaceId)
 
-  // `null` closed; `{ id, name }` = renaming that view.
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
 
-  // A saved view IS the selection when the live lens + every axis match it, so it
-  // — not its base lens — reads as active; a lens is active only when no view is.
   const activeViewId = views?.find((view) => isViewActive(view, selection))?.id ?? null
 
   const sortedViews = useMemo(() => (views ? [...views].sort((a, b) => a.sortOrder - b.sortOrder) : []), [views])
@@ -95,7 +79,6 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
     selection.excludeStreamTypes.length > 0 ||
     selection.excludeLabelIds.length > 0
 
-  // No lens reads as home while a saved-view home resolves (the view's pin is home).
   const homeLens = parseLensParam(prefs?.preferences?.boardDefaultLens ?? null)
   const homeViewActive = homeView != null
 
@@ -107,9 +90,6 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
 
       {sortedViews.length > 0 && (
         <div className="pt-1">
-          {/* No count: a saved view is an arbitrary scope/type/label/lens predicate,
-              not a single lens total, so the sidebar's one-pass stats can't derive it
-              (see Piece 4 "where computable"). Lens rows below do get counts. */}
           <h3 className={SECTION_LABEL_CLASS}>Views</h3>
           {sortedViews.map((view) => {
             const active = view.id === activeViewId
@@ -138,11 +118,6 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
                   )}
                   <span className="min-w-0 flex-1 truncate">{view.name}</span>
                 </Link>
-                {/* Faint-but-visible resting state (same treatment as the lens
-                    pin below): the sidebar is the ONLY surface managing views
-                    now, and touch has no hover to reveal a hidden trigger.
-                    Fixed footprint per INV-21. Management verbs are actions,
-                    not navigation. */}
                 <SidebarDropdownMenu
                   trigger={
                     <button
@@ -208,8 +183,6 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
                   !active && "text-muted-foreground"
                 )}
               >
-                {/* aria-hidden: the row's accessible name stays the lens label —
-                    home state is announced by the actions trigger's label. */}
                 {isHome ? (
                   <Pin aria-hidden className="h-4 w-4 shrink-0 fill-current" />
                 ) : (
@@ -262,14 +235,6 @@ export function BoardModeBlock({ workspaceId, lensTotals, unreadStreamCount }: B
   )
 }
 
-/**
- * The board-mode "Filters" group: the stream/type/label pickers (the same
- * components the deleted filter header hosted, popover on desktop / drawer on
- * touch via `FilterMenuShell`) plus the unread-only and archived toggles. Every
- * control rewrites the board's URL params (INV-59) — the sidebar holds no filter
- * state, it just navigates. Filter rewrites `replace`, so toggling doesn't spam
- * history. Shares the URL vocabulary SSOT (`board-filter-params`) with the page.
- */
 function BoardModeFilters({ workspaceId, unreadStreamCount }: { workspaceId: string; unreadStreamCount: number }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { selection } = useBoardSelection()
@@ -293,13 +258,9 @@ function BoardModeFilters({ workspaceId, unreadStreamCount }: { workspaceId: str
   const labelFor = (streamId: string) =>
     resolveStreamName(streamId, { streams, users, dmPeers }, "generic") ?? "Unknown stream"
 
-  // The Labels picker only renders when there's something to pick (or a stale URL
-  // names labels the viewer no longer has — keep it so they can clear it).
   const showLabelsPicker =
     myLabels.length > 0 || selection.scopeLabelIds.length > 0 || selection.excludeLabelIds.length > 0
 
-  // One URL write per toggle: a dimension's include/exclude params rewrite
-  // together so moving an id between the two sides is a single history entry.
   const setParamLists = (entries: Array<[param: string, values: string[]]>) => {
     setSearchParams(
       (prev) => {
@@ -373,9 +334,6 @@ function BoardModeFilters({ workspaceId, unreadStreamCount }: { workspaceId: str
   )
 }
 
-/** A full-width on/off filter toggle styled like the board-mode nav rows. The
- *  URL param it reflects is the source of truth (INV-59); it's an action, not a
- *  navigation, so a button (INV-40). */
 function FilterToggleRow({
   icon: Icon,
   label,

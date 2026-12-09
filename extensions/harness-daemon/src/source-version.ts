@@ -5,7 +5,6 @@ interface PackageManifest {
   dependencies?: Record<string, string>
 }
 
-/** The daemon runs its TypeScript straight from the checkout, so "its source" is its own tree plus every workspace package it links by path. */
 export function daemonSourceRoots(packageDir = resolve(import.meta.dir, "..")): string[] {
   const manifest: PackageManifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"))
   const roots = [join(packageDir, "src")]
@@ -15,7 +14,6 @@ export function daemonSourceRoots(packageDir = resolve(import.meta.dir, "..")): 
   return roots.filter((root) => existsSync(root))
 }
 
-/** Content, not mtime: a checkout that rewrites a file back to what it already said must not count as new code. */
 export function fingerprintSources(roots: string[]): string {
   const parts: string[] = []
   for (const root of roots) collect(root, parts)
@@ -36,12 +34,6 @@ function collect(dir: string, parts: string[]): void {
   }
 }
 
-/**
- * True once the tree has both moved away from what this process loaded and
- * stopped moving. Two readings, not one: a pull or a checkout rewrites the tree
- * file by file, and restarting into a half-written tree is the failure this
- * guards, not the one it fixes.
- */
 export function createSourceChangeWatch(fingerprint: () => string = defaultFingerprint): () => boolean {
   const booted = fingerprint()
   let previous = booted

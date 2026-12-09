@@ -12,7 +12,6 @@ export interface ClaudeNativeSession {
   procStart: string
   name?: string
   status: string
-  /** Epoch ms the runtime last wrote `status`; absent on entries a runtime wrote before it recorded one. */
   statusUpdatedAt?: number
 }
 
@@ -24,12 +23,6 @@ export interface ClaudeRegistryDeps {
   home: string
 }
 
-/**
- * The process generation Claude Code records as `procStart`: the start time in
- * clock ticks since boot, field 22 of `/proc/<pid>/stat`, compared as the
- * string it is. Undefined when the process is gone or the record is not a
- * stat line, so the callers' indeterminate path applies rather than a guess.
- */
 export function procStatStartTime(
   pid: number,
   read: (path: string) => string = (p) => readFileSync(p, "utf8")
@@ -40,15 +33,12 @@ export function procStatStartTime(
   } catch {
     return undefined
   }
-  // The comm field is parenthesised and may itself contain spaces or ')', so
-  // the fixed-width fields only start after the LAST ')'.
   const commEnd = stat.lastIndexOf(")")
   if (commEnd < 0) return undefined
   const tail = stat
     .slice(commEnd + 1)
     .trim()
     .split(/\s+/)
-  // tail[0] is field 3 (state), so field 22 sits at index 19.
   const startTime = tail[19]
   return startTime && /^\d+$/.test(startTime) ? startTime : undefined
 }
@@ -67,11 +57,6 @@ export function projectDirectory(cwd: string): string {
   return cwd.replace(/[^a-zA-Z0-9]/g, "-")
 }
 
-/**
- * The extra filesystem reach a cold takeover needs: the live registry answers
- * "which session is this pid running", but a takeover starts from a pid that is
- * gone, so it enumerates instead.
- */
 export interface ClaudeDiskDeps extends ClaudeRegistryDeps {
   list(path: string): string[]
   modified(path: string): number
@@ -93,15 +78,6 @@ export function defaultClaudeDiskDeps(): ClaudeDiskDeps {
   }
 }
 
-/**
- * Every Claude process still running in `cwd`, by registry entry corroborated
- * against the live process table.
- *
- * A cold takeover resumes a transcript, and resuming one that a surviving
- * process still holds gives two Claudes writing the same conversation. The pane
- * is not enough to rule that out: a process detached from tmux (or whose window
- * was killed while it kept running) leaves no pane but is very much alive.
- */
 export function liveClaudePidsIn(cwd: string, deps: ClaudeDiskDeps = defaultClaudeDiskDeps()): number[] {
   return findLiveClaudeSessions(cwd, deps).map((session) => session.pid)
 }
@@ -142,15 +118,7 @@ export function findLiveClaudeSessions(cwd: string, deps: ClaudeDiskDeps): Claud
       continue
     }
     if (registryCwd !== target) continue
-    // Liveness first, and it must be decided by something that cannot fail
-    // ambiguously: `ps` exits nonzero both for "no such pid" and for "ps itself
-    // failed", so reading undefined as "dead" would let one bad `ps` hide a
-    // live Claude — defeating the occupied guard and the held-transcript filter
-    // in the same instant. kill(pid, 0) answers only the question asked.
     if (!deps.alive(pid)) continue
-    // pids are recycled; the start instant is what makes the entry this
-    // process. Indeterminate (undefined) keeps it: a live pid the registry
-    // claims is Claude is not something to launch a second Claude next to.
     const started = deps.processStart(pid)
     if (started !== undefined && started !== row.procStart) continue
     live.push({
@@ -172,12 +140,6 @@ export interface ClaudeTranscript {
   modifiedMs: number
 }
 
-/**
- * The conversation a cold takeover resumes. With the process gone, the newest
- * transcript under the cwd's project directory is the last session that ran
- * there — `pinned` is the escape hatch when an unrelated `claude` run in the
- * same directory is newer.
- */
 export function resolveClaudeTranscript(
   cwd: string,
   pinned: string | undefined,
@@ -201,7 +163,6 @@ export function resolveClaudeTranscript(
   return candidates[0]!
 }
 
-/** Newest first. */
 function listClaudeTranscripts(directory: string, deps: ClaudeDiskDeps): ClaudeTranscript[] {
   const candidates: ClaudeTranscript[] = []
   for (const entry of deps.list(directory)) {
@@ -213,15 +174,6 @@ function listClaudeTranscripts(directory: string, deps: ClaudeDiskDeps): ClaudeT
   return candidates.sort((left, right) => right.modifiedMs - left.modifiedMs)
 }
 
-/**
- * The conversation a revival should continue: the newest transcript in the
- * worktree that no live process is already holding.
- *
- * Skipping held transcripts is the whole point of the filter — resuming one a
- * surviving Claude still owns puts two processes on one conversation, which is
- * how the 2026-07-28 duplicate storm compounded. Undefined when the directory
- * has no usable transcript, so the caller starts fresh rather than failing.
- */
 export function resumableClaudeTranscript(cwd: string, deps: ClaudeDiskDeps): ClaudeTranscript | undefined {
   let canonicalCwd: string
   try {

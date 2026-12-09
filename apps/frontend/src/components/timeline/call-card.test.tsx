@@ -29,7 +29,6 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof launchModule.useCallLaunch>)
   vi.spyOn(callHooksModule, "useCallPhase").mockReturnValue("idle")
   vi.spyOn(callHooksModule, "useCallStreamId").mockReturnValue(null)
-  // Default: the viewer is not in this call anywhere. The take-over case flips it.
   vi.spyOn(anotherDeviceModule, "useCallOnAnotherDevice").mockReturnValue(false)
   vi.spyOn(hooksModule, "useTouchCapable").mockReturnValue(false)
   vi.spyOn(hooksModule, "useInputMode").mockReturnValue("mouse")
@@ -122,8 +121,6 @@ describe("CallCard", () => {
     vi.spyOn(anotherDeviceModule, "useCallOnAnotherDevice").mockReturnValue(true)
     renderCard()
 
-    // The card says what will happen BEFORE the click — no Join that 409s and
-    // then asks for confirmation.
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "Take over" }))
     expect(launch).toHaveBeenCalledWith({

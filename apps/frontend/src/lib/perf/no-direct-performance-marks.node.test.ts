@@ -3,19 +3,10 @@ import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
-// All performance instrumentation goes through `lib/perf` — the facade is what
-// keeps the emitted mark names a closed set (`PERF_MARK_NAMES`), keeps free
-// text out of samples, and keeps the whole thing inert when unarmed. A direct
-// `performance.mark`/`measure` or a hand-rolled PerformanceObserver bypasses
-// all three at once, so it fails here rather than at review time.
-
 const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const perfDir = resolve(dirname(fileURLToPath(import.meta.url)))
 
-/** Files allowed to touch the browser performance API directly, with the reason. */
-const allowlist = new Set<string>([
-  // (empty — lib/perf itself is excluded by directory, not by entry)
-])
+const allowlist = new Set<string>([])
 
 function collectSourceFiles(dir: string): string[] {
   const files: string[] = []

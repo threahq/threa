@@ -55,7 +55,6 @@ export function createAuthStubHandlers(deps: Dependencies): AuthStubHandlers {
 
     const { user, session } = await authStubService.devLogin({ email, name })
 
-    // Auto-accept pending invitations (mirrors real WorkOS callback flow)
     const { accepted: acceptedWorkspaceIds } = await invitationService.acceptPendingForEmail(user.email, {
       workosUserId: user.id,
       email: user.email,
@@ -65,7 +64,6 @@ export function createAuthStubHandlers(deps: Dependencies): AuthStubHandlers {
 
     sessionCookies.set(res, session, { ...sessionCookies.defaultOptions, secure: false })
 
-    // If user was accepted into exactly one workspace, redirect to setup
     if (acceptedWorkspaceIds.length === 1) {
       return res.redirect(`/w/${acceptedWorkspaceIds[0]}/setup`)
     }

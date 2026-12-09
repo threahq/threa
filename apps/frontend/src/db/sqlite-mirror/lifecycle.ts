@@ -19,12 +19,6 @@ interface StorageBoot {
   createMirror: CreateMirror
 }
 
-/**
- * Boot, before IndexedDB opens. A database SQLite holds runs on SQLite at
- * once, never reading IndexedDB first. Any other imports IndexedDB into SQLite
- * when this boot holds every other tab out, and otherwise runs on IndexedDB
- * this session. `null` boots in browsers that cannot run SQLite storage.
- */
 export function resumeSqliteMirror(database: ThreaDatabase, boot: StorageBoot | null = browserBoot(database)): void {
   database.sqliteBoot = boot ? bootStorage(database, boot) : refuseWithoutSqlite(database.name)
 }
@@ -78,21 +72,14 @@ async function bootStorage(database: ThreaDatabase, boot: StorageBoot): Promise<
   setStorageContext("read-write")
   database.sqliteMirror = mirror
   mirror.start()
-  // The import holds every other tab out until it ended; they then boot onto whichever copy it left primary.
   await mirror.beforeIdbOpen()
   release()
   if (!mirror.readWrite && importing) runOnIndexedDb()
 }
 
-/**
- * Runs the schema's upgrades on the installed IndexedDB, so the import copies
- * rows in the shape this build reads: upgrades that ran after it would find
- * the copied stores cleared and SQLite's rows never upgraded.
- */
 async function upgradeInstalled(name: string): Promise<boolean> {
   const installed = new ThreaDatabase(name)
   try {
-    // A first boot has none: creating it here would only leave the import empty stores to read.
     const existing = await openInstalled(name)
     if (!existing) return true
     existing.close()
@@ -107,10 +94,6 @@ async function upgradeInstalled(name: string): Promise<boolean> {
   }
 }
 
-/**
- * A database recorded read-write whose marker was lost. When the recorded mode cannot be read, an earlier build's
- * marker decides for this session alone, since IndexedDB may hold only that build's stale copy; `null` without one.
- */
 async function recordedReadWrite(name: string): Promise<boolean | null> {
   try {
     if ((await readRecordedMode(name)) !== "read-write") return false

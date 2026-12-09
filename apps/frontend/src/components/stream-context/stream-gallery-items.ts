@@ -5,20 +5,6 @@ import type { GalleryUrlKind } from "@/components/gallery/use-gallery-attachment
 import { documentViewer, isWithinProcessingCeiling } from "@/lib/attachment-kind"
 import type { ContextItem, MediaContextItem } from "@/lib/stream-context/types"
 
-/**
- * Map the "In this stream" panel's items into `MediaGallery` items, preserving
- * the panel's order so the gallery's prev/next browses the whole stream.
- *
- * Only gallery-renderable items are included — images, inline/uploaded GIFs,
- * videos, and previewable documents (pdf/markdown/html/text, decided by the
- * canonical `is*Attachment` helpers, the single source of truth for "opens in
- * the gallery"). Links, memos, threads, and non-previewable files are dropped;
- * their rows keep their existing actions.
- *
- * Video and document items carry an empty `url` here — only the *selected*
- * item's presigned URL is fetched (see `useGalleryAttachmentUrls`); images and
- * GIFs render from deterministic/CDN urls set inline.
- */
 export function buildStreamGalleryItems(workspaceId: string, items: readonly ContextItem[]): GalleryItem[] {
   const out: GalleryItem[] = []
 
@@ -63,12 +49,10 @@ export function buildStreamGalleryItems(workspaceId: string, items: readonly Con
   return out
 }
 
-/** An uploaded image over the processing cap has no thumbnail and stays a file row: no picture, no gallery slide. */
 export function isRenderableMediaItem(item: MediaContextItem): boolean {
   return item.mediaKind === "video" || !item.attachmentId || isWithinProcessingCeiling(item.sizeBytes)
 }
 
-/** Which presigned URL the gallery item needs when selected (see the URL hook). */
 export function galleryFetchKind(item: GalleryItem): GalleryUrlKind {
   if (item.type === "video") return "video"
   if (item.type === "pdf" || item.type === "markdown" || item.type === "html" || item.type === "text") {

@@ -1,15 +1,3 @@
-/**
- * What a turn inside a subagent thread runs on, and what it may reach for.
- *
- * Three seams, all keyed off ONE database read (`findActiveByThreadStream`, the
- * call `server.ts` binds as `loadActiveSubagentRun`): the turn's model is the
- * run's pinned binding for as long as the run lives, the run's own closing tool
- * is bound only there, and `start_subagent` is NOT — a subagent that could
- * delegate onward is the nesting this design refuses. The gate
- * (`canOfferSubagentDelegation`) and the builder (`buildToolSet`) are the
- * production ones; only the dep wiring around them is restated here.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AgentToolNames } from "@threahq/types"
@@ -48,16 +36,10 @@ afterAll(async () => {
   await cleanup()
 })
 
-/** The `loadActiveSubagentRun` dep, exactly as `server.ts` binds it. */
 function loadActiveSubagentRun(threadStreamId: string) {
   return subagentService.findActiveByThreadStream({ workspaceId: ctx.workspaceId, threadStreamId })
 }
 
-/**
- * The tool names a turn in `streamId` would be offered, wired the way
- * `PersonaAgent.run` wires them: the active run decides both bindings, and the
- * delegation gate additionally sees the stream's sealing and the invoking user.
- */
 async function turnToolNames(streamId: string, options: { invokingUserId?: string } = {}): Promise<string[]> {
   const stream = await StreamRepository.findById(pool, ctx.workspaceId, streamId)
   const run = await loadActiveSubagentRun(streamId)
@@ -109,7 +91,6 @@ describe("pinned model", () => {
       })
     ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
 
-    // The user answers in the thread: an ordinary catch-up turn, same binding.
     const replyRun = await loadActiveSubagentRun(threadStreamId)
     expect(
       resolveTurnModel(ctx.persona, {

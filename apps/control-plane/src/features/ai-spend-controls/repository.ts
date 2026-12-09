@@ -6,7 +6,7 @@ export interface AISpendControls {
 }
 
 interface AISpendControlsRow {
-  operator_ceiling_usd: string // NUMERIC comes as string from pg
+  operator_ceiling_usd: string
   operator_ai_disabled: boolean
 }
 
@@ -23,7 +23,6 @@ export const AISpendControlsRepository = {
     return { operatorCeilingUsd: parseFloat(row.operator_ceiling_usd), operatorAiDisabled: row.operator_ai_disabled }
   },
 
-  /** Race-safe upsert (INV-20) — concurrent operator writes converge on the last one. */
   async upsert(db: Querier, workspaceId: string, controls: AISpendControls): Promise<void> {
     await db.query(
       `INSERT INTO workspace_ai_spend_controls (workspace_id, operator_ceiling_usd, operator_ai_disabled)

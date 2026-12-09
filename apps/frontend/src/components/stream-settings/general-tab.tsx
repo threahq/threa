@@ -177,18 +177,12 @@ export function GeneralTab({
   )
 }
 
-/** Mentions only says it all in its label. */
 const NOTIFICATION_OPTION_DESCRIPTIONS: Partial<Record<NotificationLevel, string>> = {
   everything: `${upperFirst(STREAM_LETS_THROUGH.everything)}.`,
   activity: `${upperFirst(STREAM_LETS_THROUGH.activity)}.`,
   muted: "Stays out of your inbox.",
 }
 
-/**
- * What the default option follows and what that gives now, so it reads as
- * "follow", not as a second copy of the level it currently equals. A stream
- * with a parent also says that muting the parent mutes it.
- */
 function defaultLevelDescription(
   level: NotificationLevel,
   streamType: StreamType,
@@ -201,7 +195,6 @@ function defaultLevelDescription(
   return parentName && level !== "muted" ? `${follows} Mutes with ${parentName}.` : follows
 }
 
-/** An explicit level equal to what the default gives now: the same today, but it stays when the default moves. */
 const MATCHES_DEFAULT = "Same as the default now, but stays if the default changes."
 
 function NotificationRow({
@@ -213,7 +206,6 @@ function NotificationRow({
   workspaceId: string
   stream: Stream
   notificationLevel: NotificationLevel | null
-  /** What kind of stream this is, where that explains why there's little else to set. */
   note: string | null
 }) {
   const mutation = useSetNotificationLevel(workspaceId, stream.id)
@@ -278,7 +270,6 @@ function NotificationRow({
   )
 }
 
-/** What actually pushes from this stream, with the layers behind it (account level, pause, quiet hours, this device) one tap away. */
 function StreamPushLine({
   workspaceId,
   streamType,
@@ -422,7 +413,6 @@ function VisibilityRow({ workspaceId, stream, locked }: { workspaceId: string; s
 
 const VISIBILITY_ORDER: readonly Visibility[] = [Visibilities.PUBLIC, Visibilities.GUEST_PUBLIC, Visibilities.PRIVATE]
 
-/** A setting this stream has but can't change, shown with its value. */
 function ReadOnlyRow({
   setting,
   value,
@@ -452,7 +442,6 @@ function SlugRow({ workspaceId, stream, locked }: { workspaceId: string; stream:
     commit: (slug) => updateMutation.mutateAsync({ slug }),
     failureMessage: "Couldn't rename the channel",
   })
-  // Availability is the server's call; a malformed slug waits for a fix.
   const save = () => {
     if (isValidSlug(field.value) || field.value === saved) void field.save()
   }
@@ -586,7 +575,6 @@ function ThreadNameRow({ workspaceId, stream }: { workspaceId: string; stream: S
 
 function MemoryRow({ workspaceId, stream, locked }: { workspaceId: string; stream: Stream; locked: boolean }) {
   const updateMutation = useUpdateStream(workspaceId, stream.id)
-  // Absent on legacy cached rows synced before this shipped; treat as auto.
   const memoryOn = (stream.memoryMode ?? MemoryModes.AUTO) === MemoryModes.AUTO
 
   const handleChange = (checked: boolean) => {

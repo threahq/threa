@@ -23,29 +23,10 @@ const selectStreamIdSignature = (streams: CachedStream[]) => streams.map((s) => 
 
 interface ModeLinkRowProps {
   workspaceId: string
-  /** The viewer's auth id — keys the last-location record for the link target. */
   userId: string | null
 }
 
-/**
- * One-click unreads: navigates to the board narrowed to unread conversations
- * (`?unread=true`), and off again when it's already on. Rendered in both modes —
- * from the board it edits the live URL surgically (every other axis, the lens and
- * an open `?panel=` survive); from anywhere else it lands on the viewer's board
- * home with the narrowing applied. A navigation, so a `<Link>` (INV-40), and the
- * active state is read from the URL, never held (INV-59).
- */
-export function BoardUnreadRow({
-  workspaceId,
-  unreadStreamCount,
-}: {
-  workspaceId: string
-  /** Streams the viewer has unread (muted excluded), derived once by the
-   *  sidebar for its Unread section. A WORKSPACE-wide signal: the board view it
-   *  lands on still applies the active lens/scope/saved-view filters, so a
-   *  narrowed view can show fewer conversations than the badge counts. */
-  unreadStreamCount: number
-}) {
+export function BoardUnreadRow({ workspaceId, unreadStreamCount }: { workspaceId: string; unreadStreamCount: number }) {
   const { collapseOnMobile } = useSidebar()
   const location = useLocation()
   const prefs = usePreferencesOptional()
@@ -71,9 +52,6 @@ export function BoardUnreadRow({
   return (
     <Link
       to={to}
-      // On-board flips rewrite the URL in place — the FilterToggleRow this row
-      // replaced used `replace`, and Back walking through unread on/off flips is
-      // history spam. From elsewhere it is a real navigation and keeps its entry.
       replace={onBoard}
       onClick={collapseOnMobile}
       aria-current={active ? "true" : undefined}
@@ -86,15 +64,8 @@ export function BoardUnreadRow({
   )
 }
 
-/**
- * Chats-mode link to the board, restoring the viewer's last board state. Pairs
- * with `ChatsLinkRow`: both sit at the same spot (above the quick links) so the
- * cross-surface entry point doesn't move between modes.
- */
 export function BoardLinkRow({ workspaceId, userId }: ModeLinkRowProps) {
   const { collapseOnMobile } = useSidebar()
-  // A signature, not the rows: every stream write re-emits the list, and the
-  // href only changes when the set of ids does.
   const streamIdSignature = useWorkspaceStreamsSelect(workspaceId, selectStreamIdSignature)
 
   const record = userId ? getLastLocation(userId, workspaceId) : null
@@ -102,8 +73,6 @@ export function BoardLinkRow({ workspaceId, userId }: ModeLinkRowProps) {
     ? buildBoardHref(workspaceId, record.board, streamIdSignature ? streamIdSignature.split(",") : [])
     : `/w/${workspaceId}/board`
 
-  // No BoardUnreadRow here: the unread toggle is a board-mode filter
-  // (BoardModeFilters) — in chats mode this row is just the way over.
   return (
     <div className="mb-2 space-y-1">
       <Link to={boardHref} onClick={collapseOnMobile} className={ROW_CLASS}>
@@ -115,8 +84,6 @@ export function BoardLinkRow({ workspaceId, userId }: ModeLinkRowProps) {
   )
 }
 
-/** Board-mode counterpart: back to the viewer's last stream (or the workspace
- *  home when none was retained). */
 export function ChatsLinkRow({ workspaceId, userId }: ModeLinkRowProps) {
   const { collapseOnMobile } = useSidebar()
 

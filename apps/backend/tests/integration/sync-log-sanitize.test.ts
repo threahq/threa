@@ -1,12 +1,3 @@
-/**
- * Sync-log entries are sanitized at SERVE time.
- *
- * Stored payloads snapshot access-gated content (hydrated share slots, memo
- * summaries) at write time and replay for up to the retention window —
- * without re-resolution, a viewer catching up after a source went private
- * receives content every live path now withholds.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -123,8 +114,6 @@ describe("sanitizeSyncEntries", () => {
     privateMemo = await seedMemo(privatizedSource, "Was public when logged")
     readableMemo = await seedMemo(citingChannel, "Cited in its own room")
 
-    // Shared-message sources: one in the room the viewer belongs to, one in
-    // the stream about to go private.
     privateSharedMsg = messageId()
     readableSharedMsg = messageId()
     await withTransaction(pool, async (client) => {
@@ -178,7 +167,6 @@ describe("sanitizeSyncEntries", () => {
     expect(out).toHaveLength(1)
     const payload = out[0].payload as { summary: { memoId: string; title: string } }
     expect(payload.summary.memoId).toBe(readableMemo)
-    // Re-resolved, not replayed: the serve returns the memo's CURRENT title.
     expect(payload.summary.title).toBe("Cited in its own room")
   })
 

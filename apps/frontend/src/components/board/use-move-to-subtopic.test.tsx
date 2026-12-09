@@ -25,8 +25,6 @@ function branch(overrides: Partial<BranchConversationView>): BranchConversationV
   }
 }
 
-/** A board-store row as `useBoardPosts` returns it — only the fields the sibling
- *  target list reads. */
 function post(
   id: string,
   overrides: {
@@ -107,18 +105,14 @@ describe("useMoveToSubtopic", () => {
     render(<Harness branches={[branch({})]} currentConversationId="conv_main" reassignMessage={reassignMessage} />)
 
     await userEvent.click(screen.getByRole("button", { name: "Move to sub-topic" }))
-    // The row's own conversation (main) is not offered; the branch is.
     expect(screen.queryByText("Main thing")).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: /GPU budget/ }))
 
     await waitFor(() => expect(reassignMessage).toHaveBeenCalledWith(WS, "conv_sub", "m_target"))
-    // Selecting closes the picker (no confirm step — the move is reversible).
     expect(screen.queryByText("GPU budget")).toBeNull()
   })
 
   it("ignores re-opens while a move is in flight", async () => {
-    // A move that never settles: the action must not open the picker again (a
-    // second pick would enqueue a duplicate correction).
     const reassignMessage = vi.fn().mockReturnValue(new Promise(() => {}))
     render(<Harness branches={[branch({})]} currentConversationId="conv_main" reassignMessage={reassignMessage} />)
 

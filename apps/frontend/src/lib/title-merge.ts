@@ -1,9 +1,6 @@
 import { db, type CachedStream } from "@/db"
 import type { ConversationWithStaleness, Stream } from "@threahq/types"
 
-// Each group is a server-revisioned slice of the stream row: a snapshot older
-// than the cached revision (or one without a revision once the cache has one)
-// keeps the cached fields so a late fetch never rolls back a newer socket update.
 const streamRevisionedGroups = [
   {
     revision: "displayNameRevision",
@@ -35,7 +32,6 @@ export function mergeStreamByRevision<T extends Partial<Stream>>(cached: T, inco
   return merged as T
 }
 
-/** `target` with every revisioned field taken from `source`, so a stream copy matches its revision-merged row. */
 export function withStreamRevisions<T extends Partial<Stream>>(target: T, source: Partial<Stream>): T {
   const next: Record<string, unknown> = { ...target }
   for (const group of streamRevisionedGroups) {

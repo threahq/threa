@@ -26,12 +26,6 @@ import { plannedWorktreePath, provisionWorkspace } from "./worktree"
 import { selectProfile, type Profile } from "./profiles"
 import { runtimeIdentityFor, type ResolvedRuntimeIdentity } from "./discovery"
 
-/**
- * Keyed by runtime session id, not the agent name: two agents that share a name
- * shared one config file, so the second silently repointed the first's channel.
- * Old name-keyed files are written past, never deleted — a live pane's recorded
- * launch command still names one, and `reconnect` validates that it exists.
- */
 export function mcpConfigDir(): string {
   return resolve(process.env.THREA_HARNESSD_MCP_DIR || join(homedir(), ".threa", "harnessd", "mcp"))
 }
@@ -40,11 +34,6 @@ export function mcpConfigPath(runtimeSessionId: string): string {
   return join(mcpConfigDir(), `${runtimeSessionId}.json`)
 }
 
-/**
- * Claude's Stop/StopFailure hooks reach the channel over a per-session socket.
- * Both paths derive from the session's MCP config so the hook settings and the
- * channel's listener can never name different sessions.
- */
 export function stopHookPaths(mcpConfig: string) {
   const stem = mcpConfig.replace(/\.json$/, "")
   return { settings: `${stem}.settings.json`, socket: `${stem}.sock` }
@@ -87,10 +76,6 @@ export interface SessionThreaCredentials {
   baseUrl: string
 }
 
-/**
- * The runtime's own bot key, never a human's: env override first, then the channel config.
- * An attached child skips the env key, which is the parent bot's inherited one.
- */
 export function sessionThreaCredentials(
   config: ThreaChannelConfig,
   attachedThread = false
@@ -101,10 +86,6 @@ export function sessionThreaCredentials(
   return { apiKey, workspaceId, baseUrl: configuredThreaBaseUrl(config) }
 }
 
-/**
- * The session's own `threa` CLI config: its bot key, and `principal: "bot"` so the
- * CLI refuses to run if that key ever turns out to belong to a human.
- */
 export function writeSessionCliConfig(runtimeSessionId: string, credentials: SessionThreaCredentials): string {
   const path = cliConfigPath(runtimeSessionId)
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -118,11 +99,6 @@ export function prepareThreaCli(): string {
   return cliEntry
 }
 
-/**
- * The session's workspace tools, served by the CLI as the session's own bot.
- * Missing credentials register nothing and say so (INV-11) — a `threa` server
- * pointed at a config file that was never written would fail per tool call.
- */
 export function sessionThreaMcpServer(
   runtimeSessionId: string,
   config: ThreaChannelConfig,
@@ -140,7 +116,6 @@ export function configuredThreaBaseUrl(config: ThreaChannelConfig): string {
   return (process.env.THREA_BASE_URL || config.baseUrl || "https://app.threa.io").replace(/\/$/, "")
 }
 
-/** A missing runtime credential dies (INV-11) before either spawner creates a tmux window. */
 export function requireThreadSessionTarget(config: ThreaChannelConfig, purpose: string): ThreaTarget {
   const workspaceId = process.env.THREA_WORKSPACE_ID || config.workspaceId
   if (!workspaceId || !config.apiKey) {
@@ -154,7 +129,6 @@ export type RuntimeTargetResolver = (runtime: RuntimeKind, purpose: string) => T
 export const runtimeThreaTarget: RuntimeTargetResolver = (runtime, purpose) =>
   requireThreadSessionTarget(runtime === "pi" ? readPiRemoteConfig() : readThreaChannelConfig(), purpose)
 
-/** Where a handed-off command reports: a T3 Code claim carries its connector's credentials, harnessd reads the rest's. */
 export function claimThreaTarget(
   claim: CommandClaim,
   purpose: string,
@@ -199,7 +173,6 @@ export interface AttachThreadSessionInput {
   attach: { rootStreamId: string; anchorId: string }
 }
 
-/** One call site for both spawners' `--attach` path, so Claude and Pi report and store the link identically. */
 export async function linkAttachedThread(input: AttachThreadSessionInput): Promise<{
   scratchpadUrl: string
   activeStreamId: string
@@ -227,10 +200,6 @@ export function piLaunchArgs(piBin: string, runtimeSessionId: string, choice: Ru
   return args
 }
 
-// A Linux session under harnessd has no desktop login behind it, and a login
-// keyring stays locked until someone types its password: every start would wait
-// on a prompt nobody sees. macOS unlocks its keychain at login, so a key already
-// there keeps being served. The operator's own choice wins on both.
 export function e2eKeyStoreEnvironment(platform: NodeJS.Platform = process.platform): Record<string, string> {
   const store = process.env.THREA_E2E_KEY_STORE || (platform === "linux" ? "file" : undefined)
   return store ? { THREA_E2E_KEY_STORE: store } : {}
@@ -277,10 +246,8 @@ export function piResumeCommand(
     .join(" ")
 }
 
-/** Keep 1M models from postponing ordinary-session compaction past Claude's standard 200k window. */
 export const CLAUDE_AUTOCOMPACT_WINDOW = "200k"
 
-/** The thinking level is actuated as Claude Code's `--effort`. */
 export function claudeModelArgs(choice: RuntimeModelChoice = {}): string[] {
   const args: string[] = []
   if (choice.model) args.push("--model", choice.model)
@@ -294,7 +261,6 @@ export function claudeLaunchArgs(params: {
   channel: string
   mcpConfig?: string
   noYolo?: boolean
-  /** Set only by a takeover: continue this native conversation instead of starting one. */
   resumeSessionId?: string
   choice?: RuntimeModelChoice
 }): string[] {
@@ -316,16 +282,6 @@ export function claudeLaunchArgs(params: {
   return args
 }
 
-/**
- * Session-scoped MCP wiring via `--mcp-config` instead of `claude mcp add
- * --scope local`: Claude Code resolves every worktree of a repo to the same
- * project entry, so a persisted local-scope registration from worktree A
- * silently repoints worktree B's channel at A's code the next time B starts
- * (and stacks a duplicate channel on top of a user-scope registration). A
- * config file passed at launch binds this session to the supervisor's current
- * channel implementation and leaves global config untouched. This also keeps
- * revived feature branches from loading an obsolete connector.
- */
 export function writeChannelMcpConfig(
   runtimeSessionId: string,
   channel: string,
@@ -367,8 +323,6 @@ export function normalizeChannelMcpConfig(
   const parsed = JSON.parse(readFileSync(path, "utf8"))
   const servers = parsed.mcpServers
   const entries = servers && typeof servers === "object" ? Object.entries(servers) : []
-  // A legacy channel registration is itself named `threa`, so the CLI server is
-  // recognized by the config file it is pointed at, not by its key.
   const channelEntries = entries.filter(([name, server]) => !isThreaCliServer(name, server))
   if (channelEntries.length !== 1 || !channelEntries[0]) {
     die(`MCP config must contain exactly one channel server: ${path}`)
@@ -390,8 +344,6 @@ export function normalizeChannelMcpConfig(
 
 const THREA_CLI_SERVER_KEY = "threa"
 
-// A legacy THREA_HARNESSD_CLAUDE_CHANNEL=threa would collapse both servers onto
-// one key and the CLI entry would silently replace the channel.
 function assertChannelKeyFree(channel: string): void {
   if (channel === THREA_CLI_SERVER_KEY) {
     die(
@@ -475,7 +427,6 @@ export function readPiRemoteSession(runtimeSessionId: string): PiRemoteSession |
 
 export interface PiRemoteLinkDeps {
   expectedInstanceId: string
-  /** Set only by an attached spawn: the scratchpad the pre-linked thread lives under. */
   expectedRootStreamId?: string
   attempts: number
   bootWaitMs: number
@@ -493,9 +444,6 @@ export async function linkPiRemoteSession(deps: PiRemoteLinkDeps): Promise<PiRem
     if (link && link.instanceId !== deps.expectedInstanceId) {
       die(`Pi remote link instance ${link.instanceId} does not match launched instance ${deps.expectedInstanceId}`)
     }
-    // An attached spawn already has its thread on the server. A Pi that linked
-    // itself to some other scratchpad is not that session, and the caller
-    // reports the attached URL regardless — so the mismatch would be invisible.
     if (link && deps.expectedRootStreamId && link.rootStreamId !== deps.expectedRootStreamId) {
       die(
         `Pi remote link scratchpad ${link.rootStreamId} does not match the attached scratchpad ${deps.expectedRootStreamId}`
@@ -527,26 +475,15 @@ export interface PiSessionParkDeps {
   rename?: (from: string, to: string) => void
 }
 
-/**
- * Rename a Pi session's transcripts out of the way so `pi --session-id <id>`
- * recreates an empty one under the same id — which keeps the Threa link in
- * `~/.pi/agent/threa-remote.json`, keyed by that id, pointing at the same
- * scratchpad. Session ids are UUIDs, so the per-project directory need not be
- * derived. Only `clear` calls this.
- */
 export function parkPiSessionFiles(runtimeSessionId: string, deps: PiSessionParkDeps = {}): string[] {
   const sessionsDir = deps.sessionsDir ?? join(homedir(), ".pi", "agent", "sessions")
   const readdir = deps.readdir ?? ((path: string) => readdirSync(path))
   const rename = deps.rename ?? renameSync
-  // Every failure below is loud (INV-11): `pi --session-id <id>` resumes whatever
-  // transcript is still on disk, so a park that silently gave up would ack a
-  // fresh start and hand back the old conversation.
   const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
   let projects: string[]
   try {
     projects = readdir(sessionsDir)
   } catch (error) {
-    // No sessions dir at all: nothing on disk to resume, so fresh is guaranteed.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
     die(`could not read Pi sessions dir ${sessionsDir}: ${reason(error)}`)
   }
@@ -560,7 +497,6 @@ export function parkPiSessionFiles(runtimeSessionId: string, deps: PiSessionPark
       entries = readdir(projectDir)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
-      // A stray file or a directory that vanished holds no transcripts.
       if (code === "ENOENT" || code === "ENOTDIR") continue
       die(`could not read Pi session dir ${projectDir}: ${reason(error)}`)
     }
@@ -616,11 +552,6 @@ export class PiRuntimeSpawner extends RuntimeSpawner {
     const { worktree, branch } = this.createWorktree(options, profile)
     const runtimeSessionId = randomUUID()
     const instanceId = `pi-${randomUUID()}`
-    // Pi does not mint, but the mint record is where the profile snapshot lives
-    // and the reaper reads it by worktree — `pi-local` links are reaped too. With
-    // no snapshot the reaper falls back to the built-in default, which commits,
-    // pushes and reclaims: exactly the wrong answer for a `--cwd` directory the
-    // operator owns, and it would drop the declared teardown silently.
     recordProfileSnapshot({ worktree, runtimeSessionId, runtimeKind: "pi-local", profile })
     const partial: Partial<SpawnResult> = { worktree, branch, tmuxSession: session, instanceId, runtimeSessionId }
     try {
@@ -742,8 +673,6 @@ export function prepareClaudeChannel(): string {
     console.log("harnessd: installing Claude channel dependencies")
     run(["bun", "install"], { cwd: channelDir })
   }
-  // Bun resolves the file dependency from the SDK's real directory, so that
-  // package needs its own installed dependencies too.
   const sdkDir = join(channelDir, "..", "remote-session")
   if (existsSync(join(sdkDir, "package.json")) && !existsSync(join(sdkDir, "node_modules"))) {
     run(["bun", "install"], { cwd: sdkDir })
@@ -751,7 +680,6 @@ export function prepareClaudeChannel(): string {
   return channelEntry
 }
 
-/** A cleared session must not carry `--resume`, however resumable the transcript on disk still is. */
 export function claudeResumeSessionId(
   fresh: boolean | undefined,
   transcript: { sessionId: string } | undefined
@@ -768,12 +696,6 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
 
     const config = readThreaChannelConfig()
     const profile = this.profileFor(options)
-    // Minted against the path the worktree WILL occupy, before anything exists.
-    // Minting after `git worktree add` meant a refusal — or the lock timing out
-    // behind a long revival sweep — stranded a directory and a branch that no
-    // inventory row points at, and the next spawn of that name died on the
-    // leftover. It is also the only ordering under which the occupancy veto can
-    // see a live Claude already squatting the target.
     const minted = await mintRuntimeIdentity({
       worktree: plannedWorktreePath(options, profile),
       runtimeKind: "claude-code-channel",
@@ -900,10 +822,6 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
     const session = options.tmux ?? agent.tmuxSession ?? tmuxSession({ runtime: "claude", name: agent.name })
     ensureTmuxSession(session, true)
     const noYolo = recordedNoYolo(agent)
-    // "Bring it back up as it was" has to include the conversation. Without
-    // --resume a revival silently starts an empty session in the old worktree,
-    // still attached to the same scratchpad, and the history is only reachable
-    // by hand. A transcript a live process still holds is skipped, never shared.
     const transcript = options.fresh ? undefined : resumableClaudeTranscript(agent.worktree, defaultClaudeDiskDeps())
     if (options.fresh) {
       console.log(`harnessd: clearing ${agent.name} — starting a fresh conversation`)
@@ -941,12 +859,6 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
     console.log(`harnessd: resumed Claude Code in tmux ${session}:${window} (${windowId})`)
     try {
       warnIfBlocked(await acceptClaudeBootPrompts(paneId))
-      // Claude's own /remote-control (claude.ai/code, the mobile app) is not
-      // how a session reaches Threa — the channel MCP server is, and it is
-      // already wired above. Sending it opened a MODAL dialog every revival
-      // then parked in ("waitingFor":"dialog open" in Claude's registry), and
-      // the /rc that followed was typed into that dialog as garbage. `spawn`
-      // never sent either. Opt-in for anyone who does want the mobile app.
       if (process.env.THREA_HARNESSD_CLAUDE_REMOTE_CONTROL === "1") {
         sendKeys(paneId, ["/remote-control", "Enter"])
         await Bun.sleep(Number(process.env.THREA_HARNESSD_CLAUDE_REMOTE_WAIT_MS ?? 2000))
@@ -1069,11 +981,6 @@ export function deriveClaudeRuntimeIdentity(
   }
 }
 
-/**
- * The identity a managed Claude row runs under, through the one resolver: a
- * revival reuses the recorded identity instead of computing a new one from a
- * hostname that has since changed.
- */
 export function claudeAgentIdentity(
   agent: Pick<ManagedAgent, "worktree" | "instanceId" | "runtimeSessionId">,
   config: ThreaChannelConfig = readThreaChannelConfig()
@@ -1100,7 +1007,6 @@ export function claudeLaunchCommand(
   threaConfigPath?: string
 ): string {
   const environment = {
-    // The detached harness inherits the parent bot's key. An attached child must let its own config file win.
     ...(isAttachedThread(expectedRootStreamId, activeStreamId) ? { THREA_API_KEY: "" } : {}),
     THREA_INSTANCE_ID: identity.instanceId,
     THREA_RUNTIME_SESSION_ID: identity.runtimeSessionId,

@@ -4,10 +4,6 @@ import type { ConversationMemorizer, MemoSet, MemorizerContext } from "./memoriz
 
 const STUB_TITLE_MAX_CHARS = 80
 
-/**
- * Stub memorizer for `useStubAI` hosts that still want memos: one `decision` memo per conversation, titled by its
- * first message and citing every message, so search, get and recall have something deterministic to find.
- */
 export class StubMemorizer implements ConversationMemorizer {
   async memorizeConversation(_formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     assertNoHeldConnection("stub:memorizer.memorizeConversation")

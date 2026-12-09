@@ -14,8 +14,6 @@ import { createMockUser } from "@/test/fixtures/users"
 import { E2eUnlockProvider } from "./e2e-unlock-provider"
 import { EncryptionKeysSetting } from "./encryption-keys-setting"
 
-// Fast Argon2id preset shared with the store/crypto suites so the setup +
-// one PIN enrollment derivation stay well under a second.
 const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 
 const WORKSPACE_ID = "ws_settings_test"
@@ -85,21 +83,18 @@ function renderSection() {
 
 describe("EncryptionKeysSetting — quick-unlock management", () => {
   it("lets a trusted, unlocked device enroll a PIN from settings", async () => {
-    // Unlock with the device trusted so the method block renders.
     await setupNewKey(WORKSPACE_ID, USER_ID, "correct-horse", { params: FAST_PARAMS, trustDevice: true })
     expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("remembered")
 
     const user = userEvent.setup()
     renderSection()
 
-    // The method block starts on automatic unlock.
     await screen.findByText(/Unlocks automatically on this device/i)
 
     await user.click(screen.getByRole("button", { name: /set a pin/i }))
     await user.type(await screen.findByLabelText("New device PIN"), "246810")
     await user.click(screen.getByRole("button", { name: /save pin/i }))
 
-    // The displayed method flips to PIN, and the store row is now PIN-gated.
     await screen.findByText(/Unlocks with your 6-digit PIN/i)
     await waitFor(async () => {
       expect(await getDeviceUnlockMethod(WORKSPACE_ID, USER_ID)).toBe("pin")

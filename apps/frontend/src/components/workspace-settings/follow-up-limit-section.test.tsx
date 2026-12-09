@@ -67,11 +67,8 @@ describe("FollowUpLimitSection", () => {
     await user.clear(input)
     await user.type(input, "25")
 
-    // A concurrent admin's save arrives while this field is focused mid-edit;
-    // act() flushes the cache-driven re-render so the guard is actually exercised.
     act(() => seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], 30))
 
-    // Keystrokes survive the broadcast; blur commits the user's own value.
     expect(input).toHaveValue(25)
     await user.tab()
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { maxPendingFollowUps: 25 }))

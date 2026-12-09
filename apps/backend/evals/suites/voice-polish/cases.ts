@@ -16,11 +16,6 @@ const c = (
   expectedOutput,
 })
 
-// 10 sections ≈ 25s of continuous dictation. This is the representative upper
-// bound for content-retention grading; provider jitter can exceed the deadline at
-// any length, and at 12+ sections the frequency rises materially. Timeout behavior
-// is owned by the run-level distribution gate; this case still stresses repeated-
-// pattern retention and a retroactive correction on completed passes.
 const longTake = Array.from(
   { length: 10 },
   (_, i) =>

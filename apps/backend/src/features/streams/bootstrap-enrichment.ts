@@ -57,9 +57,6 @@ function areLinkPreviewArraysEqual(current: LinkPreviewSummary[] | undefined, ne
       preview.siteName === nextPreview.siteName &&
       preview.contentType === nextPreview.contentType &&
       preview.position === nextPreview.position &&
-      // The stored payload carries no per-viewer `inAppData`; the enriched copy
-      // does, so this difference must register or the override is skipped and the
-      // card loses its synchronous data.
       isInAppDataEqual(preview.inAppData, nextPreview.inAppData)
     )
   })

@@ -52,8 +52,6 @@ import {
   type CallMode,
 } from "./config"
 
-// ── Wire shapes ────────────────────────────────────────────────────────────────
-
 interface StartCallResponse {
   call: {
     id: string
@@ -66,7 +64,6 @@ interface StartCallResponse {
   created: boolean
   participant: { id: string }
   endpoint: { id: string }
-  /** The `call_started` event id — anchor for the call's chat thread (dock Chat control). */
   chatAnchorId: string | null
   rosterVersion: number
   roster: CallRosterParticipant[]
@@ -93,7 +90,6 @@ interface RosterEvent {
   transfer?: CallTransportTransfer | null
 }
 
-/** Thrown by an in-flight `startCall` when `leaveCall` cancels it mid-join. */
 export class CallStartCancelledError extends Error {
   constructor() {
     super("Call start cancelled")
@@ -101,11 +97,6 @@ export class CallStartCancelledError extends Error {
   }
 }
 
-/**
- * Thrown when a mid-call recapture fails. `capture_failed` means the prior
- * capture was restored (audio survives); `capture_rollback_failed` means the
- * restore also failed (outbound audio is dead). The store mirrors the code.
- */
 export class CallCaptureError extends Error {
   readonly code: "capture_failed" | "capture_rollback_failed"
   constructor(code: "capture_failed" | "capture_rollback_failed", cause?: unknown) {
@@ -124,7 +115,6 @@ function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-/** Minimal socket surface the manager needs — satisfied by socket.io's `Socket`. */
 export interface CallSocket {
   connected: boolean
   emit(event: string, payload: unknown, ack?: (result: unknown) => void): void
@@ -138,38 +128,16 @@ interface WakeLockLike {
   released: boolean
 }
 
-/**
- * Injected browser/network collaborators. Production wires real APIs via
- * {@link defaultCallManagerDeps}; tests pass fakes so no test touches the network,
- * a real `RTCPeerConnection`, `getUserMedia`, Web Locks, or the wake lock.
- */
 export interface CallManagerDeps {
   startCallRest(args: {
     workspaceId: string
     streamId: string
     mode: CallMode
     mediaIncarnation: string
-    /**
-     * Binds the start to a specific live call: when set and the stream's live
-     * call differs, the server returns 409 `CALL_ENDED` rather than starting a
-     * new one. Threaded from ring-accept / rejoin / call-card Join, which each
-     * know the call they mean to enter; a fresh start-or-join passes none.
-     */
     expectedCallId?: string
-    /**
-     * "Join on this device": displace this user's live endpoint on another
-     * device instead of being rejected by it. Only ever set by the retry after a
-     * 409 `CALL_ENDPOINT_ACTIVE` — a first attempt must never take over silently.
-     */
     takeover?: boolean
     transferCapability?: "transport-transfer-v1"
   }): Promise<StartCallResponse>
-  /**
-   * Endpoint-free REST self-leave: closes every live endpoint this user holds on
-   * the call and cancels their outgoing rings. Idempotent — the rollback backstop
-   * so a failed/cancelled start can't leave the leased endpoint live (~45s) or the
-   * DM peer ringing (a false missed call).
-   */
   leaveCallRest(args: { workspaceId: string; callId: string }): Promise<void>
   getCallSnapshot?(args: { workspaceId: string; callId: string }): Promise<StartCallResponse>
   requestTransportTransfer?(args: {
@@ -208,18 +176,7 @@ export interface CallManagerDeps {
   locks: LockManager | null
   requestWakeLock(): Promise<WakeLockLike | null>
   mintIncarnation(): string
-  /**
-   * The lock-screen media session for a call, or null where the platform has no
-   * Media Session API. Constructed once per call and injected, so no test touches
-   * a real `navigator.mediaSession`.
-   */
   createMediaSession(): CallMediaSession | null
-  /**
-   * True on platforms that allow only one active `getUserMedia` at a time (iOS
-   * Safari): a recapture must stop the live tracks before acquiring, so an
-   * acquire failure is rolled back to the prior constraints. False elsewhere,
-   * where the new capture is acquired before the old is stopped.
-   */
   singleActiveCapture: boolean
 }
 
@@ -228,7 +185,6 @@ interface PullEntry {
 }
 
 interface CallSession {
-  /** Monotonic generation claimed synchronously at `startCall`; identifies this incarnation. */
   gen: number
   callId: string
   workspaceId: string
@@ -252,22 +208,14 @@ interface CallSession {
   micTrack: MediaStreamTrack | null
   cameraTrack: MediaStreamTrack | null
   micStream: MediaStream | null
-  /** Constraints of the current capture, so a failed recapture can be rolled back. */
   captureConstraints: { constraints: MediaStreamConstraints; camera: boolean } | null
   audioContext: AudioContext | null
   analyser: AnalyserNode | null
   pulled: Map<string, PullEntry>
-  /** refKey → failed-pull count; capped retries re-diff against the live roster. */
   pullAttempts: Map<string, number>
   pullRetryTimer: ReturnType<typeof setTimeout> | null
   remoteAudioEls: Map<string, HTMLAudioElement>
   remoteAudioRefs: Map<string, PeerTrackRef>
-  /**
-   * endpoint id → the video `MediaStream` a tile attaches to its `<video>`. Kept
-   * on the session (never the store snapshot — see {@link CallState.mediaEpoch}),
-   * carries the local camera under the session's own endpoint and each pulled
-   * peer camera under theirs.
-   */
   videoStreams: Map<string, MediaStream>
   remoteVideoRefs: Map<string, PeerTrackRef>
   cameraLayer: number
@@ -280,24 +228,11 @@ interface CallSession {
   meterRaf: number | null
   wakeLock: WakeLockLike | null
   releaseLock: (() => void) | null
-  /**
-   * The page was frozen or hidden by a `pagehide` since the last lease renew
-   * that succeeded — i.e. we were suspended and have NOT proven the lease
-   * survived. `freeze`/`pagehide` only: a desktop tab switch fires
-   * `visibilitychange` and would mislabel a genuine takeover.
-   */
   suspendedSinceRenew: boolean
-  /** Detaches every page-lifecycle listener installed for this session. */
   onLifecycle: (() => void) | null
   onDeviceChange: (() => void) | null
 }
 
-/**
- * A capture+publish request: the mic is always captured, the camera optionally.
- * `inputDeviceId` selects the mic; `cameraDeviceId`/`facingMode` select the
- * camera (deviceId wins when both are present, and the two are mutually
- * exclusive by construction — see {@link CallDeviceState.facingMode}).
- */
 interface CaptureOpts {
   camera: boolean
   inputDeviceId?: string | null
@@ -305,12 +240,6 @@ interface CaptureOpts {
   facingMode?: "user" | "environment" | null
 }
 
-/**
- * The command surface UI components drive (INV-15: components never touch
- * `MediaTransport` or sockets). `CallManager` implements it; tests inject a fake
- * through the `CallManagerProvider`. State is read from the call-store, never
- * from here — this is action-only, plus the video ref-map accessor.
- */
 export interface CallController {
   startCall(params: {
     workspaceId: string
@@ -318,7 +247,6 @@ export interface CallController {
     mode: CallMode
     expectedCallId?: string
     cameraOn?: boolean
-    /** Displace this user's other device — see {@link CallManagerDeps.startCallRest}. */
     takeover?: boolean
   }): Promise<void>
   leaveCall(): Promise<void>
@@ -330,44 +258,17 @@ export interface CallController {
   setOutputDevice(deviceId: string): Promise<void>
   requestMediaTransport?(target: CallMediaTransport): Promise<void>
   getVideoStream(endpointId: string): MediaStream | null
-  /**
-   * Push the call's human label (the stream/DM name) at the lock-screen media
-   * session. The manager holds a `streamId`, not a name, and the one stream-name
-   * resolver is a hook — so the label is pushed in, never pulled.
-   */
   setCallTitle(title: string): void
 }
 
-/**
- * The account-scoped, workspace-agnostic call singleton (calls carry their own
- * `workspaceId`, so — unlike the per-workspace SyncEngine — it survives a
- * workspace switch and only dies on account switch / logout via the call-store
- * flush registration). Owns the `/calls` socket, the CF transport + media, the
- * media incarnation, leases, and local capture. It never activates on its own —
- * only an explicit `startCall`/`rejoin` from a user gesture brings it up.
- */
 export class CallManager implements CallController {
   private readonly deps: CallManagerDeps
   private session: CallSession | null = null
-  // Monotonic generation, claimed synchronously by `startCall` before its first
-  // await. Every async continuation captures the gen it belongs to and rechecks
-  // `sessionForGen(gen)` before touching `this.session` or the store, so a stale
-  // continuation (torn down, or superseded by a newer call) becomes a no-op.
   private sessionGen = 0
-  // Synchronous in-flight sentinel: true from `startCall` entry until `runStart`
-  // settles. A second `startCall` throws on it (no double-start); `leaveCall`
-  // reads it to cancel a start that has not yet produced a session.
   private starting = false
-  // Set by `leaveCall` during the joining window; `runStart` checks it after each
-  // await and rolls back so a user's cancel wins over an in-flight join.
   private cancelStart = false
-  // Serializes capture mutations (mic/camera acquire) so two never run concurrently
-  // — the iOS single-active-capture rule and the reentrancy latch in one chain.
   private captureChain: Promise<void> = Promise.resolve()
   private unregisterHangup: (() => void) | null = null
-  // The live call's lock-screen media session. Held on the manager, not the
-  // session, because it is activated inside the start gesture — before the
-  // session object exists — and `setCallTitle` can arrive at any point from then.
   private mediaSession: CallMediaSession | null = null
   private callTitle: string | null = null
   private readonly audioContainer: HTMLElement | null
@@ -375,7 +276,6 @@ export class CallManager implements CallController {
   constructor(deps: CallManagerDeps, audioContainer?: HTMLElement | null) {
     this.deps = deps
     this.audioContainer = audioContainer ?? null
-    // The store's flush (account switch / logout) drives the ordered hangup.
     this.unregisterHangup = registerCallHangup(() => this.hangupSync())
   }
 
@@ -383,16 +283,6 @@ export class CallManager implements CallController {
     return this.session !== null
   }
 
-  /**
-   * Start (or join) the call on a stream and connect media. Must be invoked from
-   * a user gesture — the AudioContext is created synchronously at the top so iOS
-   * Safari honors it (an AudioContext created after an await stays suspended).
-   *
-   * Synchronous (not `async`) so the in-flight guard and generation claim run
-   * before the caller's synchronous tail: a second `startCall` before the first
-   * settles throws here, in the caller's stack, rather than passing a post-await
-   * check and leaking a whole second session.
-   */
   startCall(params: {
     workspaceId: string
     streamId: string
@@ -420,20 +310,12 @@ export class CallManager implements CallController {
     }
   ): Promise<void> {
     const mediaIncarnation = this.deps.mintIncarnation()
-    // Synchronous, in-gesture (see startCall doc). Held on a temp until the session exists.
     const audioContext = this.deps.createAudioContext()
     void audioContext?.resume().catch(() => {})
-    // Also synchronous and in-gesture: the silent element only plays from a user
-    // gesture, and a call that is merely ringing out must already own the session.
     this.activateMediaSession()
 
-    // Held on locals so the catch can release them even when a throw precedes
-    // `this.session = session` (teardown early-returns on a null session).
     let releaseLock: (() => void) | null = null
     let socket: CallSocket | null = null
-    // Known only once the REST start responds; drives the rollback's server
-    // self-leave. Null until then — a throw before the response admitted
-    // nothing server-side, so there is nothing to settle.
     let callId: string | null = null
     try {
       const started = await this.startAdmissionWithRetry(gen, {
@@ -443,10 +325,6 @@ export class CallManager implements CallController {
       })
       callId = started.call.id
       this.assertStartLive(gen)
-      // The server owns the mode: joining an existing call ignores our requested
-      // mode, so adopt `started.call.mode` (an audio_only call must stay audio_only
-      // even when the launch surface hardcoded "video") — the camera control hides
-      // instead of tripping the server's camera-not-allowed gate.
       const mode = started.call.mode
       setCallSession({
         callId,
@@ -455,9 +333,6 @@ export class CallManager implements CallController {
         mode,
         chatAnchorId: started.chatAnchorId,
       })
-      // One tab owns the call (Web Locks). A second tab sees the lock held →
-      // activeElsewhere; on this tab's crash the lock releases and the other tab
-      // may offer rejoin (surfaced via the store; UI is M1.2).
       releaseLock = await this.acquireLock(callId)
       this.assertStartLive(gen)
 
@@ -501,7 +376,6 @@ export class CallManager implements CallController {
         endpointId: join.endpointId,
         endpointEpoch: join.epoch,
         leaseTtlMs: join.leaseTtlMs || ENDPOINT_LEASE_TTL_MS,
-        // -1 so the join's own snapshot (version ≥ 0) is applied by applyRoster.
         rosterVersion: -1,
         transfer: null,
         transferChain: Promise.resolve(),
@@ -542,20 +416,13 @@ export class CallManager implements CallController {
       }
       this.session = session
 
-      // Composer dictation off for the call's life — one active capture only.
       setDictationExternalHold(true)
 
       this.wireTransport(session)
       this.wireSocket(session)
 
-      // Join is mic-on; the camera comes up only when the launch asked for it
-      // ("Start with camera") and the server's mode allows it — `mode: "video"` is
-      // a capability, not "camera on now", and an audio_only call never publishes
-      // one. A mic-only join keeps the camera dark and lets a camera-less device
-      // join a video call; the camera is toggled later via setCameraOn.
       const joinWithCamera = !!params.cameraOn && mode !== "audio_only"
       if (joinWithCamera) patchCallLocal({ cameraOn: true })
-      // Queue startup before connect yields, so later camera/device changes cannot be overwritten by initial capture.
       await this.serializeCapture(session, async () => {
         await transport.connect({ endpointId: join.endpointId, mediaIncarnation })
         this.assertStartLive(gen)
@@ -563,11 +430,6 @@ export class CallManager implements CallController {
       })
       this.assertStartLive(gen)
       if (joinWithCamera) this.emitState(session, { cameraOn: true })
-      // After the capture, not before: the toggles are seeded from `local`, and a
-      // camera join sets `cameraOn` on the line above rather than through
-      // `setCameraOn` (the only site that mirrors it). Seeding earlier published a
-      // camera-off notification for a call whose camera is live — and the first
-      // lock-screen tap, read as "turn on", would have turned it off.
       this.wireMediaSessionToggles(session)
 
       this.applyRoster(session, join.rosterVersion, join.roster, join.transfer ?? started.transfer ?? null)
@@ -576,8 +438,6 @@ export class CallManager implements CallController {
       await this.acquireWakeLock(session)
       this.assertStartLive(gen)
       await this.refreshDevices()
-      // Final gate before declaring connected: no await follows, so a cancel can
-      // no longer race in between this check and the phase flip.
       this.assertStartLive(gen)
 
       setCallPhase("connected")
@@ -636,10 +496,6 @@ export class CallManager implements CallController {
     this.mediaSession = mediaSession
     if (!mediaSession) return
     mediaSession.activate({ title: this.callTitle ?? "Call", subtitle: "Threa" })
-    // Hang-up only until the session exists: `setMuted`/`setCameraOn` both
-    // early-return on a null session, so registering them here would put a mute
-    // button on the lock screen that does nothing for the whole ring-out window.
-    // `leaveCall` handles the starting path (it cancels the in-flight start).
     mediaSession.setHandlers({
       hangup: () => void this.leaveCall(),
       toggleMicrophone: null,
@@ -647,24 +503,14 @@ export class CallManager implements CallController {
     })
   }
 
-  /**
-   * Give the notification its toggles once they can act. Camera only on a video
-   * call — `setCameraOn` returns immediately on `audio_only`, and the server's
-   * mode isn't known inside the start gesture, so a handler registered there
-   * would be a dead button on the default launch mode.
-   */
   private wireMediaSessionToggles(session: CallSession): void {
     const mediaSession = this.mediaSession
     if (!mediaSession) return
-    // The controller's own methods, so the notification drives exactly the paths
-    // the in-app controls drive (INV-35).
     mediaSession.setHandlers({
       hangup: () => void this.leaveCall(),
       toggleMicrophone: () => this.setMuted(!getCallState().local.muted),
       toggleCamera: session.mode === "audio_only" ? null : () => void this.setCameraOn(!getCallState().local.cameraOn),
     })
-    // The API's toggles default to inactive, so an unseeded notification shows a
-    // live call as muted — and the first tap, read as "unmute", mutes.
     const local = getCallState().local
     mediaSession.setMicrophoneActive(!local.muted)
     mediaSession.setCameraActive(local.cameraOn)
@@ -673,7 +519,6 @@ export class CallManager implements CallController {
   private releaseMediaSession(): void {
     this.mediaSession?.release()
     this.mediaSession = null
-    // Or the next call opens its notification under this one's label.
     this.callTitle = null
   }
 
@@ -682,25 +527,10 @@ export class CallManager implements CallController {
     this.mediaSession?.setTitle(title)
   }
 
-  /**
-   * Throws {@link CallStartCancelledError} at a start checkpoint when `leaveCall`
-   * cancelled the in-flight join, or when a newer generation superseded this one.
-   * Called after every await in `runStart` so a cancel wins over the join.
-   */
   private assertStartLive(gen: number): void {
     if (this.cancelStart || gen !== this.sessionGen) throw new CallStartCancelledError()
   }
 
-  /**
-   * Ordered rollback of an aborted/failed start. Local cleanup: teardown if a
-   * session exists, else the raw locals. Then a best-effort server settle:
-   * the REST start already admitted a participant, leased an endpoint, and (for a
-   * DM) rang the peer BEFORE media connected, so local cleanup alone leaves that
-   * endpoint live for the lease window (~45s) and the peer ringing (a false missed
-   * call). The endpoint-free REST self-leave closes all this user's endpoints for
-   * the call and cancels their rings; it is idempotent, so it composes with the
-   * socket leave below regardless of ordering.
-   */
   private async rollbackStart(locals: {
     workspaceId: string
     callId: string | null
@@ -710,21 +540,13 @@ export class CallManager implements CallController {
   }): Promise<void> {
     const session = this.session
     if (session) {
-      // Socket leave is faster while the socket is still alive; teardown then
-      // releases the lock/socket/audioContext in order. The REST call below backs
-      // it up in case the socket had already dropped.
       await this.emitLeave(session)
       await this.teardown()
     } else {
-      // Threw before the session existed — teardown can't see these, so release the
-      // lock, socket, and AudioContext here or they orphan (a held-forever call lock
-      // wedges every later startCall on this tab).
       locals.releaseLock?.()
       try {
         locals.socket?.disconnect()
-      } catch {
-        // ignore
-      }
+      } catch {}
       void locals.audioContext?.close?.().catch(() => {})
       this.releaseMediaSession()
       clearCallState()
@@ -734,15 +556,7 @@ export class CallManager implements CallController {
     }
   }
 
-  /**
-   * Rejoin a call after a fresh page load: a NEW media incarnation (new CF
-   * session), unlike a transient socket reconnect which reuses the incarnation.
-   * The rejoin flow is otherwise identical to a start on the same stream.
-   */
   async rejoin(params: { workspaceId: string; streamId: string; callId: string; mode: CallMode }): Promise<void> {
-    // startCall's REST endpoint is start-or-join, so a rejoin is a start on the
-    // same stream with a fresh incarnation — the shared path keeps one lifecycle.
-    // A rejoin knows exactly which call it means, so bind to it.
     await this.startCall({
       workspaceId: params.workspaceId,
       streamId: params.streamId,
@@ -751,32 +565,18 @@ export class CallManager implements CallController {
     })
   }
 
-  /** Ordered teardown: emit leave → close transport → stop tracks. */
   async leaveCall(): Promise<void> {
-    // Cancel wins over an in-flight join: signal the running `runStart`, which
-    // rolls back whatever it acquired (lock, socket, context, tracks) at its next
-    // checkpoint — so a user's cancel during "joining" never lands a hot mic.
     if (this.starting) {
       this.cancelStart = true
       return
     }
     const session = this.session
     if (!session) return
-    // Retire the generation before awaiting the leave ack (up to 2s, and longer
-    // in the reconnecting case this is most often used from). Until now nothing
-    // read it during that window; a re-join continuation landing in it would
-    // write a displaced notice for a call the user deliberately ended.
     this.sessionGen++
     await this.emitLeave(session)
     await this.teardown()
   }
 
-  /**
-   * The live session for `gen`, or null when this generation was torn down
-   * (`this.session === null`) or superseded by a newer `startCall`
-   * (`gen !== this.sessionGen`). Every async continuation gates on this before
-   * touching `this.session` or the global store.
-   */
   private sessionForGen(gen: number): CallSession | null {
     return gen === this.sessionGen ? this.session : null
   }
@@ -794,13 +594,8 @@ export class CallManager implements CallController {
     const session = this.session
     if (!session) return
     if (session.mode === "audio_only") return
-    // Serialized on the capture chain so a rapid on/off/switch never runs two
-    // captures at once (iOS single-active-capture) and settles at the last state.
     await this.serializeCapture(session, async () => {
       if (on) {
-        // Turning the camera on re-acquires mic+camera as ONE stream (iOS single-
-        // active-capture): a camera-only gUM while the mic is live would mute it.
-        // Apply the stored camera selection (desktop deviceId or mobile facingMode).
         const devices = getCallState().local.devices
         await this.doCaptureAndPublish(session, {
           camera: true,
@@ -809,8 +604,6 @@ export class CallManager implements CallController {
           facingMode: devices.facingMode,
         })
       } else if (session.cameraTrack) {
-        // Camera off fully stops the track (kills the LED) and unpublishes; the
-        // mic is untouched, so no recapture is needed.
         session.cameraTrack.stop()
         session.cameraTrack = null
         await session.transport.unpublish("camera")
@@ -825,12 +618,7 @@ export class CallManager implements CallController {
   async switchInputDevice(deviceId: string): Promise<void> {
     const session = this.session
     if (!session) return
-    // Recapture the whole stream (mic + camera if live) so iOS single-active-
-    // capture never mutes the surviving track; serialized on the capture chain.
     await this.serializeCapture(session, async () => {
-      // Thread the CURRENT camera selection through the recapture — a mic change
-      // that re-acquires the live video track must keep the chosen camera, not
-      // silently revert to the browser default.
       const devices = getCallState().local.devices
       await this.doCaptureAndPublish(session, {
         camera: session.cameraTrack != null,
@@ -843,13 +631,6 @@ export class CallManager implements CallController {
     await this.refreshDevices()
   }
 
-  /**
-   * Switch which camera the call publishes. Stores the selection regardless (a
-   * camera-off call applies it on the next {@link setCameraOn}); when the camera
-   * is live, recaptures mic+camera as ONE stream (iOS single-active-capture) on
-   * the new device and republishes video — audio and the call stay up. Clears any
-   * facingMode flip pref, since an explicit device wins over front/back.
-   */
   async switchCameraDevice(deviceId: string): Promise<void> {
     const session = this.session
     if (!session) return
@@ -868,8 +649,6 @@ export class CallManager implements CallController {
         })
       })
     } catch (err) {
-      // Capture failed (e.g. camera in use); the old feed is still live, so
-      // restore the pref that reflects it rather than leaving the tried device highlighted.
       patchCallLocal({
         devices: {
           ...getCallState().local.devices,
@@ -882,12 +661,6 @@ export class CallManager implements CallController {
     await this.refreshDevices()
   }
 
-  /**
-   * Mobile front/back flip: toggle `facingMode` (defaulting the first flip to the
-   * back camera) and clear the explicit deviceId. Recaptures+republishes video
-   * when the camera is live; otherwise the pref applies on the next
-   * {@link setCameraOn}.
-   */
   async flipCamera(): Promise<void> {
     const session = this.session
     if (!session) return
@@ -952,8 +725,6 @@ export class CallManager implements CallController {
     void this.teardown()
   }
 
-  // ── socket + roster ───────────────────────────────────────────────────────
-
   private joinOverSocket(
     socket: CallSocket,
     args: {
@@ -976,9 +747,6 @@ export class CallManager implements CallController {
   private wireSocket(session: CallSession): void {
     const gen = session.gen
     this.onSocket(session, "call:roster", (payload: unknown) => {
-      // Session-identity gate: an event already dispatched into the loop before a
-      // teardown/flush (or belonging to a superseded call) must not write the
-      // prior call's roster into the store.
       const s = this.sessionForGen(gen)
       if (!s) return
       const evt = payload as RosterEvent
@@ -1005,10 +773,6 @@ export class CallManager implements CallController {
         })
         .catch(() => {})
     })
-    // Another of this user's devices took the call over: the server closed this
-    // endpoint and its CF session, so the media here is already dead. Addressed to
-    // this endpoint's own room, so it is always about us — but gate on the ids
-    // anyway, since a rebind reuses an endpoint id across sessions.
     this.onSocket(session, "call:endpoint:closed", (payload: unknown) => {
       const s = this.sessionForGen(gen)
       if (!s) return
@@ -1017,8 +781,6 @@ export class CallManager implements CallController {
       void this.handleTakenOver(s, "taken_over")
     })
     this.onSocket(session, "disconnect", () => {
-      // A socket drop is NOT a call end (the lease holds the slot). Demote to
-      // reconnecting; the CF media session survives brief socket loss.
       if (!this.sessionForGen(gen)) return
       recordCallLifecycleEvent({ kind: "socket_disconnect" })
       if (!this.starting) setCallPhase("reconnecting")
@@ -1026,8 +788,6 @@ export class CallManager implements CallController {
     this.onSocket(session, "connect", () => {
       if (!this.sessionForGen(gen)) return
       recordCallLifecycleEvent({ kind: "socket_connect" })
-      // Transient reconnect: rejoin with the SAME incarnation (rebinds the same
-      // endpoint + epoch). A new incarnation is only minted by a fresh page load.
       this.joinOverSocket(session.socket, {
         workspaceId: session.workspaceId,
         callId: session.callId,
@@ -1036,18 +796,8 @@ export class CallManager implements CallController {
         transferCapability: "transport-transfer-v1",
       })
         .then((join) => {
-          // Recheck AFTER the awaited rejoin: teardown/leave (or a newer call)
-          // may have run in between. A stale `.then` must not resurrect a phantom
-          // "connected" phase or overwrite a newer call's store.
           const s = this.sessionForGen(gen)
           if (!s) return
-          // A reconnect that returns a DIFFERENT endpoint id means the old lease
-          // was reaped and the server minted a fresh endpoint. The transport and
-          // CF media session are bound to the endpoint id captured at
-          // createTransport/connect and can't be rebound in place, so every later
-          // media op would 409 while the UI showed "connected". Tear down instead;
-          // the user re-enters via the stream's live-call card / rejoin surfaces
-          // (a fresh incarnation on the fresh endpoint).
           if (join.endpointId !== s.endpointId) {
             recordCallLifecycleEvent({ kind: "rejoin_new_endpoint", detail: join.endpointId })
             void this.handleTakenOver(s, this.ambiguousDisplacedReason(s))
@@ -1066,8 +816,6 @@ export class CallManager implements CallController {
           if (!this.starting) setCallPhase("connected")
         })
         .catch((err: unknown) => {
-          // Same recheck: a stale failed rejoin for the OLD call must not tear
-          // down whatever `this.session` now is (possibly a newly started call).
           const s = this.sessionForGen(gen)
           if (!s) return
           recordCallLifecycleEvent({ kind: "rejoin_failed", detail: err instanceof Error ? err.message : undefined })
@@ -1081,21 +829,6 @@ export class CallManager implements CallController {
     session.socket.on(event, handler)
   }
 
-  /**
-   * Give the call up and say why it is gone: another device took it over, or a
-   * lease lapsed while this page was suspended. Every path that loses the call
-   * without the user asking lands here, so none of them can vanish silently.
-   *
-   * Local teardown ONLY — this must not leave server-side. `call:leave` would
-   * cancel this user's own outgoing ring (taking over a still-ringing DM call
-   * would kill the ring the new device wants), and the endpoint-free REST leave
-   * closes EVERY live endpoint of the user, including the one that just took
-   * over. The endpoint here is already closed or reaped server-side; there is
-   * nothing left to settle.
-   *
-   * The notice is written after `teardown` (which clears the store) so it
-   * survives — {@link DisplacedCall}.
-   */
   private async handleTakenOver(session: CallSession, reason: DisplacedCallReason): Promise<void> {
     const displaced = {
       callId: session.callId,
@@ -1108,15 +841,6 @@ export class CallManager implements CallController {
     setDisplacedCall(displaced)
   }
 
-  /**
-   * A lost endpoint with no cause attached. `renewLease` returns the same null
-   * for a superseded lease as for one the sweeper reaped, and a re-join that
-   * fails or returns a new endpoint id says nothing about who holds the call —
-   * so none of these may claim a takeover, which only the
-   * `call:endpoint:closed` push proves. Being suspended since the last good
-   * renew is the only evidence the client has, and it separates a locked phone
-   * from a network gap longer than the lease TTL.
-   */
   private ambiguousDisplacedReason(session: CallSession): DisplacedCallReason {
     return session.suspendedSinceRenew ? "ended_while_away" : "connection_lost"
   }
@@ -1142,7 +866,6 @@ export class CallManager implements CallController {
     }
   }
 
-  /** Only a newer snapshot moves the transfer forward, except that a failed step re-runs at its own version. */
   private holdsTransferAtOrAbove(session: CallSession, transferId: string, version: number): boolean {
     const held = session.transfer
     if (!held || held.id !== transferId) return false
@@ -1392,7 +1115,6 @@ export class CallManager implements CallController {
     })
   }
 
-  /** Diff the roster's track registry against what we pull; pull new, stop gone. */
   private diffPulls(session: CallSession, roster: CallRosterParticipant[]): void {
     const desired = new Map<string, PullEntry>()
     for (const peer of this.peerDescriptors(session, roster)) {
@@ -1402,15 +1124,8 @@ export class CallManager implements CallController {
     }
     for (const [key, entry] of desired) {
       if (session.pulled.has(key)) continue
-      // The cap binds every automatic path — the retry timer AND ordinary roster
-      // broadcasts (any peer's mute toggle bumps the roster): without this gate a
-      // permanently-dead track re-pulls on every unrelated roster change, holding
-      // the serial negotiation queue for the CF timeout each time.
       if ((session.pullAttempts.get(key) ?? 0) >= PULL_RETRY_MAX_ATTEMPTS) continue
       session.pulled.set(key, entry)
-      // Settlements check entry identity: a remove-and-readd during the flight
-      // replaces the map entry, and the STALE pull's rejection must not evict
-      // (or count against) the replacement pull now in progress.
       void session.transport.pull(entry.ref).then(
         () => {
           if (session.pulled.get(key) === entry) session.pullAttempts.delete(key)
@@ -1426,21 +1141,11 @@ export class CallManager implements CallController {
         this.detachRemoteVideo(session, entry.ref)
       }
     }
-    // A track the roster stopped advertising forgets its failure history: a peer
-    // that unpublishes and republishes (same trackName) deserves fresh attempts.
     for (const key of session.pullAttempts.keys()) {
       if (!desired.has(key)) session.pullAttempts.delete(key)
     }
   }
 
-  /**
-   * A failed pull only retries here: the roster diff keys on `pulled`, and no
-   * future roster event re-announces a track that didn't change — dropping the
-   * key alone loses the peer's audio/video for the rest of the call. Re-diff
-   * against the store's live roster (not the failing event's snapshot) after a
-   * delay, up to the cap; a track the roster no longer advertises (e.g. the
-   * publisher cleaned up a failed publish) just falls out of `desired`.
-   */
   private handlePullFailure(session: CallSession, key: string, entry: PullEntry, err: unknown): void {
     if (this.sessionForGen(session.gen) !== session) return
     if (session.pulled.get(key) !== entry) return
@@ -1457,15 +1162,6 @@ export class CallManager implements CallController {
     }, PULL_RETRY_DELAY_MS)
   }
 
-  // ── media ──────────────────────────────────────────────────────────────────
-
-  /**
-   * Serialize a capture mutation on the capture chain: never two acquires in
-   * flight at once (iOS single-active-capture) and the reentrancy latch behind
-   * camera-toggle / input-switch. A mutation queued while the session was torn
-   * down is skipped. Chain links swallow their own outcome so one failure does
-   * not poison later mutations, but the result still propagates to the caller.
-   */
   private serializeCapture(session: CallSession, fn: () => Promise<void>): Promise<void> {
     const run = this.captureChain.then(() => {
       if (this.sessionForGen(session.gen) !== session) return
@@ -1486,31 +1182,12 @@ export class CallManager implements CallController {
     return { audio, video: this.buildVideoConstraints(opts) }
   }
 
-  /**
-   * Camera constraints with the caller's selection applied. An explicit
-   * `cameraDeviceId` (desktop picker) wins over `facingMode` (mobile flip); with
-   * neither, the unmodified capture defaults let the browser pick a camera.
-   */
   private buildVideoConstraints(opts: CaptureOpts): MediaTrackConstraints {
     if (opts.cameraDeviceId) return { ...VIDEO_CAPTURE_CONSTRAINTS, deviceId: { exact: opts.cameraDeviceId } }
     if (opts.facingMode) return { ...VIDEO_CAPTURE_CONSTRAINTS, facingMode: opts.facingMode }
     return VIDEO_CAPTURE_CONSTRAINTS
   }
 
-  /**
-   * Acquire mic (and camera when requested) in a SINGLE getUserMedia and publish
-   * the split tracks. Combined capture is the iOS rule: a second concurrent gUM
-   * mutes the first (single-active-capture). Ordering by platform:
-   *
-   * - Single-active-capture (iOS): stop the live capture, THEN acquire. If the
-   *   acquire rejects (permission revoked, `NotReadableError`), roll back to the
-   *   previous constraints so outbound audio survives, and surface a typed
-   *   {@link CallCaptureError}.
-   * - Elsewhere: acquire the NEW capture FIRST, only stop the old once it
-   *   succeeds — a failed acquire leaves the current tracks untouched.
-   *
-   * Always run through {@link serializeCapture}, never called directly.
-   */
   private async doCaptureAndPublish(session: CallSession, opts: CaptureOpts): Promise<void> {
     const constraints = this.buildCaptureConstraints(opts)
     const prev = session.captureConstraints
@@ -1523,7 +1200,7 @@ export class CallManager implements CallController {
       } catch (acquireErr) {
         if (this.sessionForGen(session.gen) !== session) throw acquireErr
         await this.rollbackCapture(session, prev, acquireErr)
-        return // rollbackCapture always throws
+        return
       }
       if (this.sessionForGen(session.gen) !== session) {
         stream.getTracks().forEach((t) => t.stop())
@@ -1539,7 +1216,6 @@ export class CallManager implements CallController {
     try {
       stream = await this.deps.acquireUserMedia(constraints)
     } catch (acquireErr) {
-      // Old capture untouched — outbound audio survives; just report the failure.
       setCallCaptureError({
         code: "capture_failed",
         kind: classifyMediaError(acquireErr).kind,
@@ -1557,7 +1233,6 @@ export class CallManager implements CallController {
     setCallCaptureError(null)
   }
 
-  /** Publish a freshly acquired stream's tracks and rewire the speaking analyser. */
   private async publishStream(session: CallSession, stream: MediaStream, camera: boolean): Promise<void> {
     session.micStream = stream
 
@@ -1568,10 +1243,6 @@ export class CallManager implements CallController {
       try {
         await session.transport.publish("mic", micTrack)
       } catch (publishErr) {
-        // Mic publish failed on this fresh capture — stop the WHOLE stream (the mic
-        // and any not-yet-published camera track) so no acquired-but-unpublished
-        // track stays live, then let the caller's rollback run. The prior capture
-        // was already stopped before publish, so nothing survives to restore here.
         stream.getTracks().forEach((t) => t.stop())
         session.micTrack = null
         session.cameraTrack = null
@@ -1587,19 +1258,12 @@ export class CallManager implements CallController {
       try {
         await session.transport.publish("camera", cameraTrack)
         await this.applyCameraLayer(session)
-        // Surface the local preview under the session's own endpoint id (self is on
-        // the roster with that endpoint), so the self tile renders it uniformly.
         this.setVideoStream(session, session.endpointId, cameraTrack)
       } catch (publishErr) {
-        // The camera track is live (LED on, possibly transmitting) but its publish
-        // failed — stop it and drop all camera state so the UI's camera-off truth
-        // matches the hardware. The mic published just above is left untouched.
         cameraTrack.stop()
         session.cameraTrack = null
         this.clearVideoStream(session, session.endpointId)
         recordCallLifecycleEvent({ kind: "publish_failed", detail: `camera: ${describeError(publishErr)}` })
-        // The cleanup close carries the browser's error so it lands in the proxy
-        // logs — the only server-visible record of a client-side SDP rejection.
         await session.transport.unpublish("camera", { reason: describeError(publishErr) }).catch(() => {})
         setCallCaptureError({
           code: "capture_failed",
@@ -1615,12 +1279,6 @@ export class CallManager implements CallController {
     this.wireSpeakingAnalyser(session, stream)
   }
 
-  /**
-   * iOS recapture-failure rollback: the live tracks are already stopped, so
-   * re-acquire the previous constraints and republish them. Always throws — a
-   * successful restore throws `capture_failed` (switch failed, audio back); a
-   * failed restore throws `capture_rollback_failed` (audio dead).
-   */
   private async rollbackCapture(
     session: CallSession,
     prev: { constraints: MediaStreamConstraints; camera: boolean } | null,
@@ -1653,7 +1311,6 @@ export class CallManager implements CallController {
     throw new CallCaptureError("capture_failed", acquireErr)
   }
 
-  /** Stop and drop the current local capture tracks (does not touch the AudioContext). */
   private stopCapture(session: CallSession): void {
     session.micTrack?.stop()
     session.cameraTrack?.stop()
@@ -1666,8 +1323,6 @@ export class CallManager implements CallController {
   private wireSpeakingAnalyser(session: CallSession, stream: MediaStream): void {
     const ctx = session.audioContext
     if (!ctx) return
-    // A recapture rewires the analyser; cancel the prior meter loop so a second
-    // RAF never runs alongside it.
     if (session.meterRaf !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(session.meterRaf)
       session.meterRaf = null
@@ -1676,14 +1331,10 @@ export class CallManager implements CallController {
       const source = ctx.createMediaStreamSource(stream)
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 1024
-      // Analyser is a pure sink — never connected onward, so it never routes the
-      // mic to the speakers.
       source.connect(analyser)
       session.analyser = analyser
       this.runMeter(session)
-    } catch {
-      // AudioContext unavailable (jsdom / unsupported) — speaking level stays 0.
-    }
+    } catch {}
   }
 
   private runMeter(session: CallSession): void {
@@ -1705,16 +1356,10 @@ export class CallManager implements CallController {
     session.meterRaf = raf(tick)
   }
 
-  // ── remote audio (one <audio> per pulled audio track, AEC reference) ────────
-
   private wireTransport(session: CallSession): void {
     session.transport.onRemoteTrack = (event: RemoteTrackEvent) => {
       if (this.session !== session) return
       if (!this.isCurrentRemoteRef(session, event.ref)) return
-      // Remote audio renders through a dedicated <audio> element so Chromium's
-      // echo canceller stays referenced to the output and setSinkId works. It is
-      // NEVER routed through the AudioContext to the speakers (Web Audio taps are
-      // pure sinks only).
       if (event.track.kind === "audio") this.attachRemoteAudio(session, event.ref, event.track)
       else if (event.track.kind === "video") this.attachRemoteVideo(session, event.ref, event.track)
     }
@@ -1796,15 +1441,11 @@ export class CallManager implements CallController {
     session.remoteAudioRefs.delete(key)
   }
 
-  // ── video registry (tiles read this via getVideoStream; never the store) ────
-
-  /** Wrap a track in a `MediaStream`, or null where the constructor is unavailable (jsdom). */
   private makeVideoStream(track: MediaStreamTrack): MediaStream | null {
     if (typeof MediaStream === "undefined") return null
     return new MediaStream([track])
   }
 
-  /** Register/replace an endpoint's video stream and tick the ref-map version. */
   private setVideoStream(session: CallSession, endpointId: string, track: MediaStreamTrack, ref?: PeerTrackRef): void {
     const stream = this.makeVideoStream(track)
     if (!stream) return
@@ -1814,7 +1455,6 @@ export class CallManager implements CallController {
     bumpCallMediaEpoch()
   }
 
-  /** Drop an endpoint's video stream and tick the version, if one was present. */
   private clearVideoStream(session: CallSession, endpointId: string): void {
     session.remoteVideoRefs.delete(endpointId)
     if (session.videoStreams.delete(endpointId)) bumpCallMediaEpoch()
@@ -1830,35 +1470,21 @@ export class CallManager implements CallController {
     }
   }
 
-  /**
-   * The video `MediaStream` for a roster participant's endpoint (self's own
-   * camera under the session endpoint, or a pulled peer's camera), or null when
-   * that endpoint publishes no video. Tiles attach it to their `<video>` and
-   * re-read on {@link CallState.mediaEpoch} changes.
-   */
   getVideoStream(endpointId: string): MediaStream | null {
     return this.session?.videoStreams.get(endpointId) ?? null
   }
-
-  // ── lease + watchdog ─────────────────────────────────────────────────────
 
   private startLeaseTimer(session: CallSession): void {
     const gen = session.gen
     const interval = leaseRenewIntervalMs(session.leaseTtlMs)
     session.leaseTimer = setInterval(() => {
       session.socket.emit("call:lease:renew", {}, (result: unknown) => {
-        // The ack can arrive after teardown/supersession; gate before acting so a
-        // stale ack never tears down a newer call.
         if (!this.sessionForGen(gen)) return
         const ack = result as Ack<{ leaseExpiresAt: string }>
         if (ack?.ok) {
           session.suspendedSinceRenew = false
           recordCallLifecycleEvent({ kind: "lease_renew_ok" })
         } else recordCallLifecycleEvent({ kind: "lease_renew_failed", detail: ack?.code })
-        // A superseded lease means our endpoint was taken over — the call is lost
-        // on this incarnation. The socket push above normally gets here first;
-        // this is the backstop for a device that lost the socket, and it lands on
-        // the same displaced state so the outcome doesn't depend on which won.
         if (!ack?.ok && ack?.code === "CALL_LEASE_SUPERSEDED") {
           const s = this.sessionForGen(gen)
           if (s) void this.handleTakenOver(s, this.ambiguousDisplacedReason(s))
@@ -1977,23 +1603,10 @@ export class CallManager implements CallController {
         height: { max: layer.maxHeight },
         frameRate: { max: layer.maxFramerate },
       })
-    } catch {
-      // Some tracks reject mid-stream constraint tightening; the SFU still adapts.
-    }
-    // Resolution/framerate alone don't cap uplink bitrate — apply the ladder's
-    // maxBitrate on the encoder so a collapsing uplink actually steps down.
+    } catch {}
     await session.transport.setPublishEncoding("camera", { maxBitrate: layer.maxBitrate })
   }
 
-  // ── wake lock + devices ─────────────────────────────────────────────────
-
-  /**
-   * One listener set for the page-lifecycle signals: visibility carries both the
-   * log entry and the wake-lock re-acquire (one listener, two jobs), `freeze`/
-   * `resume` are `document` events, `pagehide`/`pageshow` are `window` events.
-   * The returned detach closure is stored on the session — a listener left
-   * attached retains the whole session closure and stacks per call.
-   */
   private installLifecycleListeners(session: CallSession): void {
     if (typeof document === "undefined") return
     const onVisibility = () => {
@@ -2032,7 +1645,6 @@ export class CallManager implements CallController {
   private async acquireWakeLock(session: CallSession): Promise<void> {
     session.wakeLock = await this.deps.requestWakeLock().catch(() => null)
     this.installLifecycleListeners(session)
-    // Auto-refresh the device list on hot-plug/unplug for the call's life.
     if (typeof navigator !== "undefined" && navigator.mediaDevices) {
       const onDeviceChange = () => {
         if (this.session !== session) return
@@ -2048,11 +1660,6 @@ export class CallManager implements CallController {
     if (!session) return
     const devices = await this.deps.enumerateDevices().catch(() => [] as MediaDeviceInfo[])
     const current = getCallState().local.devices
-    // A live camera resolves a bare deviceId/facingMode capture to a concrete
-    // device only its track knows; reflect that so the picker highlights the
-    // actual active camera. Falls back to the prior value when no camera is live.
-    // `|| null` not `?? null`: a granted track can report deviceId "" (permission
-    // quirk) — treat empty as "unknown" so it can't clobber a real selection.
     const liveCameraId = session.cameraTrack?.getSettings?.().deviceId || null
     const next: CallDeviceState = {
       inputs: devices.filter((d) => d.kind === "audioinput"),
@@ -2066,17 +1673,11 @@ export class CallManager implements CallController {
     setCallDevices(next)
   }
 
-  // ── locks ──────────────────────────────────────────────────────────────
-
   private acquireLock(callId: string): Promise<(() => void) | null> {
     const locks = this.deps.locks
     if (!locks) return Promise.resolve(null)
     const name = `call:${callId}`
     return new Promise<(() => void) | null>((resolveOuter) => {
-      // A single `ifAvailable` request both detects a prior holder and, when
-      // granted, holds the lock for the call's life. A null callback arg means
-      // another tab already owns the call → activeElsewhere; a granted lock is
-      // held until the returned promise resolves (on teardown/crash).
       void locks
         .request(name, { ifAvailable: true }, (lock) => {
           if (!lock) {
@@ -2092,8 +1693,6 @@ export class CallManager implements CallController {
     })
   }
 
-  // ── emit helpers ────────────────────────────────────────────────────────
-
   private emitLeave(session: CallSession): Promise<void> {
     return new Promise<void>((resolve) => {
       let settled = false
@@ -2108,7 +1707,6 @@ export class CallManager implements CallController {
       } catch {
         done()
       }
-      // Don't wedge teardown on a missing ack.
       setTimeout(done, 2_000)
     })
   }
@@ -2116,42 +1714,24 @@ export class CallManager implements CallController {
   private emitState(session: CallSession, state: { muted?: boolean; cameraOn?: boolean }): void {
     try {
       session.socket.emit("call:state", state)
-    } catch {
-      // Control event is best-effort; the roster reconciles on the next snapshot.
-    }
+    } catch {}
   }
 
-  // ── teardown ───────────────────────────────────────────────────────────
-
-  /** Synchronous ordered hangup for the store flush (account switch / logout). */
   private hangupSync(): void {
-    // During most of runStart `starting` is true with no session yet, so the
-    // session teardown below would no-op and the in-flight continuation would go
-    // on to create a session and hot-mic under the just-switched-to account.
-    // Cancel it: the gen bump fails every assertStartLive / sessionForGen, so
-    // runStart rolls back at its next checkpoint (the rollback also settles the
-    // server endpoint).
     if (this.starting) {
       this.cancelStart = true
       this.sessionGen++
     }
     const session = this.session
     if (!session) return
-    // Emit leave (fire-and-forget — the flush can't await), then close transport,
-    // then stop tracks. The store drops state after this returns.
     try {
       session.socket.emit("call:leave", {})
-    } catch {
-      // ignore
-    }
+    } catch {}
     void session.transport.close()
     this.stopLocalCapture(session)
     for (const key of [...session.remoteAudioEls.keys()]) this.detachRemoteAudioByKey(session, key)
     this.clearTimers(session)
     this.removeSessionListeners(session)
-    // Symmetric with teardown: detach the socket handlers so a roster/connect
-    // event already dispatched into the loop before this flush can't run against
-    // the just-switched-to account (the handlers also gate on gen, belt-and-braces).
     this.removeSocketHandlers(session)
     void session.wakeLock?.release().catch(() => {})
     this.releaseMediaSession()
@@ -2159,11 +1739,8 @@ export class CallManager implements CallController {
     setDictationExternalHold(false)
     try {
       session.socket.disconnect()
-    } catch {
-      // ignore
-    }
+    } catch {}
     this.session = null
-    // clearCallState is driven by the store flush itself; nothing else to do.
   }
 
   private async teardown(): Promise<void> {
@@ -2183,9 +1760,7 @@ export class CallManager implements CallController {
     this.releaseMediaSession()
     try {
       session.socket.disconnect()
-    } catch {
-      // ignore
-    }
+    } catch {}
     setDictationExternalHold(false)
     clearCallState()
     setCallConfirmPending(false)
@@ -2207,9 +1782,7 @@ export class CallManager implements CallController {
     for (const { event, handler } of session.socketHandlers.splice(0)) {
       try {
         session.socket.off(event, handler)
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
   }
 
@@ -2236,8 +1809,6 @@ export class CallManager implements CallController {
   }
 }
 
-// ── production wiring ────────────────────────────────────────────────────────
-
 function resolveCallsUrl(workspaceId: string): string | null {
   const config = getCachedWsConfig(workspaceId)
   if (!config) return null
@@ -2247,11 +1818,6 @@ function resolveCallsUrl(workspaceId: string): string | null {
   return url.toString()
 }
 
-/**
- * iOS/iPadOS Safari allows only one active `getUserMedia` at a time — a second
- * concurrent capture mutes the first. Kept as its own name because that is a
- * capture rule, not a platform fact; the probe itself is shared (INV-35).
- */
 function detectSingleActiveCapture(): boolean {
   return isIosWebKit()
 }
@@ -2344,7 +1910,6 @@ export function defaultCallManagerDeps(): CallManagerDeps {
 
 let singleton: CallManager | null = null
 
-/** Lazily build the account-scoped singleton with production deps. */
 export function getCallManager(): CallManager {
   if (!singleton) singleton = new CallManager(defaultCallManagerDeps())
   return singleton

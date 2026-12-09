@@ -46,10 +46,6 @@ type RouteOverrides = {
   invitations?: { status?: number; body?: { invitations?: WorkspaceInvitation[]; error?: string; code?: string } }
 }
 
-/**
- * Backoffice members tab fires two queries in parallel (members + invitations).
- * Route by URL so tests don't depend on fetch order.
- */
 function installBackofficeFetch(routes: RouteOverrides): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString()
@@ -80,8 +76,6 @@ describe("WorkspaceDetailMembersPage", () => {
   })
 
   function daysFromNow(days: number): string {
-    // Half-day padding so floor() doesn't drift to N-1 due to ms between
-    // `Date.now()` here and `Date.now()` inside the formatter.
     return new Date(Date.now() + (days + 0.5) * 86_400_000).toISOString()
   }
 
@@ -122,7 +116,6 @@ describe("WorkspaceDetailMembersPage", () => {
     expect(screen.getByText("owner")).toBeInTheDocument()
     expect(screen.getByText("admin")).toBeInTheDocument()
     expect(screen.getByText("active")).toBeInTheDocument()
-    // Member with no name or email falls back to the workos user id
     expect(screen.getByText("user_02")).toBeInTheDocument()
     expect(screen.getByText("pending")).toBeInTheDocument()
   })
@@ -176,7 +169,6 @@ describe("WorkspaceDetailMembersPage", () => {
     expect(screen.getByText("admin")).toBeInTheDocument()
     expect(screen.getByText("member")).toBeInTheDocument()
     expect(screen.getByText(/Invited by Alice Anderson/)).toBeInTheDocument()
-    // 3 days out from the fake-now clock
     expect(screen.getByText("Expires in 3d")).toBeInTheDocument()
     expect(screen.getByText("Never expires")).toBeInTheDocument()
   })

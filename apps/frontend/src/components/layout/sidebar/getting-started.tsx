@@ -13,17 +13,10 @@ interface GettingStartedTask {
   label: string
   icon: React.ComponentType<{ className?: string }>
   done: boolean
-  /** Rendered under the label when the task can't proceed from here. */
   hint?: string
   onSelect: () => void
 }
 
-/**
- * "Write your first note": content in the auto-created system scratchpad, or
- * any scratchpad the user made themselves (scratchpads only persist server-side
- * on first send, so existence implies content). The Meet Ariadne scratchpad is
- * server-created on click, so it is excluded — meeting Ariadne isn't a note.
- */
 export function hasWrittenFirstNote(
   streams: Array<Pick<Stream, "id" | "type"> & { lastMessagePreview?: unknown }>,
   onboardingStreamId: string | null
@@ -37,11 +30,8 @@ export function hasWrittenFirstNote(
 export interface UseGettingStartedOptions {
   workspaceId: string
   currentUser: User | null
-  /** True once the user has put content in a scratchpad (system note or own scratchpad). */
   hasWrittenNote: boolean
-  /** The viewer's Meet Ariadne scratchpad (server state, synced across devices); its existence completes that task. */
   onboardingStreamId: string | null
-  /** Workspace member count — the invite task completes once anyone else is in. */
   memberCount: number
   onCreateScratchpad: () => void | Promise<void>
 }
@@ -49,23 +39,12 @@ export interface UseGettingStartedOptions {
 export interface GettingStartedState {
   tasks: GettingStartedTask[]
   doneCount: number
-  /** Render the sidebar card (preferences hydrated, not dismissed, tasks remain). */
   showCard: boolean
-  /** Offer a re-entry point (account menu): dismissed but tasks remain. */
   canRestore: boolean
   dismiss: () => void
   restore: () => void
 }
 
-/**
- * New-user checklist state, shared by the sidebar card and the account menu's
- * "Getting started" re-entry row. Every task's completion is DERIVED from real
- * state (push subscription, avatar, stream content, member count) rather than
- * tracked, so the checklist self-completes and never shows a stale "to do".
- * The only persisted bit is the explicit dismissal (`gettingStartedDismissed`
- * in user preferences, synced across devices) — and it's reversible: restore()
- * clears it so the card comes back until the tasks are actually done.
- */
 export function useGettingStarted({
   workspaceId,
   currentUser,
@@ -78,9 +57,6 @@ export function useGettingStarted({
   const { openSettings } = useSettings()
   const { collapseOnMobile } = useSidebar()
   const navigate = useNavigate()
-  // Mounting the hook here also gives the app a persistent auto-resubscribe
-  // surface — previously it only ran while the notifications settings tab
-  // was open.
   const { permission, pushDisabledOnServer, isSubscribed, requestPermission } = usePushNotifications(workspaceId)
 
   const openProfileSettings = useCallback(() => {
@@ -110,14 +86,11 @@ export function useGettingStarted({
     void preferencesContext?.updatePreference("gettingStartedDismissed", true)
   }, [preferencesContext])
 
-  // No collapseOnMobile here — the card being restored lives in the sidebar,
-  // so collapsing it would hide the thing the user just asked to see.
   const restore = useCallback(() => {
     void preferencesContext?.updatePreference("gettingStartedDismissed", false)
   }, [preferencesContext])
 
   const preferences = preferencesContext?.preferences
-  // Memoized so the sidebar's per-message re-renders hand the card the same state.
   return useMemo(() => {
     const tasks: GettingStartedTask[] = []
 
@@ -173,8 +146,6 @@ export function useGettingStarted({
 
     const doneCount = tasks.filter((task) => task.done).length
     const allDone = tasks.length === 0 || doneCount === tasks.length
-    // Until preferences hydrate we can't know whether the card was dismissed —
-    // surface nothing rather than flashing it in.
     const hydrated = Boolean(currentUser && preferences)
     const dismissed = preferences?.gettingStartedDismissed ?? false
 
@@ -205,7 +176,6 @@ export function useGettingStarted({
   ])
 }
 
-/** Checklist card pinned above the sidebar footer. Renders from useGettingStarted state. */
 export const GettingStarted = memo(function GettingStarted({ state }: { state: GettingStartedState }) {
   if (!state.showCard) return null
   const { tasks, doneCount, dismiss } = state

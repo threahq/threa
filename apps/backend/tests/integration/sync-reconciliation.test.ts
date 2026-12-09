@@ -52,7 +52,6 @@ describe("SyncLogReconciliationWorker", () => {
     return result.rows[0] ?? null
   }
 
-  /** Sweeps until the predicate holds — background transactions can clamp the frozen cutoff for a beat. */
   async function sweepUntil(worker: SyncLogReconciliationWorker, predicate: () => Promise<boolean>): Promise<boolean> {
     for (let attempt = 0; attempt < 20; attempt++) {
       await worker.sweepOnce()
@@ -67,8 +66,6 @@ describe("SyncLogReconciliationWorker", () => {
     const streamId = uniqueId("stream")
     const { worker, emits } = makeWorker()
 
-    // Committed outbox row with no sync_log entry — exactly what a dispatcher
-    // gap-skip or crash leaves behind.
     const outboxEventId = await insertOutboxEvent(pool, "message:created", {
       workspaceId,
       streamId,
@@ -81,7 +78,6 @@ describe("SyncLogReconciliationWorker", () => {
     expect(row).not.toBeNull()
     expect(row!.groups).toEqual([`stream:${streamId}`])
 
-    // The rescue also emits — late, but delivered — with the sync id attached.
     const emitted = emits.find((e) => e.eventType === "message:created" && e.payload.workspaceId === workspaceId)
     expect(emitted).toBeDefined()
     expect(emitted!.rooms).toEqual([`ws:${workspaceId}:stream:${streamId}`])
@@ -93,8 +89,6 @@ describe("SyncLogReconciliationWorker", () => {
     const txnClient = await pool.connect()
     try {
       await txnClient.query("BEGIN")
-      // The open transaction holds an uncommitted outbox row; its created_at
-      // (= transaction start) pins the frozen cutoff below it.
       const workspaceId = uniqueId("ws")
       const streamId = uniqueId("stream")
       const inFlightId = await insertOutboxEvent(txnClient, "message:created", {
@@ -103,7 +97,6 @@ describe("SyncLogReconciliationWorker", () => {
         event: { id: "evt_inflight" },
       })
 
-      // While the transaction runs, the sweep can't advance past its start.
       await worker.sweepOnce()
       const sweptDuringTxn = await SyncLogRepository.getSweptUntil(pool)
       const txnStart = await txnClient.query<{ xact_start: Date }>(
@@ -113,7 +106,6 @@ describe("SyncLogReconciliationWorker", () => {
 
       await txnClient.query("COMMIT")
 
-      // After commit the window unfreezes and the row is rescued.
       await sweepUntil(worker, async () => (await getLogRow(inFlightId)) !== null)
       expect(await getLogRow(inFlightId)).not.toBeNull()
     } finally {

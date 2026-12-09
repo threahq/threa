@@ -28,7 +28,6 @@ import { workspaceStreamUrl } from "../workspace-links"
 import type { RunCommandToolDeps, WorkspaceToolDeps } from "./tool-deps"
 
 const MAX_ATTACHMENTS_PER_CALL = 10
-/** Copies are buffered in backend memory on the way into the box. */
 const MAX_ATTACHMENT_BYTES_PER_CALL = 50 * 1024 * 1024
 const TRACE_SECTION_MAX_CHARS = 8000
 const HEADLINE_PART_MAX_CHARS = 200
@@ -73,11 +72,6 @@ export interface StreamSandboxDeps {
   sessionTokens: Pick<SandboxSessionTokenService, "mint" | "revoke">
 }
 
-/**
- * A concurrent turn with wider reach can reuse this stream's box while the
- * command runs and land content this turn cannot read; the command may have
- * read it, so its output must not reach this turn.
- */
 function withholdForeign(result: SandboxRunResult, readableStreamIds: string[]): SandboxRunResult {
   const readable = new Set(readableStreamIds)
   if (result.contentStreamIds.every((id) => readable.has(id))) return result
@@ -86,17 +80,6 @@ function withholdForeign(result: SandboxRunResult, readableStreamIds: string[]):
   )
 }
 
-/**
- * Binds `run_command` to one stream's sandbox, or withholds it on a sealed
- * stream, whose plaintext and files must not reach a server-side box. Internet
- * needs the workspace setting AND the stream policy's `web` grant; the setting
- * is read per call so an admin's toggle applies to the next command.
- *
- * Each command gets its own API token, reading what this turn could read
- * (`capturedStreamIds`) as the invoking user, minted when the command is about
- * to start and revoked once it ends. A turn with no invoking user has nobody to
- * read as, so its commands get none.
- */
 export function bindStreamSandbox(
   sandbox: StreamSandboxDeps,
   target: {
@@ -147,19 +130,12 @@ export function bindStreamSandbox(
         )
         throw error
       }
-      // What the token read is the only way to tell this command's own reads
-      // from another turn's, so a failed revoke fails the command.
       const read = await revoke()
       return withholdForeign(result, [...params.readableStreamIds, ...read])
     },
   }
 }
 
-/**
- * A shell in a Linux box bound to this stream. Files persist between calls
- * until the box is replaced; a replacement is reported to the model and shown
- * on the trace step, because work the user saw earlier is gone.
- */
 export function createRunCommandTool(workspace: WorkspaceToolDeps, deps: RunCommandToolDeps) {
   const { db, workspaceId, accessibleStreamIds, attachmentService, storage } = workspace
 
@@ -250,7 +226,6 @@ You have a \`run_command\` tool: a shell in a Linux box that belongs to this con
         return {
           output: JSON.stringify({
             error: `Sandbox failed: ${error instanceof Error ? error.message : "Unknown error"}`,
-            // The command may have started before the failure.
             ...(internet && { internet: true }),
           }),
         }
@@ -280,8 +255,6 @@ You have a \`run_command\` tool: a shell in a Linux box that belongs to this con
         ].filter(Boolean)
         return JSON.stringify({ format: PI_TOOL_TRACE_FORMAT, headline, sections })
       },
-      // Turn digests re-check these against access, so output drawn from a stream
-      // the conversation later loses is not recalled from its digest.
       extractSources: (_input, result) => {
         const parsed = JSON.parse(result.output) as { contentFrom?: { streamId: string; title: string }[] }
         return (parsed.contentFrom ?? []).map(({ streamId, title }) => ({
@@ -291,7 +264,6 @@ You have a \`run_command\` tool: a shell in a Linux box that belongs to this con
           streamId,
         }))
       },
-      // Only a box with internet can have written anywhere the user would have to go look.
       effects: (_input, result) => {
         const parsed = JSON.parse(result.output) as { internet?: boolean }
         return parsed.internet ? [{ kind: "other" }] : []

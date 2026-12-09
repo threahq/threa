@@ -20,7 +20,6 @@ import { resolveStreamName, streamLabel, STREAM_ICONS } from "@/lib/streams"
 import { isPostableStream, NEW_SCRATCHPAD, NEW_QUICK_NOTE } from "@/lib/board-post-target"
 import { cn } from "@/lib/utils"
 
-/** A pinned "create a new scratchpad" action. */
 interface NewOption {
   value: string
   label: string
@@ -33,7 +32,6 @@ const NEW_OPTIONS: NewOption[] = [
   { value: NEW_QUICK_NOTE, label: "New quick note", hint: "just you", icon: <StickyNote className="h-4 w-4" /> },
 ]
 
-/** Type groups rendered in order; a group shows only when the caller's filter admits its type. */
 const TYPE_GROUPS: { type: StreamType; heading: string }[] = [
   { type: StreamTypes.CHANNEL, heading: "Channels" },
   { type: StreamTypes.DM, heading: "Direct messages" },
@@ -43,26 +41,15 @@ const TYPE_GROUPS: { type: StreamType; heading: string }[] = [
 
 export interface StreamTargetPickerProps {
   workspaceId: string
-  /** Current target: a stream id, a `new:*` sentinel, or `""` when unset. */
   value: string
   onChange: (value: string) => void
-  /** Show the two "New …" mint options pinned at top (board/global authoring). */
   includeNewOptions?: boolean
-  /** Which streams are targetable. Defaults to postable channels + DMs. */
   filter?: (stream: CachedStream) => boolean
-  /** Recently-used target values (MRU); shown as a Recents group while browsing. */
   recents?: string[]
   disabled?: boolean
   className?: string
 }
 
-/**
- * The overlay composer's target picker: a chip that opens a searchable,
- * type-grouped stream list with the two "New scratchpad" mint options pinned on
- * top and a Recents group. Popover on a pointer, Drawer on touch — the house
- * `useInputMode` split. Reuses {@link useStreamPickerGroups} for the
- * filter/enrich/group/sort pipeline it shares with the share modal.
- */
 export function StreamTargetPicker({
   workspaceId,
   value,
@@ -91,9 +78,6 @@ export function StreamTargetPicker({
     if (!value) return null
     const newOpt = NEW_OPTIONS.find((o) => o.value === value)
     if (newOpt) return newOpt.icon
-    // Resolve from the full stream cache, not the search-narrowed groups, so
-    // typing in the open picker never drops the trigger's icon for the current
-    // target while its label (resolved from the same cache) stays put.
     const stream = streams.find((s) => s.id === value)
     if (!stream) return null
     const Icon = STREAM_ICONS[stream.type]
@@ -170,10 +154,6 @@ export interface StreamTargetListProps {
   includeDocHosts?: boolean
 }
 
-/**
- * The picker's searchable, type-grouped list on its own, for a surface that
- * already is the overlay (a dialog or drawer). Search starts empty on every mount.
- */
 export function StreamTargetList({
   workspaceId,
   onSelect,
@@ -201,8 +181,6 @@ export function StreamTargetList({
     for (const list of groups.values()) for (const { stream } of list) map.set(stream.id, stream)
     return map
   }, [groups])
-  // Recent is recently-posted STREAMS only — the New options are always pinned in
-  // their own group, so a sentinel is never surfaced here (would double it).
   const recentRows = useMemo(() => {
     if (isSearching || !recents) return []
     const rows: { value: string; label: string; icon: ReactNode }[] = []
@@ -219,8 +197,6 @@ export function StreamTargetList({
     return rows.slice(0, 5)
   }, [isSearching, recents, streamById])
 
-  // A value shown in Recent is not repeated in the New group / type groups below
-  // (and cmdk keys rows by value, so a duplicate id would double-register).
   const recentIds = useMemo(() => new Set(recentRows.map((r) => r.value)), [recentRows])
 
   const hasAnyRow =

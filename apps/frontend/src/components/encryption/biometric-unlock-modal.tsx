@@ -18,16 +18,9 @@ interface BiometricUnlockModalProps {
   userId: string
   onOpenChange: (open: boolean) => void
   onUnlocked?: () => void
-  /** Fall back to passphrase entry (biometric unavailable / failed / declined). */
   onUsePassphrase: () => void
 }
 
-/**
- * Quick-unlock for a device with biometric (WebAuthn PRF) set. The single button
- * triggers the OS biometric prompt from the user's click (a gesture is required
- * for WebAuthn); on success the session unlocks. Any failure surfaces the
- * session's inline error and leaves the passphrase fallback available.
- */
 export function BiometricUnlockModal({
   open,
   workspaceId,
@@ -44,13 +37,10 @@ export function BiometricUnlockModal({
     setSubmitting(true)
     try {
       await unlockWithBiometric(workspaceId, userId)
-      // The modal stays mounted under the provider, so clear the busy flag or a
-      // reopen would render a stuck "Waiting for biometrics…" button.
       setSubmitting(false)
       onUnlocked?.()
       onOpenChange(false)
     } catch {
-      // The store set the inline error; let the user retry or use the passphrase.
       setSubmitting(false)
     }
   }

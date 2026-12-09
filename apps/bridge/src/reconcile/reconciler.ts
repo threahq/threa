@@ -15,14 +15,8 @@ import type { PlanDelivery } from "../target/deliver"
 import type { IngestTarget } from "../target/target"
 import { ConversationCursorRepository, ThreadCursorRepository, type ConversationCursor } from "./cursors"
 
-/** How far behind the high-water mark each walk starts again: edits whose events Slack lost heal within a day. */
 const OVERLAP_MICROS = 24 * 60 * 60 * 1_000_000
-/** How far back a conversation with no acknowledged page is read: the install backfill. */
 export const BACKFILL_MICROS = 30 * 24 * 60 * 60 * 1_000_000
-/**
- * How often a walk reads the whole backfill window again: a reply to a thread quiet for over a day, or an edit to an
- * older message, whose event Slack lost, heals within this.
- */
 const DEEP_WALK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const USERS_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000
 
@@ -40,7 +34,6 @@ interface ReconcilerDeps {
   removals: ChannelRemovals
 }
 
-/** A conversation as `users.conversations` listed it, with the installed user whose token listed it first. */
 interface ListedConversation {
   slackUserId: string
   conversation: ConversationFields
@@ -48,11 +41,6 @@ interface ListedConversation {
 
 const tsMicros = (ts: string) => slackTsToMicros(ts)
 
-/**
- * A message newer than the high-water mark the walk started from, or one changed since: anything at or below it and
- * unchanged is in memory. A tombstone keeps no `edited`, so it is always sent again: it heals a delete whose event was
- * lost.
- */
 function isNewOrEdited(message: SlackMessage, highWaterTs: string | null): boolean {
   return (
     highWaterTs === null ||
@@ -66,34 +54,15 @@ function isThreadParent(message: SlackMessage): message is SlackMessage & { late
   return message.thread_ts === message.ts && message.latest_reply !== undefined
 }
 
-/** A Slack read failed for this conversation or user alone; the next pass tries again. */
 function isSlackFailure(error: unknown): error is SlackApiError | SlackHttpError {
   return error instanceof SlackApiError || error instanceof SlackHttpError
 }
 
-/**
- * Heals what the Events API lost, and backfills an install, by reading history the way the event worker reads one
- * message: each page goes through the planner and the delivery, and a cursor moves only once memory acknowledged the
- * page, a message it refused for good dropped from it. Never infers a delete from a message missing in history (a
- * delete is terminal and only Slack says so: an event, or a tombstone standing in a deleted thread parent's place).
- *
- * A walk reads a conversation's history between its floor (the high-water mark less a day; 30 days back for a
- * conversation without one, and once a day for every other) and now, holding every page and delivering nothing, then
- * sends what is new or edited since the high-water mark oldest page first, because memory places each message after
- * the ones older than it. Each page goes out with the threads of its parents, and once memory acknowledged both the
- * high-water mark moves to the page's newest message: everything at or below it is in memory, so a walk cut short by a
- * crash, a redeploy or memory being down leaves the next walk to start from it. Threads are walked oldest reply first
- * and keep their own cursor.
- */
 export class Reconciler {
   private reconciling = false
 
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /**
-   * `slack.reconcile`: the conversations taken off or put back on the allowlist, every conversation any installed
-   * user is in, plus the directory every six hours.
-   */
   async reconcile(): Promise<void> {
     if (this.reconciling) {
       logger.info("A reconcile pass is already running in this process; skipping this one")
@@ -115,10 +84,6 @@ export class Reconciler {
     }
   }
 
-  /**
-   * `slack.backfill`: the installer's author first, so memory knows them before any message names them, then every
-   * conversation they are in. Re-entrant: each conversation is read again from its high-water mark less a day.
-   */
   async backfill(slackUserId: string): Promise<void> {
     if (!(await this.deliverInstaller(slackUserId))) return
     const session = this.session([slackUserId])
@@ -131,11 +96,6 @@ export class Reconciler {
     }
   }
 
-  /**
-   * Delivers an installer's author, read with their own token, so memory knows them before any message names them or a
-   * sign-in vouches for them. Answers their profile; null when their token no longer works. Throws when memory refuses
-   * the author or cannot be reached.
-   */
   async deliverInstaller(slackUserId: string): Promise<SlackUser | null> {
     const session = this.session([slackUserId])
     const installer = await session.withUserToken(slackUserId, ({ token }) =>
@@ -165,10 +125,6 @@ export class Reconciler {
     )
   }
 
-  /**
-   * The allowed conversations each user's own token lists, each as the first user that listed it saw it. Nothing else
-   * in a pass reads a conversation, so one left out here is not read at all.
-   */
   private async discover(session: SlackTokenSession, slackUserIds: string[]): Promise<Map<string, ListedConversation>> {
     const conversations = new Map<string, ListedConversation>()
     for (const slackUserId of slackUserIds) {
@@ -193,13 +149,6 @@ export class Reconciler {
     return conversations
   }
 
-  /**
-   * Every conversation's container first, then memory's off list, then the history and threads of each conversation
-   * memory has on. The list is read after the containers so a conversation memory switches off as it arrives is
-   * already in it. An off conversation is paused: nothing of it is read and its cursor stays, so switched on it goes on
-   * from there. Without the list no history is read, and each conversation that would have been read counts as
-   * failed. One conversation that fails ends alone and the rest go on. Answers how many failed.
-   */
   private async syncConversations(conversations: Map<string, ListedConversation>): Promise<number> {
     let failed = 0
     const ready: Array<[string, ListedConversation]> = []
@@ -226,10 +175,6 @@ export class Reconciler {
     return failed
   }
 
-  /**
-   * Runs one conversation's work with a session preferring the user who listed it. Any error ends this conversation
-   * only, with its cursor where the last acknowledged page left it; null when that happened.
-   */
   private async inConversation<T>(
     channelId: string,
     listed: ListedConversation,
@@ -248,13 +193,6 @@ export class Reconciler {
     }
   }
 
-  /**
-   * Reads the conversation when the mirror lacks it (so memory can list and switch it before any history is read),
-   * when the listing's visibility or sharing differs from the mirror's (a channel made private or public, or shared
-   * with another organization, which memory must learn before any more history goes out), or when a non-public
-   * conversation's member snapshot is six hours old (membership events can be lost too). False when memory refused
-   * the fresh container, so no history goes out under the old one.
-   */
   private async syncContainer(
     session: SlackTokenSession,
     channelId: string,
@@ -281,8 +219,6 @@ export class Reconciler {
       cursor.deepWalkedAt === null ||
       Date.now() - cursor.deepWalkedAt.getTime() >= DEEP_WALK_INTERVAL_MS
     const floorTs = microsToSlackTs(deep ? Math.min(backfillFloorMicros, overlapFloorMicros) : overlapFloorMicros)
-    // Threads are read again when a parent says they have a reply memory lacks, or when their latest reply is within
-    // the overlap, which heals recent edits.
     const threadFloorTs = microsToSlackTs(overlapFloorMicros)
     const pages = await this.readHistory(session, channelId, floorTs)
     if (!pages) {
@@ -328,8 +264,6 @@ export class Reconciler {
       cursor = moved
     }
 
-    // A reply to a thread whose parent is older than the floor never surfaces in history; threads that had a reply
-    // inside the overlap are read again, which also heals their recent edits.
     const active = await ThreadCursorRepository.listRepliedSince(pool, tenantId, channelId, threadFloorTs)
     for (const [threadTs, stored] of active) {
       if (threadsChecked.has(threadTs)) continue
@@ -337,11 +271,6 @@ export class Reconciler {
     }
   }
 
-  /**
-   * Every page of history after `floorTs`, read newest first as Slack serves them and returned oldest page first, each
-   * page ascending. Always at least one page, so a walk over an empty window still ends. Null when no installed user
-   * can read the conversation.
-   */
   private async readHistory(
     session: SlackTokenSession,
     channelId: string,
@@ -362,10 +291,6 @@ export class Reconciler {
     }
   }
 
-  /**
-   * A thread's replies after its cursor less the overlap, page by page; false when memory refused a page. A thread
-   * Slack no longer knows (its parent and every reply deleted) loses its cursor, so no later walk asks for it again.
-   */
   private async syncThread(
     session: SlackTokenSession,
     channelId: string,
@@ -405,7 +330,6 @@ export class Reconciler {
     return true
   }
 
-  /** The directory, at most every six hours: profile changes and deactivations whose `user_change` was lost. */
   private async syncUsers(session: SlackTokenSession): Promise<void> {
     const { pool, tenantId } = this.deps
     const syncedAt = await SlackInstallationRepository.findUsersSyncedAt(pool, tenantId)
@@ -427,25 +351,16 @@ export class Reconciler {
       logger.warn({ err: error }, "Listing the Slack directory failed; the next pass tries again")
       return
     }
-    // An author memory refuses stays owed, so the next sync, or a message naming them, sends it again.
     const plan = await this.deps.planner.planChangedAuthors(session)
     if (plan) await this.delivered(session, plan, { what: "authors" })
     await SlackInstallationRepository.markUsersSynced(pool, tenantId, startedAt)
   }
 
-  /** Revokes the keys of users whose token Slack reported dead during work that delivered nothing else. */
   private async flushRevocations(session: SlackTokenSession): Promise<void> {
     const plan = this.deps.planner.planRevocations(session)
     if (plan) await this.delivered(session, plan, { what: "revocations" })
   }
 
-  /**
-   * A page of history or replies through the planner and the delivery. A message memory refuses for good is logged and
-   * dropped, so one bad message cannot hold a conversation back: a refused page goes out again one message at a time,
-   * which finds it and delivers the rest. False when the caller's cursor must stay before the page: memory switched the
-   * conversation off mid-walk, and a later walk reads the page again once it is on. Its deletes and revocations go out
-   * either way. Memory being down or unreachable throws, and the next pass sends the page again.
-   */
   private async deliverPage(
     session: SlackTokenSession,
     channelId: string,
@@ -474,7 +389,6 @@ export class Reconciler {
     return true
   }
 
-  /** Delivers; a refusal is logged and leaves the caller's cursor where it is, so a later pass sends it again. */
   private async delivered(
     session: SlackTokenSession,
     plan: IngestPlan,

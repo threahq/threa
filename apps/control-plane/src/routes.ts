@@ -91,24 +91,11 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     windowMs: 60_000,
     max: deps.rateLimits.globalMax,
     key: ipKey,
-    // GitHub webhooks arrive from a small pool of source IPs and a delivery storm
-    // (force-push / review flurry) can exceed the global per-IP cap. A 429 reads
-    // as a broken endpoint and GitHub auto-disables the App's single webhook URL,
-    // so the global limiter must never apply here — authenticity is the HMAC
-    // signature. The path gets its own generous limiter (`webhookLimit`) instead of
-    // running unbounded, closing the unauthenticated byte-sink.
-    // Trailing-slash tolerance mirrors app.ts's JSON-parser skip and the router
-    // regex so `/webhook/` is exempt too.
     skip: (req: Request) => {
       const path = req.path.length > 1 ? req.path.replace(/\/$/, "") : req.path
       return path === GITHUB_WEBHOOK_PATH
     },
   })
-  // Dedicated limiter for the webhook path: exempt from the global cap (above) but
-  // still bounded so an attacker can't stream unbounded bytes at an unauthenticated
-  // route. 5000/min per IP is far above GitHub's real delivery rate (a storm from
-  // one org's few source IPs never approaches it), so it can only ever throttle
-  // abuse, never a legitimate delivery.
   const webhookLimit = createRateLimit({
     name: "cp-github-webhook",
     windowMs: 60_000,
@@ -137,12 +124,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const shadow = createInvitationShadowHandlers({ shadowService })
   const waitlist = createWaitlistHandlers({ waitlistService })
   const botConnect = createBotConnectHandlers({ botConnectService })
-  // A connecting device polls the token endpoint every 3s (20/min); an office
-  // NAT with a dozen devices connecting at once must not trip this, and the
-  // device code is what gates the data, not the limiter.
   const botConnectLimit = createRateLimit({ name: "cp-bot-connect", windowMs: 60_000, max: 300, key: ipKey })
-  // The user code is the short, human one; its lookup/approve/deny budget is
-  // its own and far smaller than the device's polling budget.
   const botConnectCodeLimit = createRateLimit({ name: "cp-bot-connect-code", windowMs: 60_000, max: 20, key: ipKey })
   const integrations = createIntegrationHandlers({ workspaceService, regions: deps.regions })
   const integrationRoutes = createIntegrationRouteHandlers({ pool })
@@ -161,19 +143,11 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   app.get("/api/auth/login", authLimit, authHandlers.login)
   app.all("/api/auth/callback", authLimit, authHandlers.callback)
   app.get("/api/auth/logout", authHandlers.logout)
-  // Custom add-account fallback. The hosted AuthKit UI silent-refreshes
-  // through its own cookie, so the add-account picker exposes Magic Auth as
-  // the cross-IdP fallback alongside provider-direct social buttons.
   app.post("/api/auth/magic/send", authLimit, authHandlers.magicSend)
   app.post("/api/auth/magic/verify", authLimit, authHandlers.magicVerify)
 
-  // Public waitlist signup from the marketing site (threa.io). Unauthenticated;
-  // its own IP rate limit guards against spam.
   app.post("/api/waitlist", waitlistLimit, waitlist.signUp)
 
-  // OAuth 2.0 device authorization grant (RFC 8628) for `threa-bot connect`:
-  // the device authorizes and polls for its token unauthenticated; the user
-  // looks the code up and approves or denies it with a session.
   app.post("/api/oauth/device_authorization", botConnectLimit, botConnect.authorize)
   app.post("/api/oauth/token", botConnectLimit, botConnect.token)
   app.get("/api/bot-connect/lookup", auth, botConnectCodeLimit, botConnect.lookup)
@@ -201,10 +175,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   app.get("/api/integrations/github/callback", auth, integrations.githubCallback)
   app.get("/api/integrations/linear/callback", auth, integrations.linearCallback)
 
-  // GitHub App webhook ingress. Unauthenticated by session — authenticity is the
-  // HMAC signature over the raw body. Mounted only when the secret is configured
-  // (INV-11); otherwise the path 404s. express.raw preserves the exact bytes the
-  // signature was computed over (the JSON parser is skipped for this path in app.ts).
   if (deps.githubWebhookSecret) {
     const githubWebhookService = new GithubWebhookService({ pool, webhookSecret: deps.githubWebhookSecret })
     const githubWebhook = createGithubWebhookHandlers({ service: githubWebhookService })
@@ -216,9 +186,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     )
   }
 
-  // Multi-account: list/resolve/switch/remove run *after* the existing `auth`
-  // middleware, which validates only the single active session cookie. Parked
-  // alt slots are storage-only and read solely by these handlers.
   app.get("/api/accounts", auth, authLimit, accounts.list)
   app.get("/api/accounts/resolve", auth, authLimit, accounts.resolve)
   app.post("/api/accounts/switch", auth, authLimit, accounts.switch)
@@ -230,20 +197,11 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
   app.post("/api/invitations/:id/accept", auth, shadow.accept)
 
-  // Public/unauthenticated link-invite surface (the /join page).
-  // Tight rate limit on claim — submitting an email is an effect (sends WorkOS email)
-  // and we want to make token-guessing expensive too.
   app.get("/api/invitations/lookup", authLimit, shadow.lookup)
   app.post("/api/invitations/claim", authLimit, shadow.claim)
 
   app.get("/api/stream-connections/lookup", auth, authLimit, streamConnections.lookup)
 
-  // Backoffice app surface. `/me` returns both identity and admin status so
-  // the frontend can render a friendly "not authorised" screen; every other
-  // backoffice route is gated by requirePlatformAdmin.
-  // One mount covers the whole surface: platform-admin access to customer data
-  // is auth_log-audited per request (reads AND denials), since WorkOS events
-  // only cover identity lifecycle.
   app.use("/api/backoffice", createBackofficeAuditMiddleware(authLogService))
   app.get("/api/backoffice/me", auth, backoffice.me)
   app.get("/api/backoffice/config", auth, requirePlatformAdmin, backoffice.getConfig)
@@ -289,7 +247,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     backoffice.revokeWorkspaceOwnerInvitation
   )
 
-  // Backoffice member management — actor is the authenticated platform admin.
   app.post("/api/backoffice/workspaces/:id/members", auth, requirePlatformAdmin, backofficeAuthz.assignMember)
   app.post(
     "/api/backoffice/workspaces/:id/members/:userId/role",

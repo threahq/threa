@@ -84,7 +84,6 @@ interface DelegationCalls {
   releases: Array<{ id: string }>
 }
 
-/** One open delegation, then an empty queue — the runner claims it and waits on the executor. */
 function stubDelegationClient(id: string): { client: DelegationClient; calls: DelegationCalls } {
   const calls: DelegationCalls = { statuses: [], completes: [], fails: [], releases: [] }
   let listed = false
@@ -191,8 +190,6 @@ describe("react tool", () => {
   })
 })
 
-/** A relay-enabled server with the MCP wire and Threa session stubbed for direct permission-path calls. */
-/** A channel server whose session is stubbed to hold delivered turns in flight until a closing call. */
 function stubbedTurnServer(config: RemoteSessionConfig, stopHooks?: StopHookListener) {
   const server = new ChannelServer(
     config,

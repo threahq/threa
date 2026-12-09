@@ -22,19 +22,13 @@ export const PUSH_SUPPRESSION_REASONS = {
   QUIET_HOURS: "quiet_hours",
   MENTIONS_MODE: "mentions_mode",
   NO_SUBSCRIPTIONS: "no_subscriptions",
-  /** Every device's session expired: those devices got the session-expired push instead. */
   SESSIONS_EXPIRED: "sessions_expired",
-  /** Saved-reminder activity rows: the reminder pushes through `saved_reminder:fired`, never twice. */
   NOT_PUSHABLE: "not_pushable",
   READ: "read",
-  /** The source was deleted, moved, sealed, cancelled or re-fired, or its need was resolved. */
   SOURCE_GONE: "source_gone",
   ACCESS_LOST: "access_lost",
-  /** The original event's expiry passed before a send. */
   EXPIRED: "expired",
-  /** The planned registration was removed or re-keyed. */
   SUPERSEDED: "superseded",
-  /** Targeting moved to the device the user is attending, or this device's session expired. */
   NOT_TARGETED: "not_targeted",
 } as const
 
@@ -52,9 +46,7 @@ export type PushProviderFamily = (typeof PUSH_PROVIDER_FAMILIES)[keyof typeof PU
 
 export interface ProviderResult {
   outcome: PushProviderOutcome
-  /** The push service's HTTP status; null when no response arrived or its shape is unknown. */
   statusCode: number | null
-  /** Short system/driver code (`ETIMEDOUT`, `57P01`) when no HTTP status exists. Never a message. */
   errorCode: string | null
 }
 
@@ -73,12 +65,6 @@ function outcomeForStatus(statusCode: number): PushProviderOutcome {
   return PUSH_PROVIDER_OUTCOMES.REJECTED
 }
 
-/**
- * Classify one `webpush.sendNotification` settlement. web-push resolves only on
- * a 2xx, so a resolution without a readable status is still an acceptance with
- * an unknown status. A rejection never counts as accepted: without an HTTP
- * status it is a network failure or timeout.
- */
 export function classifyProviderResult(settled: PromiseSettledResult<unknown>): ProviderResult {
   if (settled.status === "fulfilled") {
     const statusCode = httpStatusOf(settled.value)
@@ -95,11 +81,6 @@ export function classifyProviderResult(settled: PromiseSettledResult<unknown>): 
   return { outcome: outcomeForStatus(statusCode), statusCode, errorCode: null }
 }
 
-/**
- * The push service's requested wait from a `Retry-After` header (delta
- * seconds or HTTP date) on a rejected send, in ms from `nowMs`. Null when absent
- * or unparseable; a date in the past is a zero wait.
- */
 export function retryAfterMs(settled: PromiseSettledResult<unknown>, nowMs: number): number | null {
   if (settled.status !== "rejected") return null
   const reason = settled.reason
@@ -115,7 +96,6 @@ export function retryAfterMs(settled: PromiseSettledResult<unknown>, nowMs: numb
   return Number.isNaN(at) ? null : Math.max(0, at - nowMs)
 }
 
-/** A request that was never built: nothing reached the push service, and resending the same keys fails the same way. */
 export const INVALID_REGISTRATION_RESULT: ProviderResult = {
   outcome: PUSH_PROVIDER_OUTCOMES.INVALID_REGISTRATION,
   statusCode: null,

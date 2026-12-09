@@ -2,8 +2,6 @@ import { describe, it, expect, vi } from "vitest"
 import { commands, type CommandContext } from "./commands"
 
 describe("commands", () => {
-  // "Add To-do" switches the palette into its inline input mode and saves the
-  // typed title as a standalone saved item.
   describe("add-todo", () => {
     function runAddTodo() {
       const cmd = commands.find((c) => c.id === "add-todo")!

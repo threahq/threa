@@ -13,7 +13,6 @@ import * as dbModule from "../../db"
 const WORKSPACE_ID = "ws_1"
 const ACTOR_ID = "usr_1"
 
-// Every message lives in chan_1; `m_foreign` is the cross-stream negative case.
 const MESSAGES: Record<string, { streamId: string; authorId: string; sequence: number }> = {
   m1: { streamId: "chan_1", authorId: "usr_1", sequence: 1 },
   m2: { streamId: "chan_1", authorId: "usr_2", sequence: 2 },
@@ -65,15 +64,9 @@ interface Spies {
   outboxInsert: ReturnType<typeof spyOn>
 }
 
-/**
- * @param conversations Every conversation the batch touches, keyed by id. The
- *   source(s) selected messages leave, plus any existing destination.
- * @param primaries messageId → current primary conversation id.
- */
 function setup(options: {
   conversations: Record<string, Conversation>
   primaries: Record<string, string>
-  /** Membership returned by the authoritative (2nd) read, if it differs (a race). */
   authoritativePrimaries?: Record<string, string>
   existingTargetId?: string
 }): Spies {
@@ -87,9 +80,6 @@ function setup(options: {
   spyOn(ConversationRepository, "findByIdForUpdate").mockImplementation(
     async (_c: unknown, _ws: string, id: string) => options.conversations[id] ?? null
   )
-  // Two calls happen: an unlocked peek, then the authoritative re-read once
-  // messages are pinned. `authoritativePrimaries`, when set, models a race by
-  // returning different membership on the second (authoritative) call.
   let primariesCall = 0
   spyOn(ConversationRepository, "findPrimariesByMessageIds").mockImplementation(async (_c, _ws, ids: string[]) => {
     primariesCall++
@@ -98,15 +88,11 @@ function setup(options: {
     const map = new Map<string, Conversation>()
     for (const id of ids) {
       const convId = table[id]
-      // A conversation the peek never saw isn't in `conversations`, so it's never
-      // locked — exactly the "raced into an un-pre-locked conversation" case.
       if (convId && options.conversations[convId]) map.set(id, options.conversations[convId])
       else if (convId) map.set(id, makeConversation({ id: convId, streamId: "chan_1" }))
     }
     return map
   })
-  // Post-write re-read: return the touched rows by id (membership doesn't need to
-  // reflect the writes for these assertions — we assert on the mutating calls).
   spyOn(ConversationRepository, "findByIds").mockImplementation(async (_c, _ws, ids: string[]) =>
     ids.map((id) => options.conversations[id]).filter((c): c is Conversation => c !== undefined)
   )
@@ -179,13 +165,11 @@ describe("ConversationService.reassignMessagesToConversation", () => {
 
     const result = await reassign(["m2", "m3"], { kind: "new" })
 
-    // Minted anchored to the stream, no copied title (fresh-mint precedent).
     expect(spies.insert).toHaveBeenCalledTimes(1)
     expect(spies.insert.mock.calls[0][1]).toMatchObject({ streamId: "chan_1", workspaceId: WORKSPACE_ID })
     expect(spies.insert.mock.calls[0][1].topicSummary).toBeUndefined()
     const newId = spies.insert.mock.calls[0][1].id as string
 
-    // Move set added to the new conversation, in sequence order, authors deduped.
     expect(spies.addPrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
       WORKSPACE_ID,
@@ -193,7 +177,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
       ["m2", "m3"],
       ["usr_2", "usr_1"]
     )
-    // Source loses exactly the moved ids; participants recomputed from the rest.
     expect(spies.removePrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
       WORKSPACE_ID,
@@ -220,7 +203,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
     await reassign(["m2"], { kind: "existing", conversationId: "conv_b" })
 
     expect(spies.insert).not.toHaveBeenCalled()
-    // Existing member's author (usr_3) preserved alongside the arrival (usr_2).
     expect(spies.addPrimaryMessages).toHaveBeenCalledWith(
       expect.anything(),
       WORKSPACE_ID,
@@ -246,8 +228,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
   })
 
   test("mints no orphan conversation when a new-target selection all races away", async () => {
-    // Peek sees m2 in conv_a; by the authoritative re-read a concurrent op has
-    // moved it into conv_raced, which was never peeked (so never locked).
     const spies = setup({
       conversations: { conv_a: makeConversation() },
       primaries: { m2: "conv_a" },
@@ -258,7 +238,6 @@ describe("ConversationService.reassignMessagesToConversation", () => {
       code: "NO_MESSAGES_TO_MOVE",
       status: 409,
     })
-    // The mint is deferred past the no-op check, so nothing was inserted.
     expect(spies.insert).not.toHaveBeenCalled()
     expect(spies.addPrimaryMessages).not.toHaveBeenCalled()
     expect(spies.outboxInsert).not.toHaveBeenCalled()

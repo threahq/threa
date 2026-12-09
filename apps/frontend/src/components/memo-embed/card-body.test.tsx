@@ -24,8 +24,6 @@ function renderCard(summary: MemoEmbedSummary | null) {
 }
 
 describe("MemoEmbedCardBody", () => {
-  // The card's date renders `RelativeTime`, which reads the workspace
-  // preferences context. Scoped spy, per INV-48.
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(hooksModule, "useFormattedDate").mockReturnValue({
@@ -48,9 +46,6 @@ describe("MemoEmbedCardBody", () => {
     expect(container.textContent).toMatch(/ago|yesterday|now|\w{3} \d/)
   })
 
-  // The floor: no summary is a legal, final state — a sealed stream, a message
-  // written before summaries shipped, or a memo the room can't uniformly read.
-  // It renders the reference's label and nothing else, rather than a loader.
   it("renders the reference's label alone when no summary rode the message", () => {
     const { container, title } = renderCard(null)
 

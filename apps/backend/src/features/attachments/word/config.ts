@@ -9,32 +9,22 @@ export const WORD_IMAGE_CAPTION_MODEL_ID = "openrouter:openai/gpt-5.6-luna"
 export const WORD_IMAGE_CAPTION_TEMPERATURE = 0.1
 
 export const WORD_MIME_TYPES = [
-  "application/msword", // .doc
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ] as const
 
 export const WORD_EXTENSIONS = [".doc", ".docx"] as const
 
 export const WORD_MAGIC_BYTES = {
-  /** DOCX: ZIP archive starting with PK (0x50 0x4B) */
   docx: [0x50, 0x4b, 0x03, 0x04] as const,
-  /** DOC: OLE compound document */
   doc: [0xd0, 0xcf, 0x11, 0xe0] as const,
 } as const
 
-/**
- * Byte thresholds approximate token counts (1 token ~= 4 chars); kept in sync
- * with text processing for consistent injection strategy across file types.
- */
 export const WORD_SIZE_THRESHOLDS = {
   smallBytes: 8 * 1024,
   mediumBytes: 32 * 1024,
 } as const
 
-/**
- * Treats "application/octet-stream" as Word when the extension matches, since
- * some clients upload documents with a generic MIME type.
- */
 export function isWordAttachment(mimeType: string, filename: string): boolean {
   if (WORD_MIME_TYPES.includes(mimeType as (typeof WORD_MIME_TYPES)[number])) {
     return true

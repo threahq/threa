@@ -49,7 +49,6 @@ describe("memo batch: pending items", () => {
   function serviceWith(overrides: {
     classify?: (conversation: { messageIds: string[] }) => Promise<ConversationClassification>
     embed?: () => Promise<number[][]>
-    /** Collects the message ids each memorizer call was shown. */
     memorized?: string[][]
   }): MemoService {
     const memorize = async (_formatted: string, context: { content: { id: string }[] }) => {
@@ -79,7 +78,6 @@ describe("memo batch: pending items", () => {
     })
   }
 
-  /** An active conversation in its own stream, its messages posted now, queued for capture. */
   async function seedQueuedConversation(sequences: bigint[] = [1n, 2n]) {
     const ids = { streamId: streamId(), conversationId: conversationId() }
     await withTransaction(pool, async (client) => {

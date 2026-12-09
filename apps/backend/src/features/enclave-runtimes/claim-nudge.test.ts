@@ -16,7 +16,6 @@ function fakePool(client: FakeClient): Pool {
   return { connect: mock(async () => client) } as unknown as Pool
 }
 
-// A large keepalive so the interval never fires mid-test; stop() clears it.
 function makeNudge(client: FakeClient) {
   return new EnclaveClaimNudge({ listenPool: fakePool(client), keepaliveMs: 60_000 })
 }
@@ -35,11 +34,11 @@ describe("EnclaveClaimNudge", () => {
       live = result
     })
     await Promise.resolve()
-    expect(live).toBeUndefined() // still parked
+    expect(live).toBeUndefined()
 
     client.emit("notification", { channel: ENCLAVE_INVOCATION_CHANNEL })
     await wait
-    expect(live).toBe(true) // woken, not stopped — re-claim
+    expect(live).toBe(true)
 
     await nudge.stop()
   })

@@ -19,17 +19,12 @@ function parseSetCookie(raw: string): SetCookie {
 let ipCounter = 0
 const nextIp = () => `198.51.100.${++ipCounter}`
 
-/**
- * One browser: its own client address and a cookie jar that honors expiry, sending every cookie it holds. Every
- * service under test listens on 127.0.0.1, and cookies are scoped by host, not port, so one jar is what a browser keeps.
- */
 export class Browser {
   readonly cookies = new Map<string, string>()
   readonly ip = nextIp()
 
   constructor(private readonly baseUrl: string) {}
 
-  /** `target` is a path on the base URL, or an absolute URL on any service. Redirects are returned, not followed. */
   async request(method: "GET" | "POST", target: string, form?: Record<string, string>) {
     const headers: Record<string, string> = { "x-forwarded-for": this.ip }
     if (this.cookies.size > 0) {

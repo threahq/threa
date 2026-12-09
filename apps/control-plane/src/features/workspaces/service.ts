@@ -27,9 +27,6 @@ import { invalidRequest } from "../../lib/validation"
 import type { WorkosOrganizationProvisioner } from "./workos-organization"
 import type { RegionalClient } from "../../lib/regional-client"
 import type { KvClient } from "../../lib/cloudflare-kv-client"
-// Type-only: the platform-admin feature imports this feature's repository, so
-// a value import here would create a runtime module cycle. The instance is
-// injected by the composition root instead.
 import type { PlatformAdminSyncService } from "../platform-admin"
 
 export const OUTBOX_KV_SYNC = "kv_sync"
@@ -40,11 +37,6 @@ export const OUTBOX_ORG_WORKSPACE_CLAIM = "org_workspace_claim"
 
 const orgWorkspaceInputSchema = orgWorkspaceEnsureSchema.pick({ name: true, people: true })
 
-/**
- * Names a counterpart org: one workspace exists per key, so two orgs must never serialize alike.
- * Domains compare case-insensitively; external ids do not. A provider holds no `:`, which keeps
- * the serialized form unambiguous.
- */
 const orgKeySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("email_domain"), domain: z.string().trim().toLowerCase().min(1) }),
   z.object({
@@ -55,7 +47,6 @@ const orgKeySchema = z.discriminatedUnion("kind", [
 ])
 export type OrgKey = z.input<typeof orgKeySchema>
 
-/** The `workspace_registry.org_key` value. */
 function serializeOrgKey(key: z.output<typeof orgKeySchema>): string {
   switch (key.kind) {
     case "email_domain":
@@ -111,11 +102,6 @@ export class ControlPlaneWorkspaceService {
     }
   }
 
-  /**
-   * Run `work` in a transaction with a slug for `name` that is free when the transaction starts.
-   * A concurrent transaction can claim the same slug before COMMIT; the UNIQUE constraint catches
-   * that, and the retry sees the committed slug (INV-20).
-   */
   private async withFreshSlug<T>(name: string, work: (client: PoolClient, slug: string) => Promise<T>): Promise<T> {
     const MAX_SLUG_ATTEMPTS = 3
     for (let attempt = 1; ; attempt++) {
@@ -140,12 +126,6 @@ export class ControlPlaneWorkspaceService {
     return WorkspaceRegistryRepository.getRegion(this.pool, workspaceId)
   }
 
-  /**
-   * Confirm whether a WorkOS user holds a membership in this workspace. The
-   * control plane is the source of truth for membership: the regional backend
-   * calls this to self-heal a missing `users` row when its DB has drifted
-   * behind the control plane (failed accept-sync, restored snapshot).
-   */
   async isMember(workspaceId: string, workosUserId: string): Promise<boolean> {
     return WorkspaceRegistryRepository.isMember(this.pool, workspaceId, workosUserId)
   }
@@ -173,7 +153,6 @@ export class ControlPlaneWorkspaceService {
   async create(params: {
     name: string
     region?: string
-    /** The creator's IANA zone; the region seeds the workspace's billing timezone from it. */
     timezone?: string
     workosUserId: string
     authUser: { email: string; firstName?: string | null; lastName?: string | null }
@@ -204,7 +183,6 @@ export class ControlPlaneWorkspaceService {
       })
       await WorkspaceRegistryRepository.insertMembership(client, id, workosUserId)
 
-      // Durable outbox events — regional creation + KV sync both committed atomically
       await OutboxRepository.insert(client, OUTBOX_REGIONAL_CREATE, {
         workspaceId: id,
         name,
@@ -217,8 +195,6 @@ export class ControlPlaneWorkspaceService {
       })
       await OutboxRepository.insert(client, OUTBOX_KV_SYNC, { workspaceId: id, region })
 
-      // A platform admin's new workspace should show backoffice links
-      // without waiting for the next control-plane restart to re-seed.
       await this.platformAdminSync.enqueueIfAdmin(client, workosUserId)
 
       return ws
@@ -236,7 +212,6 @@ export class ControlPlaneWorkspaceService {
       updatedAt: workspace.updated_at,
     }
 
-    // Best-effort: create WorkOS org and owner membership eagerly (no DB connection held — INV-41)
     try {
       const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(id)
       if (orgId) {
@@ -253,18 +228,12 @@ export class ControlPlaneWorkspaceService {
     return result
   }
 
-  /**
-   * The workspace for a counterpart org, created unclaimed on first call and reused after, so
-   * racing callers for one org get one workspace. Every call sends its people to the region, which
-   * adds the ones it does not hold yet. No WorkOS objects until someone claims it.
-   */
   async ensureOrgWorkspace(params: {
     orgKey: OrgKey
     name: string
     region: string
     people: OrgWorkspacePerson[]
   }): Promise<{ workspaceId: string; created: boolean }> {
-    // A payload the region rejects would retry in the outbox forever, so reject it here.
     const { name, people } = validateRequest(
       orgWorkspaceInputSchema,
       { name: params.name, people: params.people },
@@ -305,12 +274,6 @@ export class ControlPlaneWorkspaceService {
     })
   }
 
-  /**
-   * Join the org workspace for a verified email's domain, if one exists. The first claimer becomes
-   * its owner and creates its WorkOS org; later claimers are members. The membership insert is the
-   * idempotency key: a repeat sign-in emits no regional event but re-runs the idempotent WorkOS sync,
-   * so a sync that failed after an earlier claim is repaired on a later sign-in.
-   */
   async claimOrgWorkspaces(params: {
     workosUserId: string
     email: string
@@ -351,7 +314,6 @@ export class ControlPlaneWorkspaceService {
     })
     if (!claim) return
 
-    // Best-effort, as in `create`: no DB connection held across WorkOS calls (INV-41).
     try {
       const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(claim.workspaceId)
       if (orgId) {
@@ -369,19 +331,16 @@ export class ControlPlaneWorkspaceService {
     }
   }
 
-  /** Outbox handler: bind the claimer to their regional user, making the first claimer its owner. */
   async claimOrgWorkspaceInRegion(payload: OrgWorkspaceClaimPayload): Promise<void> {
     const { region, ...request } = payload
     await this.regionalClient.claimOrgWorkspace(region, request)
   }
 
-  /** Outbox handler: create the org workspace in its region and add the people it lacks. */
   async ensureOrgWorkspaceInRegion(payload: OrgWorkspaceEnsurePayload): Promise<void> {
     const { region, ...request } = payload
     await this.regionalClient.ensureOrgWorkspace(region, request)
   }
 
-  /** Outbox handler: provision workspace in the regional backend */
   async provisionRegional(payload: RegionalCreatePayload): Promise<void> {
     await this.regionalClient.createWorkspace(payload.region, {
       id: payload.workspaceId,
@@ -395,12 +354,6 @@ export class ControlPlaneWorkspaceService {
     logger.info({ workspaceId: payload.workspaceId, region: payload.region }, "Workspace provisioned in region")
   }
 
-  /**
-   * Mirror the name and icon owned by the workspace's region here, and the name on its WorkOS
-   * organization. A changed name or icon re-syncs every active shared channel the workspace is on,
-   * in the same transaction, so partners see it. WorkOS is renamed on every call, so a retry after a partial failure still lands it.
-   * A missing row answers 404 and a WorkOS failure throws, so the region's outbox retries both.
-   */
   async syncIdentity(workspaceId: string, identity: { name: string; iconKey: string | null }): Promise<void> {
     const updated = await withTransaction(this.pool, async (client) => {
       const result = await WorkspaceRegistryRepository.updateIdentity(client, workspaceId, identity)
@@ -418,7 +371,6 @@ export class ControlPlaneWorkspaceService {
     }
   }
 
-  /** The tier write and the fan-out outbox event commit atomically (INV-7). */
   async setTier(workspaceId: string, tier: WorkspaceTier): Promise<WorkspaceTier> {
     await withTransaction(this.pool, async (client) => {
       if (!(await WorkspaceRegistryRepository.updateTier(client, workspaceId, tier))) {
@@ -431,7 +383,6 @@ export class ControlPlaneWorkspaceService {
     return tier
   }
 
-  /** Outbox handler: push the current tier, not event-time state, to the workspace's region. */
   async syncTierToRegion(payload: WorkspaceTierSyncPayload): Promise<void> {
     const workspace = await WorkspaceRegistryRepository.findById(this.pool, payload.workspaceId)
     if (!workspace) {
@@ -441,19 +392,16 @@ export class ControlPlaneWorkspaceService {
     await this.regionalClient.syncWorkspaceTier(workspace.region, { workspaceId: workspace.id, tier: workspace.tier })
   }
 
-  /** Outbox handler: sync workspace-to-region mapping to Cloudflare KV */
   async syncToKv(payload: KvSyncPayload): Promise<void> {
     await this.kvClient.putWorkspaceRegion(payload.workspaceId, payload.region)
   }
 }
 
-// Typed payload definitions for control-plane outbox events
 export interface KvSyncPayload {
   workspaceId: string
   region: string
 }
 
-/** Carries only the workspace; the handler re-reads the current tier, so replays are idempotent. */
 export interface WorkspaceTierSyncPayload extends Record<string, unknown> {
   workspaceId: string
 }
@@ -466,7 +414,6 @@ export interface RegionalCreatePayload {
   ownerWorkosUserId: string
   ownerEmail: string
   ownerName: string
-  /** Absent on events enqueued before workspaces carried a timezone. */
   timezone?: string
 }
 

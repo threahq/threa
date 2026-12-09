@@ -2,7 +2,6 @@ import type { PoolClient } from "pg"
 import { sql, composeSql, type Querier } from "../../db"
 import { rootReadableConditionSql, rootReadableWithoutMembershipSql } from "../streams"
 
-/** One client-routed outbox event headed for the sync log. */
 export interface SyncLogEntryInput {
   outboxEventId: bigint
   eventType: string
@@ -15,7 +14,6 @@ export interface LoggedEntry {
   groups: string[]
 }
 
-/** A sync-log entry as returned by catch-up reads. */
 export interface SyncLogEntry {
   syncId: bigint
   eventType: string
@@ -40,24 +38,6 @@ function mapRowToEntry(row: SyncLogEntryRow): SyncLogEntry {
 }
 
 export const SyncLogRepository = {
-  /**
-   * Appends a batch of outbox events to one workspace's sync log, allocating
-   * dense, gapless sync ids in input order. Idempotent: events that already
-   * have a log entry (sequencer crash-retry, reconciliation-sweep overlap)
-   * keep their existing sync id and are not re-inserted.
-   *
-   * Returns outboxEventId → the entry as logged, for every input entry. An
-   * existing entry keeps the groups it was first logged with, which callers
-   * emit so live delivery reaches exactly who catch-up will replay it to.
-   *
-   * Concurrency protocol (INV-20): writers lock the workspace's allocator row
-   * FIRST (no-op upsert), then read existing entries on a fresh snapshot, then
-   * insert only the missing ones. Checking before locking would let two
-   * writers both see an event as missing and burn an allocated id into a
-   * permanent gap — so any unique-index violation here means a writer broke
-   * the lock-first protocol, and the transaction fails loudly instead of
-   * absorbing it.
-   */
   async appendForWorkspace(
     client: PoolClient,
     workspaceId: string,
@@ -123,46 +103,6 @@ export const SyncLogRepository = {
     return assigned
   },
 
-  /**
-   * Lists log entries after a cursor, filtered to what the requesting user is
-   * allowed to see: workspace-group entries, their own user-group entries,
-   * entries for any permission group they hold (`permissionGroups`, e.g.
-   * invitation lifecycle → members:write), and stream-group entries for streams
-   * they can read. The permission groups are role-derived by the caller, the
-   * same source the socket join uses, so catch-up admits exactly what live
-   * delivery reached.
-   *
-   * `visible_streams` resolves the same access rule as the canonical per-id
-   * predicate (INV-62), reusing its `rootReadableConditionSql` leaf so the two
-   * cannot drift — replicating the thread→root leg without the public-root leg
-   * silently starves non-members of public-channel catch-up. It has two arms:
-   *
-   *   1. Direct memberships — every stream with a `stream_members` row for the
-   *      user, bounded by that stream's own join position. This honours direct
-   *      thread membership (message-move inserts `stream_members` on the
-   *      destination thread), which is access granted directly rather than
-   *      inherited through the root.
-   *   2. Inherited access — any stream whose EFFECTIVE ROOT
-   *      (`COALESCE(root_stream_id, id)`) is readable: open to this viewer, or one the user
-   *      is a member of. This is `streamAccessPredicateSql`'s rule expressed as
-   *      a set, so a channel member receives thread events (previews, replies by
-   *      others) for threads they never joined, and a viewer who can browse
-   *      receives a public channel's (and its threads') events.
-   *
-   * Each grant is bounded below by a sync id so joining a stream never replays
-   * its pre-join history (over-delivery would leak no-history private streams):
-   * a membership grant uses the join position (the sync id of the user's latest
-   * `stream:member_added` entry; threads inherit the ROOT's), while a root
-   * readable without membership (`guest_public`, or `public` for a viewer with
-   * browse) uses bound 0 — its history is readable regardless of when, or
-   * whether, the viewer joined. A guest who joined a `public` channel has no
-   * such grant and reads from their join. A membership predating the log has no
-   * `member_added` entry, so its bound is 0 and every log entry postdates the
-   * join anyway; the `member_added` entry itself reaches the joiner through
-   * their user group. When several grants cover one stream (e.g. a public
-   * channel the user also joined), any grant whose bound passes admits the
-   * entry — so the open grant's bound 0 wins and pre-join history shows.
-   */
   async listEntriesForUser(
     db: Querier,
     params: { workspaceId: string; userId: string; permissionGroups: string[]; after: bigint; limit: number }
@@ -225,12 +165,6 @@ export const SyncLogRepository = {
     return result.rows.map(mapRowToEntry)
   },
 
-  /**
-   * Heads for a batch of workspaces in one statement (INV-56), for the
-   * heartbeat tick. Workspaces with no log entries are absent from the map;
-   * callers default them to 0. A per-workspace MAX lets Postgres read one
-   * primary-key entry each; `MAX … GROUP BY` over `ANY(...)` reads every key.
-   */
   async getHeads(db: Querier, workspaceIds: string[]): Promise<Map<string, bigint>> {
     if (workspaceIds.length === 0) {
       return new Map()
@@ -246,27 +180,7 @@ export const SyncLogRepository = {
     return new Map(result.rows.map((row) => [row.workspace_id, BigInt(row.head)]))
   },
 
-  /**
-   * The workspace head (max sync id, 0 when empty) and the retention floor
-   * (highest sync id pruned, 0 when nothing pruned) in one round trip — the
-   * two values catch-up needs alongside the entries page. A cursor strictly
-   * below the floor cannot be healed from the log (its entries were pruned),
-   * so the caller signals a full bootstrap.
-   *
-   * Read this AFTER the entries query, never before: the floor is monotonic
-   * and the pruner advances it in the same statement as the delete
-   * (pruneExpiredEntries), so a prune that races a catch-up either is invisible
-   * to both reads or has already advanced the floor past the cursor by the time
-   * this read runs — the caller then bootstraps instead of returning a page
-   * that silently omits the just-pruned span. (INV-20: the floor decision and
-   * the entries it gates share a consistent view of any concurrent prune.)
-   */
   async getHeadAndRetainedFrom(db: Querier, workspaceId: string): Promise<{ head: bigint; retainedFrom: bigint }> {
-    // COALESCE wraps each subquery from the OUTSIDE: sync_log_retention_state
-    // has no row until a workspace is first pruned, so the inner SELECT returns
-    // zero rows (NULL), not 0 — an inner COALESCE never fires and BigInt(null)
-    // would throw. The head subquery uses an aggregate (always one row) but is
-    // wrapped the same way for symmetry.
     const result = await db.query<{ head: string; retained_from: string }>(sql`
       SELECT
         COALESCE((SELECT MAX(sync_id) FROM sync_log WHERE workspace_id = ${workspaceId}), 0) AS head,
@@ -276,37 +190,6 @@ export const SyncLogRepository = {
     return { head: BigInt(result.rows[0].head), retainedFrom: BigInt(result.rows[0].retained_from) }
   },
 
-  /**
-   * Prunes one bounded batch of expired sync_log entries across every
-   * workspace AND advances each touched workspace's retention floor — both in
-   * one statement, so the delete and the floor advance commit atomically.
-   * Victims are rows older than `cutoff` whose sync_id is at or below
-   * `head - minKeep` for their workspace; the count floor keeps the most recent
-   * `minKeep` entries even past the horizon, so a quiet workspace's returning
-   * client still catches up from the log instead of bootstrapping.
-   *
-   * Heads come from `workspace_sync_sequences` (next_sequence - 1), not a
-   * MAX over the log: the allocator keeps sync ids dense and gapless
-   * (appendForWorkspace's lock-first protocol), so head = next_sequence - 1
-   * exactly, and this avoids a full-table aggregate every batch.
-   *
-   * The floor is advanced with GREATEST (idempotent across repeated runs and
-   * multiple backend instances). Doing it in the same statement as the delete
-   * is load-bearing for catch-up safety: a reader that observes pruned entries
-   * is guaranteed to observe the advanced floor too, so it never returns a page
-   * missing a pruned span (see getHeadAndRetainedFrom, INV-20).
-   *
-   * Bounded by `limit` (INV-56 set-based, but a first run over months of
-   * backlog must not hold one long transaction). The prunable set is a
-   * contiguous sync_id prefix per workspace, so re-running converges and
-   * advancing the floor to any pruned id is always safe — a stale-high floor
-   * can only force an unnecessary bootstrap, never hide a gap.
-   *
-   * Returns the highest pruned sync_id per workspace and the total rows
-   * deleted this batch — the caller drives exhaustion off `deletedCount`
-   * (`< limit` ⇒ window drained), since the per-workspace map size counts
-   * workspaces, not rows.
-   */
   async pruneExpiredEntries(
     db: Querier,
     params: { cutoff: Date; minKeep: number; limit: number }
@@ -354,10 +237,6 @@ export const SyncLogRepository = {
     return { prunedThrough, deletedCount }
   },
 
-  /**
-   * Initializes the sweep floor at "now" — the log starts at deploy, so
-   * pre-log outbox history is never treated as missing.
-   */
   async ensureSweepState(db: Querier): Promise<void> {
     await db.query(sql`
       INSERT INTO sync_log_sweep_state (singleton, swept_until)
@@ -373,7 +252,6 @@ export const SyncLogRepository = {
     return result.rows[0]?.swept_until ?? null
   },
 
-  /** Monotone advance; concurrent sweepers are idempotent so GREATEST suffices. */
   async advanceSweptUntil(db: Querier, until: Date): Promise<void> {
     await db.query(sql`
       UPDATE sync_log_sweep_state
@@ -382,13 +260,6 @@ export const SyncLogRepository = {
     `)
   },
 
-  /**
-   * The latest instant the outbox is provably frozen up to: `delayMs` behind
-   * the DB clock, clamped by the oldest running transaction's start. Rows get
-   * `created_at = NOW()` = transaction start, so once every transaction that
-   * started before T has ended, the set of rows with created_at < T can never
-   * grow — a sweep over it is exhaustive, not probabilistic.
-   */
   async getFrozenCutoff(db: Querier, delayMs: number): Promise<Date> {
     const result = await db.query<{ cutoff: Date }>(sql`
       SELECT LEAST(
@@ -403,12 +274,6 @@ export const SyncLogRepository = {
     return result.rows[0].cutoff
   },
 
-  /**
-   * Outbox rows in [since, until) with no sync_log entry, in id order.
-   * Already-sequenced rows drop out via the anti-join, so re-running over the
-   * same window converges; `excludeEventTypes` are never logged, so they must
-   * be filtered here or they would fill every batch forever.
-   */
   async listUnsequencedOutboxEvents(
     db: Querier,
     params: { since: Date; until: Date; limit: number; excludeEventTypes: ReadonlySet<string> }

@@ -6,11 +6,8 @@ import { isEmptyContent } from "@/lib/prosemirror-utils"
 import type { DraftComposerState } from "./use-draft-composer"
 
 export interface AsideDraftActions {
-  /** Persist the draft, then hand its blocks and files to the host composer. */
   send: () => Promise<void>
-  /** Persist what is written, then close the editor. */
   leave: () => Promise<void>
-  /** True while a send is in flight — the controls are held so one draft is delivered once. */
   busy: boolean
   canSend: boolean
 }
@@ -20,20 +17,8 @@ export interface AsideDraftHandoff {
   attachments: DraftAttachment[]
 }
 
-/** How long the source waits for the destination to persist before it keeps its files. */
 const DELIVERY_WAIT_MS = 20_000
 
-/**
- * The two things an aside draft can do, kept out of the editor component
- * (INV-15). A send is serialized: the draft is flushed before it leaves, and a
- * second send while one is in flight is refused rather than queueing the same
- * content twice. Discarding is not here: a draft is thrown away from its pill
- * in the tray (`useDeleteAsideDraft`), open or not. The text is
- * copied (the draft survives); the files MOVE — an upload belongs to one
- * message — but only once the destination reports them persisted: if it
- * cannot (or never answers), this draft keeps them and says so. A failed or
- * still-uploading file never travels and is never let go of.
- */
 export function useAsideDraftActions(
   composer: DraftComposerState,
   params: {
@@ -59,8 +44,6 @@ export function useAsideDraftActions(
     inFlight.current = true
     setBusy(true)
     try {
-      // Persist before handing off: the hand-off copies the text into another
-      // composer, so the draft must survive it even if the destination refuses.
       await composer.flushDraft()
       const queued = await onSendToComposer({ content: content.content ?? [], attachments })
       if (!queued) {
@@ -79,8 +62,6 @@ export function useAsideDraftActions(
         toast.error("The composer didn't confirm it has the files; this draft keeps them.")
       }
     } catch {
-      // The editor fires send without awaiting it; a rejected flush or
-      // hand-off must still reach the user, and the draft stays where it is.
       toast.error("Couldn't hand this draft to the composer.")
     } finally {
       inFlight.current = false
@@ -88,12 +69,6 @@ export function useAsideDraftActions(
     }
   }, [composer, onSendToComposer, onDone])
 
-  // Leaving the editor is how the user gets back to the aside's chat to ask
-  // about what they just wrote, so the text must be on the server before the
-  // question can be asked — the agent reads the stored draft, not the screen.
-  // The teardown flush in `use-draft-message` is the net for every other way
-  // out (the pane closing, the sheet dismissed); this makes the ordering
-  // explicit on the one path that leads straight to asking.
   const leave = useCallback(async () => {
     if (inFlight.current) return
     const hasPayload = !isEmptyContent(composer.content) || composer.pendingAttachments.length > 0

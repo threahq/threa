@@ -1,19 +1,10 @@
-/**
- * Regression tests for from: filter extension.
- *
- * The trigger should work with just "from:" without requiring "@".
- * This is more user-friendly and matches the pattern of other filters like "is:".
- */
 import { describe, it, expect } from "vitest"
 
-// Simulating the match logic from from-filter-extension.ts
 function findFromFilterMatch(textBefore: string) {
-  // Current implementation - requires from:@
   const matchWithAt = textBefore.match(/(?:^|\s)(from:@)(\S*)$/)
   return matchWithAt
 }
 
-// Expected implementation - just from: followed by optional @
 function findFromFilterMatchExpected(textBefore: string) {
   const match = textBefore.match(/(?:^|\s)(from:@?)(\S*)$/)
   return match

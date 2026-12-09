@@ -7,28 +7,22 @@ import type { SearchStreamGroup } from "./group-clusters"
 
 interface SearchResultListProps {
   workspaceId: string
-  /** Which of the two views the display toggle has selected. */
   displayMode: SearchResultDisplayMode
   clusters: SearchCluster[]
   memos: MemoExplorerResult[]
-  /** The same clusters grouped by stream, for the Grouped view. */
   groups: SearchStreamGroup[]
   terms: string[]
   activeResultId: string | null
-  /** `/w/<ws>/memory?q=<text>`; a memory chip opens `&memo=<id>` on it. */
   exploreHref: string
   collapsedStreamIds: ReadonlySet<string>
   onToggleStream: (streamId: string) => void
   onResultSelect: (result: SearchResultItem) => void
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
-  /** Absent while refining is unavailable; the row menus then omit More like this / Drop. */
   onRefine?: (refine: SearchRefinement) => void
-  /** Phone widths fold every row's hits behind a count so the list fits on screen. */
   foldHits?: boolean
 }
 
-/** The result list in the selected view, so both search surfaces choose it the same way. */
 export function SearchResultList({
   workspaceId,
   displayMode,

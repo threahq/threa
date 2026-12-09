@@ -1,28 +1,9 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspaceViaApi, createChannelViaApi, sendApiOk } from "./helpers"
 
-/**
- * Landing-at-last-location: a reader who detached from the tail and reloads
- * lands back on the row they were reading — not at the tail (#1868, regressed
- * twice: #1873 revealed the settle at the tail before the anchor scroll
- * landed, then its fix consumed the restore decision during the cold-boot
- * grace window where isLoading is false but the event window is still empty,
- * killing the restore entirely).
- *
- * A real page.reload() is the only faithful repro: it exercises the POP
- * navigation gate, the IDB grace window, the settle mask handoff, and the
- * anchor round-trip through localStorage in one pass — none of which the
- * decision-table unit tests can see.
- *
- * Position assertions go through viewport geometry (bounding rects against
- * the scroller), never Playwright visibility: virtua keeps rows mounted well
- * outside the viewport (bufferSize), so `isVisible` cannot distinguish "on
- * screen" from "mounted two screens away".
- */
-
 test.describe.configure({ timeout: 120_000 })
 
-const MESSAGE_COUNT = 55 // Exceeds the 50-event bootstrap page size
+const MESSAGE_COUNT = 55
 
 async function seedMessages(
   page: Page,
@@ -31,8 +12,6 @@ async function seedMessages(
   count: number,
   prefix: string
 ): Promise<void> {
-  // Sequential, so a row's msg number is its position: parallel posts land out of label order, and the
-  // ±1-row tolerances below would then admit (or reject) a jump of several rows.
   for (let i = 1; i <= count; i++) {
     const data = {
       streamId,
@@ -66,7 +45,6 @@ function messageLocator(page: Page, prefix: string, num: number) {
     .first()
 }
 
-/** Scroller px between the bottom edge of the viewport and the true bottom. */
 async function distanceFromBottom(page: Page): Promise<number | null> {
   return page.evaluate(() => {
     const el = document.querySelector("[data-suppress-pull-refresh]")
@@ -75,7 +53,6 @@ async function distanceFromBottom(page: Page): Promise<number | null> {
   })
 }
 
-/** Resolves once the scroller's scrollTop has held still for 100ms. */
 async function waitForScrollRest(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -92,7 +69,6 @@ async function waitForScrollRest(page: Page): Promise<void> {
   )
 }
 
-/** The msg-NNN number of the topmost message row intersecting the viewport. */
 async function topVisibleMessageNum(page: Page): Promise<number | null> {
   return page.evaluate(() => {
     const scroller = document.querySelector("[data-suppress-pull-refresh]")
@@ -133,17 +109,6 @@ test.describe("Timeline anchor restore", () => {
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
     await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
 
-    // Detach a bounded distance up — far enough that the tail is clearly out
-    // of the viewport, near enough that the anchored row is comfortably
-    // inside the reloaded 50-event bootstrap window (an anchor outside the
-    // fresh window is stale and falls through to the next landing in the
-    // atomic resolver — the unread marker if one is latched, else the tail;
-    // unread-marker-open.spec.ts covers the marker fallthrough).
-    // Wheel from near the top edge: the floating jump-to-latest button covers
-    // the scroller's center once detached. Chromium animates wheel scrolls,
-    // so each step waits for the scroller to come to rest before the distance
-    // is read — reading mid-animation queues extra steps and the overshoot
-    // carries the anchor past the bootstrap window, which is a stale anchor.
     const scroller = page.locator("[data-suppress-pull-refresh]")
     const box = await scroller.boundingBox()
     expect(box).not.toBeNull()
@@ -159,24 +124,14 @@ test.describe("Timeline anchor restore", () => {
       )
       .toBeGreaterThan(600)
 
-    // Let the anchor-capture debounce (250ms) fire on the settled position,
-    // then record the topmost on-screen row. That row is what the reload
-    // must land on.
     await page.waitForTimeout(500)
     const anchorNum = await topVisibleMessageNum(page)
     expect(anchorNum, "should have a message row at the top of the detached viewport").not.toBeNull()
 
     await page.reload()
     await expect(page.getByRole("main").locator(".message-item").first()).toBeVisible({ timeout: 20000 })
-    // Rows are in the DOM behind the settle mask while the landing positions them (INV-70); what must
-    // hold is the revealed frame.
     await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
 
-    // The restore lands the same row back at the top of the viewport. ±1 row:
-    // the offset round-trip is pixel-faithful, but "topmost visible" is a
-    // boundary call — a row cut exactly at the viewport top can classify as
-    // its neighbour across a 1px rounding difference without any real drift
-    // (observed with byte-identical scrollTop/scrollHeight either side).
     await expect
       .poll(async () => Math.abs(((await topVisibleMessageNum(page)) ?? -999) - anchorNum!), {
         timeout: 20000,
@@ -185,8 +140,6 @@ test.describe("Timeline anchor restore", () => {
       .toBeLessThanOrEqual(1)
     expect(await distanceFromBottom(page), "should stay detached from the tail after the restore").toBeGreaterThan(400)
 
-    // And it holds: no post-reveal bounce back to the tail (the #1873 tail
-    // flash) and no drift. Sample the position over a second.
     const rowBoxA = await messageLocator(page, prefix, anchorNum!).boundingBox()
     expect(rowBoxA).not.toBeNull()
     const samples = await page.evaluate(
@@ -215,8 +168,6 @@ test.describe("Timeline anchor restore", () => {
     expect(rowBoxB).not.toBeNull()
     expect(Math.abs(rowBoxB!.y - rowBoxA!.y), `metrics during hold: ${JSON.stringify(samples)}`).toBeLessThanOrEqual(3)
 
-    // A scroll no gesture stamped (find-in-page, a screen reader) moves the
-    // reader: the next content resize must not pull them back to the held row.
     const readerRowTop = await page.evaluate(() => {
       const el = document.querySelector("[data-suppress-pull-refresh]") as HTMLElement
       el.scrollTop += 150
@@ -251,8 +202,6 @@ test.describe("Timeline anchor restore", () => {
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
     await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
 
-    // Following the tail clears any persisted anchor; a reload must land at
-    // the tail again.
     await page.waitForTimeout(500)
     await page.reload()
     await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })

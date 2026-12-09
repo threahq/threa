@@ -8,11 +8,6 @@ import { WorkosOrganizationProvisioner } from "../../src/features/workspaces"
 import type { RegionalClient } from "../../src/lib/regional-client"
 import { setupTestDatabase } from "./setup"
 
-/**
- * The role chosen at the regional `sendInvitations`/`createLink` call site
- * must land on the WorkOS invitation and the resulting org membership — CP
- * is not allowed to silently downgrade to "member".
- */
 describe("InvitationShadowService role_slug propagation", () => {
   let pool: Pool
   let workos: StubWorkosOrgService
@@ -35,21 +30,14 @@ describe("InvitationShadowService role_slug propagation", () => {
   })
 
   beforeEach(async () => {
-    // Sibling tests share these tables; truncate to keep this suite hermetic.
     await pool.query("TRUNCATE invitation_shadows, workspace_registry CASCADE")
     workos = new StubWorkosOrgService()
-    // Service touches the regional client only on the accept path, which this
-    // suite doesn't exercise. A bare object satisfies the type without binding
-    // to a live region map.
     regional = {} as RegionalClient
     service = new InvitationShadowService({
       pool,
       regionalClient: regional,
       workosOrgService: workos,
       workosOrganizationProvisioner: new WorkosOrganizationProvisioner({ pool, workosOrgService: workos }),
-      // Real service: acceptShadow calls enqueueIfAdmin, which only reads
-      // platform_roles and writes the outbox — the invitee holds no grant in
-      // this suite, so it never reaches the regional client.
       platformAdminSync: new PlatformAdminSyncService({ pool, regionalClient: regional }),
     })
 
@@ -114,8 +102,6 @@ describe("InvitationShadowService role_slug propagation", () => {
   })
 
   test("acceptShadow with stored role_slug='admin' grants the WorkOS membership at the admin role", async () => {
-    // Seed a shadow that's already been claimed (email bound) so we can hit
-    // acceptShadow without going through the regional accept hop.
     await pool.query(
       `INSERT INTO invitation_shadows
         (id, workspace_id, kind, email, region, expires_at, role_slug, status)
@@ -123,7 +109,6 @@ describe("InvitationShadowService role_slug propagation", () => {
       ["inv_accept_admin", workspaceId, inviteeEmail, region, WORKSPACE_ROLE_SLUGS.ADMIN]
     )
 
-    // Replace the regional accept path with a no-op so we don't hit HTTP.
     service["regionalClient"] = {
       acceptInvitation: async () => ({ workspaceId }),
     } as unknown as RegionalClient

@@ -13,7 +13,6 @@ const ADA = "U0SYNTHA1"
 const BEA = "U0SYNTHB2"
 const CHANNEL = "C0SYNTH01"
 
-/** Joins the stream's live conversation when there is one, so an in-order line ends as one conversation. */
 class ContinuingExtractor implements BoundaryExtractor {
   readonly log: string[] = []
   readonly placedIds: string[] = []
@@ -125,11 +124,6 @@ describe("a thread reply's placement beside a writer that locks the reply, then 
     return { workspaceId, ...rows[0]! }
   }
 
-  /**
-   * Runs `first` in a writer transaction, places the reply once that blocks it, then runs `then` and commits. The
-   * writer checks for a lock cycle long before the placement does, so a cycle aborts the writer, where the test sees
-   * it, rather than the placement, whose transaction retries it away.
-   */
   async function raceWriter(
     seeded: Awaited<ReturnType<typeof seedThread>>,
     first: (writer: PoolClient) => Promise<unknown>,

@@ -82,7 +82,6 @@ describe("findGithubPreviewMatches", () => {
     const matches = await findGithubPreviewMatches(fakePool, WORKSPACE_ID, ["https://github.com/acme/widgets/pull/42"])
 
     expect(matches.map((m) => m.id).sort()).toEqual(["lp_comment", "lp_diff", "lp_pr"])
-    // Prefix escaping applied at the DB boundary.
     expect(spy).toHaveBeenCalledWith(fakePool, WORKSPACE_ID, "https://github.com/acme/widgets/pull/42")
   })
 
@@ -135,7 +134,6 @@ describe("refreshLinkPreview", () => {
     expect(result.reason).toBe("debounced")
     if (result.reason !== "debounced") throw new Error("expected debounced")
     expect(result.refreshVersion).toBe(4)
-    // ~8s remaining (10s window minus the 2s already elapsed); allow scheduling jitter.
     expect(result.retryAfterMs).toBeGreaterThan(7_000)
     expect(result.retryAfterMs).toBeLessThanOrEqual(8_000)
     expect(fetchSpy).not.toHaveBeenCalled()

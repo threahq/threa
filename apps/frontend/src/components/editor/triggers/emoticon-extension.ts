@@ -8,9 +8,7 @@ import { getParentTextBefore } from "../markdown-guards"
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     emoticon: {
-      /** Convert the emoticon ending at the caret, for input that ends without a space: a new line, a send. */
       commitEmoticon: () => ReturnType
-      /** Keep the emoticon ending at the caret as text, as Escape does. */
       keepEmoticon: () => ReturnType
     }
   }
@@ -19,32 +17,20 @@ declare module "@tiptap/core" {
 type EmoticonLookup = (emoticon: string) => string | null
 
 export interface EmoticonExtensionOptions {
-  /** The emoji an emoticon converts to; null for any other text, and for all of it when conversion is off. */
   toEmoji: EmoticonLookup
 }
 
 interface EmoticonState {
-  /** Start of the word the user pressed Escape on; an emoticon starting there stays text. */
   escaped: number | null
-  /** Where the caret was left by the user's own typing, while it is still there. */
   typedEnd: number | null
 }
 
 const EmoticonPluginKey = new PluginKey<EmoticonState>("emoticon")
 
-/**
- * Escape for a dialog that closes on it: the editor never sees a key the dialog
- * already claimed, so the dialog asks here first and stays open on true.
- */
 export function keepEmoticonOnEscape(editor: Editor | null | undefined): boolean {
   return !!editor && editor.isFocused && editor.commands.keepEmoticon()
 }
 
-/**
- * Text the user typed, as opposed to a paste, an undo, loaded content or a
- * collaborator's edit. Only a word that ends in typing converts, so finishing a
- * line someone else wrote leaves their `:)` alone.
- */
 function isTyping(tr: Transaction): boolean {
   if (tr.getMeta("paste") || tr.getMeta("uiEvent") || tr.getMeta("history$")) return false
   let inserted = false
@@ -58,7 +44,6 @@ function isTyping(tr: Transaction): boolean {
 
 const SPACE = /[ \u00a0]/
 
-/** One character per leaf, so text offsets stay document positions. */
 function leafText(leaf: ProseMirrorNode): string {
   return leaf.type.name === "hardBreak" ? "\n" : "\ufffc"
 }
@@ -75,10 +60,6 @@ function startsWord($pos: ResolvedPos): boolean {
   return !/\S/.test(before) && /\S/.test(after)
 }
 
-/**
- * The emoticon the user just typed as the whole word ending at `pos`, unless it
- * sits in code or was escaped.
- */
 function emoticonBefore(
   state: EditorState,
   pos: number,
@@ -88,7 +69,6 @@ function emoticonBefore(
   if (typedEnd !== state.selection.from) return null
   const $pos = state.doc.resolve(pos)
   if ($pos.parent.type.spec.code || $pos.marks().some((mark) => mark.type.spec.code)) return null
-  // Inline code still being typed is plain text until its closing backtick.
   if ((getParentTextBefore($pos).split("`").length - 1) % 2 === 1) return null
   const word = wordBefore($pos)
   if (!word || word.from === escaped) return null
@@ -96,18 +76,9 @@ function emoticonBefore(
   return emoji ? { from: word.from, emoji } : null
 }
 
-/**
- * Text emoticons become emoji once the word is finished: `:)` then a space, a
- * new line or a send. Waiting for the boundary is what lets `:p` go on to
- * become `:pray:`.
- *
- * Two ways back to the text: Backspace straight after a conversion undoes it,
- * and Escape while typing the word keeps it literal.
- */
 export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
   name: "emoticon",
 
-  // Above EditorBehaviors, whose Enter keymap would otherwise take the key first.
   priority: 1001,
 
   addOptions() {
@@ -141,7 +112,6 @@ export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
         handler: ({ state, match }) => {
           if (!state.selection.empty) return null
           const caret = state.selection.from
-          // A composition has already put the space in the document; a typed one is still on its way.
           const spaceInDoc = SPACE.test(state.doc.textBetween(Math.max(0, caret - 1), caret, "\n", leafText))
           const converted = spaceInDoc
             ? replaceEmoticon(state, state.tr, caret - 1, "", toEmoji, true)
@@ -155,8 +125,6 @@ export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
   addProseMirrorPlugins() {
     const editor = this.editor
     const { toEmoji } = this.options
-    // The editors insert most pastes themselves, as transactions that carry no
-    // paste mark, so the paste event is the only place to tell them from typing.
     let pasting = false
     return [
       new Plugin<EmoticonState>({
@@ -197,9 +165,6 @@ export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
             if (!word) return false
             const pending = emoticonBefore(view.state, caret, toEmoji) !== null
             view.dispatch(view.state.tr.setMeta(EmoticonPluginKey, word.from))
-            // An open picker still needs this Escape to close. With none, keeping
-            // the emoticon is all the key does: it must not also blur the editor,
-            // or reach a host listening on the document to cancel an edit.
             if (!pending || isSuggestionActive(editor)) return false
             event.preventDefault()
             event.stopPropagation()

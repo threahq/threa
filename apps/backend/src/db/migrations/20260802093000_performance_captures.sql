@@ -1,13 +1,7 @@
--- Client performance captures uploaded by a consenting user from the Diagnostics
--- settings tab. Closed-registry samples only (no ids, text, or URLs) — see
--- packages/types/src/performance-capture.ts. Rows are transient diagnostic
--- evidence, pruned after 14 days by PerfCaptureRetentionWorker.
 CREATE TABLE performance_captures (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  -- Client-generated per capture session; deliberately not stable across
-  -- sessions, so it cannot act as a device identifier.
   capture_id TEXT NOT NULL,
   app_version TEXT NOT NULL,
   device_class TEXT NOT NULL,

@@ -59,8 +59,6 @@ beforeEach(() => {
     joinStream: vi.fn(),
     leaveStream: vi.fn(),
   } as never)
-  // The panel body is a whole timeline (socket, preferences, virtualizer); the
-  // header is what's under test, so the body renders as a marker.
   spyOnExport(timelineModule, "StreamContent").mockReturnValue((() => <div data-testid="panel-body" />) as never)
   spyOnExport(callModule, "useCallStart").mockReturnValue(() => ({
     callActive: false,
@@ -182,8 +180,6 @@ describe("StreamPanel draft on a doc block", () => {
     await waitFor(
       () =>
         expect(new URLSearchParams(screen.getByTestId("location").textContent ?? "").get("panel")).toBe(threadStreamId),
-      // The redirect waits on two mocked API hops, and jsdom can starve this
-      // poll for a second when the suite saturates every core.
       { timeout: 5_000 }
     )
   })

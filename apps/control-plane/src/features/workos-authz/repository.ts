@@ -28,7 +28,6 @@ export interface UpsertMembershipFromBackfillInput {
   workosUserId: string
   status: string
   roleSlugs: string[]
-  /** Stamped onto last_event_at; backfill is last-write-wins. */
   observedAt: Date
 }
 
@@ -45,13 +44,6 @@ const SELECT_FIELDS = `
 `
 
 export const WorkosAuthzRepository = {
-  /**
-   * Race-safe upsert from a WorkOS event (INV-20). A `last_event_at` timestamp
-   * guard rejects stale or duplicated events: we only overwrite when the
-   * incoming event is strictly newer than what we've already persisted.
-   * Returns the row only when an actual change was applied — useful for
-   * tests and metrics.
-   */
   async upsertMembershipFromEvent(
     db: Querier,
     input: UpsertMembershipFromEventInput
@@ -89,11 +81,6 @@ export const WorkosAuthzRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * Backfill upsert: last-write-wins, no timestamp guard. The operator running
-   * backfill is the source of truth for that moment. Stamps `last_event_id`
-   * to NULL so a subsequent event-driven update can compare timestamps cleanly.
-   */
   async upsertMembershipFromBackfill(
     db: Querier,
     input: UpsertMembershipFromBackfillInput
@@ -129,10 +116,6 @@ export const WorkosAuthzRepository = {
     return result.rows[0]
   },
 
-  /**
-   * Delete with the same timestamp guard as upsert (INV-20). Only removes the
-   * row when the deletion event is newer than the persisted state.
-   */
   async deleteMembership(
     db: Querier,
     params: { workosOrganizationId: string; workosUserId: string; eventCreatedAt: Date }
@@ -147,20 +130,6 @@ export const WorkosAuthzRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Reconcile a backfill snapshot for one organization: delete mirror rows
-   * whose `organization_membership_id` is absent from the snapshot. The
-   * `last_event_at <= observedAt` guard preserves rows the poller wrote
-   * concurrently after we took the snapshot, so a brand-new membership added
-   * during backfill survives instead of being silently deleted.
-   *
-   * An empty snapshot deletes every (non-fresher) row for the org — that's
-   * intentional: a successful WorkOS list returning zero memberships means the
-   * org genuinely has none.
-   *
-   * Returns the deleted rows so the caller can emit fan-out events for each
-   * removal.
-   */
   async reconcileOrganizationSnapshotReturning(
     db: Querier,
     params: {
@@ -205,13 +174,6 @@ export const WorkosAuthzRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * One-shot owner backfill: workspaces whose creator is not yet recorded as
-   * an `owner` in the mirror. An unclaimed workspace has no creator to assign,
-   * so it is never a candidate. LEFT JOIN keeps workspaces where the creator
-   * has no membership row at all (mirror gap); `COALESCE(... ANY(...), false)`
-   * is needed because `ANY(NULL)` evaluates to NULL, not false.
-   */
   async findWorkspaceCreatorsMissingOwnerRole(db: Querier): Promise<
     Array<{
       workspaceId: string
@@ -251,11 +213,6 @@ export const WorkosAuthzRepository = {
     }))
   },
 
-  /**
-   * Count members of an org holding `role_slug`, optionally excluding one user.
-   * Used by the last-owner guard: a `SELECT 1` filtered by role is bounded
-   * regardless of org size, where `listByOrganization` would hydrate every row.
-   */
   async countByRoleExcludingUser(
     db: Querier,
     params: { workosOrganizationId: string; roleSlug: string; excludeWorkosUserId: string }

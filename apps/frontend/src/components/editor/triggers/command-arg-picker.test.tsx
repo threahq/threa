@@ -51,8 +51,6 @@ describe("CommandArgPicker", () => {
         query=""
       />
     )
-    // Both keys inside one act: the keydown listener is ProseMirror's, not
-    // React's, so under load Enter can arrive before the arrow has painted.
     let consumed: boolean[] = []
     act(() => {
       consumed = ["ArrowDown", "Enter"].map((key) => ref.current!.onKeyDown(new KeyboardEvent("keydown", { key })))
@@ -95,8 +93,6 @@ describe("CommandArgPicker", () => {
         query=""
       />
     )
-    // The picker's session is focus-gated on the editor: an option that took
-    // focus on mousedown would unmount the list before the click landed.
     const option = screen.getByRole("option")
     const focusMoved = fireEvent.mouseDown(option)
     fireEvent.click(option)

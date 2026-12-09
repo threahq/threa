@@ -22,7 +22,6 @@ function wrapper(children: ReactNode) {
   )
 }
 
-/** The hook inside a page pane shown at its own path beside the host stream, the way `PageRoutes` mounts a page. */
 function wrapperInPagePane(children: ReactNode) {
   return (
     <MemoryRouter initialEntries={[HOST_PATH]}>
@@ -46,7 +45,6 @@ beforeEach(() => {
         resolveCreate = resolve
       })
   )
-  // `spyOnExport` replaces the module getter, so the value IS the hook.
   spyOnExport(streamsModule, "useCreateStream").mockReturnValue((() => ({ mutateAsync })) as never)
 })
 

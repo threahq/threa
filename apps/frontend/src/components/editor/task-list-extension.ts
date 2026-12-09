@@ -3,9 +3,6 @@ import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { TextSelection } from "@tiptap/pm/state"
 import { ThreaTaskItem } from "@threahq/prosemirror/schema"
 
-// `- ` has already made a bullet item, so tiptap's wrapping rule would nest a
-// task list inside it. This rule swaps that one item out of its list instead;
-// toggleList cannot, because a taskList cannot hold the listItem siblings.
 const bulletItemToTaskItemRule = new InputRule({
   find: /^\[([ xX]?)\]\s$/,
   handler: ({ state, range, match, chain }) => {
@@ -45,7 +42,6 @@ const bulletItemToTaskItemRule = new InputRule({
 
         tr.replaceWith(listPos, listPos + list.nodeSize, Fragment.from(replacement))
         const taskListPos = listPos + (before.length > 0 ? replacement[0].nodeSize : 0)
-        // Inside taskList > taskItem > paragraph; the range delete left the caret at its start.
         const taskTextStart = taskListPos + 3
         tr.setSelection(TextSelection.create(tr.doc, taskTextStart))
         return true
@@ -59,7 +55,6 @@ export const TaskItemExtension = ThreaTaskItem.extend({
     return [...(this.parent?.() ?? []), bulletItemToTaskItemRule]
   },
 
-  // tiptap's toggle focuses the editor, which on a phone raises the keyboard for a tap that only meant to check a box.
   addNodeView() {
     const render = this.parent?.()
     if (!render) return null
@@ -67,7 +62,6 @@ export const TaskItemExtension = ThreaTaskItem.extend({
       const view = render(props)
       const item = view.dom as HTMLElement
       const checkbox = item.querySelector<HTMLInputElement>(":scope > label > input[type=checkbox]")
-      // Capturing on the item runs ahead of tiptap's listener on the checkbox, which stopPropagation then skips.
       item.addEventListener(
         "change",
         (event) => {

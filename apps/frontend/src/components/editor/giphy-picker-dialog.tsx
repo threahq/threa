@@ -14,11 +14,8 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-// Varied aspect ratios so the loading skeleton mimics a real GIF grid's
-// staggered masonry rather than a wall of identical boxes.
 const SKELETON_RATIOS = [1.4, 1, 0.8, 1.6, 1, 0.75, 1.3, 1, 0.9, 1.5, 1, 0.85]
 
-/** Centered icon + copy used by the empty and error states. */
 function GiphyEmptyState({ icon, title, hint }: { icon: ReactNode; title: string; hint: string }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
@@ -33,7 +30,6 @@ interface GiphyPickerDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   workspaceId: string
-  /** Called with the chosen GIF. The host downloads its bytes and attaches them. */
   onSelect: (gif: GiphyGif) => void
 }
 
@@ -49,17 +45,13 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState(false)
 
-  // Bumps on every fresh (reset) load so an out-of-order resolution from a
-  // superseded query can't overwrite the current results.
   const requestSeq = useRef(0)
 
-  // Debounce the raw input into the query that actually drives fetches.
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [query])
 
-  // Reset everything when the dialog closes so it reopens on a clean slate.
   useEffect(() => {
     if (!open) {
       setQuery("")
@@ -83,8 +75,6 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
     [workspaceId]
   )
 
-  // Load the first page whenever the dialog is open and the query changes
-  // (empty query => trending).
   useEffect(() => {
     if (!open) return
     const seq = ++requestSeq.current
@@ -217,11 +207,6 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
         drawerClassName="flex flex-col"
         aria-describedby={undefined}
         onOpenAutoFocus={(e) => {
-          // The picker opens from the slash palette, whose command handler
-          // focuses the editor (`.focus().deleteRange(...)`) just before we
-          // open. That focus grab races with the input's `autoFocus` and wins,
-          // leaving the search field unfocused. Take over: focus the input
-          // ourselves once the dialog has settled.
           e.preventDefault()
           requestAnimationFrame(() => {
             searchInputRef.current?.focus()

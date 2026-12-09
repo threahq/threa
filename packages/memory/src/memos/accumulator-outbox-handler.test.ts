@@ -8,8 +8,6 @@ import { MemoAccumulatorHandler } from "./accumulator-outbox-handler"
 import { PendingItemRepository } from "./pending-item-repository"
 import { MemoStreamStateRepository } from "./stream-state-repository"
 
-// Drive a single event past the protected dispatcher without the cursor/debounce
-// machinery (INV-48: scoped spyOn, no module mocking).
 class TestableMemoAccumulatorHandler extends MemoAccumulatorHandler {
   run(event: OutboxEvent): Promise<void> {
     return this["processEvent"](event)
@@ -75,8 +73,6 @@ describe("MemoAccumulatorHandler memory gate", () => {
   })
 
   it("inherits the root stream's memoryMode for a thread (INV-62)", async () => {
-    // The thread's own row says auto, but its root is off — the gate resolves
-    // through the root, so nothing is queued.
     const thread = makeStream({
       id: "stream_thread",
       type: StreamTypes.THREAD,

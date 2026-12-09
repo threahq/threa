@@ -22,7 +22,6 @@ describe("Socket Mode", () => {
       slackBaseUrl: fake.baseUrl,
       channelAllowlist: new ChannelAllowlist(new Set(["C0SYNTH01"])),
     })
-    // Received events stay `received` with their job queued, as in the webhook tests.
     await app.bridge.queue.stop()
     await waitUntil("the first connection", () => fake.connections().length === 1)
   })
@@ -32,7 +31,6 @@ describe("Socket Mode", () => {
     await fake?.stop()
   })
 
-  /** Each stored event's row and queued jobs, keyed by Slack `event_id`. */
   async function storedAndQueued() {
     const events = await app.db.pool.query<{ id: string; event_id: string }>(sql`
       SELECT id, event_id FROM slack_events WHERE tenant_id = ${SYNTHETIC_TENANT_ID}

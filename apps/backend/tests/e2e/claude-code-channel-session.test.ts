@@ -1,13 +1,3 @@
-/**
- * E2E coverage for `claude-code-channel` runtime sessions (the Claude Code
- * channel in `extensions/claude-code-remote/`).
- *
- * Verifies the session API for the new kind: create, idempotent reuse on a
- * repeat create (what every channel restart in the same directory does — it
- * must return the same scratchpad, not a fresh one or a 500), rejection of
- * link-free kinds, and the dispatch → claim → complete round-trip.
- */
-
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { BotTraits, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import {
@@ -123,10 +113,6 @@ describe("claude-code-channel runtime sessions", () => {
     })
   })
 
-  // Archive→unarchive symmetry: archiving ends the session link (recoverably);
-  // while archived, session-create refuses with SCRATCHPAD_ARCHIVED instead of
-  // minting a duplicate scratchpad; after unarchive the SAME link revives and
-  // dispatch works again — the reattach a self-healing live channel relies on.
   test("archive ends the link, unarchive revives the same scratchpad, and dispatch resumes", async () => {
     const client = new TestClient()
     await loginAs(client, `cc-arch-${testRunId}@test.com`, "CC Archive User")
@@ -164,8 +150,6 @@ describe("claude-code-channel runtime sessions", () => {
 
     await archiveStream(client, workspace.id, rootStreamId)
 
-    // The link-end rides the outbox, so poll until session-create stops seeing
-    // an active link and reports the archived state (never a duplicate create).
     let sawArchivedConflict = false
     for (let i = 0; i < 50 && !sawArchivedConflict; i++) {
       const whileArchived = await botApiPost<{ data?: SessionLinkData; code?: string }>(
@@ -179,7 +163,6 @@ describe("claude-code-channel runtime sessions", () => {
         expect(whileArchived.data.code).toBe("SCRATCHPAD_ARCHIVED")
         sawArchivedConflict = true
       } else {
-        // Outbox not processed yet: the still-active link is reused (same id).
         expect(whileArchived).toMatchObject({
           status: 200,
           data: { data: { linkId: first.data.data.linkId, activeStreamId: first.data.data.activeStreamId } },
@@ -191,8 +174,6 @@ describe("claude-code-channel runtime sessions", () => {
 
     await unarchiveStream(client, workspace.id, rootStreamId)
 
-    // After unarchive the link revives (via the outbox branch or this reattach
-    // call) — the SAME scratchpad, not a new one.
     let revived: SessionLinkData | null = null
     for (let i = 0; i < 50 && !revived; i++) {
       const res = await botApiPost<{ data: SessionLinkData }>(
@@ -211,7 +192,6 @@ describe("claude-code-channel runtime sessions", () => {
       activeStreamId: first.data.data.activeStreamId,
     })
 
-    // The revived link dispatches turns again.
     await sendMessage(client, workspace.id, rootStreamId, "Reply with exactly: back-from-archive")
     const claimed = await claimInvocation(client, workspace.id, apiKey, {
       runtimeKind: "claude-code-channel",
@@ -389,8 +369,6 @@ describe("claude-code-channel runtime sessions", () => {
     expect(session.status).toBe(200)
     const streamId = session.data.data.activeStreamId
 
-    // The user posts in the scratchpad; the bot is its active actor, so this
-    // dispatches an active-scratchpad invocation targeted to our session.
     await sendMessage(client, workspace.id, streamId, "Reply with exactly: forty-two")
 
     const claimBody = {
@@ -427,9 +405,6 @@ describe("claude-code-channel runtime sessions", () => {
     expect(completed.data.data.message?.content).toContain("forty-two")
   })
 
-  // The channel discovers inbound attachments by listing recent stream messages
-  // (the claim context omits attachment metadata) and downloads them with its
-  // bot key. This pins both reads the extension relies on.
   test("inbound: a user's attachment is listed for the channel and downloadable", async () => {
     const client = new TestClient()
     await loginAs(client, `cc-in-${testRunId}@test.com`, "CC Inbound User")

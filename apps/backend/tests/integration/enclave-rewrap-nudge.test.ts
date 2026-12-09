@@ -1,14 +1,3 @@
-/**
- * Integration coverage for the proactive re-wrap nudge's trigger query,
- * `EnclaveInvocationsRepository.findUnservablePending`, against a real Postgres.
- *
- * The mock-Querier unit test pins the SQL shape; this proves the behaviour the
- * shape can't: that a turn surfaces as unservable exactly when a live enclave
- * exists but no single live EIK holds wraps for BOTH the reply generation and
- * the trigger generation — the inverse of the claim predicate — paired with the
- * owner who can heal it.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes } from "@threahq/types"
@@ -47,11 +36,6 @@ describe("findUnservablePending", () => {
     await pool.end()
   })
 
-  /**
-   * Seed a pending enclave invocation on an E2E scratchpad with a controllable
-   * EIK fleet and wrap set. `currentGen` is the stream's reply generation; the
-   * trigger message seals under `triggerGen`.
-   */
   async function seed(
     params: {
       currentGen: number
@@ -162,8 +146,6 @@ describe("findUnservablePending", () => {
   })
 
   test("requires ONE EIK to cover both gens — coverage split across two EIKs is still unservable", async () => {
-    // eik_a opens the prompt (gen 1), eik_b seals the reply (gen 2), but neither
-    // can do both — exactly the claim predicate's both-sides rule.
     const { sId } = await seed({
       currentGen: 2,
       triggerGen: 1,
@@ -225,7 +207,6 @@ describe("findUnservablePending", () => {
         otherStreamSameWorkspace: false,
         otherWorkspace: false,
       })
-      // The unscoped sweep still sees both stuck roots.
       expect((await findFor(sId)).map((row) => row.id)).toEqual([invId])
       expect((await findFor(other.sId)).map((row) => row.id)).toEqual([other.invId])
     })

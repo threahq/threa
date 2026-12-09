@@ -7,7 +7,6 @@ export interface StreamSandboxRow {
   sandboxId: string
   runner: string
   internet: boolean
-  /** Streams the box's files may hold content from. */
   contentStreamIds: string[]
 }
 
@@ -42,7 +41,6 @@ export const StreamSandboxRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Null when another caller bound a sandbox to the stream first. */
   async insertIfAbsent(db: Querier, binding: SandboxBinding): Promise<StreamSandboxRow | null> {
     const result = await db.query<Record<string, unknown>>(sql`
       INSERT INTO stream_sandboxes (workspace_id, stream_id, sandbox_id, runner, internet)
@@ -53,7 +51,6 @@ export const StreamSandboxRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Null when the stream's sandbox is no longer `expectedSandboxId`. */
   async replace(
     db: Querier,
     binding: SandboxBinding & { expectedSandboxId: string }
@@ -70,7 +67,6 @@ export const StreamSandboxRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** False when the stream's sandbox is no longer `sandboxId`. */
   async addContent(
     db: Querier,
     params: { workspaceId: string; streamId: string; sandboxId: string; streamIds: string[] }
@@ -94,7 +90,6 @@ interface SandboxLease {
 }
 
 export const StreamSandboxLeaseRepository = {
-  /** True when `leaseId` now holds the stream's sandbox: nobody held it, or the holder's lease expired. */
   async take(db: Querier, lease: SandboxLease & { ttlSec: number }): Promise<boolean> {
     const result = await db.query(sql`
       INSERT INTO stream_sandbox_leases (workspace_id, stream_id, lease_id, expires_at)
@@ -107,7 +102,6 @@ export const StreamSandboxLeaseRepository = {
     return result.rows.length > 0
   },
 
-  /** False when the lease expired and someone else took it. */
   async renew(db: Querier, lease: SandboxLease & { ttlSec: number }): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE stream_sandbox_leases

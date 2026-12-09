@@ -1,11 +1,6 @@
 import { Resend } from "resend"
 import { logger } from "@threahq/backend-common"
 
-/**
- * Sends the one-time waitlist confirmation (single opt-in). Kept behind an
- * interface so production uses Resend while dev and tests use a stub that
- * logs instead of calling out, mirroring the auth-service pattern.
- */
 export interface WaitlistEmailSender {
   sendConfirmation(email: string): Promise<void>
 }
@@ -20,10 +15,6 @@ Kristoffer
 Threa · workplace chat that remembers
 threa.io`
 
-// Email-client-safe HTML: table layout, all styles inline, hex colors, and a
-// system font stack (Space Grotesk leads but won't load in most clients, so it
-// falls back cleanly). On-brand with the marketing site: warm paper canvas, a
-// hairline card, and a single mono gold eyebrow as the one accent.
 const SANS = "'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 const MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
 
@@ -81,15 +72,12 @@ export class ResendWaitlistEmailSender implements WaitlistEmailSender {
       text: TEXT,
       html: HTML,
     })
-    // Resend returns errors in-band rather than throwing; surface them so the
-    // caller can log (the signup itself is not failed by a send error).
     if (error) {
       throw new Error(`Resend send failed: ${error.name}: ${error.message}`)
     }
   }
 }
 
-/** No-op sender for dev and tests; records intent without sending. */
 export class StubWaitlistEmailSender implements WaitlistEmailSender {
   async sendConfirmation(email: string): Promise<void> {
     logger.debug({ to: email }, "Waitlist confirmation email (stub, not sent)")

@@ -18,8 +18,6 @@ interface DeleteMessageDialogProps {
 }
 
 export function DeleteMessageDialog({ open, onOpenChange, onConfirm, isDeleting }: DeleteMessageDialogProps) {
-  // Message deletion is a power-user flow (triggered by clearing an edit), so we
-  // focus Delete instead of the Radix default Cancel to let Enter confirm immediately.
   const deleteButtonRef = useRef<HTMLButtonElement>(null)
 
   return (

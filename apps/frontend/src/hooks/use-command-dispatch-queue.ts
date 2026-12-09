@@ -10,16 +10,6 @@ import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { AuthorTypes, CommandKinds, type StreamEvent } from "@threahq/types"
 import { nextOptimisticSequence } from "@/lib/optimistic-sequence"
 
-/**
- * Removes a cancellable optimistic command and its queued dispatch.
- *
- * @param workspaceId - Workspace that owns the command.
- * @param streamId - Stream that owns the optimistic event.
- * @param commandId - Optimistic command event identifier.
- * @returns Whether the command was still cancellable and was removed.
- * @example
- * await cancelCommandDispatch("ws_123", "stream_123", "temp_cmd_123")
- */
 export async function cancelCommandDispatch(
   workspaceId: string,
   streamId: string,
@@ -44,17 +34,6 @@ export async function cancelCommandDispatch(
   })
 }
 
-/**
- * Observes whether a local command can be cancelled and exposes its cancellation action.
- *
- * @param workspaceId - Workspace that owns the command.
- * @param streamId - Stream that owns the command.
- * @param commandId - Optimistic command event identifier.
- * @param localStatus - Current local optimistic status.
- * @returns Reactive cancellation eligibility and callback.
- * @example
- * const { canCancel, cancel } = useCommandDispatchCancellation(workspaceId, streamId, commandId, status)
- */
 export function useCommandDispatchCancellation(
   workspaceId: string,
   streamId: string,
@@ -76,8 +55,6 @@ export function useCommandDispatchCancellation(
   const canCancel =
     localStatus === "failed" || (localStatus === "pending" && operation != null && operation.startedAt == null)
   const { revokeOptimisticEvent } = usePendingMessages()
-  // The timeline only lets go of a published row once the cache carries it;
-  // a cancelled row is deleted before that can happen, so it is taken back here.
   const cancel = useCallback(async () => {
     const cancelled = await cancelCommandDispatch(workspaceId, streamId, commandId)
     if (cancelled) revokeOptimisticEvent(commandId)
@@ -94,19 +71,6 @@ function parseCommandArgs(commandMarkdown: string): string {
   return withoutSlash.slice(firstSpace).trim()
 }
 
-/**
- * Creates optimistic command events and queues their durable dispatch operations.
- *
- * @param workspaceId - Workspace receiving the command.
- * @param streamId - Stream receiving the command.
- * @param options.publishToTimeline - Put the row on the stream's timeline in the
- *   sending tick. Only for a composer whose stream timeline is on screen: the
- *   timeline is what takes a published row back, so a composer without one (the
- *   board page) would leave it on the next open of that stream.
- * @returns A callback that queues a slash command and resolves its optimistic event id.
- * @example
- * const { queueCommand } = useCommandDispatchQueue(workspaceId, streamId, { publishToTimeline: true })
- */
 export function useCommandDispatchQueue(
   workspaceId: string,
   streamId: string,
@@ -146,8 +110,6 @@ export function useCommandDispatchQueue(
         createdAt: now,
       }
 
-      // Same contract as a message send: the row is on the timeline in this
-      // tick, the durable copy below replaces it once the live query re-reads.
       const publishedSequence = Date.now().toString()
       if (publishToTimeline) {
         publishOptimisticEvent({

@@ -1,12 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { createChannel, generateTestId, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * A file opened from a message that is still sending stays open, in place,
- * when the send lands: the row swaps its pending rendering for the sent one
- * underneath an open gallery.
- */
-
 test.describe.configure({ timeout: 90_000 })
 
 const LINE_COUNT = 3_000

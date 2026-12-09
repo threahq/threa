@@ -59,7 +59,6 @@ export function namedStreams(row: { stream: StreamRef | null; rootStream: Stream
   }
 }
 
-/** The hit in the shape `renderSearchResult` reads. */
 function asSearchRow(hit: MessageHit): Record<string, unknown> {
   return {
     ...hit,

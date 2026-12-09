@@ -1,11 +1,3 @@
-/**
- * Render an eval `--json` report into a GitHub-comment markdown overview, in
- * the same at-a-glance style the code-review skill uses: a marker line, a
- * verdict header, a summary table, per-permutation `<details>`, and a footer.
- *
- * Pure formatting — no I/O except the CLI wrapper at the bottom.
- */
-
 export interface EvalCaseResult {
   caseId: string
   caseName: string
@@ -34,9 +26,7 @@ export interface FormatMeta {
   command: string
   sha: string
   runUrl: string
-  /** Eval CLI exit code: 0 = every case cleared its threshold, non-zero otherwise. */
   exitCode: number
-  /** True when the results JSON was produced (distinguishes threshold-fail from a crash). */
   hasResults: boolean
 }
 
@@ -53,7 +43,6 @@ function fmtDuration(ms: number): string {
 }
 
 function cell(text: string): string {
-  // Keep table cells single-line and pipe-safe.
   return text.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim()
 }
 
@@ -85,7 +74,6 @@ function permutationRow(suiteName: string, p: EvalPermutation): string {
 
 function permutationDetails(suiteName: string, p: EvalPermutation): string {
   const emoji = { green: "🟢", flaky: "🟡", red: "🔴" } as const
-  // Order: red first, then flaky, then green — problems surface at the top.
   const rank = { red: 0, flaky: 1, green: 2 } as const
   const rows = [...p.cases]
     .sort((a, b) => rank[caseStatus(a)] - rank[caseStatus(b)])
@@ -166,8 +154,6 @@ if (import.meta.main) {
     command: process.env.EVAL_COMMAND ?? "/eval",
     sha: process.env.EVAL_SHA ?? "",
     runUrl: process.env.EVAL_RUN_URL ?? "",
-    // `||` (not `??`) so an empty string from a step that died early defaults
-    // to failure rather than parsing as 0 and showing a false green.
     exitCode: Number(process.env.EVAL_EXIT_CODE || "1"),
     hasResults: false,
   }

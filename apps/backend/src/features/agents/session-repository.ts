@@ -9,7 +9,6 @@ import { AgentSessionStatuses, AgentStepTypes, BotInvocationStatuses, StreamType
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
-// Internal row types (snake_case)
 interface SessionRow {
   id: string
   workspace_id: string
@@ -64,7 +63,6 @@ interface SessionProgressSnapshotRow {
   message_count: number
 }
 
-// Domain types (camelCase)
 export interface AgentSession {
   id: string
   workspaceId: string
@@ -77,56 +75,18 @@ export interface AgentSession {
   currentStep: number
   currentStepType: AgentStepType | null
   serverId: string | null
-  /**
-   * Phase 2.4b (E2EE-21): sha256 of the dispatch-minted secret delivered only
-   * inside the session assignment to the pinned runner; callbacks must echo
-   * the cleartext, verified against this digest. Only the hash is at rest, so
-   * a DB read can never impersonate the runner. NULL for non-enclave sessions
-   * and sessions dispatched before the binding shipped.
-   */
   callbackTokenHash: string | null
-  /** SSK generation the assignment told the enclave to seal under; callbacks sealing another generation are rejected. */
   replyKeyGeneration: number | null
   heartbeatAt: Date | null
-  /**
-   * A user's Stop for an enclave-owned session (§2.7): the enclave has no
-   * inbound routes, so the request is recorded here and delivered on the
-   * session-heartbeat response, where the enclave trips its turn's
-   * AbortController. NULL = no abort requested. In-process sessions never set
-   * this — their abort goes through the in-memory SessionAbortRegistry.
-   */
   abortRequestedAt: Date | null
   responseMessageId: string | null
   error: string | null
   lastSeenSequence: bigint | null
   sentMessageIds: string[]
   contextMessageIds: string[]
-  /**
-   * Post-completion condensation of what the persona did and concluded this
-   * session (~2-3 sentences), written by the episode-summary job (roadmap 3.1).
-   * NULL until that job runs, and for sessions that produced no output. Read
-   * back into later turns as the "Previous sessions" prompt section.
-   */
   episodeSummary: string | null
-  /**
-   * True when this session was a supersede rerun whose drafts repeatedly failed
-   * the response validator, so it kept the previous reply instead of revising.
-   * The next rerun superseding this session escalates to the persona's
-   * `escalationModel` (roadmap 2.3).
-   */
   responseValidationFailed: boolean
-  /**
-   * The model the latest failed attempt ran when it failed on a model provider
-   * error; NULL when that failure was something else. The next attempt runs the
-   * fallback model instead (`resolveTurnModel`).
-   */
   providerFailedModel: string | null
-  /**
-   * When the reflective session-capture job ran for this session (roadmap 6.3),
-   * or NULL if it hasn't. CAS-set once so a re-delivered job is a no-op — see
-   * `setReflectiveCaptured`. Set even when the session left behind no memo, so a
-   * not-worthy session isn't re-classified on every redelivery.
-   */
   reflectiveCapturedAt: Date | null
   createdAt: Date
   completedAt: Date | null
@@ -138,15 +98,12 @@ export interface AgentSessionStep {
   stepNumber: number
   stepType: AgentStepType
   content: unknown
-  /** E2E (enclave) steps: SSK-sealed content + envelope; `content` is null for these (INV-E7). */
   contentCiphertext: string | null
   contentEnvelope: unknown | null
   sources: TraceSource[] | null
   messageId: string | null
   tokensUsed: number | null
-  /** Guardian state for a guarded (tier 2+) tool call; absent on every other step. */
   verification?: { status: ToolVerificationStatus; reason?: string }
-  /** What the call wrote (`MUTATING_TOOLS`); absent on read-only steps and on sealed streams. */
   effects?: AgentToolEffect[]
   startedAt: Date
   completedAt: Date | null
@@ -164,23 +121,19 @@ export interface AgentSessionProgressSnapshot {
   messageCount: number
 }
 
-/** One `turn_digest` step joined with its session's timing (C-1 injection input). */
 export interface RecentDigestStep {
   step: AgentSessionStep
   sessionCreatedAt: Date
   sessionCompletedAt: Date | null
 }
 
-/** One completed session's episode summary with its timing (roadmap 3.1 injection input). */
 export interface RecentEpisodeSummary {
   summary: string
   sessionCreatedAt: Date
   sessionCompletedAt: Date | null
-  /** Raw `content` of the session's `turn_digest` steps, the research the summary condenses. */
   turnDigests: unknown[]
 }
 
-// Insert params
 export interface InsertSessionParams {
   id: string
   workspaceId: string
@@ -193,7 +146,6 @@ export interface InsertSessionParams {
   serverId?: string
 }
 
-// Upsert params
 export interface UpsertStepParams {
   id: string
   sessionId: string
@@ -207,13 +159,11 @@ export interface UpsertStepParams {
   completedAt?: Date
 }
 
-// Append params (step_number is computed atomically — never passed by caller)
 export interface AppendStepParams {
   id: string
   sessionId: string
   stepType: AgentStepType
   content?: unknown
-  /** E2E (enclave) steps: SSK-sealed content + envelope persisted in lieu of plaintext `content`. */
   contentCiphertext?: string
   contentEnvelope?: unknown
   sources?: TraceSource[]
@@ -221,16 +171,9 @@ export interface AppendStepParams {
   tokensUsed?: number
   startedAt: Date
   completedAt?: Date
-  /**
-   * Client-supplied idempotency key. When set, a re-send under the same key
-   * dedups to the row the first append created instead of inserting a duplicate
-   * step (partial-unique `agent_session_steps_client_step_id_key`). Callers that
-   * omit it keep the prior behavior unchanged.
-   */
   clientStepId?: string
 }
 
-// Mappers
 function mapRowToSession(row: SessionRow): AgentSession {
   return {
     id: row.id,
@@ -301,8 +244,6 @@ const STEP_SELECT_FIELDS = `
   started_at, completed_at
 `
 
-// A runtime that dies between a step's start and finish leaves the row open;
-// ending the session closes it so the trace never spins on a finished session.
 const CLOSE_OPEN_STEPS_CTE = `
   -- threa:cross-workspace cte:updated -- spliced into statements whose updated CTE pins workspace_id
   closed_steps AS (
@@ -316,8 +257,6 @@ const CLOSE_OPEN_STEPS_CTE = `
 )`
 
 export const AgentSessionRepository = {
-  // ----- Sessions -----
-
   async insert(db: Querier, params: InsertSessionParams): Promise<AgentSession> {
     const status = params.status ?? AgentSessionStatuses.PENDING
     const result = await db.query<SessionRow>(
@@ -344,21 +283,8 @@ export const AgentSessionRepository = {
     return mapRowToSession(result.rows[0])
   },
 
-  /**
-   * Atomically insert a RUNNING session, failing if the same persona or bot already
-   * runs one on the stream or if this invocation already created its session on an
-   * earlier claim attempt.
-   * Uses ON CONFLICT DO NOTHING to cover both the partial running-session index
-   * and the primary key without surfacing a duplicate-key error.
-   *
-   * @returns The created session, or null if a conflicting session already exists
-   */
   async insertRunningOrSkip(
     db: Querier,
-    // The callback-binding fields live only on this insert path: they exist
-    // solely for enclave-dispatched sessions, which are always created here.
-    // Keeping them off the shared InsertSessionParams means `insert()` callers
-    // can't pass values that would be silently dropped.
     params: Omit<InsertSessionParams, "status" | "triggerMessageId"> & {
       triggerMessageId: string | null
       initialSequence: bigint
@@ -418,7 +344,6 @@ export const AgentSessionRepository = {
     return result.rows[0] ? mapRowToSession(result.rows[0]) : null
   },
 
-  /** Pin after the invocation lock so completion, supersede, and delete share one lock order (INV-20). */
   async findByIdForUpdate(db: Querier, workspaceId: string, id: string): Promise<AgentSession | null> {
     const result = await db.query<SessionRow>(
       sql`
@@ -511,7 +436,6 @@ export const AgentSessionRepository = {
       responseMessageId?: string
       sentMessageIds?: string[]
       error?: string
-      /** Set (including to NULL) only when present; absent leaves the column as is. */
       providerFailedModel?: string | null
       onlyIfStatus?: AgentSessionStatus
       onlyIfStatusIn?: AgentSessionStatus[]
@@ -579,13 +503,6 @@ export const AgentSessionRepository = {
     return result.rows[0] ? mapRowToSession(result.rows[0]) : null
   },
 
-  /**
-   * Record a user's Stop for an enclave-owned session. The flag is consumed by
-   * the session-heartbeat callback (the enclave's only inbound channel is its
-   * own polling). Returns whether a RUNNING session took the flag — a terminal
-   * session has nothing left to abort. Idempotent: a second request keeps the
-   * original timestamp.
-   */
   async requestAbort(db: Querier, workspaceId: string, id: string): Promise<boolean> {
     const result = await db.query(
       sql`
@@ -625,10 +542,6 @@ export const AgentSessionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Update the current step type for a session.
-   * Used for cross-stream activity display ("Ariadne is thinking...").
-   */
   async updateCurrentStepType(
     db: Querier,
     workspaceId: string,
@@ -644,11 +557,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * Running sessions with a stale heartbeat, minus those whose bot invocation
-   * (same id) still holds a live claim lease: a runtime that keeps renewing is
-   * alive even when its renew cadence is slower than the heartbeat threshold.
-   */
   async findOrphaned(db: Querier, staleThresholdSeconds: number = 60): Promise<AgentSession[]> {
     const result = await db.query<SessionRow>(
       sql`
@@ -669,19 +577,6 @@ export const AgentSessionRepository = {
     return result.rows.map(mapRowToSession)
   },
 
-  /**
-   * Find the running session a persona or bot holds on a stream.
-   *
-   * NOTE: Session *creation* never uses this — that goes through
-   * `insertRunningOrSkip()`, which atomically prevents duplicates via the partial
-   * unique index on workspace, stream and persona where status is running. This read is for
-   * opportunistic trace stamping: the public-API bot `sendMessage` path calls it
-   * to deep-link a bot message to its live session.
-   *
-   * FOR UPDATE SKIP LOCKED means a momentarily-locked session row is treated as
-   * absent (returns null), so a caller racing an in-flight invocation simply skips
-   * the stamp rather than blocking — best-effort by design.
-   */
   async findRunningByStream(
     db: Querier,
     workspaceId: string,
@@ -703,7 +598,6 @@ export const AgentSessionRepository = {
     return result.rows[0] ? mapRowToSession(result.rows[0]) : null
   },
 
-  /** RUNNING sessions across many streams; at most one per persona or bot on each stream (partial unique index). */
   async findRunningByStreams(db: Querier, workspaceId: string, streamIds: readonly string[]): Promise<AgentSession[]> {
     if (streamIds.length === 0) return []
     const result = await db.query<SessionRow>(
@@ -718,7 +612,6 @@ export const AgentSessionRepository = {
     return result.rows.map(mapRowToSession)
   },
 
-  /** Step and message counts per session, counted the way the live trace emitter counts them. */
   async countStepsBySessions(
     db: Querier,
     workspaceId: string,
@@ -747,18 +640,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * All RUNNING sessions in a workspace, each resolved to its sidebar root
-   * (`COALESCE(streams.root_stream_id, streams.id)`) — the row that lights up in
-   * the sidebar — and to its thread anchor (`streams.parent_anchor_id`), the
-   * timeline row a thread session hangs off. Anchors are reported for threads
-   * only: an aside carries `parent_anchor_id` too, and its companion is not the
-   * anchor row's reply — same rule as `parentActivityTarget`, which is what the
-   * socket path applies. Set-based single query (INV-56). Seeds the bootstrap
-   * `activeAgentSessions`; the caller access-filters by the viewer's accessible
-   * root set (INV-62). `personaId` is a persona or bot id — the caller resolves
-   * the display name.
-   */
   async listRunningByWorkspace(
     db: Querier,
     workspaceId: string
@@ -812,13 +693,6 @@ export const AgentSessionRepository = {
     }))
   },
 
-  /**
-   * Find the most recent COMPLETED session for a stream. Unlike
-   * `findLatestByStream` this skips the in-flight RUNNING session a turn
-   * inserts before it builds its context, so the context window policy reads
-   * the PRIOR episode's `lastSeenSequence` (DM episode recency) rather than the
-   * current session's.
-   */
   async findLatestCompletedByStream(db: Querier, workspaceId: string, streamId: string): Promise<AgentSession | null> {
     const result = await db.query<SessionRow>(
       sql`
@@ -834,10 +708,6 @@ export const AgentSessionRepository = {
     return result.rows[0] ? mapRowToSession(result.rows[0]) : null
   },
 
-  /**
-   * Find the most recent session for a stream (regardless of status).
-   * Used to check lastSeenSequence when deciding whether to dispatch a new job.
-   */
   async findLatestByStream(
     db: Querier,
     workspaceId: string,
@@ -868,12 +738,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * Persist a session's episode summary (roadmap 3.1). CAS on `IS NULL` so a
-   * re-delivered summary job (or two racing summarizers) can't clobber an
-   * already-written summary — the first write wins, later ones no-op (INV-20).
-   * Returns whether this call wrote the summary.
-   */
   async setEpisodeSummary(db: Querier, workspaceId: string, id: string, summary: string): Promise<boolean> {
     const result = await db.query(
       sql`
@@ -885,12 +749,6 @@ export const AgentSessionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Claim the reflective session-capture for this session (roadmap 6.3). CAS on
-   * `IS NULL` so a re-delivered job (or two racing captures) runs the classifier
-   * once — the first claim wins, later ones no-op (INV-20). Returns whether this
-   * call won the claim; the caller only does capture work when it did.
-   */
   async setReflectiveCaptured(db: Querier, workspaceId: string, id: string, at: Date): Promise<boolean> {
     const result = await db.query(
       sql`
@@ -902,15 +760,6 @@ export const AgentSessionRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Release a reflective-capture claim (roadmap 6.3). The reflective job claims
-   * the CAS *before* the classifier/memorizer/embed/save run so a concurrent or
-   * re-delivered delivery can't double-capture; if that fallible AI+DB work then
-   * throws, the claim holder calls this to reset the marker to NULL so a retry can
-   * pick the session back up (the memo writes are transactional — a failure
-   * committed nothing). Only the delivery that won the claim calls this, so the
-   * reset can't stomp a peer's in-flight claim.
-   */
   async clearReflectiveCaptured(db: Querier, workspaceId: string, id: string): Promise<void> {
     await db.query(
       sql`
@@ -921,13 +770,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * Mark a running supersede-rerun session as having failed response
-   * validation (kept the previous reply because revised drafts repeatedly
-   * failed the validator). Read by the next rerun's model resolution
-   * (roadmap 2.3). Single idempotent UPDATE from the worker that owns the
-   * running session (INV-20).
-   */
   async markResponseValidationFailed(db: Querier, workspaceId: string, id: string): Promise<void> {
     await db.query(
       sql`
@@ -938,10 +780,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * Update the last seen sequence for a session.
-   * Called during agent loop when new messages are processed.
-   */
   async updateLastSeenSequence(db: Querier, workspaceId: string, id: string, sequence: bigint): Promise<void> {
     await db.query(
       sql`
@@ -952,10 +790,6 @@ export const AgentSessionRepository = {
     )
   },
 
-  /**
-   * Complete a session atomically - updates last seen sequence and status in one query.
-   * This prevents partial updates if the process crashes between separate calls.
-   */
   async completeSession(
     db: Querier,
     workspaceId: string,
@@ -964,15 +798,6 @@ export const AgentSessionRepository = {
       lastSeenSequence: bigint
       responseMessageId?: string | null
       sentMessageIds?: string[]
-      /**
-       * Also complete a FAILED session, not just a RUNNING one. A bot
-       * invocation whose claim is still valid can only have reached FAILED via
-       * orphan-session-cleanup's stale-heartbeat scan — a genuine `/fail` flips
-       * the claim, which blocks completion upstream. When such a turn finishes
-       * successfully its trace must end COMPLETED, not stay stuck red, so the
-       * completion recovers that orphan false-positive. The status-guarded
-       * UPDATE keeps this race-safe against a concurrent cleanup (INV-20).
-       */
       recoverFromFailed?: boolean
     }
   ): Promise<AgentSession | null> {
@@ -1002,16 +827,6 @@ export const AgentSessionRepository = {
     return result.rows[0] ? mapRowToSession(result.rows[0]) : null
   },
 
-  // ----- Steps -----
-
-  /**
-   * Append a new step at the next available step_number for the session.
-   *
-   * This method is safe for independent external-runtime HTTP requests: each
-   * attempt computes the next number in the INSERT statement, and concurrent
-   * unique-key collisions retry until one insert wins instead of clobbering an
-   * existing step (INV-20).
-   */
   async appendStep(db: Querier, workspaceId: string, params: AppendStepParams): Promise<AgentSessionStep> {
     const session = await db.query(
       sql`SELECT 1 FROM agent_sessions WHERE workspace_id = ${workspaceId} AND id = ${params.sessionId}`
@@ -1051,10 +866,6 @@ export const AgentSessionRepository = {
           `
       )
       if (result.rows[0]) return mapRowToStep(result.rows[0])
-      // No row: either a re-send under the same idempotency key hit the
-      // partial-unique client_step_id index, or a concurrent insert took this
-      // step_number. The conflict is absorbed rather than raised so a caller's
-      // enclosing transaction stays usable for the lookup and the retry.
       if (params.clientStepId) {
         const existing = await db.query<StepRow>(
           sql`
@@ -1066,7 +877,6 @@ export const AgentSessionRepository = {
         )
         if (existing.rows[0]) return mapRowToStep(existing.rows[0])
       }
-      // A caller-supplied id that already exists would conflict on every retry.
       const sameId = await db.query(
         sql`
           -- threa:cross-workspace agent_session_steps -- the primary key is global: another workspace's row under this id conflicts the insert on every retry, so the probe must see it to end the loop
@@ -1128,11 +938,6 @@ export const AgentSessionRepository = {
     return mapRowToStep(result.rows[0])
   },
 
-  /**
-   * Finalize the open row a `started` frame inserted under `clientStepId`. The
-   * `completed_at IS NULL` predicate is the compare-and-set (INV-20): a replayed
-   * finish, or a finish racing another, matches nothing and returns null.
-   */
   async finalizeStepByClientStepId(
     db: Querier,
     workspaceId: string,
@@ -1171,37 +976,14 @@ export const AgentSessionRepository = {
     stepId: string,
     params: {
       content?: unknown
-      /** E2E (enclave) finalize: SSK-sealed content + envelope set in place on the in-flight row. */
       contentCiphertext?: string
       contentEnvelope?: unknown
       sources?: TraceSource[]
       messageId?: string
-      /**
-       * Guardian verdict for a guarded tool call. Written as its own patch
-       * between the step opening and its result, so the trace can show the
-       * review resolving before the action does.
-       */
       verification?: { status: ToolVerificationStatus; reason?: string }
-      /**
-       * What the call wrote, patched in when the tool returns. Omitted for
-       * sealed streams — see `AgentSessionStep.effects`.
-       */
       effects?: AgentToolEffect[]
       completedAt?: Date
-      /**
-       * Scope the update to one session so a caller-controlled `stepId` can only
-       * touch a step of the session it owns. The public bot sealed-step callback
-       * passes the authorized session id (the step id is fully caller-supplied
-       * there); omitted on the trusted internal enclave path, where it no-ops.
-       */
       sessionId?: string
-      /**
-       * Guard against overwriting a finalized step. A mid-run substep snapshot can
-       * race a finalize (`/steps`): network reordering or a retry can land the
-       * snapshot after completion, clobbering the final content with a partial one.
-       * When set, the row updates only while still running — a no-op (null) once
-       * finalized, so the final content always wins.
-       */
       requireRunning?: boolean
     }
   ): Promise<AgentSessionStep | null> {
@@ -1247,14 +1029,6 @@ export const AgentSessionRepository = {
     return result.rows.map(mapRowToStep)
   },
 
-  /**
-   * The `turn_digest` steps of a stream's most recent COMPLETED sessions for a
-   * persona, newest session first (C-1 injection input — callers reverse to
-   * oldest-first for the prompt). Completed-only is load-bearing: it excludes
-   * the in-flight session building its own context, and a session superseded
-   * after completing drops out the moment its status flips, taking its now
-   * obsolete digest with it.
-   */
   async findRecentDigestStepsByStream(
     db: Querier,
     workspaceId: string,
@@ -1286,15 +1060,6 @@ export const AgentSessionRepository = {
     }))
   },
 
-  /**
-   * The episode summaries of a stream's most recent COMPLETED sessions for a
-   * persona, newest session first (roadmap 3.1 "Previous sessions" injection —
-   * callers reverse to oldest-first for the prompt). Only rows whose summary job
-   * has landed are returned (`episode_summary IS NOT NULL`), so the in-flight
-   * session building its own context (no summary yet) is excluded by
-   * construction. Scoped to (stream, persona) like the turn-digest read — a
-   * persona loads only its own episodes, never another persona's.
-   */
   async findRecentEpisodeSummariesByStream(
     db: Querier,
     workspaceId: string,

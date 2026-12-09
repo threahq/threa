@@ -15,7 +15,6 @@ export type { CreateScratchpadParams, CreateChannelParams, CreateThreadParams, M
 export { normalizeStreamDescription } from "./description"
 export type { NormalizedStreamDescription } from "./description"
 
-// Canonical "can this user read this stream?" check (INV-8)
 export {
   checkStreamAccess,
   findReadersWithoutAccess,

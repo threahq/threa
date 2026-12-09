@@ -18,7 +18,6 @@ function fakeSubscription(
   }
 }
 
-/** Stubs the browser push surface: granted permission, ready SW, given existing subscription. */
 function installBrowserPush(existingSubscription: ReturnType<typeof fakeSubscription> | null) {
   const pushManager = {
     getSubscription: vi.fn().mockResolvedValue(existingSubscription),
@@ -53,22 +52,17 @@ afterEach(() => {
 describe("usePushNotifications", () => {
   it("reflects an existing browser subscription before the backend handshake completes", async () => {
     installBrowserPush(fakeSubscription())
-    // Hold the VAPID config fetch open — the regression was isSubscribed
-    // staying false (unchecked checklist task) for the seconds this
-    // round-trip takes on app start.
     vi.spyOn(api, "get").mockReturnValue(new Promise(() => {}))
     const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
 
     const { result } = renderHook(() => usePushNotifications("ws_1"))
 
     await waitFor(() => expect(result.current.isSubscribed).toBe(true))
-    // The handshake is still in flight — the early flip didn't come from it.
     expect(result.current.status).toBe("subscribing")
     expect(post).not.toHaveBeenCalled()
   })
 
   describe("when a background refresh fails", () => {
-    // base64url of the fake subscription's applicationServerKey, so the browser subscription is reused.
     const MATCHING_VAPID = { vapidPublicKey: "AQID", enabled: true }
 
     async function subscribedThenRefreshFailing(refreshedBinding: ReturnType<typeof fakeSubscription>) {

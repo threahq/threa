@@ -101,7 +101,6 @@ import {
   type CloseTracksResult,
 } from "./cloudflare"
 
-/** CF proxy operations, the label space for the connect-failure metric. */
 type CfOperation = "session_create" | "publish_tracks" | "pull_tracks" | "renegotiate" | "close_tracks"
 
 function expectedTransferPublications(
@@ -137,7 +136,6 @@ function canUseP2p(endpoint: CallEndpoint): boolean {
   return endpoint.transportCapability === "p2p-v1" && canCoordinateTransfer(endpoint)
 }
 
-/** Collision-safe key for a pull authorization set; JSON so no separator can be forged. */
 function pullRefKey(sessionId: string, trackName: string): string {
   return JSON.stringify([sessionId, trackName])
 }
@@ -147,14 +145,7 @@ export interface StartCallResult {
   created: boolean
   participant: CallParticipant
   endpoint: CallEndpoint
-  /**
-   * The `call_started` event id — the anchor for the call's chat thread (a thread
-   * on this event, created lazily on first chat open). Handed to the client so the
-   * dock can open the thread panel without loading the host-stream timeline. Null
-   * only if the started card row is somehow missing (never for a fresh create).
-   */
   chatAnchorId: string | null
-  /** See {@link JoinCallResult.supersededEndpointId}. */
   supersededEndpointId: string | null
 }
 
@@ -167,16 +158,9 @@ export interface JoinCallResult {
   call: Call
   participant: CallParticipant
   endpoint: CallEndpoint
-  /**
-   * The endpoint a `takeover` displaced, or null. Its device is still holding a
-   * call the server has closed under it, so the caller notifies that endpoint's
-   * room after the commit. Never set by a rebind — a rebind keeps the SAME
-   * endpoint id, which is the room the arriving device itself sits in.
-   */
   supersededEndpointId: string | null
 }
 
-/** A versioned roster snapshot: the per-participant rows plus the version they were read at. */
 export interface CallRosterSnapshot {
   rosterVersion: number
   roster: CallRosterEntry[]
@@ -186,24 +170,6 @@ export interface CallRosterSnapshot {
   policy?: CallTransportPolicyStatus | null
 }
 
-/**
- * Lifecycle owner for calls — the transport-independent state machines (0.1) plus
- * the Cloudflare media-plane proxy (0.2): CF session/track operations run
- * CF-first, then the DB write (INV-41), so no committed row ever claims a
- * `cf_session_id` that was never created. No outbox/timeline emission yet (1.3/1.4).
- * A call is a set of rows in call-scoped tracking tables (INV-57) attached to an
- * existing stream.
- *
- * The service owns every transaction (INV-6) and every transition is CAS +
- * row-lock (INV-20): product glare resolves via `INSERT ... ON CONFLICT DO
- * NOTHING` plus a same-tx re-read; join/leave lock the call row (`FOR UPDATE`)
- * so revive-vs-reap can't write-skew; endpoint leases are fenced on an integer
- * epoch (INV-66).
- *
- * Every state-changing method accepts an optional `tx` so a later PR can splice
- * outbox emission into the same transaction without changing signatures;
- * `withTransaction` treats a passed `PoolClient` as a savepoint.
- */
 export class CallService {
   private readonly pool: Pool
   private readonly cloudflare: RealtimeMediaApi | null
@@ -968,10 +934,6 @@ export class CallService {
     }
   }
 
-  /**
-   * Every obligation change moves the transfer version so clients can drop snapshots at or below the one they hold.
-   * Replayed acks must not touch: a newer response re-runs the step, which acks again. Settled transfers never move.
-   */
   private async touchAcknowledgedTransfer(
     client: PoolClient,
     transfer: CallTransportTransferRow
@@ -1211,7 +1173,6 @@ export class CallService {
     })
   }
 
-  /** Fail loudly (503) when the CF media plane is not configured (INV-11). */
   private requireCloudflare(): RealtimeMediaApi {
     if (!this.cloudflare) {
       throw new HttpError("Calls media is not configured", { status: 503, code: "CALLS_UNAVAILABLE" })
@@ -1219,15 +1180,6 @@ export class CallService {
     return this.cloudflare
   }
 
-  /**
-   * Start (or join) the one call on a stream. Product glare resolves in one
-   * transaction: insert against the active-per-stream partial index, and on
-   * conflict re-read the winner — the response is always "the call you are now
-   * in" (`created` distinguishes the two). The creator joins via the *same*
-   * locked join path as {@link joinCall} (row lock, grace-revive, capacity,
-   * membership, leased endpoint) so a started call is never wedged as a `joined`
-   * participant with no lease the sweeper can reap. A DM start rings the peer.
-   */
   async startCall(
     params: {
       workspaceId: string
@@ -1240,7 +1192,6 @@ export class CallService {
       transferCapability?: CallTransferCapability
       callsP2pEnabled?: boolean
       turnConfigured?: boolean
-      /** Displace this user's other device rather than 409 — see {@link admitEndpoint}. */
       takeover?: boolean
     },
     tx?: PoolClient
@@ -1285,11 +1236,6 @@ export class CallService {
         created = false
       }
 
-      // Ring-acceptance guard: the client accepted a specific call. If the
-      // call it would now join (a re-entered active one or a freshly created one)
-      // is not that call, the ring's call ended in the click window — 409 so the
-      // overlay clears instead of silently joining/starting a different call. The
-      // insert (if any) rolls back with the transaction.
       if (params.expectedCallId && targetCallId !== params.expectedCallId) {
         throw new HttpError("Call has ended", { status: 409, code: "CALL_ENDED" })
       }
@@ -1314,11 +1260,6 @@ export class CallService {
       })
       await this.reconcileTransportPolicyLocked(client, admitted.call, eligibility)
 
-      // A newly created call is a slotted broadcast row on the host stream
-      // (INV-4/7): append it in the SAME transaction as the call insert so every
-      // member sees the live card and it survives reload. A join onto an existing
-      // call adds no row (the card already exists) — only the roster changes, so
-      // resolve the pre-existing card's event id to hand back as the chat anchor.
       let chatAnchorId: string | null
       if (created) {
         chatAnchorId = await this.appendCallStarted(client, {
@@ -1347,8 +1288,6 @@ export class CallService {
             inviterUserId: params.userId,
             expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
           })
-          // Ring reaches the invitee (INV-4): user-scoped to their room so every
-          // device rings off one attempt id. Same tx as the invitation insert.
           const inviter = await UserRepository.findById(client, params.workspaceId, params.userId)
           await OutboxRepository.insert(client, "call:invitation_created", {
             workspaceId: params.workspaceId,
@@ -1378,24 +1317,12 @@ export class CallService {
     })
     if ("admissionError" in outcome) throw outcome.admissionError
     const { result, closedSessionIds } = outcome
-    // Close the CF sessions of any endpoint this start superseded (takeover/rebind)
-    // AFTER the tx commits, never inside it (INV-41). Only when we own the outermost
-    // commit (`tx` unset); a caller-supplied savepoint owns its own teardown point.
     if (!tx) {
       for (const sessionId of closedSessionIds) await this.bestEffortCloseSession(sessionId)
     }
     return result
   }
 
-  /**
-   * Admit a device/tab session to a call. Verifies call access, then routes
-   * through the shared locked join path: lock the call row, revive it out of
-   * grace if needed, enforce the product cap, admit membership
-   * (actor-conditional — a removed participant is rejected), and admit exactly
-   * one live endpoint (a second live device is rejected unless `takeover`, which
-   * closes the prior one and mints a higher epoch). Any live ring for this user
-   * is accepted.
-   */
   async joinCall(
     params: {
       workspaceId: string
@@ -1433,7 +1360,6 @@ export class CallService {
     })
     if ("admissionError" in outcome) throw outcome.admissionError
     const { closedSessionIds, ...result } = outcome
-    // Tear down any endpoint this join superseded (takeover/rebind) after commit (INV-41).
     if (!tx) {
       for (const sessionId of closedSessionIds) await this.bestEffortCloseSession(sessionId)
     }
@@ -1653,7 +1579,6 @@ export class CallService {
     }
   }
 
-  // The call row lock serializes admission and lease revival with the endpoint reaper.
   private async joinLockedCall(
     client: PoolClient,
     params: {
@@ -1702,16 +1627,10 @@ export class CallService {
       callId: params.callId,
       inviteeUserId: params.userId,
     })
-    // Settle the invitee's ring across their other devices (accept on the phone
-    // clears the laptop) and cancel the ring push. No-op for the creator's own
-    // join (they are the inviter, never an invitee here).
     for (const invitation of accepted) {
       await this.emitSettled(client, invitation, "accepted")
     }
 
-    // A join is a membership change: bump the roster version in the same tx as
-    // the membership/endpoint writes so the snapshot the gateway reads after
-    // commit is strictly newer than what peers hold (INV-66).
     const rosterVersion = await CallRepository.bumpRosterVersion(client, params.workspaceId, params.callId)
     await this.reconcileTransferMembership(client, call, rosterVersion ?? call.rosterVersion + 1)
     await this.emitParticipantsChanged(client, params.workspaceId, call.streamId, params.callId)
@@ -1725,19 +1644,6 @@ export class CallService {
     }
   }
 
-  /**
-   * Admit exactly one live endpoint for a participant, resolving the
-   * device/tab/reload arbitration. The lease is the authority (INV — a lapsed
-   * lease is the only durable "gone" signal), so:
-   * - No live endpoint ⇒ mint a fresh one (epoch = prior max + 1).
-   * - A live endpoint that is `reconnecting`, carries no incarnation yet (a REST
-   *   start not yet socket-bound), or carries THIS incarnation ⇒ re-bind that
-   *   same row + epoch to the incoming incarnation (a transient socket drop or a
-   *   reload within the lease returns to the same endpoint, fresh CF session).
-   * - A genuinely live (`connected`) endpoint on a DIFFERENT incarnation ⇒ a
-   *   second concurrent device: rejected unless `takeover`, which closes the
-   *   prior one and mints a higher epoch.
-   */
   private async admitEndpoint(
     client: PoolClient,
     args: {
@@ -1755,19 +1661,10 @@ export class CallService {
   ): Promise<{ endpoint: CallEndpoint; closedCfSessionId: string | null; supersededEndpointId: string | null }> {
     const { params, participant, live, incarnation } = args
     const leaseExpiresAt = new Date(Date.now() + ENDPOINT_LEASE_TTL_MS)
-    // The CF session dropped by a takeover/rebind, to close AFTER the tx commits
-    // (INV-41). This is the one place the teardown handle was being lost.
     let closedCfSessionId: string | null = null
-    // Set ONLY by the takeover branch: that device keeps rendering a call the
-    // server just closed under it, so the caller pushes it a control event after
-    // the commit. A rebind must never set it — it reuses the endpoint id, so the
-    // notification would land on the arriving device instead.
     let supersededEndpointId: string | null = null
 
     if (live) {
-      // Rebind only applies to the incarnation-aware socket-join path. A caller
-      // that supplies no incarnation keeps the transport-independent rule:
-      // a live endpoint blocks a second one unless takeover.
       const rebindable =
         incarnation !== null &&
         (live.status === "reconnecting" || live.mediaIncarnation === null || live.mediaIncarnation === incarnation)
@@ -1781,10 +1678,6 @@ export class CallService {
           leaseExpiresAt,
         })
         if (rebound) {
-          // A reload (incarnation change) makes `rebind` clear `cf_session_id`, so
-          // capture the OLD session from the pre-rebind row (the call-row lock held
-          // by the join serializes this read). A same-incarnation reconnect keeps
-          // the session, so nothing is torn down.
           if (live.mediaIncarnation !== incarnation) {
             if (live.cfSessionId) closedCfSessionId = live.cfSessionId
             await CallTransportSessionRepository.closeForEndpoint(client, {
@@ -1796,7 +1689,6 @@ export class CallService {
           }
           return { endpoint: rebound, closedCfSessionId, supersededEndpointId }
         }
-        // Lost the row to a concurrent close between read and CAS; fall through to a fresh mint.
       } else if (!params.takeover) {
         throw new HttpError("An active endpoint already exists for this user", {
           status: 409,
@@ -1805,8 +1697,6 @@ export class CallService {
       } else {
         const closed = await CallEndpointRepository.close(client, params.workspaceId, live.id)
         closedCfSessionId = closed?.cfSessionId ?? null
-        // Only when the close actually landed: a row already closed by a
-        // concurrent leave/reap has no device left to notify.
         supersededEndpointId = closed?.id ?? null
       }
     }
@@ -1826,11 +1716,6 @@ export class CallService {
     return { endpoint, closedCfSessionId, supersededEndpointId }
   }
 
-  /**
-   * Close one endpoint. The participant goes `left` once no live endpoint
-   * remains; when the last joined participant leaves, the call enters
-   * `empty_grace` under the call row lock (reason `completed`).
-   */
   async leaveCall(
     params: { workspaceId: string; callId: string; userId: string; endpointId: string },
     tx?: PoolClient
@@ -1868,28 +1753,18 @@ export class CallService {
 
       const joined = await CallParticipantRepository.countJoined(client, params.workspaceId, params.callId)
       if (joined === 0 && call.status === "active") {
-        // Explicit last-leave ends the call in THIS tx (not empty_grace + a ~45s
-        // sweep): the clicker is functionally the last one out, so skip the grace
-        // window that only serves disconnect-driven emptiness (the reaper still
-        // graces). The CAS returns null on a concurrent join / double last-leave,
-        // in which case there is nothing to append.
         const ended = await CallRepository.endActiveIfEmpty(client, {
           workspaceId: params.workspaceId,
           id: params.callId,
           reason: "completed",
         })
         if (ended) await this.appendCallEndedForLeave(client, ended)
-        // The call is now empty: retract every outstanding ring in the same tx
-        // (INV-7). Cancelling (not letting it lapse) is what prevents a
-        // missed-call activity for a caller who hung up before an answer.
         const cancelled = await CallInvitationRepository.cancelRingingForCall(client, {
           workspaceId: params.workspaceId,
           callId: params.callId,
         })
         await this.settleCancelledRings(client, cancelled)
       } else {
-        // The call lives on, but the leaving user's own outgoing ring is
-        // abandoned (a DM inviter hanging up while a group call continues).
         const cancelled = await CallInvitationRepository.cancelRingingByInviter(client, {
           workspaceId: params.workspaceId,
           callId: params.callId,
@@ -1898,8 +1773,6 @@ export class CallService {
         await this.settleCancelledRings(client, cancelled)
       }
 
-      // A leave is a membership change: bump the roster version in the same tx as
-      // the endpoint-close/participant-left writes (INV-66).
       const rosterVersion = await CallRepository.bumpRosterVersion(client, params.workspaceId, params.callId)
       await this.reconcileTransferMembership(client, call, rosterVersion ?? call.rosterVersion + 1)
       await this.emitParticipantsChanged(client, params.workspaceId, call.streamId, params.callId)
@@ -1916,21 +1789,12 @@ export class CallService {
       ].filter((id): id is string => Boolean(id))
       return { call: updated, closedSessionIds: [...new Set(closedSessionIds)] }
     })
-    // Close the reaped endpoint's CF session after the tx commits (INV-41).
     if (!tx) {
       for (const sessionId of closedSessionIds) await this.bestEffortCloseSession(sessionId)
     }
     return { call }
   }
 
-  /**
-   * Leave a call as the given user, closing ALL their live endpoints at once —
-   * the rejoin bar's "Leave" after a fresh page load, where the client holds no
-   * endpoint id (a prior incarnation's lease still keeps the participant `joined`,
-   * and dismissing without leaving would leave a 45s zombie). Idempotent: a user
-   * with no participant row is a no-op. Same emptiness→grace + ring-retraction +
-   * roster-fanout tail as {@link leaveCall}.
-   */
   async leaveCallAsUser(
     params: { workspaceId: string; callId: string; userId: string },
     tx?: PoolClient
@@ -1941,10 +1805,6 @@ export class CallService {
       if (!call) {
         throw new HttpError("Call not found", { status: 404, code: "CALL_NOT_FOUND" })
       }
-      // An `ended` call is terminal: a self-leave against it is a no-op (idempotent
-      // user intent — the rejoin bar's stale "Leave"). Return before touching
-      // endpoints or emitting so a `call:participants_changed` never fans out for a
-      // dead call and resurrects its card as live on peers still holding the id.
       if (call.status === "ended") {
         return { call, closedSessionIds: [] as string[] }
       }
@@ -1967,8 +1827,6 @@ export class CallService {
 
       const joined = await CallParticipantRepository.countJoined(client, params.workspaceId, params.callId)
       if (joined === 0 && call.status === "active") {
-        // Explicit last-leave ends the call in THIS tx (see {@link leaveCall}) —
-        // grace stays only for the disconnect/reaper path.
         const ended = await CallRepository.endActiveIfEmpty(client, {
           workspaceId: params.workspaceId,
           id: params.callId,
@@ -2005,14 +1863,12 @@ export class CallService {
       ].filter((id): id is string => Boolean(id))
       return { call: updated, closedSessionIds: [...new Set(closedSessionIds)] }
     })
-    // Close every reaped endpoint's CF session after the tx commits (INV-41).
     if (!tx) {
       for (const sessionId of closedSessionIds) await this.bestEffortCloseSession(sessionId)
     }
     return { call }
   }
 
-  /** Decline a live ring (`ringing → declined`); only the invitee may decline. */
   async declineInvitation(
     params: { workspaceId: string; invitationId: string; userId: string },
     tx?: PoolClient
@@ -2031,7 +1887,6 @@ export class CallService {
     })
   }
 
-  /** Cancel a live ring (`ringing → cancelled`); only the inviter may cancel. */
   async cancelInvitation(
     params: { workspaceId: string; invitationId: string; userId: string },
     tx?: PoolClient
@@ -2050,18 +1905,11 @@ export class CallService {
     })
   }
 
-  /**
-   * User-scoped settle broadcast to the invitee (INV-4): clears the overlay on
-   * every device and cancels the ring push. Emitted in the caller's transaction
-   * on every terminal ring CAS (accept, decline, cancel, expire).
-   */
   private async emitSettled(
     client: PoolClient,
     invitation: CallInvitation,
     outcome: "accepted" | "declined" | "cancelled" | "expired" | "superseded"
   ): Promise<void> {
-    // Carry the inviter name so the SW's offline "Call ended" fallback can name
-    // the caller when the cancel push collapsed a ring that was never shown.
     const inviter = await UserRepository.findById(client, invitation.workspaceId, invitation.inviterUserId)
     await OutboxRepository.insert(client, "call:invitation_settled", {
       workspaceId: invitation.workspaceId,
@@ -2075,19 +1923,12 @@ export class CallService {
     callRingOutcomesTotal.inc({ outcome })
   }
 
-  /** Cancel the given outstanding rings (`ringing → cancelled` already applied) and settle each. */
   private async settleCancelledRings(client: PoolClient, invitations: CallInvitation[]): Promise<void> {
     for (const invitation of invitations) {
       await this.emitSettled(client, invitation, "cancelled")
     }
   }
 
-  /**
-   * Fenced lease renewal (INV-20/66): a single UPDATE guarded on
-   * `(id, epoch, live status)`. A stale epoch renews nothing and returns `null`
-   * — not an error, the caller's incarnation was already superseded. Single
-   * query, so the querier is passed straight through (INV-30).
-   */
   async renewEndpointLease(
     params: { workspaceId: string; endpointId: string; epoch: number },
     tx?: PoolClient
@@ -2100,14 +1941,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Mark a disconnected endpoint `reconnecting` (fenced on epoch +
-   * `connection_seq`). The lease still holds the slot, so a reconnect within it
-   * re-binds — a socket drop is NOT a leave. `null` when the fence is stale: a
-   * superseded instance's disconnect, or a fast same-incarnation reconnect that
-   * already re-bound the endpoint (bumping `connection_seq`) before this demotion
-   * lands. Either way the live endpoint must not be demoted.
-   */
   async markEndpointReconnecting(params: {
     workspaceId: string
     endpointId: string
@@ -2115,10 +1948,6 @@ export class CallService {
     connectionSeq: number
   }): Promise<CallEndpoint | null> {
     return withTransaction(this.pool, async (client) => {
-      // No callId param: read the endpoint (unlocked) to learn its call, then lock
-      // the call row BEFORE the endpoint CAS (call→endpoint lock order). The CAS
-      // still fences on epoch + connection_seq, so the unlocked read can't let a
-      // stale demotion land on a freshly re-bound endpoint.
       const existing = await CallEndpointRepository.findById(client, params.workspaceId, params.endpointId)
       if (!existing) return null
       await CallRepository.findByIdForUpdate(client, params.workspaceId, existing.callId)
@@ -2128,9 +1957,6 @@ export class CallService {
         epoch: params.epoch,
         connectionSeq: params.connectionSeq,
       })
-      // A connection transition (connected → reconnecting) changes the roster:
-      // bump the version in the same tx so the disconnect broadcast is newer than
-      // what peers hold (INV-66). Skip the bump when nothing was demoted (stale epoch).
       if (endpoint) {
         await CallRepository.bumpRosterVersion(client, params.workspaceId, endpoint.callId)
       }
@@ -2138,13 +1964,6 @@ export class CallService {
     })
   }
 
-  /**
-   * The one live call on a stream, projected for the stream bootstrap's
-   * `activeCall` (INV-53 pair for the timeline card's live state + the reload
-   * rejoin bar). `selfLiveParticipant` is true when the viewer holds a `joined`
-   * participant row with a live endpoint — the rejoin-bar trigger. Caller has
-   * already validated stream access, so this is a plain read (INV-30).
-   */
   async getStreamActiveCall(params: {
     workspaceId: string
     streamId: string
@@ -2164,12 +1983,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Live calls across the viewer's accessible streams, for the workspace
-   * bootstrap's `activeCalls` sidebar-dot seed. `accessibleStreamIds` is the
-   * viewer's access-filtered stream set (INV-62 enforced by the caller). Calls
-   * only exist on non-thread roots today, so `rootStreamId` equals `streamId`.
-   */
   async listWorkspaceActiveCalls(params: {
     workspaceId: string
     accessibleStreamIds: string[]
@@ -2184,7 +1997,6 @@ export class CallService {
     }))
   }
 
-  /** Read the versioned roster snapshot (call.roster_version + per-participant rows) on one connection. */
   async getRosterSnapshot(workspaceId: string, targetCallId: string): Promise<CallRosterSnapshot> {
     return withClient(this.pool, async (client) => {
       const call = await CallRepository.findById(client, workspaceId, targetCallId)
@@ -2257,11 +2069,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Update the server-owned media state (mute/camera claims) for an endpoint,
-   * bump the roster version, and return the fresh snapshot. Camera-enable is
-   * rejected on an audio-only call (the mode is immutable and caps the media).
-   */
   async setEndpointMediaState(params: {
     workspaceId: string
     callId: string
@@ -2271,9 +2078,6 @@ export class CallService {
     mediaState: MediaState
   }): Promise<CallRosterSnapshot> {
     return withTransaction(this.pool, async (client) => {
-      // Lock the call row before any endpoint write: every endpoint-write path
-      // takes call→endpoint lock order, matching leave/remove/reap, so contention
-      // can't AB-BA deadlock. The subsequent fence read observes the locked row.
       await CallRepository.findByIdForUpdate(client, params.workspaceId, params.callId)
       const { endpoint, call } = await this.loadFencedEndpoint(client, params)
       if (params.mediaState.cameraOn === true && call.mode === "audio_only") {
@@ -2290,8 +2094,6 @@ export class CallService {
         mediaState: merged,
       })
       if (!updated) {
-        // The endpoint closed or its incarnation was superseded between the fence
-        // read and this write — don't bump the roster for state that wasn't persisted.
         throw new HttpError("Endpoint is no longer live", { status: 409, code: "CALL_ENDPOINT_NOT_LIVE" })
       }
       const rosterVersion = await CallRepository.bumpRosterVersion(client, params.workspaceId, params.callId)
@@ -2308,14 +2110,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Create the endpoint's CF session (INV-41: CF call BEFORE the DB write, never
-   * inside a transaction). Fenced on `(endpointId, media_incarnation)`. Idempotent
-   * per incarnation: an endpoint that already carries a `cf_session_id` returns it
-   * without a second CF call. On the CAS losing to a concurrent writer or a stale
-   * incarnation, the just-created CF session is closed best-effort so nothing
-   * strands.
-   */
   async createEndpointCfSession(params: {
     workspaceId: string
     callId: string
@@ -2350,12 +2144,6 @@ export class CallService {
     const sessionCreatedAt = Date.now()
     callCfSessionCreateTotal.inc({ status: "success" })
     callCfSessionCreateDuration.observe((sessionCreatedAt - sessionStartedAt) / 1000)
-    // Server-side time-to-join: endpoint admission (the mint that created the row)
-    // → CF session created — measured AFTER the createSession round-trip, so the
-    // media-connect latency is included. First binding only: a reload REBINDS the
-    // same row (created_at preserved, cf_session_id cleared, connection_seq bumped),
-    // so observing a rebind would charge the whole prior connected duration to the
-    // histogram. connection_seq is 0 only at mint; any rebind makes it ≥1.
     if (endpoint.connectionSeq === 0) {
       callTimeToJoinSeconds.observe(Math.max(0, sessionCreatedAt - endpoint.createdAt.getTime()) / 1000)
     }
@@ -2380,9 +2168,6 @@ export class CallService {
               providerSessionId: created.sessionId,
             })
     } catch (err) {
-      // The CAS write failed (e.g. a transient DB drop) after the CF session was
-      // minted — no row captured it, so close it best-effort before rethrowing so
-      // nothing strands until CF's inactivity timeout.
       await this.bestEffortCloseSession(created.sessionId)
       throw err
     }
@@ -2390,9 +2175,6 @@ export class CallService {
       return { cfSessionId: created.sessionId, sessionDescription: created.sessionDescription, idempotent: false }
     }
 
-    // CAS failed: either another call bound a session for this incarnation
-    // (idempotent winner) or the endpoint/incarnation is no longer live. Either
-    // way the session we just minted is orphaned — close it best-effort.
     await this.bestEffortCloseSession(created.sessionId)
     if (params.generation == null) {
       const current = await CallEndpointRepository.findById(this.pool, params.workspaceId, params.endpointId)
@@ -2413,15 +2195,6 @@ export class CallService {
     throw new HttpError("Endpoint incarnation is stale", { status: 409, code: "CALL_STALE_INCARNATION" })
   }
 
-  /**
-   * Publish local tracks: CF `addLocalTracks` (outside any tx), then merge the
-   * declared tracks into the endpoint's registry by kind, bump the roster
-   * version, and return the CF answer plus the fresh snapshot. Peers pull these
-   * tracks on the roster change (CF pushes no notification). Merge, never
-   * overwrite: the client declares one track per publish (mic, then camera), so
-   * writing the declared set verbatim dropped the mic entry on every camera
-   * publish — peers pull from this registry, so video calls went silent.
-   */
   async publishTracks(params: {
     workspaceId: string
     callId: string
@@ -2435,9 +2208,6 @@ export class CallService {
   }): Promise<{ cf: TracksResult; snapshot: CallRosterSnapshot }> {
     const cf = this.requireCloudflare()
     const { endpoint, call } = await this.fenceEndpoint(params)
-    // Cap camera on the track path too, not only the media-state claim gate — the
-    // published-track registry is the other route a camera reaches peers. Screen
-    // share stays allowed (huddle semantics), matching setEndpointMediaState.
     if (call.mode === "audio_only" && params.tracks.some((t) => t.kind === "camera")) {
       throw new HttpError("Camera is not allowed on an audio-only call", {
         status: 409,
@@ -2459,9 +2229,6 @@ export class CallService {
       "publish_tracks"
     )
 
-    // CF reports failures per track in a 2xx body (INV — the HTTP status alone is
-    // not success). A failed track must NOT be written into the registry as if it
-    // were pullable, so surface it as a provider error and skip the registry write.
     const failedTracks = cfResult.tracks.filter((t) => t.errorCode)
     if (failedTracks.length > 0) {
       callCfErrorsTotal.inc({ operation: "publish_tracks", cf_code: failedTracks[0].errorCode ?? "unknown" })
@@ -2489,10 +2256,6 @@ export class CallService {
       "CF publish negotiated"
     )
     if (params.tracks.some((t) => t.kind === "camera")) {
-      // Full SDP, camera publishes only (rare): the topology summary above has
-      // proven structurally correct on a publish the browser still rejected, so
-      // the defect hides in attribute-level detail (codecs, ICE creds, DTLS
-      // setup) that only the complete offer/answer text can show.
       logger.info(
         {
           callId: params.callId,
@@ -2513,21 +2276,11 @@ export class CallService {
     return { cf: cfResult, snapshot }
   }
 
-  /**
-   * Rewrite an endpoint's published-track registry under the call lock. The
-   * base registry is re-read INSIDE the transaction: publish and unpublish each
-   * declare only their own kinds, and computing the write from a read taken
-   * before the CF round-trip loses whichever concurrent declaration commits
-   * first. Entries from another incarnation never carry over — a rebind resets
-   * the registry at cf/session create, and the fenced write rejects stale
-   * writers.
-   */
   private async mutateRegistry(
     params: { workspaceId: string; callId: string; endpointId: string; mediaIncarnation: string; generation?: number },
     mutate: (current: PublishedTrack[]) => PublishedTrack[]
   ): Promise<CallRosterSnapshot> {
     return withTransaction(this.pool, async (client) => {
-      // Lock the call row before the endpoint write (call→endpoint lock order).
       await CallRepository.findByIdForUpdate(client, params.workspaceId, params.callId)
       const current = await CallEndpointRepository.findById(client, params.workspaceId, params.endpointId)
       const call = await CallRepository.findById(client, params.workspaceId, params.callId)
@@ -2569,8 +2322,6 @@ export class CallService {
             publishedTracks: tracks,
           })
       if (!updated) {
-        // The endpoint was closed (concurrent takeover/reap) between the fence read
-        // and this write — don't bump the roster for a registry that wasn't persisted.
         throw new HttpError("Endpoint is no longer live", { status: 409, code: "CALL_ENDPOINT_NOT_LIVE" })
       }
       if (targetSession && generation === call.transportGeneration) {
@@ -2593,7 +2344,6 @@ export class CallService {
     })
   }
 
-  /** Pull peer tracks: a thin CF `tracks/new` (remote) pass-through, incarnation-fenced. No DB write. */
   async pullTracks(params: {
     workspaceId: string
     callId: string
@@ -2624,15 +2374,6 @@ export class CallService {
     return { cf: cfResult }
   }
 
-  /**
-   * Authorize every pull ref against THIS call's live roster. CF sessions are
-   * app-scoped, so an unvalidated `{sessionId, trackName}` lets a hostile
-   * participant of call A pull media from any other call by replaying a
-   * `cfSessionId` a roster elsewhere exposed. A ref is honored only when its
-   * `(cfSessionId, trackName)` belongs to a live endpoint of this call other than
-   * the caller's own. Any ref outside that set is rejected 403 — the message names
-   * nothing about other calls (no existence leak).
-   */
   private async assertPullableRefs(
     workspaceId: string,
     targetCallId: string,
@@ -2669,7 +2410,6 @@ export class CallService {
     }
   }
 
-  /** Renegotiate the CF session: a thin pass-through, incarnation-fenced. No DB write. */
   async renegotiate(params: {
     workspaceId: string
     callId: string
@@ -2690,19 +2430,6 @@ export class CallService {
     return { cf: cfResult }
   }
 
-  /**
-   * Close published tracks: CF `tracks/close` (outside any tx). When the caller
-   * names the kinds it is unpublishing, prune them from the registry, bump the
-   * roster, and return the fresh snapshot so peers stop pulling dead tracks.
-   *
-   * The registry prune comes FIRST and survives a CF failure: the registry is
-   * what peers pull from, and an entry for a track whose media is gone makes
-   * every peer's pull hang at CF until timeout. CF-side close is best-effort by
-   * nature (CF reaps inactive tracks; teardown already treats it that way), so a
-   * provider error on an unpublish is logged + counted, never allowed to keep
-   * the phantom alive. Mid-less calls (cleanup after a client-side publish
-   * failure — no acknowledged m-line to close) skip CF entirely.
-   */
   async closeTracks(params: {
     workspaceId: string
     callId: string
@@ -2723,8 +2450,6 @@ export class CallService {
       throw new HttpError("SFU session is stale", { status: 409, code: "CALL_STALE_GENERATION" })
     const cfSessionId = this.requireTransportSessionId(transportSession)
     if (params.reason) {
-      // The only server-side record of a client-side publish failure (the
-      // publish leg returned 200; the browser rejected the answer afterwards).
       logger.warn(
         { callId: params.callId, endpointId: params.endpointId, kinds: params.unpublishKinds, reason: params.reason },
         "Client reported a local failure on unpublish"
@@ -2755,11 +2480,6 @@ export class CallService {
     return { cf: cfResult, snapshot }
   }
 
-  /**
-   * Run a CF call, translating a transport/CF error into a surfaced HttpError
-   * (502/504). `operation` labels the connect-failure metric so renegotiation
-   * failures and session-create failures are separable in one counter.
-   */
   private async cfCall<T>(fn: () => Promise<T>, operation: CfOperation): Promise<T> {
     try {
       return await fn()
@@ -2874,12 +2594,6 @@ export class CallService {
     }
   }
 
-  /**
-   * Ownership + incarnation fence for a proxy call, run on the pool WITHOUT a
-   * transaction (the CF call that follows must not hold a DB connection, INV-41).
-   * Verifies the endpoint is on this call, belongs to this user, is live, and
-   * carries the claimed incarnation; a mismatch is a stale incarnation (409).
-   */
   private async fenceEndpoint(params: {
     workspaceId: string
     callId: string
@@ -2923,11 +2637,6 @@ export class CallService {
     return { endpoint, call }
   }
 
-  /**
-   * Remove a participant. The remover must be a joined participant; the target
-   * goes `removed` (recording `removed_by`) and their endpoints close. If the
-   * call is thereby empty it enters `empty_grace` under the call row lock.
-   */
   async removeParticipant(
     params: { workspaceId: string; callId: string; byUserId: string; targetUserId: string },
     tx?: PoolClient
@@ -2972,16 +2681,12 @@ export class CallService {
           graceDeadline: new Date(Date.now() + this.emptyGraceMs),
           reason: "completed",
         })
-        // The call is now empty: retract every outstanding ring in the same tx
-        // (INV-7) so an emptied call's rings never lapse into false missed calls.
         const cancelled = await CallInvitationRepository.cancelRingingForCall(client, {
           workspaceId: params.workspaceId,
           callId: params.callId,
         })
         await this.settleCancelledRings(client, cancelled)
       } else {
-        // The call lives on, but the removed user's own outgoing ring is abandoned
-        // (they can no longer answer for the invitee they were calling).
         const cancelled = await CallInvitationRepository.cancelRingingByInviter(client, {
           workspaceId: params.workspaceId,
           callId: params.callId,
@@ -2990,8 +2695,6 @@ export class CallService {
         await this.settleCancelledRings(client, cancelled)
       }
 
-      // Removal is a membership change: bump the roster version in the same tx as
-      // the participant-removed/endpoint-close writes (INV-66).
       const rosterVersion = await CallRepository.bumpRosterVersion(client, params.workspaceId, params.callId)
       await this.reconcileTransferMembership(client, call, rosterVersion ?? call.rosterVersion + 1)
       const updated = (await CallRepository.findById(client, params.workspaceId, params.callId)) ?? call
@@ -3001,21 +2704,12 @@ export class CallService {
       const closedSessionIds = closedEndpoints.map((e) => e.cfSessionId).filter((id): id is string => !!id)
       return { removed, closedSessionIds }
     })
-    // Tear down the removed participant's CF sessions after the tx commits (INV-41).
     if (!tx) {
       for (const sessionId of closedSessionIds) await this.bestEffortCloseSession(sessionId)
     }
     return removed
   }
 
-  /**
-   * Sweep: expire `ringing` invitations past their deadline. Each expiry, in the
-   * same transaction (INV-7): settle the invitee's ring across their devices and
-   * cancel the ring push (`call:invitation_settled` outcome `expired`), and land
-   * a missed-call activity row for the invitee whose `activity:created` the push
-   * handler then delivers under the invitee's normal notification preferences
-   * (structured payload — the frontend formats it, INV-46). Returns the count.
-   */
   async expireStaleRings(now: Date = new Date()): Promise<{ expired: number }> {
     return withTransaction(this.pool, async (client) => {
       const expired = await CallInvitationRepository.expireStaleRings(client, now)
@@ -3027,13 +2721,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Insert the missed-call activity row for the invitee of an expired ring and
-   * emit its `activity:created` so the badge and push land the same way a
-   * mention or DM message would. The call row supplies the host stream and
-   * mode; a missing inviter/stream degrades the context fields, but a missing
-   * call row skips the activity entirely — there is no stream to land the miss on.
-   */
   private async recordMissedCall(client: PoolClient, invitation: CallInvitation): Promise<void> {
     const call = await CallRepository.findById(client, invitation.workspaceId, invitation.callId)
     if (!call) return
@@ -3059,14 +2746,6 @@ export class CallService {
     await insertActivityCreatedEvents(client, [activity])
   }
 
-  /**
-   * Sweep: close endpoints whose lease lapsed, cascade their participants to
-   * `left` when no live endpoint remains, and cascade calls to `empty_grace`
-   * when no joined participant remains (reason `reaped`). Returns per-stage
-   * counts. The CF sessions of reaped endpoints are closed AFTER the DB
-   * transition commits (never inside it, INV-41) — media dies with the lease,
-   * not with luck — best-effort, per-session errors logged not thrown.
-   */
   async reapLapsedEndpoints(
     now: Date = new Date()
   ): Promise<{ endpoints: number; participants: number; calls: number }> {
@@ -3080,11 +2759,6 @@ export class CallService {
         return { closedSessionIds: [] as string[], result: { endpoints: 0, participants: 0, calls: 0 } }
       }
 
-      // Take the call-row locks first, in id order, so this sweep acquires the
-      // call lock before any endpoint/participant lock — the same
-      // call→endpoint→participant order every interactive path uses. Reaping
-      // endpoints first (as before) AB-BA deadlocked a concurrent leave/remove
-      // that locks the call first.
       await CallRepository.lockForUpdateInOrder(client, lapsedCalls)
 
       const closed = await CallEndpointRepository.reapLapsed(client, now, lapsedCalls)
@@ -3112,22 +2786,14 @@ export class CallService {
         graceDeadline: new Date(now.getTime() + this.emptyGraceMs),
       })
 
-      // A graced call is abandoned (its last live endpoint lapsed): retract every
-      // outstanding ring in the same tx (INV-7) so the invitee's overlay clears
-      // and the caller-gone ring never lands a missed-call activity.
       const cancelledRings = await CallInvitationRepository.cancelRingingForCalls(
         client,
         graced.map((c) => ({ workspaceId: c.workspaceId, callId: c.id }))
       )
       await this.settleCancelledRings(client, cancelledRings)
 
-      // The reap changed membership on every call it touched: bump their roster
-      // versions in the same tx (the call rows are already locked FOR UPDATE) so a
-      // later roster fan-out is strictly newer than what peers hold (INV-66).
       await CallRepository.bumpRosterVersionBatch(client, callRefs)
 
-      // Fan the refreshed roster to each touched call's card in the same tx
-      // (INV-7). The call rows are locked; read each streamId to route the event.
       for (const { workspaceId, callId } of callRefs) {
         const touched = await CallRepository.findById(client, workspaceId, callId)
         if (touched) {
@@ -3151,28 +2817,15 @@ export class CallService {
     return result
   }
 
-  /**
-   * Sweep: end `empty_grace` calls past their deadline. The repository re-checks
-   * emptiness under each call's row lock, so a call revived between grace entry
-   * and this sweep is not ended. Returns the count ended.
-   */
   async endGraceExpiredCalls(now: Date = new Date()): Promise<{ ended: number }> {
     const { endedCount, providerSessionIds } = await withTransaction(this.pool, async (client) => {
       const ended = await CallRepository.endGraceExpired(client, now)
-      // Belt for any ring still ringing on a call that reaches `ended` without
-      // having been abandoned through leave/reap: cancel and settle it in the
-      // same tx (INV-7) rather than leaving it to lapse into a missed call.
       const cancelledRings = await CallInvitationRepository.cancelRingingForCalls(
         client,
         ended.map((c) => ({ workspaceId: c.workspaceId, callId: c.id }))
       )
       await this.settleCancelledRings(client, cancelledRings)
 
-      // Append the `call_ended` patch (carrying the end summary) for every call
-      // that reached `ended` here — the single transition to `ended` for BOTH the
-      // completed (last-leave grace) and reaped paths (`ended_reason` on the row
-      // distinguishes them). Same tx as the status write (INV-4/7). The card
-      // renders its historical state from this payload with zero fetch.
       await this.appendCallsEnded(client, ended)
       const closedSessions = (
         await Promise.all(
@@ -3192,13 +2845,6 @@ export class CallService {
     return { ended: endedCount }
   }
 
-  /**
-   * Batch the reads the per-call `call_ended` appends share, once for the whole
-   * grace-end sweep (INV-56). The sweep spans workspaces, so the ever-participant,
-   * stream and member reads group by workspace (INV-8). The event/outbox append
-   * stays a loop — neither has a batch insert — but every lookup it needs is
-   * already resolved.
-   */
   private async appendCallsEnded(client: PoolClient, calls: Call[]): Promise<void> {
     if (calls.length === 0) return
 
@@ -3240,12 +2886,6 @@ export class CallService {
     }
   }
 
-  /**
-   * Append the `call_started` slotted broadcast row (+ its stream outbox) inside
-   * the caller's transaction (INV-4/7). The event carries the summary the live
-   * card renders; the outbox additionally fans the sidebar dot (workspace-wide
-   * for public channels, member user rooms for private/DM).
-   */
   private async appendCallStarted(
     client: PoolClient,
     args: { call: Call; streamId: string; streamVisibility: Visibility; startedBy: string }
@@ -3277,13 +2917,6 @@ export class CallService {
     return event.id
   }
 
-  /**
-   * Assemble the `call_ended` ctx for an explicit last-leave and append it in the
-   * caller's transaction (INV-4/7). Mirrors {@link appendCallsEnded}'s per-call
-   * reads — ever-participant set, host-stream visibility, member UserIds — for a
-   * single just-ended call. A missing stream row (a call always has a host stream)
-   * skips the append: there is nowhere to land the card.
-   */
   private async appendCallEndedForLeave(client: PoolClient, call: Call): Promise<void> {
     const stream = await StreamRepository.findById(client, call.workspaceId, call.streamId)
     if (!stream) return
@@ -3298,12 +2931,6 @@ export class CallService {
     })
   }
 
-  /**
-   * Append the `call_ended` patch (+ its stream outbox) inside the caller's
-   * transaction. A patch, not a slotted row: it carries the end summary onto the
-   * matching `call_started` card. Machine transition, so the event acts as the
-   * system (no actorId, like the delegation sweeps).
-   */
   private async appendCallEnded(
     client: PoolClient,
     call: Call,
@@ -3335,12 +2962,6 @@ export class CallService {
     callEndedTotal.inc({ reason: payload.endedReason })
   }
 
-  /**
-   * Emit `call:participants_changed` (stream-scoped, no timeline row) after a
-   * membership transition, inside the caller's transaction. Refreshes the live
-   * call card's roster avatars/count for clients in the stream room; the sidebar
-   * dot rides the started/ended presence events instead.
-   */
   private async emitParticipantsChanged(
     client: PoolClient,
     workspaceId: string,

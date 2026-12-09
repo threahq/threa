@@ -73,10 +73,6 @@ export const VoiceSessionRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Atomically transition an active session to a terminal status. Single
-   * guarded UPDATE — no select-then-update (INV-20).
-   */
   async finalizeOwned(
     db: Querier,
     params: {
@@ -106,11 +102,6 @@ export const VoiceSessionRepository = {
     return exists.rowCount === 0 ? "not_found" : "already_final"
   },
 
-  /**
-   * Sweep active sessions past `expires_at` to `expired` in one set-based
-   * UPDATE (INV-56), guarded on status so concurrent finalizers can't
-   * double-transition (INV-20). Backed by idx_voice_sessions_expiry.
-   */
   async expireStale(db: Querier, now: Date): Promise<number> {
     const result = await db.query(sql`
       -- threa:cross-workspace voice_sessions -- the expiry sweep covers every workspace

@@ -14,22 +14,9 @@ interface Dependencies {
 
 const putBriefSchema = z.object({
   content: z.string(),
-  /**
-   * The version the client read; 0 when no brief existed yet. Bounded to pg
-   * INT4 — an unbounded value would surface as a 500 (Postgres 22003) instead
-   * of a clean conflict.
-   */
   version: z.number().int().min(0).max(2_147_483_647),
 })
 
-/**
- * HTTP surface for stream briefs (roadmap 4.1). Reads follow stream access
- * (public roots readable without membership, threads inherit the root —
- * INV-62); writes additionally require membership of the effective root, so a
- * workspace member who can merely *see* a public channel can't rewrite its
- * standing context. A thread's GET/PUT operates on its root's brief — threads
- * carry no brief of their own.
- */
 export function createStreamBriefHandlers({ pool, streamBriefService }: Dependencies) {
   return {
     async get(req: Request, res: Response) {
@@ -40,7 +27,6 @@ export function createStreamBriefHandlers({ pool, streamBriefService }: Dependen
       const stream = await checkStreamAccess(pool, streamId, workspaceId, userId)
       if (!stream) throw new StreamNotFoundError()
       const briefStreamId = resolveBriefStreamId(stream)
-      // A share grant reads the doc, not its root's brief.
       if (stream.type === StreamTypes.DOC && !(await userReadsDocWithoutGrant(pool, stream, workspaceId, userId))) {
         throw new StreamNotFoundError()
       }

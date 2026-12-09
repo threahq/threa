@@ -10,9 +10,6 @@ export interface ResolvedNotification {
   source: "explicit" | "inherited" | "default"
 }
 
-/**
- * Batch-resolve notification levels for all members of a stream.
- */
 export async function resolveNotificationLevelsForStream(
   db: Querier,
   stream: Stream,
@@ -48,7 +45,6 @@ export async function resolveNotificationLevelsForStream(
   return resolved
 }
 
-/** Ordered ancestor stream IDs (nearest first) via one recursive CTE. */
 async function getAncestorIds(
   db: Querier,
   workspaceId: string,
@@ -75,7 +71,6 @@ async function getAncestorIds(
   return result.rows.map((r) => r.id)
 }
 
-/** Returns Map<ancestorId, Map<memberId, notificationLevel>> for the given members. */
 async function getAncestorMemberships(
   db: Querier,
   workspaceId: string,
@@ -105,10 +100,6 @@ async function getAncestorMemberships(
   return map
 }
 
-/**
- * One member's effective level on each of `streamIds`, set-based: their own
- * level, else what their levels on the stream's ancestors carry down.
- */
 export async function resolveNotificationLevelsForMember(
   db: Querier,
   workspaceId: string,

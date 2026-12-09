@@ -27,7 +27,6 @@ function row(
 
 describe("buildEpisodeSummaryPromptBlock", () => {
   it("renders newest-first rows oldest-first under a Previous sessions header", () => {
-    // Repository returns newest session first; the prompt must read oldest-first.
     const block = buildEpisodeSummaryPromptBlock(
       [
         row("Newer: finalized the export format.", "2026-06-11T09:00:00.000Z", "2026-06-11T09:05:00.000Z"),
@@ -43,7 +42,6 @@ describe("buildEpisodeSummaryPromptBlock", () => {
     expect(text.indexOf("Older: scoped the CSV export.")).toBeLessThan(
       text.indexOf("Newer: finalized the export format.")
     )
-    // Timestamp uses the completion time when present.
     expect(text).toContain("[2026-06-10T09:05:00.000Z]")
   })
 

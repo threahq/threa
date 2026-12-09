@@ -105,15 +105,10 @@ describe("AgentRuntime message counting", () => {
       "Kept the previous response because revised drafts repeatedly failed validation after context updates."
     )
     expect(events.some((event) => event.type === "response:kept")).toBe(true)
-    // The structured signal dispatch persists so the NEXT rerun of this work
-    // escalates to the persona's escalationModel (roadmap 2.3).
     expect(result.responseValidationFailed).toBe(true)
   })
 
   it("keeps revising past the ordinary cap when a rerun's rejected drafts differ", async () => {
-    // Supersede reruns get the full iteration budget: an LLM judge's reason
-    // text varies, so drafts are never byte-identical and the ordinary
-    // 3-rejection cap would kill a turn that is still converging.
     let calls = 0
     const generateTextWithTools = mock(async () => {
       calls++
@@ -155,9 +150,6 @@ describe("AgentRuntime message counting", () => {
   })
 
   it("commits captured content text when a supersede rerun ends in keep_response", async () => {
-    // Reproduces the bug where a scratchpad rerun produces real assistant
-    // text alongside a keep_response tool call, then resolves with no message
-    // sent. The runtime should fall back to committing the captured text.
     const events: AgentEvent[] = []
     const sendMessage = mock(async (input: { content: string }) => ({
       messageId: "msg_recovered",
@@ -212,8 +204,6 @@ describe("AgentRuntime message counting", () => {
     expect(sendMessage.mock.calls[0]?.[0].content).toBe(
       "Found it! You shared this in your Casual Greeting conversation."
     )
-    // We sent a message, so we must NOT also have emitted a misleading
-    // "kept previous response" trace step.
     expect(events.some((event) => event.type === "response:kept")).toBe(false)
     expect(events.some((event) => event.type === "message:sent")).toBe(true)
   })
@@ -277,8 +267,6 @@ describe("AgentRuntime final iteration", () => {
 })
 
 describe("AgentRuntime source commitment", () => {
-  // §2.8 q4 spike: the required-sources commit payload must not be quietly
-  // defeated — a turn whose tool results carried sources commits them non-empty.
   it("commits non-empty sources when a tool result carried sources", async () => {
     const committed: Array<{ content: string; sources: SourceItem[] }> = []
     const citingTool = defineAgentTool({
@@ -502,8 +490,6 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
 
   it("cancels a pending LLM iteration when the signal aborts mid-call, returning gracefully", async () => {
     const controller = new AbortController()
-    // A user Stop lands while the LLM request is in flight: the call sees the
-    // aborted signal and rejects, exactly as the AI SDK does on abort.
     const generateTextWithTools = mock(async ({ abortSignal }: { abortSignal?: AbortSignal }) => {
       controller.abort("user_abort")
       if (abortSignal?.aborted) {
@@ -560,9 +546,6 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
 })
 
 describe("AgentRuntime mid-turn reconsideration", () => {
-  // Regression for the Ariadne/Pierre production failure: a mention question was
-  // drafted correctly, an unrelated interjection landed mid-turn, and the model —
-  // believing its draft had already been sent — replied only to the interjection.
   const interjection = {
     sequence: BigInt(4265),
     messageId: "msg_banter",
@@ -635,15 +618,12 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     const result = await runtime.run()
 
     expect(generateTextWithTools).toHaveBeenCalledTimes(2)
-    // Injected interjection carries the same author surface as turn-start history.
     const secondCall = prompts[1]!
     const injected = secondCall.find((m) => typeof m.content === "string" && m.content.includes("msg_banter"))
     expect(injected).toMatchObject({
       role: "user",
       content: `[msg:msg_banter author:usr_pierre] [@Pierre Boberg] Now you know how to fix sessions ;)`,
     })
-    // The reconsideration prompt must not imply the draft was delivered, and must
-    // keep the original request as the thing to answer.
     const runtimePrompt = secondCall.at(-1)!
     expect(runtimePrompt.role).toBe("user")
     expect(runtimePrompt.content).toContain("NOT sent")
@@ -659,9 +639,6 @@ describe("AgentRuntime mid-turn reconsideration", () => {
 })
 
 describe("AgentRuntime prompt-cache wiring", () => {
-  // The `applyCacheBreakpoints` unit tests would all still pass if the runtime
-  // stopped forwarding the halves, so assert the seam this file owns: what the
-  // loop actually hands the AI wrapper.
   it("forwards both prompt halves and opts into cache breakpoints", async () => {
     const calls: Array<{ system?: string; volatileSystem?: string; cachePrefix?: boolean }> = []
     const generateTextWithTools = mock(async (opts: any) => {

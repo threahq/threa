@@ -1,35 +1,17 @@
 import { useSyncExternalStore } from "react"
 
-/**
- * User-scoped call layout preferences, persisted to localStorage and read
- * synchronously at module import so the first render reflects the saved choice.
- * Unlike {@link import("./call-store").CallState} these survive a call ending —
- * they're a preference, not live call state.
- *
- * INV-9 exception (module singleton): a synchronous source of truth readable from
- * any surface without context plumbing; `useSyncExternalStore` consumers detach on
- * unmount. All localStorage access is best-effort — private mode / quota / malformed
- * JSON fall safe to defaults rather than throwing.
- */
-
 export type CallLayout = "speaker" | "grid"
 export type CallFilmstripSide = "bottom" | "side"
-/** Local self-view mirroring. `auto` = mirror a front/desktop camera, not a mobile back camera. */
 export type CallSelfMirror = "auto" | "on" | "off"
-/** A concrete desktop call surface. */
 export type DesktopSurface = "sidebar" | "floating" | "fullscreen"
-/** The desktop-surface preference: `keep_last` reopens wherever the last call was. */
 export type DesktopCallSurface = "keep_last" | DesktopSurface
 
 export interface CallPrefs {
   layout: CallLayout
   filmstripSide: CallFilmstripSide
   selfMirror: CallSelfMirror
-  /** Last resting open width (px) of the desktop side dock; `null` = never resized. */
   sideDockWidth: number | null
-  /** Which desktop surface a call opens on. */
   desktopCallSurface: DesktopCallSurface
-  /** The surface the last desktop call resolved to — the target of `keep_last`. */
   lastDesktopSurface: DesktopSurface
 }
 
@@ -51,10 +33,6 @@ const isDesktopCallSurface = (v: unknown): v is DesktopCallSurface => v === "kee
 const parseSideDockWidth = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null
 
-/**
- * Resolve the effective desktop surface. An in-call session override wins; else
- * `keep_last` follows the last-used surface and an explicit pin returns as-is.
- */
 export function resolveDesktopSurface(
   pref: DesktopCallSurface,
   last: DesktopSurface,
@@ -65,12 +43,6 @@ export function resolveDesktopSurface(
   return pref
 }
 
-/**
- * Resolve the effective self-view mirror. `auto` mirrors a front-facing view (any
- * desktop camera, a mobile front/default camera) and leaves a mobile back camera
- * un-mirrored — matching Messenger. An explicit `on`/`off` overrides. Local preview
- * only; peers always see the un-mirrored feed.
- */
 export function resolveSelfMirror(
   pref: CallSelfMirror,
   { isMobile, facingMode }: { isMobile: boolean; facingMode: "user" | "environment" | null }
@@ -110,9 +82,7 @@ function persist(next: CallPrefs): void {
   if (typeof localStorage === "undefined") return
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // Quota / private mode: the in-memory value still holds for this tab.
-  }
+  } catch {}
 }
 
 let prefs: CallPrefs = readPersisted()
@@ -176,7 +146,6 @@ export function useCallPrefs(): CallPrefs {
   return useSyncExternalStore(subscribe, getCallPrefs, getCallPrefs)
 }
 
-/** Test-only: re-read from (possibly test-seeded) localStorage and drop listeners. */
 export function __resetCallPrefsForTests(): void {
   prefs = readPersisted()
   listeners.clear()

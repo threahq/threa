@@ -51,7 +51,6 @@ describe("Invitation Shadows", () => {
       expect(acceptRes.status).toBe(200)
       expect(acceptRes.data.workspaceId).toBe(ws.id)
 
-      // Workspace should now appear in list, invitation should be gone
       const listRes = await invitee.get<{
         workspaces: Array<{ id: string }>
         pendingInvitations: unknown[]
@@ -80,12 +79,10 @@ describe("Invitation Shadows", () => {
 
       await loginAs(invitee, email, "Idem User")
 
-      // First accept — succeeds
       const accept1 = await invitee.post<{ workspaceId: string }>("/api/invitations/inv_idempotent/accept")
       expect(accept1.status).toBe(200)
       expect(accept1.data.workspaceId).toBe(ws.id)
 
-      // Second accept — idempotent, returns same workspaceId
       const accept2 = await invitee.post<{ workspaceId: string }>("/api/invitations/inv_idempotent/accept")
       expect(accept2.status).toBe(200)
       expect(accept2.data.workspaceId).toBe(ws.id)
@@ -109,14 +106,11 @@ describe("Invitation Shadows", () => {
       await loginAs(invitee, email, "Revoke After")
       await invitee.post("/api/invitations/inv_revoke_after/accept")
 
-      // Try to revoke the already-accepted shadow
       const revokeRes = await invitee.internalRequest("PATCH", "/internal/invitation-shadows/inv_revoke_after", {
         status: "revoked",
       })
-      // Should return 404 — shadow is no longer in 'pending' state
       expect(revokeRes.status).toBe(404)
 
-      // Workspace membership should still exist
       const wsRes = await invitee.get<{ workspaces: Array<{ id: string }> }>("/api/workspaces")
       expect(wsRes.status).toBe(200)
       expect(wsRes.data.workspaces.some((w) => w.id === ws.id)).toBe(true)

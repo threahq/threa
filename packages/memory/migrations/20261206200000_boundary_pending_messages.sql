@@ -1,5 +1,3 @@
--- Messages waiting for boundary extraction, in the order they were written. A root stream's messages are placed one
--- at a time: a job runs only once no row of its root stream with a lower position still has an unfinished job.
 CREATE TABLE IF NOT EXISTS boundary_pending_messages (
     workspace_id TEXT NOT NULL,
     root_stream_id TEXT NOT NULL,

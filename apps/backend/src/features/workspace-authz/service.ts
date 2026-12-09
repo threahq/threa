@@ -35,11 +35,6 @@ function isWorkspaceRoleSlug(value: string): value is WorkspaceRoleSlug {
   return KNOWN_ROLE_SLUGS.has(value)
 }
 
-/**
- * Union the permission set granted by every recognized role on a mirror row.
- * Unknown role slugs are skipped so a WorkOS dashboard role added ahead of a
- * code release degrades gracefully (caller falls through to 403).
- */
 export function expandRoleSlugs(roleSlugs: readonly string[]): WorkspacePermissionSlug[] {
   const union = new Set<WorkspacePermissionSlug>()
   for (const slug of roleSlugs) {
@@ -51,11 +46,6 @@ export function expandRoleSlugs(roleSlugs: readonly string[]): WorkspacePermissi
   return [...union]
 }
 
-/**
- * Applies CP fan-out events to the regional `workspace_user_permissions`
- * mirror, and exposes the read paths for permission checks. Permissions are
- * derived from `role_slugs` at request time, so stored state stays minimal.
- */
 export class WorkspaceAuthzService {
   private pool: Pool
 
@@ -74,13 +64,6 @@ export class WorkspaceAuthzService {
         return
       }
 
-      // A non-active membership (inactive/pending) derives no role from the
-      // mirror: the user read's JOIN is gated on status='active', so loading the
-      // user here would fall back to the stale users.role and broadcast the
-      // pre-change role — the opposite of this fix's intent. Deactivation is
-      // surfaced through the removal/credential paths, not this freshness
-      // broadcast, so skip non-active transitions (the same status gate
-      // resolveActivePermissions applies).
       if (updated.status !== "active") {
         logger.debug(
           { workspaceId: input.workspaceId, workosUserId: input.workosUserId, status: updated.status },
@@ -89,16 +72,8 @@ export class WorkspaceAuthzService {
         return
       }
 
-      // Role is derived from the mirror at read time, so the user loaded here —
-      // in the SAME transaction, after the upsert — already carries the freshly
-      // applied role. Broadcasting it keeps every connected client's cached
-      // role current (e.g. a demoted admin loses the admin UI) without waiting
-      // for a reconnect or reload (INV-4/INV-7).
       const user = await UserRepository.findByWorkosUserIdInWorkspace(client, input.workspaceId, input.workosUserId)
       if (!user) {
-        // Mirror landed before the regional user row (e.g. between invite
-        // acceptance and the next WorkOS poll). There is nothing to broadcast
-        // yet; the user's first read will derive the role from the mirror.
         logger.debug(
           { workspaceId: input.workspaceId, workosUserId: input.workosUserId },
           "workspace_user_permissions upsert applied before user row exists; skipping broadcast"
@@ -123,12 +98,6 @@ export class WorkspaceAuthzService {
     }
   }
 
-  /**
-   * Resolve the active permission set for a workspace user from the mirror.
-   * Returns `null` when the user has no active mirror row — callers should
-   * treat this as "credential no longer usable" (401), not "missing
-   * permission" (403).
-   */
   async resolveActivePermissions(workspaceId: string, workosUserId: string): Promise<WorkspacePermissionSlug[] | null> {
     const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(this.pool, workspaceId, workosUserId)
     if (!mirror || mirror.status !== "active") return null

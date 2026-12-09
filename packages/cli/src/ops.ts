@@ -72,13 +72,6 @@ interface SealedRow {
   sealed?: { ciphertext: string; envelope: { v: number; keyGeneration: number; iv: string; aad: string } }
 }
 
-/**
- * Replace each sealed row's placeholder with the body it stands for. The
- * `sealed` envelope is dropped once opened — what is left is the same shape a
- * plaintext row has, so one renderer serves both. A row whose generation no key
- * here is wrapped to keeps a null `content` and says why, which costs the
- * caller that row rather than the page.
- */
 async function openSealedRows(sealed: SealedStreams, streamId: string, rows: unknown): Promise<unknown> {
   if (!Array.isArray(rows)) return rows
   const opened: unknown[] = []
@@ -258,12 +251,10 @@ export function toIsoInstant(value: string): string | undefined {
   const [year, month, day] = match.slice(1, 4).map(Number) as [number, number, number]
   const calendarDay = new Date(Date.UTC(year, month - 1, day))
   const instant = new Date(value)
-  // Date rolls 2026-02-31 over to March instead of refusing it.
   if (calendarDay.getUTCMonth() !== month - 1 || calendarDay.getUTCDate() !== day) return undefined
   return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString()
 }
 
-/** The user the key belongs to, for filters about the caller. */
 async function callerUserId(client: ThreaApiClient): Promise<string> {
   const { data } = await client.get<{ data: Principal }>("/me")
   if (data.kind === "user" && typeof data.userId === "string") return data.userId
@@ -276,7 +267,6 @@ export type MemoSearchArgs = Pick<
   "query" | "exact" | "memo_type" | "knowledge_type" | "tags" | "scope" | "before" | "after" | "limit" | "mine"
 > & { streams?: string[] }
 
-/** Threa drops `ownerUserId` from a key pinned to an earlier version, which would answer with everyone's memos. */
 const OWNER_FILTER_API_VERSION = "2026-12-06"
 
 export async function searchMemos(client: ThreaApiClient, args: MemoSearchArgs): Promise<unknown> {
@@ -522,7 +512,6 @@ export interface SendMessageParams {
   sealed?: SealedStreams
 }
 
-/** Everything a sealed body cannot carry — refused rather than dropped. */
 function sealedSendArgError(p: SendMessageParams): string | undefined {
   if (p.metadata) return "An end-to-end-encrypted stream takes no metadata: it would travel in the clear."
   if (p.conversationId || p.startConversation) {
@@ -662,7 +651,6 @@ const DOC_MARKER = /^<!--\s*(blk_\w+)\s*-->[ \t]*\n?/gm
 const TASK_LINE = /^(\s*[-*+] \[)( |x|X)(\] )(.*)$/
 const FENCE_LINE = /^\s*(```|~~~)/
 
-/** Splits `docs read` markdown back into blocks; `renderWithMarkers` joins them with a blank line. */
 function docBlocks(markdown: string): { blockId: string; markdown: string }[] {
   const markers = [...markdown.matchAll(DOC_MARKER)]
   return markers.map((marker, i) => {

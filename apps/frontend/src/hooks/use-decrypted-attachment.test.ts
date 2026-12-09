@@ -20,7 +20,6 @@ function ref(): AttachmentRef {
 }
 
 beforeEach(() => {
-  // jsdom doesn't implement object URLs; stub them so the ready path can render.
   vi.stubGlobal("URL", { ...URL, createObjectURL: () => "blob:stub", revokeObjectURL: () => {} })
   vi.spyOn(attachmentCache, "subscribeToAttachmentBytes").mockReturnValue(() => {})
 })

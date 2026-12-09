@@ -14,36 +14,12 @@ interface MoveTarget {
   kind: "main" | "branch"
 }
 
-/**
- * How many sibling same-stream conversations a settling row offers. This is a
- * picker, not an index: the board store holds only the paginated head, so the
- * cache may not contain every conversation of the stream — offering the eight
- * most recently active is the intended ceiling, not a truncation bug.
- */
 const SETTLING_SIBLING_TARGET_CAP = 8
 
-/**
- * The board's "Move to sub-topic" re-file gesture, shared by the card and the
- * conversation panel (INV-35): moves a message's primary membership between the
- * main conversation and its nested sub-topic conversations under one root —
- * `reassignMessage` on the server relaxes its guard to the same effective-root
- * rule, so the timeline itself never changes (re-file, not relocation).
- *
- * `moveHandlerFor` yields a row-action handler only when the row has somewhere
- * to go (≥1 other non-pending conversation under the root); the action hides
- * otherwise, the same field-one-side-sets gate as `onNewSubtopic`. Passing
- * `settling` widens that list with the stream's other cached conversations —
- * see {@link SETTLING_SIBLING_TARGET_CAP}. Selecting a
- * target fires the move and closes — membership moves are reversible, so
- * there's no confirm step; a failure restores nothing and reports via toast.
- */
 export function useMoveToSubtopic(params: {
   workspaceId: string
   conversation: { id: string; streamId: string; topicSummary: string | null }
   branchesByForkMessageId: Map<string, BranchConversationView[]>
-  /** Whether this surface currently renders any settling row. Gates the sibling
-   *  feed subscription: only settling rows read siblings, and a full-feed
-   *  liveQuery per card re-fires on every board write (#1640's cost class). */
   hasSettlingRows?: boolean
 }): {
   moveHandlerFor: (messageId: string, currentConversationId: string, settling?: boolean) => (() => void) | undefined
@@ -66,10 +42,6 @@ export function useMoveToSubtopic(params: {
     [streams]
   )
 
-  // Every branch at any depth (sub-topics nest to depth 2 — a grandchild is as
-  // valid a target as its parent; the server's one-root rule resolves any depth
-  // to the same root). A pending branch's conversation doesn't exist server-side
-  // yet (its id is the draft panel id), so it can be neither source nor target.
   const branches = useMemo(() => {
     const out: BranchConversationView[] = []
     const walk = (list: BranchConversationView[]) => {
@@ -82,15 +54,6 @@ export function useMoveToSubtopic(params: {
     return out
   }, [branchesByForkMessageId])
 
-  // A still-settling row is the one asking "does this belong here?", and in the
-  // common case — a channel's main conversation with no sub-topics — the branch
-  // list is empty, so the correction would have nowhere to go. Widen it to the
-  // OTHER conversations of the same stream held by the board store: the server's
-  // same-effective-root guard passes trivially for a same-stream target, so
-  // these are legal re-file destinations. Settled rows never see them.
-  // Gated on the card actually rendering a settling row: only those read
-  // siblings, and an ungated full-feed liveQuery per card re-fires on every
-  // board write (#1640's cost class).
   const boardPosts = useBoardPosts(workspaceId, { enabled: hasSettlingRows })
   const siblings = useMemo(() => {
     if (!boardPosts) return []
@@ -134,10 +97,6 @@ export function useMoveToSubtopic(params: {
     [conversation, branches, siblings, titleFor]
   )
 
-  // Ignore opens and picks while a move is already in flight (mirrors the
-  // conversation overlay's per-message pending guard): the re-file lands on the
-  // mutation response, but a rapid re-tap before it settles must not enqueue a
-  // second correction.
   const moveHandlerFor = useCallback(
     (messageId: string, currentConversationId: string, settling = false): (() => void) | undefined => {
       if (targetsFor(currentConversationId, settling).length === 0) return undefined

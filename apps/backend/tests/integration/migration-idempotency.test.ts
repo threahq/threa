@@ -15,14 +15,9 @@ const MEMORY_TABLES = [
   "message_conversation_state",
 ]
 const MEMORY_MIGRATIONS = readdirSync(MEMORY_MIGRATIONS_DIR).filter((name) => name.endsWith(".sql"))
-/** The memory set Threa's legacy migrations already built; later memory migrations are real changes to both hosts. */
 const MEMORY_BASELINE = MEMORY_MIGRATIONS.filter((name) => name.endsWith("_memory_baseline.sql"))
 const readMigration = (name: string) => Bun.file(path.join(MEMORY_MIGRATIONS_DIR, name)).text()
 
-/**
- * Every catalog row the memory baseline could touch. An oid or xmin moves when an object is recreated or redefined,
- * even to an identical definition.
- */
 async function catalogSnapshot(pool: Pool) {
   const [functions, triggers, constraints, relations, indexes, columns] = await Promise.all([
     pool.query(`

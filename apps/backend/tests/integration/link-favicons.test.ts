@@ -24,7 +24,6 @@ async function privateChannel(pool: Pool, ws: string, createdBy: string, members
   return stream
 }
 
-/** A thread under `parentId` whose only member is its creator: access comes from the root, never the thread. */
 async function threadIn(pool: Pool, ws: string, parentId: string, createdBy: string) {
   const thread = await StreamRepository.insert(pool, {
     id: streamId(),

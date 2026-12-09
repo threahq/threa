@@ -63,9 +63,6 @@ describe("toast host placement", () => {
 })
 
 describe("RootRedirect", () => {
-  // Real AuthProvider + AccountScopeProvider: the entry route resolves the
-  // pointer of whichever account is actually signed in, so a stub scope would
-  // test nothing (INV-39).
   function renderEntry() {
     return render(
       <AuthProvider>
@@ -117,7 +114,6 @@ describe("RootRedirect", () => {
 
   it("falls back to the workspace picker when this account has no last workspace", async () => {
     signedInAs("workos_B")
-    // Another account's pointer is not a hint about this one.
     setLastWorkspaceId("workos_A", "ws_abc")
     renderEntry()
 
@@ -226,8 +222,6 @@ describe("WorkspaceHome", () => {
   })
 
   it("lets index search params win over the exact path", async () => {
-    // `?ws-settings=` and friends must reach the stream redirect, not be
-    // swallowed by a verbatim restore.
     mockUseLastLocation.mockReturnValue({
       exactPath: "/w/ws_123/board?lens=mine",
       redirectStreamId: "stream_123",

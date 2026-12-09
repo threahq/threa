@@ -1,13 +1,3 @@
-/**
- * Doc Edit Test Cases
- *
- * Every case runs against the same seeded "Rotation tracker" doc hosted on the
- * scratchpad: a heading, a credential table and a task list. Write cases ask
- * for one targeted change; chitchat and read-only questions must leave it alone.
- * Decoy cases host a second doc with a look-alike task: the open doc decides
- * an unnamed request, a named doc beats the open one.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { DocEditInput, DocEditExpected } from "./types"
 

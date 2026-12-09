@@ -6,10 +6,6 @@ import type { BotConnectService } from "./service"
 
 const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
-// RFC 8628 §3.1/§3.4: a public client identifies itself at both endpoints and
-// the grant is bound to that id. There is no client registry; the id is what
-// the device says it is, and redemption must say the same. `name`/`host` are
-// what the approval page shows.
 const clientIdSchema = z.string().trim().min(1).max(100)
 const authorizeSchema = z.object({
   client_id: clientIdSchema,
@@ -22,10 +18,8 @@ const tokenSchema = z.object({
   device_code: z.string().min(20).max(200),
   client_id: clientIdSchema,
 })
-// Only consulted once `tokenSchema` has failed, to pick the RFC error code.
 const grantTypeSchema = z.object({ grant_type: z.string().optional() })
 
-/** RFC 6749 §5.1: responses carrying codes or tokens are never cached. */
 function noStore(res: Response): void {
   res.setHeader("Cache-Control", "no-store")
   res.setHeader("Pragma", "no-cache")
@@ -71,8 +65,6 @@ export function createBotConnectHandlers({ botConnectService }: Dependencies) {
       )
     },
 
-    // RFC 8628 §3.5: errors are 400 with `{ error }`, so they are written here
-    // rather than thrown through the `{ error, code }` HttpError formatter.
     async token(req: Request, res: Response) {
       noStore(res)
       const parsed = tokenSchema.safeParse(req.body ?? {})

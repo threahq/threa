@@ -24,8 +24,6 @@ import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { useCallLifecycleEvents, type CallLifecycleEntry } from "@/calls/lifecycle-log"
 import { SettingsMenuItem } from "@/components/in-context-settings/settings-gear-link"
 
-// setSinkId (output device selection) is unsupported on Safari/Firefox; hide the
-// speaker picker where the API is absent rather than showing a dead control.
 const OUTPUT_SELECTION_SUPPORTED = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype
 
 function deviceLabel(device: MediaDeviceInfo, index: number, fallbackPrefix = "Device"): string {
@@ -36,11 +34,7 @@ export function DevicePickerMenu({ devices }: { devices: CallDeviceState }) {
   const manager = useCallManager()
   const isMobile = useIsMobile()
   const { selfMirror } = useCallPrefs()
-  // Mobile hides per-camera selection: phones enumerate several back cameras
-  // (wide/ultrawide/tele) and picking a specific one by exact deviceId can reject
-  // the capture (freezes the feed, then errors). Front/back is the Flip button.
   const hasCameras = !isMobile && devices.cameras.length > 0
-  // The mirror control shows on any surface with a camera (front/back on mobile too).
   const hasVideo = devices.cameras.length > 0
   const hasInputs = devices.inputs.length > 0
   const hasOutputs = OUTPUT_SELECTION_SUPPORTED && devices.outputs.length > 0
@@ -56,8 +50,6 @@ export function DevicePickerMenu({ devices }: { devices: CallDeviceState }) {
       <DropdownMenuContent align="center" className="max-w-[280px]">
         {hasVideo && (
           <>
-            {/* Tri-state (matches the Calls settings tab): a boolean toggle would
-                silently drop `auto`, and disagree with the settings radio on a back camera. */}
             <DropdownMenuLabel>Mirror my video</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={selfMirror}
@@ -152,7 +144,6 @@ function formatLimitation(limitation: CallDiagnostics["qualityLimitation"]): str
   }
 }
 
-/** Device-local wall clock with milliseconds — a lifecycle log is read by ordering. */
 function formatLifecycleTime(at: number): string {
   const d = new Date(at)
   const pad = (n: number, width = 2) => String(n).padStart(width, "0")
@@ -163,11 +154,6 @@ function lifecycleLogText(entries: CallLifecycleEntry[]): string {
   return entries.map((e) => [formatLifecycleTime(e.at), e.kind, e.detail].filter(Boolean).join(" ")).join("\n")
 }
 
-/**
- * Page-lifecycle / socket / lease trace for the current and previous calls. It
- * survives teardown by design — a call that already died is exactly what it has
- * to explain.
- */
 function LifecycleLogSection() {
   const events = useCallLifecycleEvents()
   const [copied, setCopied] = useState(false)
@@ -369,9 +355,6 @@ export function CallControls() {
   const devices = useCallDevices()
   const diagnostics = useCallDiagnostics()
 
-  // Mute/Camera/Flip/Leave are the shared, async-aware controls (call-control-buttons):
-  // Camera hides itself on audio_only, Flip on desktop / single-camera — so the row
-  // gates itself without CallControls re-deciding.
   return (
     <div {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }} className="flex items-center justify-center gap-1.5">
       <MuteButton />

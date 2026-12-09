@@ -1,12 +1,3 @@
-// A scratchpad-linked connector: the runtime owns a scratchpad, every message
-// in it is a turn, and /stop and /enqueue work from the composer.
-//
-//   THREA_WORKSPACE_ID=ws_… THREA_API_KEY=threa_bk_… bun examples/echo-connector.ts
-//
-// The "runtime" here is a timer that echoes the turn after ECHO_DELAY_MS, so the
-// session-control paths have something to interrupt. Replace `runtime` with a
-// bridge to a real agent; everything else stays.
-
 import { hostname } from "node:os"
 import { RemoteSession, ThreaClient, loadConfig, wireLifecycle } from "@threahq/remote-session"
 

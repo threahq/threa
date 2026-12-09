@@ -17,7 +17,6 @@ interface ItemOverrides {
   type?: StreamItemData["type"]
   displayName?: string | null
   slug?: string | null
-  /** Minutes since epoch for the last message — controls activity ordering. */
   activity?: number
   rootStreamId?: string
 }
@@ -47,7 +46,6 @@ function makeItem(overrides: ItemOverrides): StreamItemData {
   }
 }
 
-/** Fill resolver-input defaults so each test only states what it cares about. */
 function makeInput(
   over: Partial<ResolveSectionsInput> & Pick<ResolveSectionsInput, "processedStreams">
 ): ResolveSectionsInput {
@@ -63,11 +61,6 @@ function makeInput(
   }
 }
 
-/**
- * Collapse the resolver output to a comparable shape: section id → item ids.
- * The quick-links block is a positional placeholder that draws no streams, so it
- * is dropped here — these tests are about how streams partition into sections.
- */
 function shape(over: Parameters<typeof makeInput>[0], preset = SMART_SIDEBAR_CONFIG) {
   return resolveSections(preset, makeInput(over))
     .filter((resolved) => resolved.section.spec.kind !== "quicklinks")
@@ -93,8 +86,6 @@ describe("resolveSections — Smart preset", () => {
     expect(shape({ processedStreams, virtualDmStreams, getUnreadCount: () => 0 })).toEqual([
       { id: "important", items: ["imp_1"] },
       { id: "recent", items: ["rec_1"] },
-      // virtual DMs carry section "other", so they join the Everything Else bucket,
-      // ordered statically (no joinedAt map here, so createdAt fallback: vdm_1 @2 before oth_1 @1).
       { id: "other", items: ["vdm_1", "oth_1"] },
     ])
   })
@@ -112,7 +103,6 @@ describe("resolveSections — Smart preset", () => {
     const recent = resolveSections(SMART_SIDEBAR_CONFIG, makeInput({ processedStreams, getUnreadCount })).find(
       (r) => r.section.id === "recent"
     )
-    // 2 unreads + 3 reads = 5, dropping r4.
     expect(recent?.items.map((i) => i.id)).toEqual(["u1", "u2", "r1", "r2", "r3"])
   })
 
@@ -141,8 +131,6 @@ describe("resolveSections — static order", () => {
     ])
     const before = shape({ processedStreams: base, joinedAtByStreamId })
 
-    // s_old gets a brand-new message — the highest activity of the two — but its
-    // joinedAt (and everyone else's) is unchanged.
     const afterActivity = base.map((item) =>
       item.id === "s_old"
         ? { ...item, lastMessagePreview: { ...item.lastMessagePreview!, createdAt: "2026-09-01T00:00:00.000Z" } }
@@ -248,7 +236,6 @@ describe("resolveSections — label sections", () => {
       { id: labelSectionId("lbl_1"), spec: { kind: "label" as const, labelId: "lbl_1" } },
       { id: "recent", spec: { kind: "smart" as const, bucket: "recent" as const } },
     ],
-    // Quick links are irrelevant to section resolution; an empty list satisfies the type.
     quickLinks: [],
   }
 
@@ -258,7 +245,6 @@ describe("resolveSections — label sections", () => {
       makeItem({ id: "s_new", section: "recent", activity: 9 }),
       makeItem({ id: "s_other", section: "other", activity: 5 }),
     ]
-    // s_new and s_other carry the label; s_old does not.
     const streamIdsByLabel = new Map([["lbl_1", new Set(["s_new", "s_other"])]])
 
     const result = resolveSections(labelFirst, makeInput({ processedStreams, streamIdsByLabel })).map((r) => ({
@@ -267,9 +253,7 @@ describe("resolveSections — label sections", () => {
     }))
 
     expect(result).toEqual([
-      // Label lens (topmost): both labeled streams, static order (createdAt fallback).
       { id: labelSectionId("lbl_1"), items: ["s_new", "s_other"] },
-      // Recent no longer shows s_new — it was claimed by the label section above.
       { id: "recent", items: ["s_old"] },
     ])
   })
@@ -297,10 +281,7 @@ describe("resolveSections — label sections", () => {
     }))
 
     expect(result).toEqual([
-      // Recent loses s_new to the label lens even though it is ordered above —
-      // a pinned label claims its streams out of the automatic buckets.
       { id: "recent", items: ["s_old"] },
-      // Label lens shows both labeled streams, static order (createdAt fallback).
       { id: labelSectionId("lbl_1"), items: ["s_new", "s_other"] },
     ])
   })
@@ -312,8 +293,6 @@ describe("resolveSections — custom sections", () => {
   }
 
   it("trumps order: a stream filed in a custom section shows only there, even when a section above would claim it", () => {
-    // Recent is ordered first and would normally claim s_new, but s_new is filed
-    // into the custom section below — so it appears only in the custom section.
     const config = {
       version: SIDEBAR_CONFIG_VERSION,
       basePreset: "smart" as const,
@@ -365,10 +344,6 @@ describe("resolveSections — custom sections", () => {
 
 describe("resolveSections — Unread section", () => {
   const SECTIONS_VERSION = SIDEBAR_CONFIG_VERSION
-  // Unread at the top, then the two smart buckets it draws from. Membership is
-  // the unread set (`unreadStreamIds`), supplied by the caller — the resolver
-  // renders it verbatim and never re-derives it from live counts (muting etc. is
-  // decided upstream).
   const unreadFirst = {
     version: SECTIONS_VERSION,
     basePreset: "smart" as const,
@@ -388,7 +363,6 @@ describe("resolveSections — Unread section", () => {
 
     expect(shape({ processedStreams, unreadStreamIds: new Set(["u1"]) }, unreadFirst)).toEqual([
       { id: "unread", items: ["u1"] },
-      // u1 moved to Unread; r1 (not unread) stays in Recent.
       { id: "recent", items: ["r1"] },
       { id: "other", items: [] },
     ])
@@ -414,10 +388,8 @@ describe("resolveSections — Unread section", () => {
     ]
 
     expect(shape({ processedStreams, unreadStreamIds: new Set(["u1", "c1"]) }, config)).toEqual([
-      // Both unread members surface here, by activity — one copy each, no ghost.
       { id: "unread", items: ["u1", "c1"] },
       { id: "recent", items: [] },
-      // c1's custom home is empty while it's unread (it returns once read).
       { id: customSectionId("sec_1"), items: [] },
     ])
   })

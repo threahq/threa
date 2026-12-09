@@ -13,10 +13,6 @@ interface Dependencies {
 const createWorkspaceSchema = z.object({
   name: workspaceNameSchema,
   region: z.string().min(1).optional(),
-  // The creator's IANA zone, which the region seeds the workspace's billing
-  // timezone from. Validated here, not just regionally: a value the region
-  // rejects fails the whole provisioning call, leaving the workspace registered
-  // in the control plane but never created in its region.
   timezone: z.string().refine(isValidIanaTimezone, { message: "must be a valid IANA timezone identifier" }).optional(),
 })
 
@@ -88,7 +84,6 @@ export function createWorkspaceHandlers({ workspaceService, shadowService }: Dep
       res.json({ region })
     },
 
-    /** Region → control plane: the workspace's current name and icon, so replays converge. */
     async syncIdentity(req: Request, res: Response) {
       const parsed = syncIdentitySchema.safeParse(req.body)
       if (!parsed.success) {

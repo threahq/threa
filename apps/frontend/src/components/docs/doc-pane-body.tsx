@@ -62,10 +62,8 @@ const COLUMN_CLASS = "mx-auto w-full max-w-3xl px-4 sm:px-6"
 
 const EDITOR_SURFACE_CLASS = cn("w-full outline-none text-sm", EDITOR_CONTENT_CLASS)
 
-/** Text a dragged-off-page file also carries, which the browser drops as a link or text instead of opening the file. */
 const DROPPABLE_TEXT_TYPES = ["text/plain", "text/uri-list", "text/html"]
 
-// A doc has nothing to send: Enter is text and Mod+Enter is inert.
 const DOC_SEND_MODE = { current: "cmdEnter" as const }
 const NO_SUBMIT = { current: () => {} }
 
@@ -78,15 +76,12 @@ const pickDocHost = (row: CachedStream) => ({
 interface DocPaneBodyProps {
   workspaceId: string
   docId: string
-  /** Null while the viewer's write access is unresolved. */
   canWrite: boolean | null
   view: DocSyncView
   archived: EffectiveArchived
-  /** Set only when the viewer may unarchive this doc. */
   onUnarchive?: () => void
 }
 
-/** A doc stream's collaborative editor, mounted only once the doc's state and the viewer's write access have loaded. */
 export function DocPaneBody({ workspaceId, docId, canWrite, view, archived, onUnarchive }: DocPaneBodyProps) {
   useRevealReady(view.phase === "error" || (view.phase === "ready" && canWrite !== null))
 
@@ -188,8 +183,6 @@ function DocEditor({
     return insertFilesIntoEditor(editor, files, (file) => latestUpload().uploadFile(file), {
       mediaDisplay: "inline",
       onPlaceholdersInserted: (tempIds) => tempIds.forEach((id) => placeholderIdsRef.current.add(id)),
-      // An error chip would persist the uploader's failure into every reader's copy of the doc,
-      // and undo must not bring the dead placeholder back.
       onUploadFailed: (tempId, error) => {
         editor
           .chain()
@@ -204,8 +197,6 @@ function DocEditor({
     })
   }
 
-  // Layout cleanup runs before the parent's passive cleanup stops the sync, so
-  // removing never-settling placeholders still ships in the final flush.
   useLayoutEffect(() => {
     const placeholderIds = placeholderIdsRef.current
     return () => {
@@ -301,7 +292,6 @@ function DocEditor({
           const current = editorRef.current
           if (!current) return false
           const inputEvent = event as InputEvent
-          // Gboard / SwiftKey clipboard-bar pastes arrive as insertText, not paste.
           if (
             inputEvent.inputType === "insertText" &&
             !current.view.composing &&
@@ -336,7 +326,6 @@ function DocEditor({
     }
   }, [editor])
 
-  // Files dropped beside the editor (the spacer, a read-only doc) would otherwise open in place of the app.
   const onDragOver = (event: DragEvent) => {
     if (!carriesAttachment(event.dataTransfer)) return
     event.preventDefault()
@@ -377,7 +366,6 @@ function DocEditor({
           onDragOver={onDragOver}
           onDrop={onDrop}
         >
-          {/* Back drops the caret before it leaves the doc; while the keyboard is up, Android spends that Back closing it. */}
           {isMobile && <HistoryBackClose open={focused} onClose={() => editor?.commands.blur()} />}
           {canWrite && (
             <div className={cn(COLUMN_CLASS, "shrink-0")}>
@@ -462,7 +450,6 @@ function DocEditor({
 
 interface DocArchivedBarProps {
   workspaceId: string
-  /** The archived stream above the doc, when the doc is archived through it rather than on its own. */
   sealedById: string | null
   onUnarchive?: () => void
 }
@@ -484,7 +471,6 @@ function DocArchivedBar({ workspaceId, sealedById, onUnarchive }: DocArchivedBar
   )
 }
 
-/** Every attachment the gallery previews, in document order, whether it shows as media or as a chip. */
 function docGalleryItems(doc: ProseMirrorNode, workspaceId: string, urls: Map<string, string>): GalleryItem[] {
   const items: GalleryItem[] = []
   const seen = new Set<string>()
@@ -498,22 +484,17 @@ function docGalleryItems(doc: ProseMirrorNode, workspaceId: string, urls: Map<st
     if (type === "image") {
       const thumbnailUrl = attachmentContentUrl(workspaceId, attrs.id, { variant: "thumbnail" })
       items.push({ ...base, type, url: attachmentContentUrl(workspaceId, attrs.id), thumbnailUrl })
-    }
-    // A reference does not carry the video's processing status, and until a thumbnail exists its variant URL serves
-    // the video bytes, which an <img> cannot draw. The gallery shows its own play placeholder instead.
-    else if (type === "video") items.push({ ...base, type, url: urls.get(attrs.id) ?? "", thumbnailUrl: "" })
+    } else if (type === "video") items.push({ ...base, type, url: urls.get(attrs.id) ?? "", thumbnailUrl: "" })
     else items.push({ ...base, type, url: urls.get(attrs.id) ?? "" })
   })
   return items
 }
 
-/** Images load from content URLs; a video or a document needs a presigned URL for its bytes. */
 function galleryUrlKind(type: UploadGalleryType | null): GalleryUrlKind {
   if (!type || type === "image") return null
   return type === "video" ? "video" : "document"
 }
 
-/** The doc's attachments, opened through the shared `?media=` param so Back closes them. */
 function DocGallery({ editor, workspaceId }: { editor: Editor | null; workspaceId: string }) {
   const { mediaAttachmentId, openMedia, closeMedia } = useMediaGallery()
   const [doc, setDoc] = useState<ProseMirrorNode | null>(null)
@@ -560,7 +541,6 @@ function DocGallery({ editor, workspaceId }: { editor: Editor | null; workspaceI
   )
 }
 
-/** The doc's file picker, pinned after the formatting buttons so it never scrolls out of reach. */
 function AttachButton({ touch, onAttach }: { touch: boolean; onAttach: () => void }) {
   const button = (
     <Button

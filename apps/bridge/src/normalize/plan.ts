@@ -15,11 +15,9 @@ import {
   type ConversationFields,
 } from "./ops"
 
-/** Mirror writes that become true only once memory has acknowledged the plan's ops. */
 export interface AckEffects {
   authors: Array<{ slackUserId: string; version: number }>
   channels: ChannelSnapshot[]
-  /** Dead tokens that go once their user's `user.revoke_keys` is acknowledged, unless the user installed again. */
   retiredTokens: TokenGeneration[]
 }
 
@@ -42,11 +40,6 @@ export interface RejectedOp {
 
 type ContainerState = { conversation: ConversationFields; snapshot: ChannelSnapshot | null } | { skip: string }
 
-/**
- * Turns Slack data into ingest ops, reading from Slack only what the mirror lacks. One owner for "Slack message →
- * ops": the event worker passes a single event's message, the reconciler a page of history, and both get the same ops
- * and versions for the same state.
- */
 export class IngestPlanner {
   constructor(
     private readonly deps: {
@@ -57,14 +50,6 @@ export class IngestPlanner {
     }
   ) {}
 
-  /**
-   * Ops for messages of one conversation: each kept message's `message.upsert`, preceded by the `author.upsert`s
-   * memory is owed for their authors and mentioned users, and by the container (and, unless public, its members)
-   * when the mirror has not delivered it in the last six hours or `snapshotMembers` asks for a fresh snapshot. A
-   * `tombstone` (a deleted thread parent, see `isTombstone`) becomes its message's delete at the bridge clock. Memory
-   * owns the switch for a conversation and answers `container_off` for one that is off. `plan` is null when no message
-   * is kept; `skipped` says why each other message was left out.
-   */
   async planMessages(
     session: SlackTokenSession,
     channelId: string,
@@ -107,7 +92,6 @@ export class IngestPlanner {
       ...memberIds,
     ])
     const channels = await this.deps.channels.findMany(references.flatMap((reference) => reference.channelIds))
-    // Slack shows a non-member only "private channel", so another conversation's name is used only while it is public.
     const publicName = (id: string) => {
       const mentioned = channels.get(id)
       return mentioned && conversationVisibility(mentioned) === "public" ? mentioned.name : null
@@ -152,15 +136,10 @@ export class IngestPlanner {
     return { plan, skipped }
   }
 
-  /** A fresh member snapshot of a non-public conversation, for a join or leave. */
   planMembers(session: SlackTokenSession, channelId: string): Promise<PlanResult> {
     return this.planSnapshot(session, channelId, { publicSkips: true })
   }
 
-  /**
-   * A conversation read again whatever the mirror holds: its container and, unless public, its members. For a change
-   * the mirror cannot know about, such as a channel made private or public.
-   */
   planContainer(session: SlackTokenSession, channelId: string): Promise<PlanResult> {
     return this.planSnapshot(session, channelId, { publicSkips: false })
   }
@@ -172,8 +151,6 @@ export class IngestPlanner {
   ): Promise<PlanResult> {
     const snapshot = await this.deps.channels.snapshot(session, channelId)
     if (!snapshot) {
-      // No installed member is left to read who is in it, so nobody may read it in memory until one is back, and the
-      // first read after that takes a snapshot.
       const mirrored = await this.deps.channels.find(channelId)
       if (!mirrored || conversationVisibility(mirrored) === "public") {
         return { kind: "skip", reason: "conversation_not_visible" }
@@ -199,7 +176,6 @@ export class IngestPlanner {
     }
   }
 
-  /** A profile change: the mirror takes it first, then memory gets the author. */
   async planAuthor(session: SlackTokenSession, user: SlackUser): Promise<PlanResult> {
     if (user.is_bot) return { kind: "skip", reason: "bot_user" }
     await this.deps.users.record([user])
@@ -210,27 +186,17 @@ export class IngestPlanner {
     }
   }
 
-  /**
-   * Profile changes of people memory already has, found by a directory sync rather than a `user_change` event (one
-   * lost, a deactivation among them). Users memory never met wait until they author, are mentioned or join a
-   * non-public conversation. Null when nobody changed.
-   */
   async planChangedAuthors(session: SlackTokenSession): Promise<IngestPlan | null> {
     const users = await this.deps.users.listChangedSinceDelivery()
     if (users.size === 0) return null
     return this.compose(session, { users, authorIds: [...users.keys()], forced: new Set(), snapshots: [], ops: [] })
   }
 
-  /** `user.revoke_keys` for the tokens Slack reported dead during work that produced no other plan; null if none. */
   planRevocations(session: SlackTokenSession): IngestPlan | null {
     const plan = this.compose(session, { users: new Map(), authorIds: [], forced: new Set(), snapshots: [], ops: [] })
     return plan.ops.length === 0 ? null : plan
   }
 
-  /**
-   * Memory rejected ops because it lacks a container, author or member the mirror believed delivered. Reads each of
-   * them from Slack again and sends them unconditionally, so the caller can retry the rejected ops once behind them.
-   */
   async planRefresh(session: SlackTokenSession, rejected: RejectedOp[]): Promise<IngestPlan> {
     const containerIds = new Set<string>()
     const userIds = new Set<string>()
@@ -270,11 +236,6 @@ export class IngestPlanner {
     return { conversation: snapshot.conversation, snapshot }
   }
 
-  /**
-   * Orders a plan's ops as memory applies them: the authors it is owed (or `forced`), the snapshots' containers and
-   * member sets, the given ops, then a `user.revoke_keys` for each token Slack reported dead during the work. A member
-   * set names only the users the mirror knows as people: memory refuses an unknown member, and bots are never authors.
-   */
   private compose(
     session: SlackTokenSession,
     params: {

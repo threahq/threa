@@ -4,7 +4,6 @@ import { truncateCodePoints } from "../../lib/truncate"
 import { StreamRepository, listAccessibleStreamIds, resolveBriefStreamId, type Stream } from "../streams"
 import { DocRepository } from "./repository"
 
-/** How a prompt names a doc with no title. */
 export const UNTITLED_DOC_LABEL = "Untitled"
 const MAX_HOSTED_DOCS = 20
 const MAX_DOC_FIRST_LINE_CHARS = 120
@@ -13,14 +12,9 @@ export interface HostedDoc {
   docId: string
   title: string | null
   firstLine: string | null
-  /** Open in a pane on the invoking user's latest reported device. */
   open: boolean
 }
 
-/**
- * A turn works on its current or nearest ancestor doc, otherwise its root's docs.
- * Null where that root cannot host docs or the stream is sealed (a doc is server-side plaintext).
- */
 export async function docHostFor(
   db: Querier,
   workspaceId: string,
@@ -49,7 +43,6 @@ export async function listHostedDocCandidates(
   return [...host, ...children]
 }
 
-/** A host's active docs, newest first with the open ones ahead, capped at 20 with each doc's first line of text. */
 export async function listHostedDocs(
   db: Querier,
   workspaceId: string,

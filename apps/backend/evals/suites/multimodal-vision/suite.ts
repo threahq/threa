@@ -1,28 +1,3 @@
-/**
- * Multimodal Vision Evaluation Suite
- *
- * Tests the agent's ability to see and understand images when using vision-capable models.
- * Uses the PRODUCTION PersonaAgent.run() directly - no duplicated prompts or graphs.
- *
- * ## Usage
- *
- *   # Run all vision tests
- *   bun run eval -- -s multimodal-vision
- *
- *   # Run specific cases
- *   bun run eval -- -s multimodal-vision -c vision-red-square-001
- *
- *   # Compare vision models
- *   bun run eval -- -s multimodal-vision -m openrouter:anthropic/claude-sonnet-4.5,openrouter:google/gemini-2.5-flash
- *
- * ## Case ID Format
- *
- * Case IDs follow the pattern: vision-{description}-{number}
- * Examples:
- *   - vision-red-square-001
- *   - vision-describe-image-001
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { multimodalVisionCases, type MultimodalVisionInput, type MultimodalVisionExpected } from "./cases"
@@ -89,10 +64,6 @@ import {
 } from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
 
-/**
- * Get model configuration from context.
- * Uses permutation override if provided, otherwise production defaults.
- */
 function getModelConfig(ctx: EvalContext): { model: string; temperature: number } {
   const override = ctx.componentOverrides?.["companion"]
   return {
@@ -101,10 +72,6 @@ function getModelConfig(ctx: EvalContext): { model: string; temperature: number 
   }
 }
 
-/**
- * Create a mock storage provider that returns images from a map.
- * Used for eval to avoid needing real S3/MinIO.
- */
 function createMockStorage(images: Map<string, Buffer>): StorageProvider {
   return {
     async getObjectStat(key: string): Promise<{ sizeBytes: number; etag: string }> {
@@ -144,16 +111,10 @@ function createMockStorage(images: Map<string, Buffer>): StorageProvider {
     async getObjectContent(): Promise<never> {
       throw new Error("Not implemented in mock")
     },
-    async putObject(): Promise<void> {
-      // No-op for mock
-    },
+    async putObject(): Promise<void> {},
     async putObjectFile(): Promise<void> {},
-    async delete(): Promise<void> {
-      // No-op for mock
-    },
-    async copyObject(): Promise<void> {
-      // No-op for mock
-    },
+    async delete(): Promise<void> {},
+    async copyObject(): Promise<void> {},
     async createMultipartUpload(): Promise<string> {
       throw new Error("Not implemented in mock")
     },
@@ -175,11 +136,6 @@ function createMockStorage(images: Map<string, Buffer>): StorageProvider {
   }
 }
 
-/**
- * Set up test data for a multimodal vision eval case.
- * Creates eval persona row, stream, trigger message with image attachment, and populates mock storage.
- * Template config comes from built-in Ariadne (`built-in-agents.ts`) plus workspace overrides.
- */
 async function setupTestData(
   input: MultimodalVisionInput,
   ctx: EvalContext,
@@ -200,7 +156,6 @@ async function setupTestData(
     throw new Error(`Built-in companion persona ${ARIADNE_AGENT_ID} has no system prompt`)
   }
 
-  // Copy resolved config into a throwaway row with the eval permutation model (vision-capable).
   const testPersonaId = await insertEvalPersona(pool, {
     template: templatePersona,
     model: modelConfig.model,
@@ -208,7 +163,6 @@ async function setupTestData(
     name: "Ariadne (Vision Eval)",
   })
 
-  // Create a scratchpad stream (simplest context for vision testing)
   const testStreamId = generateStreamId()
   await StreamRepository.insert(pool, {
     id: testStreamId,
@@ -221,13 +175,10 @@ async function setupTestData(
     createdBy: ctx.userId,
   })
 
-  // Add user as stream member
   await StreamMemberRepository.insert(pool, ctx.workspaceId, testStreamId, ctx.userId)
 
-  // Create event service for message creation
   const eventService = new EventService(pool)
 
-  // Create the trigger message
   const triggerMessage = await eventService.createMessage({
     workspaceId: ctx.workspaceId,
     streamId: testStreamId,
@@ -237,15 +188,12 @@ async function setupTestData(
     contentMarkdown: input.message,
   })
 
-  // Create attachment record for the image
   const testAttachmentId = generateAttachmentId()
   const storagePath = `eval/${testAttachmentId}/${input.imageFilename}`
 
-  // Decode base64 and store in mock storage
   const imageBuffer = Buffer.from(input.imageBase64, "base64")
   mockImages.set(storagePath, imageBuffer)
 
-  // Insert attachment record
   await AttachmentRepository.insert(pool, {
     id: testAttachmentId,
     workspaceId: ctx.workspaceId,
@@ -258,10 +206,8 @@ async function setupTestData(
     storageProvider: "s3",
   })
 
-  // Attach to message
   await AttachmentRepository.attachToMessage(pool, ctx.workspaceId, [testAttachmentId], triggerMessage.id, testStreamId)
 
-  // Mark as processed (so it's ready for agent)
   await AttachmentRepository.updateProcessingStatus(
     pool,
     ctx.workspaceId,
@@ -269,7 +215,6 @@ async function setupTestData(
     ProcessingStatuses.COMPLETED
   )
 
-  // Create an extraction record with image caption (simulating what the image processing pipeline would create)
   await AttachmentExtractionRepository.insert(pool, {
     id: generateExtractionId(),
     attachmentId: testAttachmentId,
@@ -286,12 +231,6 @@ async function setupTestData(
   }
 }
 
-/**
- * Task function that runs the persona agent using production code paths.
- *
- * Uses PersonaAgent.run() directly - the same code path as production (INV-45).
- * No duplicated prompts, no manual graph creation.
- */
 async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Promise<MultimodalVisionOutput> {
   if (!input.message.trim()) {
     return {
@@ -302,14 +241,11 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
     }
   }
 
-  // Mock storage for this case's images
   const mockImages = new Map<string, Buffer>()
 
   try {
-    // Set up test data in the database
     const { personaId, streamId, messageId } = await setupTestData(input, ctx, mockImages)
 
-    // Create dependencies for PersonaAgent
     const embeddingService = new EmbeddingService({ ai: ctx.ai })
     const userPreferencesService = new UserPreferencesService(ctx.pool)
     const workspaceAgent = new WorkspaceAgent({
@@ -344,7 +280,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       streams: threaStreamGate,
     })
 
-    // Mock storage provider that returns our test images
     const mockStorage = createMockStorage(mockImages)
     const attachmentService = new AttachmentService(
       ctx.pool,
@@ -352,14 +287,11 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       createMalwareScanner(mockStorage, { malwareScanEnabled: false })
     )
 
-    // Model registry for vision capability checks
     const modelRegistry = createModelRegistry()
 
-    // Stub Socket.io server for tracing
     const stubIo = { to: () => ({ to: () => ({ emit: () => {} }), emit: () => {} }) } as unknown as Server
     const traceEmitter = new TraceEmitter({ io: stubIo, pool: ctx.pool })
 
-    // Create message and thread callbacks using EventService
     const evalEventService = new EventService(ctx.pool)
 
     const createMessage: PersonaAgentDeps["createMessage"] = async (params) => {
@@ -438,7 +370,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       return { id: threadId }
     }
 
-    // Create PersonaAgent with real dependencies including vision support
     const conversationSummaryService = new ConversationSummaryService({
       ai: ctx.ai,
       modelId: COMPANION_SUMMARY_MODEL_ID,
@@ -479,7 +410,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       createThread,
     })
 
-    // Build PersonaAgentInput
     const agentInput: PersonaAgentInput = {
       workspaceId: ctx.workspaceId,
       streamId,
@@ -487,13 +417,11 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       personaId,
       serverId: `eval-server-${ulid()}`,
       initiatingUserId: ctx.userId,
-      purpose: { kind: "catch_up" }, // Companion mode
+      purpose: { kind: "catch_up" },
     }
 
-    // Run the agent!
     await personaAgent.run(agentInput)
 
-    // Read back messages sent by the agent
     const allMessages = await MessageRepository.list(ctx.pool, ctx.workspaceId, streamId, { limit: 100 })
     const agentMessages = allMessages.filter((m) => m.authorId === personaId)
 
@@ -516,9 +444,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
   }
 }
 
-/**
- * Multimodal Vision Evaluation Suite
- */
 export const multimodalVisionSuite: EvalSuite<MultimodalVisionInput, MultimodalVisionOutput, MultimodalVisionExpected> =
   {
     name: "multimodal-vision",

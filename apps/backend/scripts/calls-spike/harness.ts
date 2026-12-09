@@ -1,29 +1,3 @@
-/**
- * Calls spike — control-plane hostile-matrix harness (PR 0.3, Half A).
- *
- * Boots N real backend instances against ONE local Postgres database (default
- * `threa_test`) on distinct ports, all pointed at a local fake Cloudflare server
- * (`fake-cf-server.ts`) so the calls surfaces run with `cloudflareEnabled=true`
- * without a live CF dev account (the endpoint/lease/sweep machinery under test
- * needs no real media). Provides seeding (workspace/users/DM/channel via the
- * production repositories), a socket.io `/calls` client, a pool-side `CallService`
- * for driving sweeps deterministically, and `kill -9` / fast-forward knobs.
- *
- * ── Knobs (env) ──────────────────────────────────────────────────────────────
- *   CALLS_SPIKE_DB_URL   Postgres URL for the shared DB. Default
- *                        postgresql://threa:threa@localhost:5454/threa_test.
- *                        NEVER point this at a DB a live `dev:test` stack is using
- *                        (the sweeper reaps any lapsed endpoint globally).
- *   CALLS_SPIKE_VERBOSE  "1" streams each spawned backend's stdout/stderr.
- *
- * Every timing constant the matrix depends on (lease TTL, empty-grace, sweep
- * cadence) is imported from the production `calls/config.ts` + `sweeper.ts` so
- * the numbers in the findings are the real ones. The sweep cadence is the
- * backend's own 15 s `createCallSweeper` interval; `matrix-2` fast-forwards the
- * persisted lease/grace deadlines into the past to simulate the TTL elapsing
- * (the documented reap mechanism) rather than sleeping 45 s of wall clock.
- */
-
 import { spawn, type Subprocess } from "bun"
 import * as net from "net"
 import { Pool } from "pg"
@@ -39,17 +13,12 @@ import { CallService, CloudflareRealtimeApi } from "../../src/features/calls"
 import { FeatureFlagService } from "../../src/features/feature-flags"
 import { ENDPOINT_LEASE_TTL_MS, EMPTY_GRACE_MS, CALL_SWEEP_INTERVAL_MS } from "../../src/features/calls/config"
 
-// The production sweep cadence, imported (not re-literal'd) so the matrix's timing
-// assertions track `createCallSweeper` exactly — one SSOT in calls/config.ts.
 export const SWEEP_INTERVAL_MS = CALL_SWEEP_INTERVAL_MS
 export { ENDPOINT_LEASE_TTL_MS, EMPTY_GRACE_MS }
 
 export const DB_URL = process.env.CALLS_SPIKE_DB_URL ?? "postgresql://threa:threa@localhost:5454/threa_test"
 const VERBOSE = process.env.CALLS_SPIKE_VERBOSE === "1"
 
-// A Ctrl-C without teardown would orphan spawned backends whose GLOBAL 15s
-// sweeper keeps reaping lapsed endpoints across all of threa_test — including a
-// co-resident dev stack's live calls. Kill every registered child before dying.
 const spawnedProcs = new Set<Subprocess>()
 let signalHandlersInstalled = false
 function installSignalTeardown() {
@@ -60,16 +29,12 @@ function installSignalTeardown() {
       for (const p of spawnedProcs) {
         try {
           p.kill(9)
-        } catch {
-          // already dead
-        }
+        } catch {}
       }
       process.exit(sig === "SIGINT" ? 130 : 143)
     })
   }
 }
-
-// ── ports ──────────────────────────────────────────────────────────────────
 
 export async function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -101,9 +66,6 @@ async function portOpen(port: number, host = "127.0.0.1"): Promise<boolean> {
   })
 }
 
-// ── preflight + DB ───────────────────────────────────────────────────────────
-
-/** Fail loudly (INV-11) if Postgres is unreachable — the whole matrix is moot without it. */
 export async function preflight(): Promise<void> {
   const u = new URL(DB_URL)
   const pgPort = Number(u.port || 5432)
@@ -123,11 +85,7 @@ export async function ensureMigrations(pool: Pool): Promise<void> {
   await createMigrator(pool).up()
 }
 
-// ── fake CF ──────────────────────────────────────────────────────────────────
-
 export { startFakeCfServer } from "./fake-cf-server"
-
-// ── backend instances ──────────────────────────────────────────────────────
 
 export interface BackendInstance {
   label: string
@@ -138,17 +96,9 @@ export interface BackendInstance {
   stop: () => Promise<void>
 }
 
-/**
- * Spawn one real backend (`apps/backend/src/index.ts`) against the shared DB on a
- * free port, wired to the fake CF base. Pools are shrunk (main 6 / listen 3 /
- * realtime 3) so several instances plus any co-resident dev stack stay under
- * Postgres's connection cap. Resolves once `/health` answers.
- */
 export async function startInstance(opts: {
   label: string
-  /** Fake CF base (Half A). Ignored when `cf` is supplied (Half B live CF). */
   fakeCfBase: string
-  /** Real CF creds — Half B (`live-cf/cf-2`) points the proxy at the actual SFU. */
   cf?: { appId: string; appSecret: string; apiBase?: string }
 }): Promise<BackendInstance> {
   const port = await findFreePort()
@@ -183,10 +133,7 @@ export async function startInstance(opts: {
     DATABASE_LISTEN_POOL_MAX: "3",
     DATABASE_REALTIME_POOL_MAX: "3",
     DATABASE_WARM_POOL_COUNT: "0",
-    // CF media plane: fake local recorder (Half A) or the real SFU (Half B).
     ...cfEnv,
-    // MinIO compose bucket — server boot constructs the S3 client (never calls it
-    // here) but keep it pointed at the local compose endpoint, not real AWS.
     S3_BUCKET: "threa-test-uploads",
     S3_REGION: "us-east-1",
     S3_ACCESS_KEY_ID: "minioadmin",
@@ -211,8 +158,6 @@ export async function startInstance(opts: {
     try {
       const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(1000) })
       if (res.ok) {
-        // Small settle so the socket.io namespace is accepting handshakes before
-        // the first client connect (health can answer a beat before the upgrade path).
         await Bun.sleep(500)
         const inst: BackendInstance = {
           label: opts.label,
@@ -227,16 +172,12 @@ export async function startInstance(opts: {
         }
         return inst
       }
-    } catch {
-      // not up yet
-    }
+    } catch {}
     await Bun.sleep(300)
   }
   proc.kill(9)
   throw new Error(`[${opts.label}] backend did not become healthy within 60s on :${port}`)
 }
-
-// ── seeding (direct via production repositories) ─────────────────────────────
 
 export interface SeedUser {
   id: string
@@ -262,7 +203,6 @@ async function seedWorkspaceAndUsers(
   const wsId = newWorkspaceId()
   const rand = Math.random().toString(36).slice(2, 8)
   const users: SeedUser[] = []
-  // Create users first so created_by references a real id (no FK, but tidy).
   for (let i = 0; i < userCount; i++) {
     const id = newUserId()
     const workosUserId = `workos_test_${tag}_${rand}_u${i}`
@@ -285,17 +225,9 @@ async function seedWorkspaceAndUsers(
       slug: `spike-${tag}-${rand}-u${i}`,
     })
   }
-  // The fake-CF backends run with `cloudflareEnabled=true`, so the only calls
-  // gate passes.
   return { wsId, users }
 }
 
-/**
- * Seed a workspace with a PUBLIC channel + `userCount` members. Public ⇒ every
- * member has access without a membership row. The whole seed is ONE transaction:
- * a mid-seed failure must not commit partial rows the matrices' `if (wsId)
- * cleanup` guard would never see.
- */
 export async function seedChannel(pool: Pool, userCount: number, tag: string): Promise<SeedContext> {
   return withTransaction(pool, async (client) => {
     const { wsId, users } = await seedWorkspaceAndUsers(client, userCount, tag)
@@ -312,7 +244,6 @@ export async function seedChannel(pool: Pool, userCount: number, tag: string): P
   })
 }
 
-/** Seed a workspace with a DM stream between exactly two members. One transaction, same rationale as seedChannel. */
 export async function seedDm(pool: Pool, tag: string): Promise<SeedContext> {
   return withTransaction(pool, async (client) => {
     const { wsId, users } = await seedWorkspaceAndUsers(client, 2, tag)
@@ -329,7 +260,6 @@ export async function seedDm(pool: Pool, tag: string): Promise<SeedContext> {
   })
 }
 
-/** Delete every row this run created for a workspace, so threa_test is never wedged for the next run. */
 export async function cleanupWorkspace(pool: Pool, wsId: string): Promise<void> {
   for (const table of [
     "call_endpoints",
@@ -343,7 +273,6 @@ export async function cleanupWorkspace(pool: Pool, wsId: string): Promise<void> 
     "workspaces",
   ]) {
     const col = table === "workspaces" ? "id" : "workspace_id"
-    // streams/stream_members are workspace-scoped; workspace_id column exists on all listed tables except workspaces.
     if (table === "stream_members") {
       await pool.query(
         `DELETE FROM stream_members WHERE stream_id IN (SELECT id FROM streams WHERE workspace_id = $1)`,
@@ -355,8 +284,6 @@ export async function cleanupWorkspace(pool: Pool, wsId: string): Promise<void> 
   }
 }
 
-// ── pool-side CallService (drives sweeps / CF-session creation deterministically) ─
-
 export function makeCallService(pool: Pool, fakeCfBase: string): CallService {
   const cf = new CloudflareRealtimeApi({
     appId: "fakeapp",
@@ -367,8 +294,6 @@ export function makeCallService(pool: Pool, fakeCfBase: string): CallService {
   return new CallService({ pool, cloudflare: cf, featureFlagService: new FeatureFlagService(pool) })
 }
 
-// ── fast-forward knobs (simulate the lease TTL / grace window elapsing) ──────
-
 export async function fastForwardLease(pool: Pool, endpointId: string): Promise<void> {
   await pool.query(`UPDATE call_endpoints SET lease_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1`, [
     endpointId,
@@ -378,8 +303,6 @@ export async function fastForwardLease(pool: Pool, endpointId: string): Promise<
 export async function fastForwardGrace(pool: Pool, callId: string): Promise<void> {
   await pool.query(`UPDATE calls SET grace_deadline = NOW() - INTERVAL '1 second' WHERE id = $1`, [callId])
 }
-
-// ── polling ──────────────────────────────────────────────────────────────────
 
 export async function pollUntil<T>(
   fn: () => Promise<T>,
@@ -396,8 +319,6 @@ export async function pollUntil<T>(
   } while (Date.now() < deadline)
   throw new Error(`pollUntil timed out${opts.label ? ` (${opts.label})` : ""}: last=${JSON.stringify(last!)}`)
 }
-
-// ── DB read helpers for assertions ───────────────────────────────────────────
 
 export async function callRow(
   pool: Pool,
@@ -445,8 +366,6 @@ export async function activeCallsForStream(pool: Pool, streamId: string): Promis
   return Number(r.rows[0]?.n ?? 0)
 }
 
-// ── /calls socket client ─────────────────────────────────────────────────────
-
 export interface JoinAck {
   ok: boolean
   error?: string
@@ -471,7 +390,6 @@ export interface RosterEvent {
   }>
 }
 
-/** A thin socket.io `/calls` client mirroring the browser control channel. */
 export class CallSocket {
   readonly socket: Socket
   readonly label: string
@@ -498,8 +416,6 @@ export class CallSocket {
         await this.connectOnce(timeoutMs)
         return
       } catch (err) {
-        // A transient handshake race right after boot self-heals on a fresh
-        // connect(); a real auth rejection reproduces on every attempt.
         lastErr = err instanceof Error ? err : new Error(String(err))
         this.socket.disconnect()
         await Bun.sleep(400)
@@ -565,7 +481,6 @@ export class CallSocket {
     return this.emit("call:lease:renew", {})
   }
 
-  /** Renew the lease at TTL/3, as the browser client does. Tracks the last ack. */
   startRenewLoop(ttlMs: number): void {
     const period = Math.max(1000, Math.floor(ttlMs / 3))
     this.renewTimer = setInterval(async () => {
@@ -584,7 +499,6 @@ export class CallSocket {
     this.renewTimer = null
   }
 
-  /** Resolve once a roster event satisfying `pred` arrives (checks already-buffered events first). */
   async waitRoster(pred: (e: RosterEvent) => boolean, timeoutMs = 10_000): Promise<RosterEvent> {
     const existing = this.rosters.find(pred)
     if (existing) return existing
@@ -607,8 +521,6 @@ export class CallSocket {
   }
 }
 
-// ── result reporting ─────────────────────────────────────────────────────────
-
 export interface MatrixCheck {
   name: string
   pass: boolean
@@ -625,7 +537,6 @@ export interface MatrixResult {
 
 const RESULT_MARKER = "__MATRIX_RESULT__"
 
-/** Print a human summary then a single machine-readable line `run-all.ts` parses. */
 export function reportResult(result: MatrixResult): void {
   console.log(`\n── ${result.matrix} ── ${result.pass ? "PASS" : "FAIL"} ──`)
   for (const c of result.checks) {

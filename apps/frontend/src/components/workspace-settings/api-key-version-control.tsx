@@ -12,12 +12,9 @@ import {
 import { SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
 import { cn } from "@/lib/utils"
 
-// Sentinel for the "unpinned / track latest" choice — a radio group needs a
-// string value and null is the wire representation for it.
 const LATEST_VALUE = "__latest__"
 
 interface ApiKeyVersionControlProps {
-  /** Pinned version date, or null when the key tracks the current version. */
   apiVersion: string | null
   onChange: (apiVersion: string | null) => void
   disabled?: boolean

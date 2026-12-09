@@ -4,12 +4,6 @@ import { WaitlistService } from "../../src/features/waitlist"
 import type { WaitlistEmailSender, WaitlistNotifier, WaitlistSignup } from "../../src/features/waitlist"
 import { setupTestDatabase } from "./setup"
 
-/**
- * WaitlistService against the real control_plane schema. Verifies the contract
- * that HTTP tests can't see: a confirmation is sent and the signup announced
- * only on a genuinely new row (not on duplicate re-submits), the email is
- * normalized before storage, and neither side effect failing fails the signup.
- */
 describe("WaitlistService", () => {
   let pool: Pool
 
@@ -60,8 +54,6 @@ describe("WaitlistService", () => {
       { id: expect.stringMatching(/^wl_/), email: "new.person@example.com", source: "home", status: "pending" },
     ])
     expect(sent).toEqual(["new.person@example.com"])
-    // The announcement carries the stored row id, which is what the notifier
-    // keys its idempotency on.
     expect(posted).toEqual([{ id: stored.id, email: "new.person@example.com", source: "home" }])
   })
 

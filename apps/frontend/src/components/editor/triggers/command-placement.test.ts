@@ -80,8 +80,6 @@ describe("filterCommands placement gating", () => {
   it("ranks name matches above description-only matches", () => {
     const editor = makeEditor()
     typeText(editor, "/invite")
-    // SHOUT matches "invite" only in its description and is defined first;
-    // INVITE matches on its visible name and must rank above it.
     const SHOUT: CommandItem = { name: "shout", description: "Invite everyone loudly" }
     const items = filterCommands([SHOUT, INVITE], "invite", editor)
     expect(items.map((i) => i.name)).toEqual(["invite", "shout"])

@@ -15,12 +15,6 @@ import { attachmentId, eventId, messageId, messageVersionId, streamId, userId, w
 
 const CLIENT_MESSAGE_ID = "client-message-1"
 
-/**
- * Threa Connect copies rows into a partner workspace under the same ids and
- * writes per-copy state beside them, so every table keyed by a copied id must
- * let workspace A and workspace B each hold a row for one id and read back only
- * their own.
- */
 describe("same-id copies across workspaces", () => {
   let pool: Pool
 

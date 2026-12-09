@@ -31,7 +31,6 @@ afterEach(() => {
   editor = null
 })
 
-/** Types the way the browser does: each character is offered to the input rules before it lands. */
 function type(text: string) {
   for (const char of text) {
     const { from, to } = editor!.state.selection

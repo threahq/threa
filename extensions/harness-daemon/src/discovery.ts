@@ -241,7 +241,6 @@ export function parsePiLaunch(command: string): PiLaunch | undefined {
   return { executable, sessionId, choice, environment }
 }
 
-/** A launch flag's file argument: a path, not another flag or inline JSON (which reconnect cannot revalidate). */
 function isLaunchFilePath(value: string | undefined): value is string {
   return !!value && !value.startsWith("-") && !/^[{[]/.test(value.trim())
 }
@@ -437,21 +436,8 @@ export type ManagedAgentPane =
   | { status: "found"; pane: LocalTmuxPane }
   | { status: "missing" }
   | { status: "ambiguous"; reason: string }
-  /** A live pane matching only a recycled id — proof of liveness, never proof it is this agent's. */
   | { status: "unverified"; pane: LocalTmuxPane; reason: string }
 
-/**
- * The live pane a managed agent occupies. tmux ids are NOT identity: a new
- * tmux server restarts numbering at `@0`/`%0`, so a recorded `@169` routinely
- * resolves to an unrelated agent's window — acting on one has killed the wrong
- * worktree. Identity is the runtime session (from the pane's launch command,
- * attested by the harness link ledger, or derived from its cwd),
- * with the worktree as the fallback key for rows predating it. The recorded
- * ids only break a tie between panes that already matched a real key.
- *
- * @param links the harness link ledger, read once per call: a per-pane read
- * would re-scan the whole directory for every pane tmux reports.
- */
 export function resolveManagedAgentPane(
   agent: Pick<ManagedAgent, "runtime" | "runtimeSessionId" | "worktree" | "tmuxPaneId" | "tmuxWindowId">,
   panes: LocalTmuxPane[] = listLocalTmuxPanes(),
@@ -473,10 +459,6 @@ export function resolveManagedAgentPane(
     }
   }
 
-  // Neither key recorded (rows predating both): the id is all there is, and a
-  // recycled id points at a stranger's window just as readily as this agent's.
-  // Report it as unverified so a liveness check can count it while anything
-  // that types into or kills the window refuses.
   if (!agent.worktree) {
     const recorded = panes.find((pane) => agent.tmuxPaneId && pane.paneId === agent.tmuxPaneId)
     return recorded
@@ -488,10 +470,6 @@ export function resolveManagedAgentPane(
       : { status: "missing" }
   }
   const canonicalWorktree = canonical(agent.worktree)
-  // A pane whose launch parses as the OTHER runtime is a coexisting session's,
-  // never a candidate for this row: without the filter, a Pi and a Claude
-  // sharing one cwd make every legacy worktree-keyed row ambiguous — or worse,
-  // a lone other-kind pane reads as "found".
   const otherRuntime = (pane: LocalTmuxPane) =>
     agent.runtime === "pi"
       ? Boolean(parseClaudeChannelLaunch(pane.startCommand))
@@ -526,7 +504,6 @@ export interface AttestedRuntime {
   instanceId: string
 }
 
-/** Canonicalized once per resolution: a per-pane realpath is panes × records syscalls. */
 export function attestedRuntimes(
   links: HarnessLink[],
   canonical: (path: string) => string = canonicalOrRaw
@@ -540,12 +517,6 @@ export function attestedRuntimes(
     }))
 }
 
-/**
- * The attested identity of the runtime living in `cwd`, or nothing.
- *
- * Two or more records naming one worktree is a broken ledger, not a tie to
- * break: guessing here binds a live pane to a stranger's session.
- */
 export function ledgerIdentity(
   cwd: string,
   attested: AttestedRuntime[],
@@ -565,31 +536,17 @@ export type IdentitySource = "declared" | "minted" | "ledger" | "inventory" | "d
 export interface ResolvedRuntimeIdentity {
   instanceId: string
   runtimeSessionId: string
-  /** The rung the runtime session id came from. */
   source: IdentitySource
 }
 
-/**
- * What each rung of the resolver knows. An absent field is an absent rung, not
- * an empty answer: `identities: []` means "the store was read and holds
- * nothing", `identities: undefined` means "not consulted".
- */
 export interface IdentityEvidence {
-  /** The launch environment of the process itself. */
   declared?: { instanceId?: string; runtimeSessionId?: string }
   identities?: MintedIdentity[]
   attested?: AttestedRuntime[]
-  /** The inventory row, immutable per launch and therefore stale by construction. */
   inventory?: { instanceId?: string; runtimeSessionId?: string }
   canonical?: (path: string) => string
 }
 
-/**
- * Scoped to the Claude namespace: this feeds {@link resolveRuntimeIdentity},
- * which answers "what CLAUDE identity does this directory have" — a coexisting
- * Pi's record must not make the answer ambiguous and push the resolver down to
- * the hostname derivation this store exists to retire.
- */
 function soleMintedIdentity(
   cwd: string,
   identities: MintedIdentity[],
@@ -603,20 +560,6 @@ function normalizedId(value: string): string {
   return sanitizeId(value).slice(0, 64)
 }
 
-/**
- * The one answer to "what identity does this directory have".
- *
- * Order: what the process itself declares, then the minted record, then the
- * ledger's attestation, then the inventory row, and only then the derivation —
- * which hashes `os.hostname()` and so changes with the wifi network, making a
- * session unrecognisable to its own harness. Two records naming one worktree
- * fall through rather than pick a winner: guessing binds a live pane to a
- * stranger's session.
- *
- * This never answers "may a new process start here". Occupancy is the mint's
- * veto and belongs to the write side; a read path that could refuse would make
- * every lookup a policy decision.
- */
 export function resolveRuntimeIdentity(
   cwd: string,
   evidence: IdentityEvidence = {},
@@ -626,11 +569,6 @@ export function resolveRuntimeIdentity(
   const canonical = evidence.canonical ?? canonicalOrRaw
   const minted = evidence.identities && soleMintedIdentity(cwd, evidence.identities, canonical)
   const ledger = evidence.attested && ledgerIdentity(cwd, evidence.attested, canonical)
-  // Only text this daemon did not write is normalized. A recorded id IS the
-  // primary key of a file in the link or identity store, and those stores allow
-  // characters `sanitizeId` rewrites (dots) with no length cap — normalizing one
-  // on the way out maps two distinct sessions onto one id, the exact failure
-  // `isSafeSessionFileName` refuses by design.
   const rungs: Array<[IdentitySource, { instanceId?: string; runtimeSessionId?: string }, boolean]> = [
     ["declared", evidence.declared ?? {}, true],
     ["minted", minted ?? {}, false],
@@ -648,23 +586,6 @@ export function resolveRuntimeIdentity(
   }
 }
 
-/**
- * Every distinct identity the stores attest for `cwd` within one runtime
- * kind's namespace, when they disagree.
- *
- * The resolver ranks its rungs, which is right for a read: one answer, most
- * trustworthy source first. A destructive caller needs the opposite question —
- * *is the evidence consistent* — because ranking silently resolves a conflict
- * the writer refused to create. `recordHarnessLink` supersedes by RAW string
- * compare while every reader canonicalizes, so `/repo/x` and `/repo/x/` leave
- * two live records; the mint refuses on that state, and so must anything that
- * kills a window or removes a directory.
- *
- * Per kind because identity is per (directory, kind): a Pi and a Claude
- * sharing one cwd are two coexisting sessions, not disagreeing evidence.
- * `attested` entries are Claude-only by construction, so they only count
- * toward the Claude namespace.
- */
 export function conflictingAttestations(
   cwd: string,
   attested: AttestedRuntime[],
@@ -681,11 +602,6 @@ export function conflictingAttestations(
   return ids.size > 1 ? [...ids] : []
 }
 
-/**
- * {@link resolveRuntimeIdentity} for the evidence a caller usually has to hand:
- * a live pane, an inventory row, or neither. Unsupplied stores are read here,
- * so every caller sees the same rungs.
- */
 export function runtimeIdentityFor(params: {
   cwd: string
   pane?: LocalTmuxPane
@@ -711,26 +627,13 @@ export function runtimeIdentityFor(params: {
   )
 }
 
-/** The identity a row is selected and grouped by, or undefined when nothing attests one. */
 export type AgentIdentityResolver = (agent: ManagedAgent) => string | undefined
 
-/**
- * Resolve each row's identity through {@link runtimeIdentityFor} (INV-35), reading
- * the stores once for the whole batch.
- *
- * A `derived` answer is not an identity: it hashes `os.hostname()`, so it renames
- * itself with the wifi network. Such a row falls back to whatever it recorded,
- * and to no identity at all when it recorded nothing.
- */
 export function defaultAgentIdentityResolver(
   identities: MintedIdentity[] = readMintedIdentities(),
   attested: AttestedRuntime[] = attestedRuntimes(readHarnessLinks(), canonicalOrRaw)
 ): AgentIdentityResolver {
   return (agent) => {
-    // The rungs below answer "what CLAUDE identity does this directory have" —
-    // a Pi row resolved through them inherits a coexisting Claude's minted id,
-    // collides with the real Claude row in `latestAgentsByIdentity`, and drops
-    // out of every revival sweep silently. A Pi's recorded id IS its identity.
     if (agent.runtime !== "claude" || !agent.worktree) return agent.runtimeSessionId
     const resolved = runtimeIdentityFor({ cwd: agent.worktree, agent, identities, attested, canonical: canonicalOrRaw })
     return resolved.source === "derived" ? agent.runtimeSessionId : resolved.runtimeSessionId

@@ -6,16 +6,6 @@ export interface DiffResult {
   deletes: SummaryInput[]
 }
 
-/**
- * Compare the current bag state against the previous snapshot. One pass, O(n):
- *
- * - append: current has messageId not in previous
- * - edit:   messageId in both but contentFingerprint differs
- * - delete: messageId in previous, absent from current (or marked deleted)
- *
- * Ordering inside each bucket follows the order of `current`/`previous` so
- * delta rendering remains deterministic across turns with identical state.
- */
 export function diffInputs(current: SummaryInput[], previous: LastRenderedSnapshot | null): DiffResult {
   if (!previous) {
     return { appends: [], edits: [], deletes: [] }

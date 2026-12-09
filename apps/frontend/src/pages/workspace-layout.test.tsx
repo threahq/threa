@@ -61,8 +61,6 @@ describe("WorkspaceSyncHandler", () => {
     const queryClient = new QueryClient()
     const syncStatus = new SyncStatusStore()
 
-    // StrictMode must be the root wrapper: React only re-runs a mount's effects when
-    // the root-placed fiber is itself inside StrictMode.
     const { unmount } = render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[`/w/${WORKSPACE_ID}`]}>

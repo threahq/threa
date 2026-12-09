@@ -4,11 +4,6 @@ import { createEditorExtensions } from "./editor-extensions"
 import { parseMarkdown } from "./editor-markdown"
 import { insertPlainText, isPlainTextPaste, markdownToPlainText } from "./plain-text-paste"
 
-/**
- * Editors are torn down after each test: a live view keeps a DOMObserver
- * timeout that fires after the test environment is gone, which vitest reports
- * as an uncaught `document is not defined` and fails the run.
- */
 const openEditors: Editor[] = []
 
 afterEach(() => {
@@ -37,7 +32,6 @@ function createTestEditor(markdown = "") {
   return editor
 }
 
-/** Paste `markdown` without formatting into an empty editor and read back what landed. */
 function pastePlain(markdown: string): { text: string; json: unknown } {
   const editor = createTestEditor()
   expect(insertPlainText(editor, markdown, () => "user")).toBe(true)
@@ -45,11 +39,6 @@ function pastePlain(markdown: string): { text: string; json: unknown } {
 }
 
 describe("isPlainTextPaste", () => {
-  /**
-   * Canary: `view.input.shiftKey` is ProseMirror-internal. If an upgrade
-   * renames it, plain paste silently reverts to pasting markdown literally —
-   * this fails instead.
-   */
   it("reads ProseMirror's shift-key state", () => {
     const editor = createTestEditor()
     const input = (editor.view as unknown as { input: { shiftKey: boolean; lastKeyCode: number } }).input
@@ -60,7 +49,6 @@ describe("isPlainTextPaste", () => {
     input.shiftKey = true
     expect(isPlainTextPaste(editor.view)).toBe(true)
 
-    // Shift+Insert is a normal paste, not a plain one.
     input.lastKeyCode = 45
     expect(isPlainTextPaste(editor.view)).toBe(false)
   })

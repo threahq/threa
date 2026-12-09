@@ -1,29 +1,3 @@
-/**
- * Companion Agent Evaluation Suite
- *
- * Tests the companion agent's response quality across different contexts.
- * Uses the PRODUCTION PersonaAgent.run() directly - no duplicated prompts or graphs.
- *
- * ## Usage
- *
- *   # Run all companion tests
- *   bun run eval -- -s companion
- *
- *   # Run specific cases
- *   bun run eval -- -s companion -c scratchpad-companion-greeting-001
- *
- *   # Compare models
- *   bun run eval -- -s companion -m openrouter:anthropic/claude-haiku-4.5,openrouter:openai/gpt-5.4-nano
- *
- * ## Case ID Format
- *
- * Case IDs follow the pattern: {stream_type}-{trigger}-{category}-{number}
- * Examples:
- *   - scratchpad-companion-greeting-001
- *   - channel-mention-help-001
- *   - dm-companion-casual-001
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { companionCases, type CompanionInput, type CompanionExpected } from "./cases"
@@ -95,10 +69,6 @@ import { memoId as generateMemoId, streamId as generateStreamId, userId as gener
 import { insertEvalPersona } from "../../framework/eval-persona"
 import { loadGuideArticles } from "@threahq/user-guide"
 
-/**
- * Get model configuration from context.
- * Uses permutation override if provided, otherwise production defaults.
- */
 function getModelConfig(ctx: EvalContext): { model: string; temperature: number } {
   const override = ctx.componentOverrides?.["companion"]
   return {
@@ -126,12 +96,6 @@ function mapStreamTypeToDbStreamType(
   return STREAM_TYPE_TO_DB_STREAM_TYPE[streamType]
 }
 
-/**
- * Set up test data for a companion eval case.
- * Creates a workspace-scoped eval persona row, stream, and trigger message.
- * Prompt text and tools come from the built-in Ariadne config (see `built-in-agents.ts`),
- * merged with any workspace agent overrides — same resolution as production.
- */
 async function setupTestData(
   input: CompanionInput,
   ctx: EvalContext
@@ -143,7 +107,6 @@ async function setupTestData(
   const pool = ctx.pool
   const modelConfig = getModelConfig(ctx)
 
-  // Resolve Ariadne as production does: built-in defaults in code plus optional workspace overrides.
   const templatePersona = await PersonaRepository.findById(pool, ctx.workspaceId, ARIADNE_AGENT_ID)
   if (!templatePersona) {
     throw new Error(`Could not resolve built-in companion persona ${ARIADNE_AGENT_ID} (see built-in-agents.ts)`)
@@ -152,7 +115,6 @@ async function setupTestData(
     throw new Error(`Built-in companion persona ${ARIADNE_AGENT_ID} has no system prompt`)
   }
 
-  // Create a test persona row with the resolved prompt and tools but the eval permutation model.
   const testPersonaId = await insertEvalPersona(pool, {
     template: templatePersona,
     model: modelConfig.model,
@@ -160,11 +122,8 @@ async function setupTestData(
     name: "Ariadne (Eval)",
   })
 
-  // Map stream type from eval input to database type
   const dbStreamType = mapStreamTypeToDbStreamType(input.streamType)
 
-  // An aside's host stream: created first so the aside can point at it; its
-  // history and the viewport bag are seeded below once the message path exists.
   let hostStreamId: string | undefined
   if (input.asideHost) {
     hostStreamId = generateStreamId()
@@ -181,7 +140,6 @@ async function setupTestData(
     await StreamMemberRepository.insert(pool, ctx.workspaceId, hostStreamId, ctx.userId)
   }
 
-  // Create the stream
   const testStreamId = generateStreamId()
   await StreamRepository.insert(pool, {
     id: testStreamId,
@@ -197,14 +155,8 @@ async function setupTestData(
     createdBy: ctx.userId,
   })
 
-  // Add user as stream member
   await StreamMemberRepository.insert(pool, ctx.workspaceId, testStreamId, ctx.userId)
 
-  // A DM is a two-party stream, and the agent's retrieval scope for one is the
-  // INTERSECTION of both participants' access (`computeAgentAccessSpec`), which
-  // throws on any other member count. A one-member DM is not a thin fixture, it
-  // is a stream production cannot serve — every DM case died there, before the
-  // model ran, and the suite reported it as "agent did not respond".
   if (dbStreamType === StreamTypes.DM) {
     const counterpartId = generateUserId()
     const suffix = ulid().toLowerCase().slice(0, 8)
@@ -220,7 +172,6 @@ async function setupTestData(
     await StreamMemberRepository.insert(pool, ctx.workspaceId, testStreamId, counterpartId)
   }
 
-  // Create event service for message creation
   const eventService = new EventService(pool)
 
   const userPreferencesService = new UserPreferencesService(pool)
@@ -263,12 +214,10 @@ async function setupTestData(
     }
   }
 
-  // Create conversation history if provided
   if (input.conversationHistory && input.conversationHistory.length > 0) {
     await seedConversationHistory(testStreamId, input.conversationHistory, input.currentTime)
   }
 
-  // Seed additional workspace context in separate streams for cross-stream retrieval tests
   if (input.workspaceContext && input.workspaceContext.length > 0) {
     for (const contextStream of input.workspaceContext) {
       const contextStreamId = generateStreamId()
@@ -316,9 +265,6 @@ async function setupTestData(
     }
   }
 
-  // Seed the aside's host history and attach the viewport snapshot exactly as
-  // aside creation does; `PersonaAgent.run` resolves it through the production
-  // `resolveBagForStream` path.
   if (input.asideHost && hostStreamId) {
     await seedConversationHistory(hostStreamId, input.asideHost.conversationHistory, input.currentTime)
     const hostMessages = await MessageRepository.list(pool, ctx.workspaceId, hostStreamId, { limit: 100 })
@@ -349,7 +295,6 @@ async function setupTestData(
     })
   }
 
-  // Create the trigger message
   const triggerMessage = await eventService.createMessage({
     workspaceId: ctx.workspaceId,
     streamId: testStreamId,
@@ -369,7 +314,6 @@ async function setupTestData(
   }
 }
 
-/** The memos prepared recall put in front of the model, from the turn's leading `context_received` step. */
 function readRecalledMemoIds(steps: Array<{ stepType: string; content: unknown }>): string[] {
   const step = steps.find((s) => s.stepType === "context_received")
   if (typeof step?.content !== "string") return []
@@ -377,18 +321,11 @@ function readRecalledMemoIds(steps: Array<{ stepType: string; content: unknown }
   return (recalledMemos ?? []).flatMap((memo) => (memo.memoId ? [memo.memoId] : []))
 }
 
-/**
- * Task function that runs the companion agent using production code paths.
- *
- * Uses PersonaAgent.run() directly - the same code path as production.
- * No duplicated prompts, no manual graph creation.
- */
 export async function runCompanionTask(
   input: CompanionInput,
   ctx: EvalContext,
   { requireWebSearch = true }: { requireWebSearch?: boolean } = {}
 ): Promise<CompanionOutput> {
-  // Skip empty messages
   if (!input.message.trim()) {
     return {
       input,
@@ -404,11 +341,9 @@ export async function runCompanionTask(
       )
     }
 
-    // Set up test data in the database
     const { personaId, streamId, messageId } = await setupTestData(input, ctx)
     let createdThreadId: string | undefined
 
-    // Create dependencies for PersonaAgent
     const embeddingService = new EmbeddingService({ ai: ctx.ai })
     const userPreferencesService = new UserPreferencesService(ctx.pool)
     const workspaceAgent = new WorkspaceAgent({
@@ -444,11 +379,9 @@ export async function runCompanionTask(
       streams: threaStreamGate,
     })
 
-    // Stub Socket.io server for tracing - evals don't need real-time updates
     const stubIo = { to: () => ({ to: () => ({ emit: () => {} }), emit: () => {} }) } as unknown as Server
     const traceEmitter = new TraceEmitter({ io: stubIo, pool: ctx.pool })
 
-    // Create message and thread callbacks using EventService
     const evalEventService = new EventService(ctx.pool)
 
     let runStartedAt = 0
@@ -517,12 +450,6 @@ export async function runCompanionTask(
 
     const createThread: PersonaAgentDeps["createThread"] = async (params) => {
       const threadId = generateStreamId()
-      // A thread carries no access of its own — it resolves through
-      // `root_stream_id` to the nearest non-thread ancestor (INV-62), exactly
-      // as StreamService does. Omitting it leaves the row rootless, and the
-      // turn's own write-authority check then reads the thread as
-      // inaccessible: every @mention case failed with "Stream not found"
-      // before the model was ever asked anything.
       const parent = await StreamRepository.findById(ctx.pool, params.workspaceId, params.parentStreamId)
       await StreamRepository.insert(ctx.pool, {
         id: threadId,
@@ -540,7 +467,6 @@ export async function runCompanionTask(
       return { id: threadId }
     }
 
-    // Stub storage and attachment service — evals don't upload or load attachments from S3
     const stubStorage: StorageProvider = {
       getObjectSize: async () => 0,
       objectExists: async () => false,
@@ -578,7 +504,6 @@ export async function runCompanionTask(
       },
     }
 
-    // Create PersonaAgent with real dependencies
     const conversationSummaryService = new ConversationSummaryService({
       ai: ctx.ai,
       modelId: COMPANION_SUMMARY_MODEL_ID,
@@ -606,8 +531,6 @@ export async function runCompanionTask(
       memoExplorerService,
       preparedRecall: new PreparedRecall({
         analyticsReporter: new DisabledAnalyticsReporter(),
-        // The no-recall arm (`preparedRecall: "off"` or `EVAL_PREPARED_RECALL=off`) finds no candidates, so it
-        // pays for no memo search or query embedding.
         memoExplorerService: recallOff ? { search: async () => [] } : memoExplorerService,
         scorer: new DecisionsRelevanceScorer({
           ai: ctx.ai,
@@ -628,7 +551,6 @@ export async function runCompanionTask(
       createThread,
     })
 
-    // Build PersonaAgentInput
     const agentInput: PersonaAgentInput = {
       workspaceId: ctx.workspaceId,
       streamId,
@@ -642,7 +564,6 @@ export async function runCompanionTask(
 
     runStartedAt = Date.now()
     const runResult = await personaAgent.run(agentInput)
-    // A failed session says nothing about answer quality; scoring its empty reply would count infra as a wrong answer.
     let error: string | undefined
     if (runResult.status === "failed") {
       const session = runResult.sessionId
@@ -651,22 +572,14 @@ export async function runCompanionTask(
       error = `agent session failed: ${session?.error ?? "no error recorded"}`
     }
 
-    // Read back messages sent by the agent.
-    // Mention-triggered responses are posted in the spawned thread stream.
     const responseStreamId = input.trigger === "mention" && createdThreadId ? createdThreadId : streamId
     const allMessages = await MessageRepository.list(ctx.pool, ctx.workspaceId, responseStreamId, { limit: 100 })
     const agentMessages = allMessages.filter((m) => m.authorId === personaId)
 
     const messages: CompanionMessage[] = agentMessages.map((m) => ({
       content: m.contentMarkdown,
-      // Sources are stored in contentJson but we just need content for evals
     }))
 
-    // The session's steps are the turn's trajectory. Reading them once serves
-    // both the web-search evaluators (which need `toolCalls`) and the model
-    // comparison, which needs to see WHICH tools a model reached for and
-    // whether they completed — a provider that rejects a tool schema shows up
-    // here as `tool_error`, and nowhere else.
     const steps =
       runResult.sessionId == null
         ? []
@@ -712,9 +625,6 @@ export async function runCompanionTask(
   }
 }
 
-/**
- * Companion Agent Evaluation Suite
- */
 export const companionSuite: EvalSuite<CompanionInput, CompanionOutput, CompanionExpected> = {
   name: "companion",
   description: "Evaluates companion agent response quality across different contexts",

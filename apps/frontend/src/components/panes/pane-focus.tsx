@@ -6,7 +6,6 @@ import { formatKeyBinding, getEffectiveKeyBinding } from "@/lib/keyboard-shortcu
 import { isPinnedPagePane } from "@/lib/page-panes"
 import { overlayOwnsEscape } from "@/lib/overlay-escape"
 
-/** A section's place in the arrangement, as fractions of its width and height. */
 export interface PaneMapCell {
   x: number
   y: number
@@ -16,15 +15,12 @@ export interface PaneMapCell {
 }
 
 export interface PaneFocus {
-  /** The tabs floating over the rest, in layout order. */
   focused: readonly string[]
   map: readonly PaneMapCell[]
 }
 
-/** Provided where panes sit side by side, the only place a pane can float. */
 export const PaneFocusContext = createContext<PaneFocus | null>(null)
 
-/** Floats this tab's pane over the rest, or, while it floats, puts it back where the map shows. */
 export function PaneFocusToggle() {
   const focus = useContext(PaneFocusContext)
   const { panelId, shownPanes, focusTab } = usePanel()
@@ -56,7 +52,6 @@ export function PaneFocusToggle() {
       title={binding ? `Restore to layout (Esc, ${formatKeyBinding(binding)})` : "Restore to layout (Esc)"}
       onClick={() => focusTab(null)}
     >
-      {/* A draft floated from inline has no cell to mark; an unmarked map reads as a stray checkbox. */}
       {focus.map.some((cell) => cell.focused) && (
         <svg viewBox="0 0 30 20" className="h-5 w-[30px]" aria-hidden>
           {focus.map.map((cell, index) => (
@@ -78,12 +73,6 @@ export function PaneFocusToggle() {
   )
 }
 
-/**
- * Escape puts a floating pane back. It runs before anything else on the page
- * listens, so the floating pane's own Escape (marking its stream read) waits
- * for the next press; a field, an open overlay, or anything outside the pane
- * with focus (the overview floating over it) keeps its Escape.
- */
 export function usePaneFocusEscape(floating: boolean, restore: () => void) {
   useEffect(() => {
     if (!floating) return

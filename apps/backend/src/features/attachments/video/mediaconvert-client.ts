@@ -23,14 +23,9 @@ export interface SubmitTranscodeJobInput {
 export interface TranscodeJobStatus {
   status: "SUBMITTED" | "PROGRESSING" | "COMPLETE" | "ERROR" | "CANCELED"
   errorMessage?: string
-  /** Output file paths from the completed job */
   outputPaths?: string[]
 }
 
-/**
- * Wrapper around AWS MediaConvert SDK.
- * Constructed once at startup (INV-13).
- */
 export class ThreaMediaConvertClient {
   private client: MediaConvertClient
   private readonly s3Config: S3Config
@@ -59,10 +54,6 @@ export class ThreaMediaConvertClient {
     })
   }
 
-  /**
-   * Discover and cache the account-specific MediaConvert endpoint.
-   * MediaConvert requires using a per-account endpoint for job operations.
-   */
   async discoverEndpoint(): Promise<string> {
     if (this.cachedEndpoint) return this.cachedEndpoint
 
@@ -86,10 +77,6 @@ export class ThreaMediaConvertClient {
     return endpoint
   }
 
-  /**
-   * Submit a transcode job to MediaConvert.
-   * Produces an H.264 MP4 output + a JPEG thumbnail frame capture.
-   */
   async submitTranscodeJob(input: SubmitTranscodeJobInput): Promise<string> {
     await this.discoverEndpoint()
 
@@ -139,7 +126,6 @@ export class ThreaMediaConvertClient {
                       CodecLevel: "AUTO",
                     },
                   },
-                  // Let MediaConvert auto-detect width/height from source
                 },
                 AudioDescriptions: [
                   {

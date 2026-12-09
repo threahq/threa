@@ -11,7 +11,6 @@ import {
 } from "@/components/settings/setting-primitives"
 
 export interface WorkspaceAccess {
-  /** False until the bootstrap lands. Unknown is not denied, so read-only reasons wait for it. */
   known: boolean
   allowed: boolean
 }
@@ -26,10 +25,6 @@ export function useWorkspaceAccess(
 
 const ADMIN_ONLY_REASON = "Only workspace admins can change this."
 
-/**
- * A row's description, plus a line saying why the viewer can't change it when
- * they can't. `undefined` keeps the registry description untouched.
- */
 export function accessDescription(
   setting: SettingId,
   access: WorkspaceAccess,
@@ -45,11 +40,6 @@ export function accessDescription(
   )
 }
 
-/**
- * A permission-gated control: the editable one when the viewer may change it,
- * `readOnly` as a {@link SettingValue} in the same footprint when they can't,
- * and a placeholder of that size until it's known.
- */
 export function GatedControl({
   access,
   readOnly,
@@ -57,7 +47,6 @@ export function GatedControl({
   children,
 }: {
   access: WorkspaceAccess
-  /** The value itself, not a styled element: it renders as a `SettingValue`. */
   readOnly: ReactNode
   skeletonClassName?: string
   children: ReactNode

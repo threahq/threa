@@ -28,11 +28,6 @@ export function createIntegrationHandlers({ workspaceService, regions }: Depende
   const proxy = createIntegrationProxyCallback({ workspaceService, regions })
   return {
     githubCallback: proxy,
-    /**
-     * Linear uses the same state wire format (`workspaceId.issuedAtMs.hexSig`)
-     * as GitHub — only the HMAC domain differs — so the provider-agnostic
-     * extractor correctly recovers the workspace ID for both.
-     */
     linearCallback: proxy,
   }
 }

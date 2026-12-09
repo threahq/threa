@@ -138,7 +138,6 @@ export function defaultDisplayName(cwd: string, prefix: string, override?: strin
   const effective = override?.trim() ? override.trim() : prefix
   const dir = cwd.split("/").filter(Boolean).pop() ?? "session"
   const name = `${effective} - ${dir}`
-  // upsertPresenceSchema caps displayName at 100 chars.
   return name.length > 100 ? name.slice(0, 100) : name
 }
 

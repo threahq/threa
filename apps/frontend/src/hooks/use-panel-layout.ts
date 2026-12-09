@@ -6,14 +6,8 @@ import { BESIDE_SPLIT_RATIO } from "@/lib/panel-grid"
 const DEFAULT_PANEL_WIDTH = 480
 export const MIN_PANEL_WIDTH = 300
 const MAX_PANEL_RATIO = 0.7
-// Keep the main stream column wide enough to stay usable — below this the
-// composer toolbar can't lay out and the timeline gets unreadably narrow. The
-// panel yields to it (caps below 0.7 of the container) until the container is
-// itself so small that MIN_PANEL_WIDTH wins; the composer's own overflow
-// handling covers that degenerate tail.
 export const MIN_MAIN_WIDTH = 400
 
-/** Largest the panel may be without crushing the main column below MIN_MAIN_WIDTH. */
 function panelMaxWidth(containerWidth: number): number {
   if (containerWidth <= 0) return 0
   const ratioCap = Math.round(containerWidth * MAX_PANEL_RATIO)
@@ -22,9 +16,7 @@ function panelMaxWidth(containerWidth: number): number {
 }
 
 interface PanelLayoutOptions {
-  /** Measure the page's container instead of one of its own. */
   containerRef?: RefObject<HTMLDivElement | null>
-  /** Side-by-side columns the panel's arrangement has. The panel widens for each one that fits. */
   columns?: number
 }
 
@@ -32,7 +24,6 @@ const scaleOf = (columns: number) => 1 + (columns - 1) / BESIDE_SPLIT_RATIO
 
 export function usePanelLayout(isPanelOpen: boolean, options: PanelLayoutOptions = {}) {
   const [panelWidth, setPanelWidth] = useState(DEFAULT_PANEL_WIDTH)
-  // A panel opens at the default width, whatever it had when it last closed.
   const [wasOpen, setWasOpen] = useState(isPanelOpen)
   if (wasOpen !== isPanelOpen) {
     setWasOpen(isPanelOpen)
@@ -41,17 +32,8 @@ export function usePanelLayout(isPanelOpen: boolean, options: PanelLayoutOptions
   const ownContainerRef = useRef<HTMLDivElement>(null)
   const containerRef = options.containerRef ?? ownContainerRef
 
-  // Live-clamped panel width: opening a panel — or a smaller window / sidebar
-  // collapse — re-caps the stored width so the default 480 can't crush the main
-  // column before the user drags. `useElementWidth` (ResizeObserver) keeps this
-  // reactive to container resize, not just to React state changes. Guarded on a
-  // real measurement so the first pre-measure render doesn't collapse the panel
-  // to MIN and flash. Drag and keyboard resize base off this clamped value (not
-  // the raw state) so they don't jump on a constrained window.
   const containerWidth = useElementWidth(containerRef)
   const maxWidth = panelMaxWidth(containerWidth)
-  // The stored width is the first column's; each column beside it adds its
-  // share of that (a panel opened beside another takes 1 to its 1.4).
   const requestedColumns = Math.max(1, options.columns ?? 1)
   const maxColumns =
     containerWidth > 0 ? Math.max(1, Math.floor((containerWidth - MIN_MAIN_WIDTH) / MIN_PANEL_WIDTH)) : requestedColumns
@@ -63,7 +45,6 @@ export function usePanelLayout(isPanelOpen: boolean, options: PanelLayoutOptions
 
   const handleWidthChange = useCallback(
     (newWidth: number) => {
-      // No measurement yet (pre-mount drag is impossible, but stay safe) — skip.
       if (containerWidth <= 0) return
       setPanelWidth(Math.max(minWidth, Math.min(maxWidth, newWidth)) / scale)
     },
@@ -90,13 +71,11 @@ export function usePanelLayout(isPanelOpen: boolean, options: PanelLayoutOptions
     [effectiveWidth, handleWidthChange]
   )
 
-  // Every column the same width: the panel takes all of them but the main one's share, within its caps.
   const handleResizeReset = useCallback(
     () => handleWidthChange((containerWidth * columns) / (columns + 1)),
     [handleWidthChange, containerWidth, columns]
   )
 
-  /** Sizes the panel to `width` pixels across, for an arrangement of `columns` beside the main one. */
   const sizePanel = useCallback((width: number, columns: number) => setPanelWidth(width / scaleOf(columns)), [])
 
   return {
@@ -104,7 +83,6 @@ export function usePanelLayout(isPanelOpen: boolean, options: PanelLayoutOptions
     panelWidth: effectiveWidth,
     maxWidth,
     minWidth,
-    /** How many columns fit side by side, whether or not the arrangement has them. */
     maxColumns,
     displayWidth: isPanelOpen ? effectiveWidth : 0,
     isResizing,

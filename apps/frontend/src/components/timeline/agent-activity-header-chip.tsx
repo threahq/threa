@@ -5,18 +5,6 @@ import { cn } from "@/lib/utils"
 import { useTrace } from "@/contexts"
 import { useAgentActivityForStream, useAgentSessionActivities } from "@/stores/agent-activity-store"
 
-/**
- * Top-bar chip for the sessions running in exactly `streamId` — the stream this
- * header is the top bar of, so a thread's session lights the thread panel's
- * header rather than its parent's. Renders nothing when idle.
- *
- * `compact` (mobile) drops to a spinner-only pill so the name button keeps its
- * width; it still links to the trace.
- *
- * Two subscriptions rather than one: the stream index compares identity only, so
- * it does not re-render on a step tick, and `useAgentSessionActivities` carries
- * the live counts.
- */
 export function AgentActivityHeaderChip({
   workspaceId,
   streamId,
@@ -34,13 +22,6 @@ export function AgentActivityHeaderChip({
   return <AgentRunningChip entries={entries} compact={compact} />
 }
 
-/**
- * Presentational core of the chip, over a caller-supplied set of running
- * sessions. The board card scopes its own set by session id (its conversation's
- * rows) rather than by stream, so a sibling conversation's agent can't light it;
- * a stream header scopes by its own stream id. Same copy either way — do not
- * fork it.
- */
 export function AgentRunningChip({
   entries,
   compact = false,
@@ -53,7 +34,6 @@ export function AgentRunningChip({
 
   if (summary.length === 0) return null
 
-  // "Most recent" click target — the summary is ordered most recently started first.
   const target = summary[0]
   const stepCount = target.stepCount ?? 0
   const single = summary.length === 1

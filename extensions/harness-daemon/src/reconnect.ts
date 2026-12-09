@@ -243,9 +243,6 @@ function resolveClaudeTarget(options: ReconnectOptions, deps: ReconnectDeps): Cl
     }
     if (paneCwd !== managedCwd) throw new Error("managed Claude cwd does not match pane")
   }
-  // Same rungs, in the same order, the pane lookup just used. Re-deriving here
-  // would reject the very pane the ledger identified: a session launched under
-  // a different hostname derives a different id for life.
   const { instanceId, runtimeSessionId } = resolveRuntimeIdentity(
     pane.cwd,
     {
@@ -380,10 +377,6 @@ export async function reconnectClaude(
     await sleep(250)
     const replacement = deps.panes().find((pane) => pane.paneId === target.pane.paneId)
     if (!replacement || replacement.panePid === target.pane.panePid || replacement.cwd !== target.pane.cwd) continue
-    // The respawn faces the same boot dialogs a spawn does (the
-    // development-channel warning above all), and clearing them can outlast
-    // this loop's 20x250ms budget, so it happens before the native-session
-    // check rather than after it.
     if (!booted) {
       warnIfBlocked(await acceptClaudeBootPrompts(target.pane.paneId, boot))
       booted = true

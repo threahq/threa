@@ -36,9 +36,6 @@ function requireControlPlane(client: ControlPlaneClient | null): ControlPlaneCli
   return client
 }
 
-// Pass-through to the control plane: WorkOS is the source of truth and the
-// CP event poller fans changes back into the regional mirror under INV-20
-// timestamp guards, so we never write to the local mirror here.
 export function createWorkspaceMemberManagementHandlers({ pool, controlPlaneClient }: Dependencies) {
   return {
     async changeRole(req: Request, res: Response): Promise<void> {

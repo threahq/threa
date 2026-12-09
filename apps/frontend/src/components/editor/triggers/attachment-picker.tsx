@@ -13,7 +13,6 @@ interface AttachmentPickerProps {
   clientRect: (() => DOMRect | null) | null
   command: (item: AttachmentPickerOption) => void
   placement?: Placement
-  /** The typed filter. Changing it re-ranks the list, so the highlight resets. */
   query: string
 }
 
@@ -35,10 +34,6 @@ function AttachmentOptionContent({ item }: { item: AttachmentPickerOption }) {
   )
 }
 
-/**
- * Picker for `/attachment`: the composer's current tray plus a fresh upload.
- * Built on the same `SuggestionList` as the @mention / /command popovers.
- */
 export const AttachmentPicker = forwardRef<AttachmentPickerRef, AttachmentPickerProps>(function AttachmentPicker(
   { items, clientRect, command, placement, query },
   ref

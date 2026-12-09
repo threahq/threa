@@ -69,15 +69,11 @@ describe("stripInaccessibleAgentRefs", () => {
     })
 
     expect(result.dropped).toEqual([])
-    // Both refs survive in the cleaned tree.
     expect(JSON.stringify(result.contentJson)).toContain("msg_a")
     expect(JSON.stringify(result.contentJson)).toContain("att_a")
   })
 
   it("drops sharedMessage when the source stream is outside the agent's scope", async () => {
-    // The message exists in workspace, but the source stream is not in the
-    // scope-restricted AgentAccessSpec reach (e.g. private channel msg from
-    // a public-channel-invoked agent).
     spyOn(MessageRepository, "findByIds").mockResolvedValue(
       new Map([["msg_secret", { id: "msg_secret", streamId: "stream_private" } as any]])
     )
@@ -177,9 +173,6 @@ describe("stripInaccessibleAgentRefs", () => {
   })
 
   it("falls back to reference-projection scope when the attachment's own stream is out of scope", async () => {
-    // Attachment lives in stream_source (not in scope), but referenced from
-    // stream_visible (in scope). Mirrors AttachmentService.getAccessible —
-    // the ref projection lets the agent re-surface what she could already see.
     spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
       {
@@ -235,9 +228,6 @@ describe("stripInaccessibleAgentRefs", () => {
   })
 
   it("drops attachments whose safetyStatus isn't clean — mirrors event-service's malware-scan gate", async () => {
-    // Defense in depth: the strip helper must reject malware-scan-quarantined
-    // attachments BEFORE event-service throws on them, otherwise they'd
-    // survive strip and crash the whole message at write time.
     spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
     spyOn(AttachmentRepository, "findByIds").mockResolvedValue([
       {
@@ -252,7 +242,6 @@ describe("stripInaccessibleAgentRefs", () => {
       pool,
       workspaceId: "ws_1",
       targetStreamId: "stream_target",
-      // Stream IS in scope — only the safety check should fail it.
       accessibleStreamIds: ["stream_target"],
       contentJson: doc(paragraph(attachmentRefNode("att_quarantined"))),
     })
@@ -293,7 +282,6 @@ describe("stripInaccessibleAgentRefs", () => {
       ),
     })
 
-    // A top-level doc in scope may be there through a grant alone: the scope cannot tell, so it drops.
     expect(result.dropped).toEqual([
       { type: "docEmbed", reason: "doc-out-of-scope", ids: { docId: "stream_doc_private" } },
       { type: "docEmbed", reason: "doc-out-of-scope", ids: { docId: "stream_doc_granted" } },

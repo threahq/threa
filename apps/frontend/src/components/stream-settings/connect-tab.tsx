@@ -67,7 +67,6 @@ function errorMessage(error: unknown, copy: Partial<Record<string, string>>, fal
   return (ApiError.isApiError(error) && copy[error.code]) || fallback
 }
 
-/** formatFutureTime counts down minutes inside the last hour, which an open tab would leave stale. */
 function expiryTime(expiresAt: number, prefs: TimePrefs): string {
   const date = new Date(expiresAt)
   if (expiresAt - Date.now() < HOUR_MS) return formatTime(date, prefs)
@@ -84,7 +83,6 @@ function unshareableReason(stream: Stream): string | null {
 interface ConnectTabProps {
   workspaceId: string
   stream: Stream
-  /** Links created while the dialog is open, by connection id. */
   inviteLinks: ReadonlyMap<string, string>
   onInviteLinkCreated: (connectionId: string, url: string) => void
 }
@@ -99,7 +97,6 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
   const [confirming, setConfirming] = useState<StreamConnection | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const nameIdPrefix = useId()
-  // A create's error sits beside its button, the others' above the lists: each where the admin is looking.
   const [actionError, setActionError] = useState<{ action: "create" | "change"; message: string } | null>(null)
 
   const [now, setNow] = useState(Date.now)

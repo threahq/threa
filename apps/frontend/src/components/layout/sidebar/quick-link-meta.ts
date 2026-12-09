@@ -13,11 +13,6 @@ import {
 } from "lucide-react"
 import type { SidebarQuickLinkKey } from "@threahq/types"
 
-/**
- * Per-key label + icon for the quick links. Single source of truth shared by the
- * rendered list, the sidebar editor (which lists every link for reorder /
- * show-hide) and `app:` chip names, so they never drift.
- */
 export const QUICK_LINK_META: Record<SidebarQuickLinkKey, { label: string; icon: LucideIcon }> = {
   drafts: { label: "Drafts", icon: FileEdit },
   saved: { label: "Saved", icon: Bookmark },

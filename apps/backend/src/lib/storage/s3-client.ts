@@ -32,41 +32,23 @@ export interface SignedDownloadUrlOptions {
 export interface ObjectContent {
   stream: Readable
   contentLength?: number
-  /** Set when the request's Range header selected a slice of the object. */
   contentRange?: string
 }
 
 export interface StorageProvider {
   getObjectSize(key: string): Promise<number>
   objectExists(key: string): Promise<boolean>
-  /**
-   * Size + ETag of the stored object in one HeadObject (quotes stripped from
-   * the ETag). The authoritative source for "what actually landed" — multer's
-   * reported size is 0 for large bodies (lib-storage multipart never emits
-   * `total` for streams) and its ETag shape varies by upload mode.
-   */
   getObjectStat(key: string): Promise<{ sizeBytes: number; etag: string }>
   getSignedDownloadUrl(key: string, options?: SignedDownloadUrlOptions): Promise<string>
   getObject(key: string): Promise<Buffer>
-  /** Fetch first N bytes of an object using HTTP Range header */
   getObjectRange(key: string, start: number, end: number): Promise<Buffer>
   getObjectStream(key: string): Promise<Readable>
-  /** Stream an object with the metadata needed to proxy it over HTTP (optionally a Range slice). */
   getObjectContent(key: string, options?: { range?: string }): Promise<ObjectContent>
   putObject(key: string, body: Buffer, contentType: string): Promise<void>
-  /** Streams a local file into `key` without buffering it in memory. */
   putObjectFile(key: string, filePath: string, contentType: string): Promise<void>
-  /**
-   * Server-side copy of an existing object to a new key (no bytes transit the
-   * app). Used by persona knowledge-by-reference: attaching an existing file to
-   * a persona copies its bytes to a fresh key so the persona owns an independent
-   * copy (copy-on-attach). `srcKey` is URL-encoded into `CopySource` so keys with
-   * spaces/unicode filenames round-trip.
-   */
   copyObject(srcKey: string, destKey: string): Promise<void>
   delete(key: string): Promise<void>
   createMultipartUpload(key: string, contentType: string): Promise<string>
-  /** The URL signs `content-length`, so S3 refuses a part of any other size. */
   getSignedUploadPartUrl(
     key: string,
     uploadId: string,
@@ -74,17 +56,12 @@ export interface StorageProvider {
     contentLength: number,
     expiresIn: number
   ): Promise<string>
-  /** Deduped by part number (last wins), ascending; `null` once the upload no longer exists. */
   listUploadedParts(key: string, uploadId: string): Promise<UploadedPart[] | null>
-  /** `false` once the upload no longer exists (already completed or aborted). */
   completeMultipartUpload(key: string, uploadId: string, parts: UploadedPart[]): Promise<boolean>
-  /** A missing upload counts as aborted. */
   abortMultipartUpload(key: string, uploadId: string): Promise<void>
-  /** Multipart upload of a stream of unknown length; any error, including one from `body`, aborts it. */
   putObjectStream(key: string, body: AsyncIterable<Uint8Array>, contentType: string): Promise<void>
 }
 
-/** Buffer bodies keep the checksum a plain header (no aws-chunked); S3 needs every part but the last ≥ 5 MiB. */
 const STREAM_PART_SIZE_BYTES = 16 * 1024 * 1024
 
 export interface UploadedPart {
@@ -115,12 +92,7 @@ export function createS3Client(config: S3Config): S3Client {
   return new S3Client(s3ClientConfig(config))
 }
 
-/**
- * Creates an S3 storage provider for download URLs and deletions.
- * Uploads are handled by multer-s3 middleware (streaming, no temp files).
- */
 export function createS3Storage(config: S3Config, client: S3Client): StorageProvider {
-  // The default checksum mode bakes an empty-body CRC32 into presigned upload URLs, so every PUT fails BadDigest.
   const uploadPresignClient = new S3Client({ ...s3ClientConfig(config), requestChecksumCalculation: "WHEN_REQUIRED" })
 
   const storage: StorageProvider = {
@@ -235,7 +207,6 @@ export function createS3Storage(config: S3Config, client: S3Client): StorageProv
       const range = options?.range ? resolveByteRange(options.range, sizeBytes) : undefined
       const { start, end } = range ?? { start: 0, end: sizeBytes - 1 }
       const windows = readInWindows(start, end, async (from, to) => {
-        // Pinned to one version: an object replaced between windows fails the read instead of mixing bytes.
         const response = await client.send(
           new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=${from}-${to}`, IfMatch: `"${etag}"` })
         )
@@ -262,8 +233,6 @@ export function createS3Storage(config: S3Config, client: S3Client): StorageProv
 
     async putObjectFile(key: string, filePath: string, contentType: string): Promise<void> {
       const { size } = await stat(filePath)
-      // A precomputed checksum keeps the SDK from wrapping the stream in aws-chunked
-      // trailer encoding, which S3-compatible stores intermittently reject with a 500.
       let checksum = 0
       for await (const chunk of createReadStream(filePath)) checksum = crc32(chunk as Buffer, checksum)
       const checksumBytes = Buffer.alloc(4)
@@ -337,7 +306,6 @@ export function createS3Storage(config: S3Config, client: S3Client): StorageProv
       if (response.IsTruncated) {
         throw new Error(`S3 ListParts truncated for key: ${key}`)
       }
-      // SeaweedFS lists a re-uploaded part number once per upload, in no fixed order; clients only re-send identical bytes.
       const byNumber = new Map<number, UploadedPart>()
       for (const part of response.Parts ?? []) {
         if (part.PartNumber === undefined || part.Size === undefined || !part.ETag) {

@@ -19,10 +19,6 @@ import {
 
 type ShownMemo = Pick<Memo, "id" | "title" | "abstract" | "keyPoints" | "knowledgeType" | "ownerUserId">
 
-// Ids are rendered so a reversal can name the memo it retires (supersedesMemoIds), types so a
-// finished action item can be named in retiresMemoIds, owners so a hand-on can keep an owner who
-// is not in this conversation, and key points so the memo replacing one can restate every claim
-// the conversation left standing.
 function formatMemoList(memos: ShownMemo[]): string {
   return memos
     .map((m, i) =>
@@ -39,35 +35,24 @@ function formatParticipants(participants: MemoParticipant[] | undefined): string
   return participants?.length ? participants.map((p) => `- ${p.name} (id: ${p.id})`).join("\n") : "None listed."
 }
 
-/** One pass with a function replacer: a value is never read for `$` patterns or scanned for a later placeholder. */
 function fillPrompt(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => values[key] ?? placeholder)
 }
 
 const dueAtSchema = z.iso.datetime({ offset: true })
 
-/** The model resolves the date; code only checks it names a real instant, and drops anything else rather than guess. */
 function parseDueAt(value: string | null | undefined): Date | null {
   if (!value || !dueAtSchema.safeParse(value).success) return null
   const instant = new Date(value)
   return Number.isNaN(instant.getTime()) ? null : instant
 }
 
-/** Over the cap, durable knowledge keeps its place before action items. */
 function clampMemoCount<T extends { knowledgeType: KnowledgeType }>(memos: T[]): T[] {
   if (memos.length <= MEMO_MAX_PER_CONVERSATION) return memos
   const isActionItem = (memo: T) => memo.knowledgeType === KnowledgeTypes.ACTION_ITEM
   return [...memos.filter((m) => !isActionItem(m)), ...memos.filter(isActionItem)].slice(0, MEMO_MAX_PER_CONVERSATION)
 }
 
-/**
- * Resolve the model's cited source messages against the messages it was actually
- * shown. Invented ids are dropped. If nothing valid remains, anchor to the single
- * most-recent message (by createdAt) rather than the whole conversation: a memo
- * smeared across every message mis-attributes one topic to an entire multi-topic
- * exchange, which is the wrong-attribution footgun this guards. `messages` order
- * is not guaranteed chronological (findByIds returns a Map), so pick by timestamp.
- */
 export function resolveSourceMessageIds(citedIds: string[], messages: Pick<Message, "id" | "createdAt">[]): string[] {
   const present = new Set(messages.map((m) => m.id))
   const valid = citedIds.filter((id) => present.has(id))
@@ -77,7 +62,6 @@ export function resolveSourceMessageIds(citedIds: string[], messages: Pick<Messa
   return [mostRecent.id]
 }
 
-/** A single single-topic memo whose abstract is self-contained and can stand alone (GAM paper). */
 export interface MemoContent {
   title: string
   abstract: string
@@ -85,19 +69,8 @@ export interface MemoContent {
   keyPoints: string[]
   tags: string[]
   sourceMessageIds: string[]
-  /**
-   * Existing memos this memo explicitly retires (a reversed/replaced
-   * conclusion). Validated against the memos the model was shown — embedding
-   * distance can't catch a reversal ("chose X" vs "chose Y" embed far apart),
-   * so the model names the retired memo directly.
-   */
   supersedesMemoIds: string[]
-  /**
-   * Who the model named as owing this action item: a participant, or the owner of an action item this memo
-   * supersedes. Null on every other type.
-   */
   ownerUserId: string | null
-  /** When this action item is due, as the model resolved it; null when unstated, unparseable, or another type. */
   dueAt: Date | null
 }
 
@@ -108,46 +81,23 @@ export interface MemoParticipant {
 
 export interface MemoSet {
   memos: MemoContent[]
-  /**
-   * Shown `action_item` memos whose work the conversation shows done or
-   * dropped, with no successor. Validated against the memos the model was
-   * shown and their type, so durable knowledge can never be retired this way.
-   */
   retiresMemoIds: string[]
 }
 
 export interface MemorizerContext {
-  /** The stream's active memos: vocabulary context, and what a reversal may retire. */
   memoryContext: ShownMemo[]
   content: Message | Message[]
-  /** Active memos already attached to this conversation (for the regenerate-on-revision path). */
   existingMemos?: Memo[]
   existingTags?: string[]
-  /** Required for AI cost attribution */
   workspaceId: string
-  /**
-   * Stream whose conversation is being memorized — threaded as a `disclose`
-   * subject ref (design §7.3). Explicit because reflective capture passes
-   * `content: []` (its source is the session anchor, not per-message ids), so
-   * the ref cannot be derived from the messages.
-   */
   streamId?: string
-  /** Conversation whose messages are being memorized — threaded as a `disclose` subject ref (design §7.3). */
   conversationId?: string
-  /** Author's timezone for date anchoring (IANA identifier, e.g., "America/New_York") */
   authorTimezone?: string
-  /**
-   * Canonical language for every memo (language name or BCP-47 tag). When set,
-   * memos are written in this language regardless of the conversation's; when
-   * omitted, memos follow the conversation's language.
-   */
   memoLanguage?: string | null
-  /** The conversation's human participants: who an action item may name as its owner, besides the owner it takes over. */
   participants?: MemoParticipant[]
   now: Date
 }
 
-/** What the memo service depends on, so a host can memorize without a model. */
 export type ConversationMemorizer = Pick<Memorizer, "memorizeConversation" | "reviseMemo">
 
 export class Memorizer {
@@ -157,10 +107,6 @@ export class Memorizer {
     private messageFormatter: MessageFormatter
   ) {}
 
-  /**
-   * Extract the set of single-topic memos worth remembering from a conversation.
-   * Returns one memo per distinct topic; an empty array means nothing was worth keeping.
-   */
   async memorizeConversation(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     const prompt = fillPrompt(MEMORIZER_CONVERSATION_PROMPT, {
       MEMORY_CONTEXT: this.formatMemoryContext(context),
@@ -174,11 +120,6 @@ export class Memorizer {
     })
   }
 
-  /**
-   * Memorize a conversation that already has memos: emit only the topics that are
-   * new or changed since them. Existing memos are passed as context so unchanged
-   * topics are not re-emitted; they are left untouched (additive, no supersession).
-   */
   async reviseMemo(formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
     const existingMemos = context.existingMemos ?? []
 
@@ -249,8 +190,6 @@ export class Memorizer {
         dueAt: isActionItem ? parseDueAt(memo.dueAt) : null,
       }
     })
-    // A memo that supersedes an action item hands it on; that successor link wins over a bare retirement,
-    // even when the memo cap dropped the successor.
     const handedOn = new Set(value.memos.flatMap((memo) => memo.supersedesMemoIds ?? []))
     const retiresMemoIds = [...new Set(value.retiresMemoIds ?? [])].filter(
       (id) => actionItemOwners.has(id) && !handedOn.has(id)
@@ -258,11 +197,6 @@ export class Memorizer {
     return { memos, retiresMemoIds }
   }
 
-  /**
-   * Subject refs for the egress's `disclose` row: the conversation's stream (all
-   * messages in a conversation share it) plus the conversation id when scoped, so
-   * breach queries can link this egress back to the data subject (design §7.3).
-   */
   private buildSubjectRefs(context: MemorizerContext, messages: Message[]): { type: string; id: string }[] {
     const refs: { type: string; id: string }[] = []
     const streamId = context.streamId ?? messages[0]?.streamId

@@ -44,7 +44,6 @@ function useCurrentUser(workspaceId: string): ReturnType<typeof useWorkspaceUser
 
 type Commit = (value: string | null) => Promise<unknown>
 
-/** Profile fields store a cleared value as null. */
 function committedProfileText(saved: string, commit: Commit, required = false) {
   return {
     saved,

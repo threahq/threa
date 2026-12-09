@@ -10,7 +10,6 @@ function getImg(): HTMLImageElement {
   return img
 }
 
-/** Drive every automatic retry until the manual-retry fallback appears. */
 function exhaustRetries() {
   for (let i = 0; i <= 5; i++) {
     act(() => {
@@ -36,7 +35,6 @@ describe("GiphyImage — load reliability", () => {
     act(() => {
       fireEvent.error(getImg())
     })
-    // Backoff hasn't elapsed yet — still on the original src.
     expect(getImg().getAttribute("src")).toBe(GIF_URL)
 
     act(() => {
@@ -62,11 +60,8 @@ describe("GiphyImage — load reliability", () => {
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: /tap to retry/i }))
     })
-    // The image is back with a fresh cache-busted load.
     expect(getImg().getAttribute("src")).toContain("_threaReload")
 
-    // A subsequent error must schedule another backoff retry rather than
-    // immediately falling back to the broken state.
     act(() => {
       fireEvent.error(getImg())
     })

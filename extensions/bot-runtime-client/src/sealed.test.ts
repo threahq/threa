@@ -40,8 +40,6 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-// The "owner side" of the ceremony, built on the noble KEM (Bun's native
-// WebCrypto X25519 throws) — wire-identical to the browser's native wraps.
 const ownerSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),
@@ -218,7 +216,6 @@ describe("openSealedTurnContext", () => {
   test("history sealed under an ungranted generation is skipped, not fatal", async () => {
     const store = keyring(tempDir())
     const { sealed } = await buildSealedClaim(store)
-    // Drop the generation-1 wrap: its history row becomes unopenable.
     sealed.wraps = sealed.wraps.filter((w) => w.keyGeneration !== 1)
     const opened = await openSealedTurnContext({ sealed, identities: store.identities, streamId: STREAM_ID })
     expect(opened.history).toEqual([
@@ -395,8 +392,6 @@ describe("sealDecision / openSealedDecisionNote", () => {
       envelope: sealed.envelope,
     }
     expect(await openSealedDecisionNote(sealing, note)).toBe("hold off until the build is green")
-    // Another slot, and a generation this turn does not hold, both come back
-    // null so the answer still settles without its note.
     expect(await openSealedDecisionNote(sealing, { ...note, decidedBy: "usr_other" })).toBeNull()
     expect(
       await openSealedDecisionNote(sealing, { ...note, envelope: { ...note.envelope, keyGeneration: 1 } })
@@ -471,7 +466,6 @@ describe("mintStreamKeyWraps (harness-created E2E scratchpads)", () => {
       ["bot", bik.publicKeyId],
     ])
 
-    // The BIK slot opens with the BIK private key…
     const botWrap = wraps[1]!
     const recoveredByBot = await unwrapStreamKey({
       enc: base64ToBytes(botWrap.wrapEnc),
@@ -479,7 +473,6 @@ describe("mintStreamKeyWraps (harness-created E2E scratchpads)", () => {
       recipientPrivateKey: bik.privateKey,
       aad: buildWrapAad({ streamId: STREAM_ID, keyGeneration: 0, recipientKeyId: bik.publicKeyId }),
     })
-    // …and the owner slot opens with the owner key to the SAME stream key.
     const ownerWrap = wraps[0]!
     const openedByOwner = await ownerSuite.open(
       { recipientKey: owner.privateKey, enc: base64ToBytes(ownerWrap.wrapEnc) },

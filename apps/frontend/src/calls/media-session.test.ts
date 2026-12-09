@@ -6,7 +6,6 @@ import {
   type MediaSessionLike,
 } from "./media-session"
 
-/** Chromium's `kMinimumContentDuration`: below it a player is transient and gets no media session. */
 const CHROMIUM_MIN_CONTENT_SECONDS = 5
 
 function decodeWav(dataUri: string) {
@@ -24,7 +23,6 @@ function decodeWav(dataUri: string) {
     bitsPerSample: view.getUint16(34, true),
     dataBytes,
     seconds: dataBytes / byteRate,
-    /** Unsigned 8-bit PCM silence is the midpoint; zeros would be full-scale negative. */
     allSilent: bytes.slice(44).every((b) => b === 0x80),
   }
 }
@@ -51,7 +49,6 @@ function makeAudio(): FakeAudio {
 
 interface FakeMediaSession extends MediaSessionLike {
   handlers: Map<string, (() => void) | null>
-  /** Actions whose `setActionHandler` throws `TypeError`, as an unsupported one does. */
   unsupported: Set<string>
 }
 

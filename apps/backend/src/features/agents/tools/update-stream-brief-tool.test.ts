@@ -66,7 +66,6 @@ describe("update_stream_brief tool", () => {
     const conflict = parse((await tool.config.execute({ content: "mine", reason: "r" }, EXEC_OPTS)).output)
     expect(conflict).toMatchObject({ ok: false, currentVersion: 5, currentContent: "their newer brief" })
 
-    // The retry writes on top of the fresh version, not the stale one it read.
     const retry = parse((await tool.config.execute({ content: "mine reconciled", reason: "r" }, EXEC_OPTS)).output)
     expect(updateBrief.mock.calls[1]?.[0].expectedVersion).toBe(5)
     expect(retry).toEqual({ ok: true, version: 6 })
@@ -92,7 +91,6 @@ describe("update_stream_brief tool", () => {
 describe("update_stream_brief effects", () => {
   const INPUT = { content: "Goal: ship weekly", reason: "recorded the decision" }
 
-  // Target-less on purpose: the write lands on the stream the trace sits in.
   it("declares the version it moved the brief from and to", async () => {
     const tool = createUpdateStreamBriefTool(
       { updateBrief: mock(async (): Promise<UpdateStreamBriefToolResult> => ({ ok: true, version: 4 })) },

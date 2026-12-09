@@ -55,11 +55,6 @@ export interface UpsertSummaryParams {
 }
 
 export const SummaryRepository = {
-  /**
-   * Look up a cached summary by its identity tuple. Callers must verify access
-   * to the underlying ref BEFORE calling this (INV-8): a hit without access
-   * must behave as a miss.
-   */
   async find(
     db: Querier,
     params: { workspaceId: string; refKind: ContextRefKind; refKey: string; fingerprint: string }
@@ -76,11 +71,6 @@ export const SummaryRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Insert a new summary. Uses ON CONFLICT DO NOTHING on the unique lookup
-   * index (INV-20: race-safe). If another writer inserted first, re-fetch
-   * the winning row so the caller always gets a valid summary back.
-   */
   async upsert(db: Querier, params: UpsertSummaryParams): Promise<StoredSummary> {
     const id = contextSummaryId()
     const inputsJson = JSON.stringify(params.inputs)
@@ -99,7 +89,6 @@ export const SummaryRepository = {
       return mapRow(result.rows[0])
     }
 
-    // Lost the race — read the row the winning writer inserted.
     const existing = await SummaryRepository.find(db, {
       workspaceId: params.workspaceId,
       refKind: params.refKind,

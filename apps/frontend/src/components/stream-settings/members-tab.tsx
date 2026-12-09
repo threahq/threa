@@ -58,10 +58,6 @@ export function MembersTab({ workspaceId, streamId, currentUserId }: MembersTabP
   const addMutation = useAddStreamMember(workspaceId, streamId)
   const removeMutation = useRemoveStreamMember(workspaceId, streamId)
 
-  // Fetch stream bootstrap if not cached (e.g. settings opened from sidebar without viewing stream).
-  // staleTime: Infinity so this observer never refetches existing data — useStreamBootstrap's
-  // observer (staleTime: 0) will still re-run its queryFn (which includes socket room joining)
-  // when the user navigates to the stream.
   // eslint-disable-next-line threa/bootstrap-cache-read -- fetches members when settings open before the stream view
   const { data: bootstrap, isPending: membersLoading } = useQuery({
     queryKey: streamKeys.bootstrap(workspaceId, streamId),
@@ -80,8 +76,6 @@ export function MembersTab({ workspaceId, streamId, currentUserId }: MembersTabP
   const channelLike = bootstrap?.stream ? isChannelLike(bootstrap.stream) : false
   const canAddUserMembers = canManageMembers && channelLike
 
-  // Bots can be managed on all stream types that have a members tab.
-  // Threads inherit bot access from their root, so the UI is read-only.
   const canManageBots = canManageMembers && streamType !== undefined
   const botsReadOnly = streamType === StreamTypes.THREAD
 
@@ -272,11 +266,6 @@ export function StreamBotsSection({
   const { invite, isInviting, isUnlocked } = useInviteActor(workspaceId, streamId)
   const { revoke, isRevoking } = useRevokeActor(workspaceId, streamId)
 
-  // On an E2E scratchpad the stream key must be wrapped to the bot before it can
-  // participate; that grant is the owner's deliberate act, so it goes behind a
-  // confirm instead of the silent plaintext grant. Wrapping needs the owner's
-  // unlocked session, so the affordance is gated on it (as renaming is) — adding
-  // while locked would list the bot as a member it can't yet decrypt for.
   const isE2e = stream?.e2eEnabled === true
   const e2eLocked = isE2e && !isUnlocked
   const [pendingGrantBot, setPendingGrantBot] = useState<(typeof allBots)[number] | null>(null)
@@ -332,16 +321,9 @@ export function StreamBotsSection({
     setPendingGrantBot(null)
     try {
       const alreadyActor = stream?.e2eActors?.some((a) => a.kind === "bot" && a.actorId === bot.id) ?? false
-      // Roll + wrap the stream key to the bot so it can decrypt. Skipped when the
-      // actor row already exists (re-granting after a channel revoke) — a second
-      // invite would 409. A locked session records the actor unwrapped and warns
-      // (handled inside useInviteActor); the re-key happens when next unlocked.
       if (!alreadyActor) await invite("bot", bot.id)
-      // Standing channel grant so the bot lists here and can write back its turn.
       await grantMutation.mutateAsync(bot.id)
-    } catch {
-      // invite() and the grant mutation each surface their own error toast.
-    }
+    } catch {}
   }, [pendingGrantBot, stream?.e2eActors, invite, grantMutation])
 
   const isE2eActor = useCallback(
@@ -351,10 +333,6 @@ export function StreamBotsSection({
 
   const handleRemoveBot = useCallback(
     (bot: (typeof allBots)[number]) => {
-      // Dropping the channel grant alone would leave the bot wrapped into the
-      // stream key, still able to read every message it syncs. On an E2E
-      // scratchpad removal is a revoke, and it goes behind a confirm because
-      // the re-key it triggers is not undoable by re-adding.
       if (isE2eActor(bot.id)) setPendingRevokeBot(bot)
       else revokeMutation.mutate(bot.id)
     },
@@ -368,9 +346,7 @@ export function StreamBotsSection({
     try {
       await revoke("bot", bot.id)
       await revokeMutation.mutateAsync(bot.id)
-    } catch {
-      // revoke() and the mutation each surface their own error toast.
-    }
+    } catch {}
   }, [pendingRevokeBot, revoke, revokeMutation])
 
   const ids = settingIds("stream-bots")
@@ -497,17 +473,14 @@ export function StreamBotsSection({
   )
 }
 
-/** Holds the count line's height while the members load, so neither a count nor an empty note is claimed early. */
 function DescriptionSkeleton() {
   return (
     <span aria-hidden className="inline-block h-3 w-20 rounded-md bg-muted align-middle motion-safe:animate-pulse" />
   )
 }
 
-/** A list item: flush to the row's text, one divider between items, a 44px target. */
 const LIST_ITEM = "flex min-h-11 items-center justify-between gap-2 py-2"
 
-/** Name then handle, wrapping onto a second line on narrow widths instead of cutting either. */
 function ActorIdentity({ avatar, name, slug }: { avatar: ReactNode; name: string; slug?: string | null }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">

@@ -6,28 +6,23 @@ import type { RegionalClient } from "../../lib/regional-client"
 export const OUTBOX_AUTHZ_MEMBERSHIP_CHANGED = "authz_membership_changed"
 export const OUTBOX_AUTHZ_MEMBERSHIP_REMOVED = "authz_membership_removed"
 
-// `Record<string, unknown>` index signatures let these payloads flow through
-// `OutboxRepository.insert`'s generic constraint without a cast at every call site.
 export interface AuthzMembershipChangedPayload extends Record<string, unknown> {
   workosOrganizationId: string
   workosUserId: string
   roleSlugs: string[]
   status: WorkosMembershipStatus
-  /** ISO timestamp; deserialized to Date by the dispatcher. */
   lastEventAt: string
 }
 
 export interface AuthzMembershipRemovedPayload extends Record<string, unknown> {
   workosOrganizationId: string
   workosUserId: string
-  /** ISO timestamp; deserialized to Date by the dispatcher. */
   eventCreatedAt: string
 }
 
 interface Dependencies {
   pool: Pool
   regionalClient: RegionalClient
-  /** Memoize `workspace_registry` lookups for this many ms during burst drains. */
   workspaceLookupTtlMs?: number
 }
 
@@ -50,11 +45,6 @@ export class RegionalAuthzFanOut {
   private pool: Pool
   private regionalClient: RegionalClient
   private readonly workspaceLookupTtlMs: number
-  // Burst drains after backfill produce N outbox events for the same org in
-  // quick succession; each one would otherwise hit `workspace_registry` for an
-  // identical indexed read. A short TTL collapses those without changing
-  // semantics — eventual consistency is fine since `workspace_user_permissions`
-  // upserts are idempotent and last-event-wins.
   private readonly workspaceLookupCache = new Map<string, CachedLookup>()
 
   constructor({ pool, regionalClient, workspaceLookupTtlMs = 1_000 }: Dependencies) {
@@ -120,9 +110,6 @@ export class RegionalAuthzFanOut {
     if (cached && cached.expiresAt > now) {
       return cached.rows
     }
-    // Sweep stale entries on every miss so a backfill burst (one distinct org id
-    // per event) doesn't leave permanent residue in the Map for the lifetime
-    // of the process. Bounded by the live org count, not the historical one.
     for (const [orgId, entry] of this.workspaceLookupCache) {
       if (entry.expiresAt <= now) this.workspaceLookupCache.delete(orgId)
     }

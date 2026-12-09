@@ -26,8 +26,6 @@ export function OutcomesRow({ workspaceId, item, isSelected, onSelect }: Outcome
 
   const occursAt = new Date(item.occursAt)
   const now = new Date()
-  // Only the time format travels into a UI label; the timezone stays the
-  // device's (INV-42).
   const timeLabel =
     occursAt.getTime() > now.getTime()
       ? formatFutureTime(occursAt, now, { timeFormat: preferences?.timeFormat })

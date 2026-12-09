@@ -6,13 +6,10 @@ import { useSwipeAction } from "@/hooks/use-swipe-action"
 interface UseSidebarItemDrawerOptions {
   canOpenDrawer: boolean
   collapseOnMobile: () => void
-  /** Swipe the row right to fire this. Right, because a left swipe closes the sidebar. */
   onSwipeRight?: () => void
 }
 
 export function useSidebarItemDrawer({ canOpenDrawer, collapseOnMobile, onSwipeRight }: UseSidebarItemDrawerOptions) {
-  // Long-press is an additive touch gesture, so it's enabled whenever a finger
-  // could be used (capability) — a mouse never fires it.
   const touchCapable = useTouchCapable()
   const preventNavigationUntilRef = useRef(0)
   const [drawerOpen, setDrawerOpen] = useState(false)

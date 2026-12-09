@@ -4,8 +4,6 @@ import { SAVED_SUGGESTION_STATUSES } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
 import type { SavedSuggestionsService } from "./service"
 
-// Suggestions list filters to one status at a time, defaulting to the
-// suggested pile (the only one the UI surfaces by default).
 const listQuerySchema = z.object({
   status: z.enum(SAVED_SUGGESTION_STATUSES).default("suggested"),
   limit: z.coerce.number().int().min(1).max(100).optional(),

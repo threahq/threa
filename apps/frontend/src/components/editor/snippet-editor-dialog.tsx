@@ -22,26 +22,11 @@ import {
 interface SnippetEditorDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Pasted text the editor is seeded with each time it opens. */
   initialText: string
-  /** Suggested filename (e.g. `snippet-1.json`); the user can rename it. */
   defaultFilename: string
-  /** Save the (possibly edited) snippet; its mime follows the filename. */
   onSave: (args: { text: string; filename: string }) => void
 }
 
-/**
- * A deliberately plain editor for text that's too large to sit inline in a
- * message. It's a native `<textarea>` — not ProseMirror — so the browser
- * handles arbitrarily large content and scrolling natively (the "infinite
- * scroller" requirement); a rich editor would choke on a multi-megabyte blob.
- * Monospace, no syntax highlighting, no wrapping — just enough to glance over
- * and tweak before it becomes a snippet attachment.
- *
- * `disableSnapPoints`: this is a keyboard form, so on mobile it rides above the
- * keyboard as a content-height drawer rather than the h-[100dvh] snap drawer
- * (see ResponsiveDialog docs / SavedEditDialog).
- */
 export function SnippetEditorDialog({
   open,
   onOpenChange,
@@ -54,16 +39,10 @@ export function SnippetEditorDialog({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpenRef = useRef(false)
 
-  // Re-seed from the incoming paste only on the closed→open transition, then
-  // focus the body so the user lands on their pasted content (Radix would
-  // otherwise focus the filename input, the first tabbable element). Keying on
-  // the transition rather than the prop values means a re-render while the
-  // dialog is open can't clobber in-progress edits.
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setText(initialText)
       setFilename(defaultFilename)
-      // Defer past Radix's open-focus so the move to the textarea wins.
       const raf = requestAnimationFrame(() => textareaRef.current?.focus())
       wasOpenRef.current = true
       return () => cancelAnimationFrame(raf)
@@ -73,8 +52,6 @@ export function SnippetEditorDialog({
 
   const trimmedFilename = filename.trim()
   const canSave = text.length > 0 && trimmedFilename.length > 0
-  // Reads off the live filename (not the original sniff) so the format control
-  // always reflects the extension that will actually be attached.
   const format = snippetFormatForFilename(trimmedFilename || SNIPPET_FALLBACK_FILENAME)
 
   const handleSave = () => {
@@ -82,8 +59,6 @@ export function SnippetEditorDialog({
     onSave({ text, filename: trimmedFilename })
   }
 
-  // Cmd/Ctrl+Enter saves — plain Enter has to stay free for newlines in a
-  // code-style editor.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault()
@@ -118,9 +93,6 @@ export function SnippetEditorDialog({
 
         <div className="border-t border-border" />
 
-        {/* overflow-y-auto so a shrunken visual viewport (mobile keyboard) can
-            scroll the fields into reach instead of clipping them off-screen,
-            per the ResponsiveDialog disableSnapPoints contract. */}
         <div className="flex-1 min-h-0 flex flex-col gap-3 px-4 sm:px-6 py-4 overflow-y-auto">
           <div className="flex items-center gap-2">
             <Input
@@ -130,9 +102,6 @@ export function SnippetEditorDialog({
               placeholder={SNIPPET_FALLBACK_FILENAME}
               className="flex-1 text-sm font-mono"
             />
-            {/* The sniff is a guess; this Select lets the user correct it.
-                Picking a format rewrites the filename extension so the filename
-                stays the single source of truth for the label and mime. */}
             <Select
               value={format.key}
               onValueChange={(key) =>
@@ -153,8 +122,6 @@ export function SnippetEditorDialog({
               </SelectContent>
             </Select>
           </div>
-          {/* wrap="off": long lines scroll horizontally so code keeps its
-              column layout rather than reflowing. */}
           <Textarea
             ref={textareaRef}
             aria-label="Snippet contents"

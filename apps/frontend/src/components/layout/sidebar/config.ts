@@ -2,11 +2,11 @@ import { File, FileEdit, Hash, User, type LucideIcon } from "lucide-react"
 import type { SectionKey, UrgencyLevel } from "./types"
 
 export const URGENCY_COLORS: Record<UrgencyLevel, string> = {
-  mentions: "hsl(0 90% 55%)", // Vibrant red — someone mentioned you
-  ai: "hsl(45 100% 50%)", // Bright gold/amber — AI persona activity
-  bot: "hsl(145 63% 45%)", // Green — bot / integration activity
-  activity: "hsl(210 100% 55%)", // Bright blue — other unread activity
-  quiet: "transparent", // Hidden when no activity
+  mentions: "hsl(0 90% 55%)",
+  ai: "hsl(45 100% 50%)",
+  bot: "hsl(145 63% 45%)",
+  activity: "hsl(210 100% 55%)",
+  quiet: "transparent",
 }
 
 interface BadgeConfig {
@@ -28,12 +28,11 @@ interface SmartSectionConfig {
   showPreviewOnHover: boolean
 }
 
-/** Smart view section configuration - single source of truth for section behavior */
 export const SMART_SECTIONS: Record<SectionKey, SmartSectionConfig> = {
   important: {
     label: "Important",
     icon: "⚡",
-    compact: false, // Shows full preview always
+    compact: false,
     showPreviewOnHover: false,
   },
   recent: {

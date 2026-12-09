@@ -7,7 +7,6 @@ import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/
 
 const BAR_PITCH_PX = 5
 const MIN_BARS = 16
-/** Used until the track has a measured width (and in jsdom, which never has one). */
 const UNMEASURED_BARS = 64
 const MIN_BAR_HEIGHT = 0.08
 const TIME_BUBBLE_WIDTH = 64
@@ -24,7 +23,6 @@ export function decodeWaveform(base64: string | undefined): Uint8Array | null {
   }
 }
 
-/** Merges the peaks into `count` bars (loudest peak per bar), as height fractions. */
 export function waveformBars(peaks: Uint8Array, count: number): number[] {
   const bars = Math.max(1, Math.min(count, peaks.length))
   return Array.from({ length: bars }, (_, i) => {
@@ -68,9 +66,7 @@ const WaveformBars = memo(function WaveformBars({ bars, className }: { bars: num
 })
 
 interface WaveformScrubProps extends ScrubOptions {
-  /** Base64 peaks; without them the track is a plain line of the same height. */
   waveform: string | undefined
-  /** The gallery's size: taller bars for finer seeking. */
   tall?: boolean
 }
 
@@ -118,7 +114,6 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
           {...scrub.thumbProps}
           className={cn(
             "block rounded-full bg-primary focus-visible:outline-none",
-            // The played bars already mark the position, so their playhead shows only while it is being moved.
             bars
               ? cn(
                   "w-0.5 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-data-[scrubbing]/scrub:opacity-100",

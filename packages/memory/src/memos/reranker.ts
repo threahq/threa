@@ -13,21 +13,12 @@ export interface RerankContext {
   userId?: string
 }
 
-/**
- * B3 reranker. A pure enhancer over candidates that have *already* passed
- * the §3.1 access-scoped scan — it can only reorder, never widen
- * visibility. Fail-open on every failure reason (timeout, abort, model
- * error, malformed output): returns the input order unchanged so a
- * reranker problem can never block or shrink results.
- */
 export interface RerankerLike {
-  /** Returns a full permutation of `0..candidates.length-1` in descending relevance. */
   rerank(query: string, candidates: RerankCandidate[], context: RerankContext): Promise<number[]>
 }
 
 export interface RerankerServiceConfig {
   ai: AI
-  /** Noun phrase describing the candidates, e.g. "knowledge memos", "chat messages". */
   subject: string
   functionId: string
   model?: string
@@ -38,12 +29,6 @@ function identityOrder(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i)
 }
 
-/**
- * Coerce a model-proposed order into a valid full permutation: keep the
- * first occurrence of each in-range index, then append any candidates the
- * model omitted in their original order. This protects recall — a
- * candidate the model forgot is never dropped, only pushed to the tail.
- */
 export function sanitizeOrder(proposed: number[], n: number): number[] {
   const seen = new Set<number>()
   const ordered: number[] = []

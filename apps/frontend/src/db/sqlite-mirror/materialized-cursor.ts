@@ -8,7 +8,6 @@ export const CURSOR_PAGE_ROWS = 500
 interface CursorOptions {
   trans: DBCoreTransaction
   reverse: boolean
-  /** Rows sharing a key are distinguished by primary key, so paging resumes on both. */
   byPrimaryKey: boolean
   firstPage: MirrorRow[]
   fetchPage: (from: MirrorQueryStart) => Promise<MirrorRow[]>
@@ -16,11 +15,6 @@ interface CursorOptions {
 
 type Moved = boolean | Promise<boolean>
 
-/**
- * A DBCore cursor over pages of query results. Moves within a page run
- * synchronously in one loop, so a long iteration neither recurses nor waits
- * on a macrotask per row; seeks past the page fetch from the target.
- */
 export function materializedCursor(options: CursorOptions): DBCoreCursor | null {
   const { trans, reverse, byPrimaryKey, fetchPage } = options
   let rows = options.firstPage

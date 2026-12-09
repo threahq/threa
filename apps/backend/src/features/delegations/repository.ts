@@ -72,7 +72,6 @@ const QUALIFIED_COLUMNS = COLUMNS.split(",")
   .map((column) => `dt.${column.trim()}`)
   .join(", ")
 
-/** A delegation plus its `delegation:created` timeline event id, for deep-linking the card. */
 export interface DelegatedTaskWithEvent extends DelegatedTask {
   createdEventId: string | null
 }
@@ -102,12 +101,6 @@ function mapRow(row: DelegatedTaskRow): DelegatedTask {
   }
 }
 
-// Every claim-authenticated transition (heartbeat, running, complete, fail)
-// repeats the same live-holder guard inline —
-//   status IN ('claimed','running') AND claim_token_hash = $x AND claim_expires_at > NOW()
-// — so a lapsed or stolen claim CASes to nothing instead of acting on a task
-// someone else now holds. (Inline rather than a shared fragment: squid's `sql`
-// tag can't nest fragments alongside `sql.raw`.)
 export const DelegatedTaskRepository = {
   async insert(db: Querier, params: InsertDelegatedTaskParams): Promise<DelegatedTask> {
     const result = await db.query<DelegatedTaskRow>(sql`
@@ -125,7 +118,6 @@ export const DelegatedTaskRepository = {
     return mapRow(result.rows[0])
   },
 
-  /** Read a single delegation by id, workspace-scoped (INV-8). */
   async findById(db: Querier, workspaceId: string, id: string): Promise<DelegatedTask | null> {
     const result = await db.query<DelegatedTaskRow>(sql`
       SELECT ${sql.raw(COLUMNS)} FROM delegated_tasks
@@ -134,11 +126,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Read a single delegation plus its `delegation:created` event id,
-   * workspace-scoped (INV-8) — the first-party by-id GET and the link-preview
-   * resolver, both of which deep-link the card. Mirrors `listByStream`'s join.
-   */
   async findByIdWithEvent(db: Querier, workspaceId: string, id: string): Promise<DelegatedTaskWithEvent | null> {
     const result = await db.query<DelegatedTaskRow & { created_event_id: string | null }>(sql`
       SELECT ${sql.raw(QUALIFIED_COLUMNS)}, ce.id AS created_event_id
@@ -154,12 +141,6 @@ export const DelegatedTaskRepository = {
     return row ? { ...mapRow(row), createdEventId: row.created_event_id } : null
   },
 
-  /**
-   * The delegation's `delegation:created` event id — the timeline card its
-   * result thread anchors on (INV-27: the targeted read the completion flow
-   * needs inside its claim-locked transaction, without re-fetching the whole
-   * row it already holds). Mirrors the join in `findByIdWithEvent`.
-   */
   async findCreatedEventId(db: Querier, workspaceId: string, id: string): Promise<string | null> {
     const result = await db.query<{ id: string }>(sql`
       SELECT id FROM stream_events
@@ -172,11 +153,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0]?.id ?? null
   },
 
-  /**
-   * A workspace's open (claimable) delegations, oldest first — the 5.3 list
-   * surface. `since` narrows to rows whose availability changed after the
-   * instant, so reopened old tasks appear in polling deltas.
-   */
   async listOpen(db: Querier, workspaceId: string, { since }: { since?: Date } = {}): Promise<DelegatedTask[]> {
     const result = await db.query<DelegatedTaskRow>(sql`
       SELECT ${sql.raw(COLUMNS)} FROM delegated_tasks
@@ -187,14 +163,6 @@ export const DelegatedTaskRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * A stream's delegations, newest first — the member-facing list surface (the
-   * "In this stream" panel). Statuses live in `delegation:status_changed`
-   * patches, so a timeline-derived view goes stale outside the loaded window;
-   * this read is the authority. Joins each row's `delegation:created` event so
-   * the panel can deep-link the card. Bounded: the panel is a recency-biased
-   * overview, not an archive.
-   */
   async listByStream(
     db: Querier,
     workspaceId: string,
@@ -216,11 +184,6 @@ export const DelegatedTaskRepository = {
     return result.rows.map((row) => ({ ...mapRow(row), createdEventId: row.created_event_id }))
   },
 
-  /**
-   * CAS `open → claimed`, binding the claim to `claimTokenHash` under a TTL.
-   * Exactly one concurrent claimer wins the status guard; the rest (and any
-   * claim racing a cancel) get `null`.
-   */
   async claim(
     db: Querier,
     params: {
@@ -250,15 +213,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Re-key a claim whose one-time token was lost (crash between the claim
-   * response and persisting the token). CAS-guarded on the SAME idempotency
-   * key the original claim carried — the runner persists that key BEFORE
-   * claiming, so only the original claimer can re-key. Mints nothing itself:
-   * the caller supplies the fresh token hash; the old token stops matching
-   * immediately. Status is untouched (still claimed/running); the lease
-   * restarts.
-   */
   async reclaimByIdempotencyKey(
     db: Querier,
     params: { workspaceId: string; id: string; claimIdempotencyKey: string; claimTokenHash: string; ttlSeconds: number }
@@ -278,10 +232,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Push the claim's expiry forward (heartbeat). Guarded on the live claim, so
-   * a lapsed claim cannot resurrect itself past the sweep.
-   */
   async renewClaim(
     db: Querier,
     params: { workspaceId: string; id: string; claimTokenHash: string; ttlSeconds: number }
@@ -300,11 +250,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `claimed|running → running`, refreshing the claim TTL (a progress
-   * report is also a liveness signal) and recording the agent's note.
-   * `running → running` is a legitimate repeat — each report replaces the note.
-   */
   async markRunning(
     db: Querier,
     params: { workspaceId: string; id: string; claimTokenHash: string; ttlSeconds: number; statusNote: string | null }
@@ -326,14 +271,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Lock a live-claimed row for the completion flow (FOR UPDATE, same
-   * live-holder guard as the transitions): the completion posts a message and
-   * then CASes to `completed` in one transaction, so it validates the claim
-   * BEFORE writing the message — an invalid or lapsed token does no work at
-   * all, and the lock serializes complete-vs-cancel on the row. Mirrors
-   * bot-invocations' `findActiveClaimForUpdate`.
-   */
   async findClaimedForUpdate(
     db: Querier,
     params: { workspaceId: string; id: string; claimTokenHash: string }
@@ -350,12 +287,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `claimed|running → completed`, token-guarded; links the result message
-   * when given. Terminal transitions clear `status_note` (here, cancel, expire —
-   * `fail` overwrites it with the failure reason) so a stale progress note can
-   * never render under a terminal badge on the card.
-   */
   async complete(
     db: Querier,
     params: { workspaceId: string; id: string; claimTokenHash: string; resultMessageId: string | null }
@@ -377,7 +308,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** CAS `claimed|running → failed`, token-guarded; records why. */
   async fail(
     db: Querier,
     params: { workspaceId: string; id: string; claimTokenHash: string; statusNote: string }
@@ -398,15 +328,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS any non-terminal status → `completed`, no claim token — a person's
-   * "Mark as done" from the card, for work executed outside the API loop
-   * (copy-paste into a local agent, or just done by hand). Without this, the
-   * only affordance for finished paste-path work was Cancel, which lies.
-   * No result message is linked; the doer reports in chat like any human.
-   * Optionally stream-scoped like markCancelled. Returns `null` when already
-   * terminal (the mark-done lost the race).
-   */
   async markDone(
     db: Querier,
     params: { workspaceId: string; id: string; streamId?: string }
@@ -426,13 +347,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS any non-terminal status → `cancelled` (a person's action from the card
-   * — no claim token; cancelling out from under a claimed agent is deliberate,
-   * its next token-guarded write no-ops). Optionally stream-scoped so the
-   * first-party endpoint can bind the id to the stream it was invoked from.
-   * Returns `null` when the delegation already reached a terminal state.
-   */
   async markCancelled(
     db: Querier,
     params: { workspaceId: string; id: string; streamId?: string }
@@ -486,12 +400,6 @@ export const DelegatedTaskRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Set-based reopening (INV-56): CAS every lapsed claim to `open` in one
-   * statement and return the affected rows so the sweep can append their
-   * timeline events in the same transaction. The status guard makes concurrent
-   * sweeps idempotent — the second one matches nothing.
-   */
   async reopenLapsedClaims(db: Querier): Promise<DelegatedTask[]> {
     const result = await db.query<DelegatedTaskRow>(sql`
       -- threa:cross-workspace delegated_tasks -- the lapsed-claim sweep covers every workspace

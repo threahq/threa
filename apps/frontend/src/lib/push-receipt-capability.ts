@@ -1,16 +1,7 @@
 import { SW_MSG_QUERY_STATUS, SW_MSG_STATUS_REPLY } from "@/lib/sw-messages"
 
-/** The subscribe handshake waits at most this long for the worker's answer, then registers as unknown. */
 const RECEIPT_VERSION_QUERY_TIMEOUT_MS = 1_000
 
-/**
- * The receipt protocol the registration's ACTIVE worker advertises in its
- * STATUS_REPLY (`pushReceiptVersion`). The active worker is the one that
- * handles pushes, so a newer page or a waiting worker proves nothing. Null
- * when there is no active worker, it predates receipts, or it does not answer
- * in time: the backend then treats the device as unknown and issues no
- * receipt capability to it.
- */
 export function queryActiveWorkerReceiptVersion(
   registration: ServiceWorkerRegistration,
   timeoutMs = RECEIPT_VERSION_QUERY_TIMEOUT_MS

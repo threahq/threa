@@ -48,9 +48,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
     enabled: canManage,
   })
 
-  // Sync/disconnect failures render inside the row that was acted on — with N
-  // installation rows, a section-level error can sit off-screen and a failed
-  // disconnect would read as a silent no-op.
   const [actionError, setActionError] = useState<{ integrationId: string; message: string } | null>(null)
 
   const disconnectMutation = useActionMutation({
@@ -79,11 +76,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         integrationId,
         message: error instanceof Error ? error.message : "Failed to sync GitHub repositories.",
       })
-      // Exactly one sync failure changes the row: an installation GitHub no longer
-      // knows gets parked in `error` server-side, so refetch to replace the stale
-      // Connected badge. Refetching on the transient failures too would resolve
-      // back to Connected and leave this message sitting under it with nothing to
-      // clear it, so they leave the row alone.
       if (ApiError.isApiError(error) && error.code === "GITHUB_INSTALLATION_GONE") {
         queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "github") })
       }
@@ -348,7 +340,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   )
 }
 
-/** Connect, held in place while this installation can't connect the provider; the row's reason says why. */
 function UnavailableConnect({ setting, children }: { setting: SettingId; children: ReactNode }) {
   const describedBy = useSettingDescribedBy(setting, { extra: [settingIds(setting).reason] })
   return (

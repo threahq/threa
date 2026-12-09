@@ -67,7 +67,6 @@ describe("/docs slash-menu discovery handoff", () => {
     typeText(editor, "/docs")
     expect((DocSearchPluginKey.getState(editor.state) as { active: boolean }).active).toBe(false)
 
-    // The suggestion plugin renders on a microtask, after its internal `await items()`.
     await new Promise((r) => setTimeout(r, 0))
 
     const command = getSlashCommand()

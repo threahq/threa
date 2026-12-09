@@ -46,7 +46,6 @@ const fakeDb = {
       }),
     }),
   },
-  // Dexie transaction — execute the callback immediately for tests
   transaction: (_mode: string, ..._tables: unknown[]) => {
     const cb = _tables[_tables.length - 1]
     if (typeof cb === "function") return cb()
@@ -83,7 +82,6 @@ describe("PendingMessagesContext", () => {
 
       const { result } = renderPending("temp_gone")
 
-      // Mark message as failed first so we can verify it stays failed
       act(() => result.current.markFailed("temp_gone"))
 
       await act(async () => {
@@ -91,10 +89,8 @@ describe("PendingMessagesContext", () => {
       })
 
       expect(mockGet).toHaveBeenCalledWith("temp_gone")
-      // Should NOT have attempted any DB update or UI state change
       expect(mockUpdate).not.toHaveBeenCalled()
       expect(mockEventsUpdate).not.toHaveBeenCalled()
-      // Status should remain "failed", not flip to "pending"
       expect(result.current.status).toBe("failed")
     })
 
@@ -244,7 +240,6 @@ describe("PendingMessagesContext", () => {
       })
 
       expect(result.current.status).toBe("pending")
-      // Should have updated the pending message
       expect(mockUpdate).toHaveBeenCalledWith(
         "temp_save",
         expect.objectContaining({
@@ -266,7 +261,6 @@ describe("PendingMessagesContext", () => {
         content: [{ type: "paragraph" as const, content: [{ type: "text" as const, text }] }],
       })
 
-      // Stored as composed: a trailing empty paragraph serializes to trailing blank lines.
       const stored = { type: "doc" as const, content: [...doc("old").content, { type: "paragraph" as const }] }
       for (const text of ["old", "new"]) {
         mockGet.mockResolvedValueOnce({

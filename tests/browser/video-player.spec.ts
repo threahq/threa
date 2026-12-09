@@ -2,16 +2,6 @@ import { test, expect, type Page } from "@playwright/test"
 import { fileURLToPath } from "url"
 import { loginAndCreateWorkspace, createChannelViaApi, workspaceIdFromUrl } from "./helpers"
 
-/**
- * The gallery's own video controls in a real browser: hit-testing against the
- * dialog's overlays, media seeking, pointer capture on the scrub bar and touch
- * gestures are all things jsdom's inert media element can't answer. Fixtures
- * are synthetic VP9 WebM (bundled Chromium has no H.264): 45s, a keyframe
- * every second, portrait 480x854 (taller than the desktop dialog) and landscape
- * 854x480. With ffmpeg on PATH the backend builds a storyboard sprite and the
- * bubble shows its tiles; without it (CI) the bubble decodes frames itself.
- */
-
 test.describe.configure({ timeout: 150_000 })
 
 const PORTRAIT = "video-portrait.webm"
@@ -46,8 +36,6 @@ async function seedVideos(page: Page, prefix: string): Promise<{ workspaceId: st
   const send = root.getByRole("button", { name: "Send", exact: true })
   await expect(send).toBeEnabled({ timeout: 30_000 })
   await send.click()
-  // Both attachments must be on screen before a gallery opens: the position label
-  // ("1 / 2") only exists for a multi-item gallery, so a one-item open never grows it.
   await expect(page.getByRole("button", { name: PORTRAIT, exact: true })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole("button", { name: LANDSCAPE, exact: true })).toBeVisible({ timeout: 30_000 })
   return { workspaceId, streamId }
@@ -55,7 +43,6 @@ async function seedVideos(page: Page, prefix: string): Promise<{ workspaceId: st
 
 async function openVideo(page: Page, filename: string, tap = false): Promise<void> {
   const tile = page.getByRole("button", { name: filename, exact: true })
-  // A tile that is still settling ignores the click; an open gallery covers the tile.
   await expect(async () => {
     if (!(await player(page).isVisible())) {
       if (tap) await tile.tap({ timeout: 2_000 })
@@ -126,10 +113,8 @@ test.describe("Video player — desktop", () => {
     await page.mouse.up()
     await expect.poll(async () => (await videoState(page)).paused, { message: "release resumes" }).toBe(false)
 
-    // The drag left focus on the seek thumb; the player's keys still answer from there.
     await page.keyboard.press("Space")
     await expect.poll(async () => (await videoState(page)).paused).toBe(true)
-    // Upload order decides which of the two videos is first.
     const position = page.getByRole("dialog").getByText(/^\d+ \/ \d+$/)
     const first = (await position.textContent()) === "1 / 2"
     await page.keyboard.press(first ? "ArrowDown" : "ArrowUp")

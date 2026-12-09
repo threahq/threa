@@ -101,7 +101,6 @@ SelectLabel.displayName = SelectPrimitive.Label.displayName
 const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
-    /** A line under the label in the list only; the trigger shows just the label. */
     description?: React.ReactNode
   }
 >(({ className, children, description, ...props }, ref) => (

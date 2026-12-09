@@ -15,16 +15,7 @@ function getErrorType(statusCode: number): string {
   return "server_error"
 }
 
-/**
- * Get normalized path from Express route with sorted query param names.
- *
- * Examples:
- * - /api/workspaces/:workspaceId/streams -> /api/workspaces/:workspaceId/streams
- * - With query ?limit=10&offset=0 -> /api/workspaces/:workspaceId/streams?limit&offset
- */
 function getNormalizedPath(req: Request): string {
-  // `req.route` is absent when nothing matched, and an inbound webhook's raw path carries
-  // its secret.
   const basePath = req.route?.path || redactHookSecret(req.path)
 
   const queryKeys = Object.keys(req.query).sort()
@@ -50,7 +41,6 @@ export function createMetricsMiddleware(options: MetricsMiddlewareOptions) {
     const startTime = process.hrtime.bigint()
     httpActiveConnections.inc()
 
-    // 'finish' event instead of overriding res.end to avoid TypeScript overload issues
     res.on("finish", () => {
       httpActiveConnections.dec()
 

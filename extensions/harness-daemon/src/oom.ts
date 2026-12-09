@@ -6,25 +6,18 @@ import { output } from "./shell"
 import { capturePane, typeLine } from "./tmux"
 import type { ManagedAgent } from "./types"
 
-/** One kernel OOM kill, as the kernel logs it: the victim and the cgroup it sat in. */
 export interface OomKill {
   cursor: string
   at: Date
-  /** The systemd scope of the victim's cgroup, e.g. `tmux-spawn-<uuid>.scope`. */
   scope: string
   pid: number
   comm: string
   anonRssKb?: number
 }
 
-// Both the global and the memcg shapes carry these three fields in this order:
-//   oom-kill:constraint=CONSTRAINT_NONE,...,task_memcg=/user.slice/.../tmux-spawn-X.scope,task=bun,pid=834669,uid=1000
 const OOM_LINE_RE = /task_memcg=([^,]+),task=([^,]+),pid=(\d+)/
-// "Out of memory: Killed process 834669 (bun) total-vm:90328000kB, anon-rss:11178380kB, ..."
-// "Memory cgroup out of memory: Killed process ..." for a per-pane cap.
 const KILLED_LINE_RE = /Killed process (\d+) \(([^)]*)\).*?anon-rss:(\d+)kB/
 
-/** Parse `journalctl -k -o json` output into kills, pairing each victim with its resident size. */
 export function parseOomKills(jsonLines: string): OomKill[] {
   const kills: OomKill[] = []
   const byPid = new Map<number, OomKill>()
@@ -60,32 +53,19 @@ export function parseOomKills(jsonLines: string): OomKill[] {
   return kills
 }
 
-/**
- * Kills the kernel logged in the last `windowSeconds`. Polled rather than
- * followed so the watcher keeps one process; `--since` and a cursor are
- * mutually exclusive in journalctl, so the caller dedupes by cursor instead.
- */
 export function readRecentOomKills(windowSeconds: number, run: typeof output = output): OomKill[] {
   const result = run(
     ["journalctl", "-k", "-o", "json", "--no-pager", "--since", `-${windowSeconds}s`, "-g", "oom-kill:|Killed process"],
     { allowFailure: true }
   )
-  // journalctl exits 1 when the pattern matches nothing; only stderr means it failed.
   if (result.exitCode !== 0 && result.stderr.trim()) throw new Error(`journalctl -k failed: ${result.stderr.trim()}`)
   return parseOomKills(result.stdout)
 }
 
 export interface OomKillWatch {
-  /** Kills not returned by a previous call. */
   next(): OomKill[]
 }
 
-/**
- * Dedupes the polled kill list by journal cursor so each kill is acted on
- * once; a cursor is forgotten after twice the window. The first call only
- * records what is already in the window: a daemon restart inside it must not
- * re-tell a kill the previous daemon already delivered.
- */
 export function createOomKillWatch(params: {
   read: () => OomKill[]
   windowMs: number
@@ -113,7 +93,6 @@ export function createOomKillWatch(params: {
   }
 }
 
-/** The scope a live pane runs in, from its pid's cgroup; undefined once the process is gone. */
 export function scopeOfPid(
   pid: number,
   read: (path: string) => string = (path) => readFileSync(path, "utf8")
@@ -128,11 +107,6 @@ export function scopeOfPid(
   }
 }
 
-/**
- * The pane pid a dead scope was started for. tmux's scope description names it
- * ("tmux child pane 826815 launched by process 1592"), and the journal keeps
- * it after the cgroup is gone.
- */
 export function panePidOfScope(scope: string, run: typeof output = output): number | undefined {
   const result = run(["journalctl", "--user", "-o", "cat", "--no-pager", "-u", scope, "-g", "tmux child pane"], {
     allowFailure: true,
@@ -142,18 +116,11 @@ export function panePidOfScope(scope: string, run: typeof output = output): numb
 }
 
 export interface OomBriefTargets {
-  /** The victim died inside a pane whose runtime is still up: tell it now. */
   live: Array<{ agent: ManagedAgent; pane: LocalTmuxPane; kill: OomKill }>
-  /** The victim's pane is gone with the runtime: tell the revival. */
   revive: Array<{ agent: ManagedAgent; kill: OomKill }>
   unmatched: OomKill[]
 }
 
-/**
- * Which managed runtime each kill belongs to. A live pane is matched through
- * its pid's cgroup; a vanished one through the pane pid the sweep last saw,
- * against the pid the journal recorded for the scope.
- */
 export function matchOomKills(
   kills: OomKill[],
   params: {
@@ -186,7 +153,6 @@ function resident(kill: OomKill): string {
   return kill.anonRssKb === undefined ? "" : `, ${(kill.anonRssKb / 1024 / 1024).toFixed(1)} GB resident`
 }
 
-/** Typed into a runtime that survived the kill of one of its children. One line: it is submitted with Enter. */
 export function formatOomSteer(kill: OomKill): string {
   return (
     `[OOM] At ${clock(kill.at)} the kernel killed pid ${kill.pid} (${kill.comm}${resident(kill)}) inside this session's pane. ` +
@@ -195,7 +161,6 @@ export function formatOomSteer(kill: OomKill): string {
   )
 }
 
-/** Typed into a runtime harnessd revived after the kill took its predecessor down. */
 export function formatOomRevivalBrief(kill: OomKill): string {
   return (
     `[OOM recovery] harnessd revived this session after the kernel killed pid ${kill.pid} (${kill.comm}${resident(kill)}) ` +
@@ -212,12 +177,6 @@ export interface TypeBriefDeps {
   log: (message: string) => void
 }
 
-/**
- * Type a brief into a runtime's pane, or refuse. A Claude pane parked at a
- * dialog or menu would take the line as its answer, so only an idle composer
- * qualifies — or a running turn too, when the caller knows the runtime was up
- * before the kill (`idle-or-working`). Pi has no such prompts.
- */
 export function typeBrief(
   params: {
     agent: Pick<ManagedAgent, "name" | "runtime">
@@ -242,7 +201,6 @@ export function typeBrief(
   return true
 }
 
-/** A brief no pane took (archived, occupied, never idle) must not surface on an unrelated restart hours later. */
 export const PENDING_BRIEF_TTL_MS = 60 * 60_000
 
 export interface BriefQueueDeps {
@@ -255,20 +213,10 @@ export interface BriefQueueDeps {
 }
 
 export interface BriefQueue {
-  /** File each matched kill against its row and post its scratchpad notice; unmatched kills are logged only. */
   record(targets: OomBriefTargets): Promise<void>
-  /** Offer every pending brief to its row's verified live pane; a typed brief is dropped, the rest wait for a later pass. */
   deliver(live: Array<{ agent: ManagedAgent; pane: LocalTmuxPane }>): Promise<void>
 }
 
-/**
- * The scratchpad notice goes out as soon as the kill is matched, so the person
- * reading learns the why even if the runtime never takes the brief. The brief
- * itself waits until a verified live pane for that row takes it: a survivor's
- * pane on the same pass, or the pane its revival opens on a later one. It
- * stays pending while the composer is busy or at a prompt, and it is never
- * typed under `dryRun` — the only path here that touches a pane.
- */
 export function createBriefQueue(deps: BriefQueueDeps): BriefQueue {
   const pending = new Map<string, { agent: ManagedAgent; kill: OomKill; survivorPanePid?: number }>()
   const now = deps.now ?? Date.now
@@ -299,9 +247,6 @@ export function createBriefQueue(deps: BriefQueueDeps): BriefQueue {
       for (const { agent, pane } of live) {
         const entry = pending.get(agent.id)
         if (!entry) continue
-        // The same pane pid as at the kill means the runtime survived and may
-        // be mid-turn; any other pane is a revival, which must be at an idle
-        // composer (an unrendered one classifies as "working").
         const survived = entry.survivorPanePid === pane.panePid
         if (deps.dryRun) {
           deps.log(`harnessd: would tell ${agent.name} (${survived ? "survived" : "revived"}) about the OOM kill`)
@@ -321,7 +266,6 @@ export function createBriefQueue(deps: BriefQueueDeps): BriefQueue {
   }
 }
 
-/** Posted to the scratchpad when the kill is matched, so the person reading it learns the why without opening a terminal. */
 export function formatOomNotice(kill: OomKill, outcome: "survived" | "revived"): string {
   const victim = `\`${kill.comm}\` (pid ${kill.pid}${resident(kill)})`
   return outcome === "survived"
@@ -329,7 +273,6 @@ export function formatOomNotice(kill: OomKill, outcome: "survived" | "revived"):
     : `⚠️ OOM in this session's pane at ${clock(kill.at)}: the kernel killed ${victim} and the session with it. harnessd is reviving it and will brief it.`
 }
 
-/** Post a bot-authored line to a scratchpad through the workspace API; throws on a non-2xx so the caller can log it. */
 export async function postScratchpadNotice(params: {
   baseUrl: string
   workspaceId: string

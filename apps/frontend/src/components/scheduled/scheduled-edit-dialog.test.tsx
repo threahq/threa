@@ -28,7 +28,6 @@ const MockRichEditor = forwardRef(function MockRichEditor({ onChange }: { onChan
   )
 })
 
-/** Times are relative to the render, so a slow import can't leave the send time already past. */
 function scheduledMessage(): ScheduledMessageView {
   return {
     id: "sched_local_test",
@@ -212,7 +211,6 @@ describe("ScheduledEditDialog audience question", () => {
     await waitFor(() => expect(screen.queryByTestId("send-ask")).toBeNull(), { timeout: 3000 })
   })
 
-  /** The audience lookup stays pending until `resolveReveal`, and the clock can be moved past the send time. */
   function renderPendingLookup() {
     vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
     let settle: (value: ComposerSendWarning | null) => void = () => {}

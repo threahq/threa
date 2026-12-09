@@ -59,7 +59,6 @@ describe("ingest to memo, end to end", () => {
         SELECT title, status FROM memos WHERE workspace_id = ${workspaceId} ORDER BY title, created_at
       `)
     ).rows
-  /** The memo batch's queue entry for the conversation holding an ingested message. */
   const conversationItem = async (externalId: string) =>
     (
       await app.db.pool.query<{ processed: boolean; fingerprint: string | null }>(sql`

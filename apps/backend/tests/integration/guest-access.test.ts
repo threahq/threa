@@ -1,9 +1,3 @@
-/**
- * Guests see only what they are let into. A viewer reads a root stream when it is `guest_public`,
- * when it is `public` and the viewer has the browse permission, or when they are a member of the
- * root; threads inherit from their root (INV-62). Browse is read from the user row.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
@@ -64,7 +58,6 @@ async function insertMirror(pool: Pool, workspace: string, id: string, roleSlugs
   )
 }
 
-/** A guest and a member, plus a decoy workspace holding the same ids with the browse fact flipped. */
 async function insertGuestAndMember(pool: Pool, label: string) {
   const ws = await insertWorkspace(pool, `${label}-a`)
   const decoyWs = await insertWorkspace(pool, `${label}-b`)
@@ -232,7 +225,6 @@ describe("stream access without membership", () => {
     await insertUser(pool, wsA, guest, "guest")
     await insertUser(pool, wsA, member, "member")
 
-    // A user with the same id in the other workspace has the opposite browse fact, as does its mirror row.
     await insertUser(pool, wsB, guest, "member")
     await insertMirror(pool, wsB, guest, ["member"])
     await insertUser(pool, wsB, member, "guest")
@@ -277,7 +269,6 @@ describe("stream access without membership", () => {
       })
     }
 
-    // TStale carries a public copy of its visibility under a private root; TNThreadMember has thread members but no root access.
     const threads = [
       { key: "TP", root: "P", members: [] },
       { key: "TPThreadMember", root: "P", members: [guest] },
@@ -308,7 +299,6 @@ describe("stream access without membership", () => {
       members: [guest, member],
     })
 
-    // Other workspace: copies of A's streams under the same ids that would flip A's answers if a read crossed over.
     await insertStream(pool, wsB, { id: streamIds.N, visibility: Visibilities.GUEST_PUBLIC, members: [guest, member] })
     await insertStream(pool, wsB, { id: streamIds.G, visibility: Visibilities.PRIVATE })
     await insertStream(pool, wsB, { id: streamIds.P, visibility: Visibilities.PRIVATE, members: [guest, member] })
@@ -664,7 +654,6 @@ describe("stream access without membership", () => {
     let outsideMessage: string
     let sequence = 0
 
-    // Direct thread membership is its own sync arm (message-move); these threads aren't part of the inherited-access matrix.
     const SYNC_EXCLUDED: StreamKey[] = ["TPThreadMember", "TNThreadMember", "TDangling"]
     const guestReads: StreamKey[] = ["G", "M", "PG", "TG", "TPG", "TM", "AG", "AM"]
     const everyKey = () => Object.keys(streamIds) as StreamKey[]
@@ -702,7 +691,6 @@ describe("stream access without membership", () => {
       }
       outsideMessage = await insertMessage(wsB, otherWorkspace, `${searchToken} other workspace`)
 
-      // Every stream gets history from before and after the users joined M and PG; the other workspace holds decoys on the same stream ids.
       const syncKeys = everyKey().filter((key) => !SYNC_EXCLUDED.includes(key))
       const history = (eventType: string) =>
         syncKeys.map((key) => ({
@@ -710,7 +698,6 @@ describe("stream access without membership", () => {
           groups: [`stream:${streamIds[key]}`],
           payload: { key },
         }))
-      // The (G, guest) join has no stream_members row: a guest who joined a guest_public channel and left still reads its history.
       const joins = [
         [streamIds.M, guest],
         [streamIds.M, member],
@@ -1031,7 +1018,6 @@ describe("room readability", () => {
       })
     }
     await insertStream(pool, ws, { id: ids.TP, visibility: Visibilities.PUBLIC, rootStreamId: ids.P })
-    // A thread copies its root's visibility at creation and is never re-synced, so the root decides.
     await insertStream(pool, ws, { id: ids.staleThread, visibility: Visibilities.PUBLIC, rootStreamId: ids.N })
     await insertStream(pool, ws, { id: ids.privateRootThread, visibility: Visibilities.PRIVATE, rootStreamId: ids.P })
     await insertStream(pool, ws, {

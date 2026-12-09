@@ -40,7 +40,6 @@ test("resolveStream resolves a #channel-slug by exact slug match and caches the 
   expect(url.searchParams.get("type")).toBe("channel")
   expect(url.searchParams.get("query")).toBe("general")
 
-  // Second resolution is served from cache, no extra fetch.
   expect(await resolver.resolveStream("#general")).toBe("stream_gen")
   expect(fetchSpy.mock.calls.length).toBe(1)
 })
@@ -65,10 +64,6 @@ test("resolveStream reports candidates when a #channel-slug is ambiguous", async
   await expect(promise).rejects.toThrow(/stream_b/)
 })
 
-// The public /users endpoint filters `query` by name/email ILIKE only, never slug
-// (apps/backend/src/features/workspaces/user-repository.ts listByWorkspace). A stub
-// that ignores `query` would mask a slug resolver that wrongly relies on it, so these
-// stubs replicate the real filter and return the roster only on the unfiltered page.
 const USER_ROSTER = [
   { id: "usr_p", name: "Pierre Boberg", slug: "pierre-boberg" },
   { id: "usr_q", name: "Pierre Other", slug: "pierre-other" },
@@ -91,7 +86,6 @@ test("resolveUser resolves an @user-slug against the unfiltered roster and cache
 
   expect(await resolver.resolveUser("@pierre-boberg")).toBe("usr_p")
   expect(fetchSpy.mock.calls.length).toBe(1)
-  // The resolver must not query by slug — that would return an empty page.
   expect(new URL(String(fetchSpy.mock.calls[0]?.[0])).searchParams.get("query")).toBeNull()
   expect(await resolver.resolveUser("@pierre-boberg")).toBe("usr_p")
   expect(fetchSpy.mock.calls.length).toBe(1)

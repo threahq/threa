@@ -6,11 +6,6 @@ import { createEditorExtensions } from "./editor-extensions"
 import { parseMarkdown } from "./editor-markdown"
 import { serializeClipboardSlice } from "./clipboard-copy"
 
-/**
- * Editors are torn down after each test: a live view keeps a DOMObserver
- * timeout that fires after the test environment is gone, which vitest reports
- * as an uncaught `document is not defined` and fails the run.
- */
 const openEditors: Editor[] = []
 
 afterEach(() => {
@@ -44,7 +39,6 @@ function createTestEditor(content: string | JSONContent) {
   return editor
 }
 
-/** Absolute positions of a literal run of text inside the document. */
 function findText(editor: Editor, needle: string): { from: number; to: number } {
   let found: { from: number; to: number } | null = null
   editor.state.doc.descendants((node, pos) => {
@@ -59,7 +53,6 @@ function findText(editor: Editor, needle: string): { from: number; to: number } 
   return found
 }
 
-/** What the editor writes to `text/plain` when the given run is copied. */
 function copySelection(editor: Editor, needle: string): string {
   editor.commands.setTextSelection(findText(editor, needle))
   return serializeClipboardSlice(editor.state.selection.content(), editor.view)

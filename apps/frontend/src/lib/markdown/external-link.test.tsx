@@ -69,7 +69,6 @@ describe("MarkdownContent external links", () => {
     vi.restoreAllMocks()
     resetLinkFaviconsForTests()
     faviconRequests = []
-    // jsdom never loads images, so each test settles the favicon requests itself.
     vi.stubGlobal("Image", function () {
       const image = document.createElement("img")
       faviconRequests.push(image)

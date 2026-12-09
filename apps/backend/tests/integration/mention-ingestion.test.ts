@@ -1,9 +1,3 @@
-/**
- * Ingestion-time mention resolution against the real schema (INV-64, INV-68):
- * a bare slug that names a member or channel becomes a pointer, one that names
- * nothing is stored as the text it was typed as.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import type { JSONContent } from "@threahq/types"

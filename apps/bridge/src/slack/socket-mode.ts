@@ -6,7 +6,6 @@ import type { SlackClient } from "./client"
 const RECONNECT_BASE_MS = 1_000
 const RECONNECT_MAX_MS = 60_000
 
-/** The frame fields the bridge reads (/apis/events-api/using-socket-mode); each frame is one JSON text message. */
 const frameSchema = z.looseObject({
   type: z.string(),
   envelope_id: z.string().min(1).optional(),
@@ -16,15 +15,8 @@ const frameSchema = z.looseObject({
 })
 type Frame = z.infer<typeof frameSchema>
 
-/** How one connection ended: `requested` after Slack's `disconnect` frame, `dropped` after a `hello`, else `failed`. */
 type ConnectionEnd = "requested" | "dropped" | "failed"
 
-/**
- * Receives Events API deliveries over Slack's Socket Mode instead of a public request URL. Each connection starts with
- * `apps.connections.open`; each `events_api` envelope goes through the same intake as the webhook and is acknowledged
- * with its `envelope_id` only once the intake stored it, so an envelope that failed to store is redelivered by Slack.
- * A `disconnect` frame reconnects at once; a dropped or failed connection reconnects with backoff.
- */
 export class SlackSocketMode {
   private stopped = true
   private socket: WebSocket | null = null
@@ -34,14 +26,12 @@ export class SlackSocketMode {
 
   constructor(private readonly deps: { appToken: string; slack: SlackClient; intake: SlackEventIntake }) {}
 
-  /** Starts connecting in the background; boot does not wait for Slack. */
   start(): void {
     if (!this.stopped) return
     this.stopped = false
     this.loop = this.run()
   }
 
-  /** Closes the connection, then waits for envelopes already being stored. Unacknowledged ones Slack sends again. */
   async stop(): Promise<void> {
     if (this.stopped) return
     this.stopped = true
@@ -75,7 +65,6 @@ export class SlackSocketMode {
     }
   }
 
-  /** One connection, from open to close; the URL carries a connection ticket and is never logged. */
   private connect(url: string): Promise<ConnectionEnd> {
     return new Promise((resolve) => {
       const socket = new WebSocket(url)
@@ -125,7 +114,6 @@ export class SlackSocketMode {
     return frame.data
   }
 
-  /** Stores an `events_api` envelope, then acknowledges it. Any other envelope is acknowledged unread. */
   private async handle(socket: WebSocket, frame: Frame, envelopeId: string): Promise<void> {
     if (frame.type === "events_api") {
       try {
@@ -146,7 +134,6 @@ export class SlackSocketMode {
     void work.finally(() => this.inFlight.delete(work))
   }
 
-  /** A backoff wait that `stop` cuts short. */
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
       const done = () => {

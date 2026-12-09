@@ -1,10 +1,3 @@
-/**
- * Promoting a client draft to a scratchpad is idempotent per (owner, draft id),
- * verified against the real schema (INV-68): the partial unique index on
- * `streams.uniqueness_key` absorbs the duplicate insert and the find-or-create
- * hands back the first stream.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"

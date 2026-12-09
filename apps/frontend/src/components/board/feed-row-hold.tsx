@@ -5,7 +5,6 @@ type Hold = (rowKey: string) => () => void
 export const FeedRowHoldContext = createContext<Hold | null>(null)
 export const FeedRowKeyContext = createContext<string | null>(null)
 
-/** The feed rows something inside holds mounted, and the `hold` that rows below report through. */
 export function useFeedRowHolds(): { held: ReadonlySet<string>; hold: Hold } {
   const counts = useRef(new Map<string, number>())
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set())
@@ -30,7 +29,6 @@ export function useFeedRowHolds(): { held: ReadonlySet<string>; hold: Hold } {
   return { held, hold }
 }
 
-/** Keeps the feed row this renders in mounted while `active`, where a virtualized feed would drop it off-screen. */
 export function useHoldFeedRow(active: boolean) {
   const hold = useContext(FeedRowHoldContext)
   const rowKey = useContext(FeedRowKeyContext)

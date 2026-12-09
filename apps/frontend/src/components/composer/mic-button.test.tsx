@@ -6,9 +6,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import * as voiceDictation from "@/hooks/use-voice-dictation"
 import { MicButton, type MicButtonHandle } from "./mic-button"
 
-// jsdom provides neither AudioWorkletNode nor navigator.mediaDevices.getUserMedia,
-// so the capability check fails closed — exactly the unsupported-browser path we
-// want the button to handle gracefully (disabled, not crashing).
 describe("MicButton", () => {
   it("renders disabled when the browser can't capture audio", () => {
     render(
@@ -22,9 +19,6 @@ describe("MicButton", () => {
   })
 })
 
-// Drive the dictation states the real hook can't reach in jsdom (no audio /
-// socket) by spying the hook, so we can assert the button's state-dependent
-// chrome — the recording timer and the inline error/resume surface.
 describe("MicButton state surfaces", () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -65,9 +59,7 @@ describe("MicButton state surfaces", () => {
     mockDictation({ state: "error", error: "Dictation connection lost" })
     renderButton()
 
-    // The inline status is what a touch user (no hover) sees.
     expect(screen.getByRole("status")).toHaveTextContent("Dictation connection lost")
-    // The button itself is the tap-to-resume target.
     expect(screen.getByRole("button", { name: "Retry dictation" })).toBeEnabled()
   })
 
@@ -100,9 +92,6 @@ describe("MicButton state surfaces", () => {
   })
 })
 
-// The composer drives this imperatively: it ends the take on send/clear so the
-// polish toggle and warning chrome don't outlive the message (rather than
-// waiting out the post-session grace timer).
 describe("MicButton imperative handle", () => {
   afterEach(() => vi.restoreAllMocks())
 

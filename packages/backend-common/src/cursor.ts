@@ -6,7 +6,6 @@ interface CursorPayload {
   id: string
 }
 
-/** An opaque keyset position: the row's sort time and its id as the tie-breaker. */
 export function encodeCursor(sortKey: Date, id: string): string {
   const payload: CursorPayload = { v: 1, s: sortKey.toISOString(), id }
   return Buffer.from(JSON.stringify(payload)).toString("base64url")
@@ -24,8 +23,6 @@ export function decodeCursor(cursor: string): { sortKey: Date; id: string } {
     ) {
       return { sortKey, id: parsed.id }
     }
-  } catch {
-    // Not base64url JSON: the same answer as a well-formed cursor of the wrong shape.
-  }
+  } catch {}
   throw new HttpError("Invalid cursor", { status: 400, code: "INVALID_CURSOR" })
 }

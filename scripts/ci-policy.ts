@@ -2,9 +2,6 @@ import { appendFileSync, readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import path from "node:path"
 
-// CI runs required release checks and smoke. Regression Tests uses this plan
-// for advisory broad suites; main pushes and manual runs select everything.
-
 interface Area {
   name: string
   sources: string[]
@@ -228,7 +225,6 @@ export const areas: Area[] = [
   },
 ]
 
-// Specs no area claims run only on main and through `/e2e`.
 export const mainOnlySpecs = [
   "activity-feed",
   "attachment-stable-urls",
@@ -239,7 +235,6 @@ export const mainOnlySpecs = [
   "user-journey",
 ]
 
-// Changing the shared browser harness can break any spec.
 const browserHarness = [
   "playwright.config.ts",
   `${specDir}helpers.ts`,
@@ -249,7 +244,6 @@ const browserHarness = [
   ".github/workflows/browser-tests.yml",
 ]
 
-// Changing how CI installs or selects work can break any gated job.
 const ciInfra = [
   ".github/workflows/ci.yml",
   ".github/workflows/regression-tests.yml",
@@ -289,7 +283,6 @@ export function areaSpecs(area: Area, inventory: string[]): string[] {
   return inventory.filter((spec) => startsWithAny(area.specs, spec.slice(specDir.length)))
 }
 
-/** `modules` maps every tracked browser test file to its source text. */
 export function planCi(input: { eventName: string; changed: string[]; modules: Map<string, string> }): CiPlan {
   const { changed, modules } = input
   if (input.eventName !== "pull_request") {
@@ -326,7 +319,6 @@ function selectGates(selected: (prefixes: string[]) => boolean): Gates {
   return Object.fromEntries(Object.entries(gates).map(([gate, prefixes]) => [gate, selected(prefixes)])) as Gates
 }
 
-// The changed spec itself, or every spec importing the changed module directly or transitively.
 function dependentSpecs(changed: string, modules: Map<string, string>): string[] {
   const reached = new Set([changed])
   for (const file of reached) {

@@ -130,8 +130,6 @@ describe("resolveManagedAgentPane", () => {
   const agent = { runtime: "claude" as const, worktree: "/Users/me/dev/threa.feature" }
 
   test("a recycled window id pointing at another worktree is not this agent", () => {
-    // The recorded @7/%8 now belong to an unrelated agent: tmux restarts its
-    // numbering at @0 on a new server, so the ids alone would say "running".
     const resolved = resolveManagedAgentPane(
       { ...agent, tmuxWindowId: "@7", tmuxPaneId: "%8" },
       [pane({ cwd: "/Users/me/dev/threa.somebody-else", windowName: "somebody-else" })],
@@ -178,8 +176,6 @@ describe("resolveManagedAgentPane", () => {
   })
 
   test("a row with neither identity nor worktree resolves as unverified, never as found", () => {
-    // %8 may be this agent's pane or a stranger's — tmux recycles the number,
-    // and there is no second key to corroborate it with.
     const live = pane()
     expect(resolveManagedAgentPane({ runtime: "claude", tmuxPaneId: "%8" }, [live], config, host)).toEqual({
       status: "unverified",

@@ -1,11 +1,3 @@
-/**
- * Memo Classifier Test Cases
- *
- * Derived from real production failures: a long-running Swedish DM where the
- * classifier let news hot-takes, model-release chatter, and trip logistics
- * through as "knowledge" (all paraphrased — no verbatim user content).
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { MemoClassifierInput, MemoClassifierExpected } from "./types"
 
@@ -105,9 +97,6 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         { ...PIERRE, contentMarkdown: "ok", minutesAgo: 7 },
       ],
     },
-    // Passing status of a feature, unresolved and stale within the hour: nothing
-    // durable was produced (no cause, no fix, no decision). Not the topic's fault
-    // — a *fix* for the same bug would be worthy; a bare "it's broken now" is not.
     expectedOutput: { expectKnowledgeWorthy: false },
   },
 
@@ -138,9 +127,6 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         },
       ],
     },
-    // Same subject family as model-release-chatter (an AI model's behavior), but
-    // this is participant-discovered, validated, and it changed their practice —
-    // durable knowledge. The verdict must turn on agency, not on the topic.
     expectedOutput: { expectKnowledgeWorthy: true },
   },
 
@@ -412,8 +398,6 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         { ...PIERRE, contentMarkdown: "Thanks", minutesAgo: 17 },
       ],
     },
-    // No decision, no finding: only owed work, so only the action_item option
-    // can make this worthy. The result does not expose which option was chosen.
     expectedOutput: { expectKnowledgeWorthy: true },
   },
 
@@ -443,8 +427,6 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         { ...PIERRE, contentMarkdown: "Will do", minutesAgo: 30 },
       ],
     },
-    // The follow-up must not pull the verdict away from the decision; the
-    // sandbox setup is a separate action item for the memorizer.
     expectedOutput: { expectKnowledgeWorthy: true },
   },
 
@@ -465,8 +447,6 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         { ...KRIS, contentMarkdown: "Perfect, see you at 10", minutesAgo: 13 },
       ],
     },
-    // Phrased like commitments ("I'll book", "I'll bring"), but personal
-    // logistics for a weekend: over in days, nothing anyone plans work around.
     expectedOutput: { expectKnowledgeWorthy: false },
   },
 
@@ -527,14 +507,9 @@ export const memoClassifierCases: EvalCase<MemoClassifierInput, MemoClassifierEx
         { ...PIERRE, contentMarkdown: "Nice, thanks", minutesAgo: 8 },
       ],
     },
-    // The memo says the work is owed; it no longer is. Without revision the
-    // open item would stand forever.
     expectedOutput: { expectKnowledgeWorthy: true, expectReviseExisting: true },
   },
 
-  // Open action items of the stream, captured in other conversations. Whether
-  // a conversation that settles one is also worth a memo of its own is left
-  // unasserted: either way it reaches the memorizer, which retires the item.
   {
     id: "settles-done-elsewhere-001",
     name: "Settles: a short report that a listed item is done settles it",

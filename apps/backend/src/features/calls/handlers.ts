@@ -27,12 +27,7 @@ const startSchema = z.object({
   streamId: z.string().min(1),
   mode: z.enum(CALL_MODES),
   mediaIncarnation: mediaIncarnationSchema.optional(),
-  // Ring-acceptance guard: the id of the call the client meant to join. When
-  // set and the call it would actually join differs, the ring's call ended in the
-  // click window → 409 CALL_ENDED instead of silently joining/starting another.
   expectedCallId: z.string().min(1).optional(),
-  // "Join on this device": retry after a 409 CALL_ENDPOINT_ACTIVE, displacing the
-  // user's own live endpoint on another device instead of being rejected by it.
   takeover: z.boolean().optional(),
   transportCapability: z.literal("p2p-v1").optional(),
   transferCapability: z.literal("transport-transfer-v1").optional(),
@@ -75,14 +70,9 @@ const pullSchema = generationSessionSchema.extend({
 
 const closeTracksSchema = generationSessionSchema
   .extend({
-    // Empty mids = registry-only cleanup of a publish that failed client-side
-    // before CF acknowledged an m-line; it must still name unpublishKinds.
     mids: z.array(z.string().min(1).max(64)).max(16),
     unpublishKinds: z.array(z.enum(PUBLISHED_TRACK_KINDS)).max(4).optional(),
     sdp: sessionDescriptionSchema.optional(),
-    // The client's local failure (e.g. a rejected SDP answer) on a cleanup
-    // close — logged by the service; a client-side throw is otherwise invisible
-    // server-side because the publish leg already returned 200.
     reason: z.string().max(2048).optional(),
   })
   .refine((body) => body.mids.length > 0 || (body.unpublishKinds?.length ?? 0) > 0, {
@@ -94,7 +84,6 @@ interface Dependencies {
   io: Server
   callService: CallService
   featureFlagService: FeatureFlagService
-  /** False when the CF media plane is unconfigured — every calls surface 503s. */
   cloudflareEnabled: boolean
   turnEnabled?: boolean
 }
@@ -102,13 +91,6 @@ interface Dependencies {
 const invalidCallsRequest: RequestValidationError = (error) =>
   new HttpError("Invalid calls request", { status: 400, code: "VALIDATION_ERROR", details: z.flattenError(error) })
 
-/**
- * REST + CF-proxy surface for calls. Every endpoint is gated in the same order:
- * CF-config-absent ⇒ 503 CALLS_UNAVAILABLE (the whole feature is off), then
- * `checkCallAccess` authorization. The proxy endpoints are thin, incarnation-fenced
- * pass-throughs to CF holding the app secret; publish/close additionally update the
- * roster and fan `call:roster` to the `/calls` namespace room.
- */
 export function createCallHandlers({
   pool,
   io,
@@ -151,8 +133,6 @@ export function createCallHandlers({
         turnConfigured: turnEnabled,
       })
       const snapshot = await callService.getRosterSnapshot(workspaceId, result.call.id)
-      // A takeover displaced another of this user's devices: tell it directly
-      // rather than leaving it to discover a dead call on its next lease renew.
       if (result.supersededEndpointId) {
         notifyEndpointTakenOver(io, result.call.id, result.supersededEndpointId)
       }
@@ -179,9 +159,6 @@ export function createCallHandlers({
       assertAvailable()
       await assertCallAccess(workspaceId, userId, callId)
 
-      // Self-leave, endpoint-id-free: the rejoin bar's "Leave" after a fresh load
-      // closes every live endpoint the user holds so the lease can't keep them a
-      // zombie participant for the grace window.
       const result = await callService.leaveCallAsUser({ workspaceId, callId, userId })
       res.json({ call: result.call })
     },
@@ -192,9 +169,6 @@ export function createCallHandlers({
       const { invitationId } = req.params
       assertAvailable()
 
-      // Scoped to the invitee's own ring — `declineInvitation` CASes on
-      // invitee_user_id, so a non-invitee gets the 409 not-actionable, never
-      // another user's invitation.
       const invitation = await callService.declineInvitation({ workspaceId, invitationId, userId })
       res.json({ invitation })
     },
@@ -205,10 +179,6 @@ export function createCallHandlers({
       const { invitationId } = req.params
       assertAvailable()
 
-      // Inviter hang-up before an answer — scoped to the caller's own ring
-      // (`cancelInvitation` CASes on inviter_user_id), so a non-inviter gets the
-      // 409 not-actionable. Abandonment via leaving the call is handled in the
-      // service's leave/reap/grace paths; this is the explicit stop-ringing lever.
       const invitation = await callService.cancelInvitation({ workspaceId, invitationId, userId })
       res.json({ invitation })
     },

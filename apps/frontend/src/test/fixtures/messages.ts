@@ -1,4 +1,3 @@
-/** Search result shape (from search API). */
 export interface MockSearchResult {
   id: string
   streamId: string

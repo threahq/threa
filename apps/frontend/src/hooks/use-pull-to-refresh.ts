@@ -7,7 +7,6 @@ const RESISTANCE = 0.4
 
 export type PullMode = "idle" | "soft" | "hard"
 
-/** Find the nearest ancestor with vertical overflow scrolling. */
 function findScrollParent(el: HTMLElement | null): HTMLElement | null {
   while (el) {
     if (el.scrollHeight > el.clientHeight) {
@@ -21,7 +20,6 @@ function findScrollParent(el: HTMLElement | null): HTMLElement | null {
 
 interface PullToRefreshOptions {
   enabled: boolean
-  /** Callback for soft refresh (re-fetch data). Hard refresh always reloads the page. */
   onRefresh?: () => Promise<void>
 }
 
@@ -81,7 +79,6 @@ export function usePullToRefresh({ enabled, onRefresh }: PullToRefreshOptions) {
 
       if (scrollEl && scrollEl.scrollTop > 1) return
 
-      // Stream scroll containers use infinite scroll, not pull-to-refresh.
       if (scrollEl && scrollEl.dataset.suppressPullRefresh) return
 
       e.preventDefault()

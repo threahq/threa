@@ -77,7 +77,6 @@ export const IncomingWebhookRepository = {
     return Number(result.rows[0].count)
   },
 
-  /** A hook that can still serve traffic: not revoked, and its bot still live. */
   async findLive(db: Querier, workspaceId: string, id: string): Promise<IncomingWebhookRow | null> {
     const result = await db.query<Record<string, unknown>>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)}

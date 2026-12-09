@@ -17,8 +17,6 @@ interface CodeViewerProps {
   onClose: () => void
 }
 
-// The body is the scroll container for both axes, so the <pre> itself never
-// scrolls: in scroll mode it just keeps its lines unbroken and the body pans.
 const SCROLL_PRE_CLASSES = "[&>pre]:whitespace-pre [&>pre]:w-max [&>pre]:min-w-full"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
 
@@ -26,12 +24,6 @@ function escapeHtml(code: string): string {
   return code.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
-/**
- * Full-screen reader for one code block: same Dialog sizing as the media
- * gallery (full-bleed on phones), larger type than the inline block, a
- * session-local wrap toggle seeded from the user's preference, copy, close.
- * Mobile back and Escape come from Dialog.
- */
 export function CodeViewer({ item, onClose }: CodeViewerProps) {
   const { code, languageId } = item
   const preferences = usePreferencesOptional()?.preferences
@@ -98,10 +90,7 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
               try {
                 await navigator.clipboard.writeText(code)
                 setCopied(true)
-              } catch {
-                // A denied or unavailable clipboard has nothing actionable for
-                // the user; same posture as the inline block and the gallery.
-              }
+              } catch {}
             }}
           >
             {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
@@ -124,7 +113,6 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
             "[&>pre]:m-0 [&>pre]:p-4 [&>pre]:font-mono [&>pre]:text-sm [&>pre]:leading-relaxed [&>pre]:bg-transparent",
             wrap === "wrap" ? WRAP_PRE_CLASSES : SCROLL_PRE_CLASSES
           )}
-          // Safe: Shiki generates this HTML from the code string; the fallback is escaped above.
           dangerouslySetInnerHTML={{ __html: html ?? `<pre><code>${escapeHtml(code)}</code></pre>` }}
         />
       </DialogContent>

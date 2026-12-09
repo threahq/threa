@@ -1,21 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Lint: enforce the data-model invariants that live in SQL migrations so they
- * are caught for free in CI instead of by a per-PR reviewer (or CodeRabbit).
- *
- * - INV-1: no foreign keys. Relational integrity is enforced in application
- *   code, not the schema, because workspace is the sharding boundary (INV-8)
- *   and cross-shard FKs don't hold.
- * - INV-3: no DB enums. Use TEXT and validate in code, so adding a variant is
- *   a code change, not a migration + type alter.
- * - INV-17: migrations are append-only. A migration file that already exists on
- *   the base branch must never be edited or deleted — doing so diverges already
- *   applied databases from the file on disk. `INV17_EXEMPT` carries the one
- *   exception the rule cannot express (see its comment).
- *
- * Run via `bun scripts/check-migrations.ts` (also wired into the root `lint`
- * script and the CI lint job).
- */
 import { readFile } from "node:fs/promises"
 import { basename, resolve } from "node:path"
 import { sqlExecutableText } from "./lib/comments"
@@ -24,7 +7,6 @@ const REPO_ROOT = resolve(import.meta.dir, "..")
 
 const MIGRATION_GLOBS = ["apps/*/src/db/migrations/*.sql", "packages/*/migrations/*.sql"]
 
-/** Every migration `.sql` under `apps/<service>/src/db/migrations/` and `packages/<package>/migrations/`. */
 async function findMigrations(): Promise<string[]> {
   const result: string[] = []
   for (const pattern of MIGRATION_GLOBS) {
@@ -48,7 +30,6 @@ const CONTENT_RULES: readonly ContentRule[] = [
     message: "Foreign keys are not allowed; enforce relational integrity in application code.",
   },
   {
-    // A bare REFERENCES keyword in executable DDL is a column-level FK constraint.
     pattern: /\bREFERENCES\b/i,
     inv: "INV-1",
     message: "Column-level REFERENCES is a foreign key; enforce relational integrity in application code.",
@@ -65,17 +46,8 @@ const CONTENT_RULES: readonly ContentRule[] = [
   },
 ]
 
-/**
- * INV-67: a migration that enqueues `backfill.plan` jobs must delay them
- * (`process_after = NOW() + interval ...`). The definition it names ships in the
- * same release, so an old-code replica that claims the job during a rolling
- * deploy throws `Unknown backfill` and burns its retries into the DLQ within
- * seconds — long before new code boots. Grandfathered: the mention backfill
- * predates the rule (its jobs have long since drained).
- */
 const INV67_GRANDFATHERED = new Set(["20260621120000_backfill_mention_actor_refs.sql"])
 
-/** Minutes represented by a SQL `INTERVAL '<n> <unit>'` literal, or 0 if unparseable. */
 function intervalMinutes(literal: string): number {
   const match = literal.match(/^\s*(\d+(?:\.\d+)?)\s*(minute|minutes|hour|hours|day|days)\s*$/i)
   if (!match) return 0
@@ -86,13 +58,6 @@ function intervalMinutes(literal: string): number {
   return value * 60 * 24
 }
 
-/**
- * True when the `queue_messages` INSERT's OWN `process_after` expression is
- * `NOW() + INTERVAL '<n>'` with n >= 10 minutes. An interval elsewhere in the
- * migration must not satisfy the rule, so this locates `process_after` in the
- * INSERT's column list and inspects the value expression at the same position
- * (splitting SELECT/VALUES expressions at paren-depth 0).
- */
 function hasDelayedProcessAfter(sql: string): boolean {
   const insertMatch = sql.match(/INSERT\s+INTO\s+queue_messages\s*\(([\s\S]*?)\)\s*(VALUES|SELECT)\s([\s\S]*?)(?:;|$)/i)
   if (!insertMatch) return false
@@ -106,7 +71,6 @@ function hasDelayedProcessAfter(sql: string): boolean {
     if (!paren) return false
     body = paren[1]
   } else {
-    // SELECT list ends at the FROM clause (if any).
     body = body.split(/\bFROM\b/i)[0]
   }
 
@@ -130,7 +94,6 @@ function hasDelayedProcessAfter(sql: string): boolean {
   return delay !== null && intervalMinutes(delay[1]) >= 10
 }
 
-/** INV-1 / INV-3 / INV-67: scan executable SQL for banned constructs. */
 async function checkContent(migrations: string[]): Promise<string[]> {
   const violations: string[] = []
   for (const path of migrations) {
@@ -150,10 +113,6 @@ async function checkContent(migrations: string[]): Promise<string[]> {
   return violations
 }
 
-/**
- * The migrator merges its source directories by basename and records each migration by basename alone,
- * so a basename in two sources would run once and skip the other.
- */
 function checkUniqueBasenames(migrations: string[]): string[] {
   const byName = new Map<string, string[]>()
   for (const path of migrations) {
@@ -165,7 +124,6 @@ function checkUniqueBasenames(migrations: string[]): string[] {
     .map(([filename, paths]) => `  ❌ ${filename} — basename appears in more than one source: ${paths.join(", ")}.`)
 }
 
-/** SQL with comments and single-quoted literals removed. Dollar-quoted bodies are code and stay. */
 function stripSqlCommentsAndStrings(sql: string): string {
   return sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, " ")
 }
@@ -176,7 +134,6 @@ function capturedNames(code: string, patterns: RegExp[]): string[] {
   ]
 }
 
-/** Every table, index and constraint memory's migrations create, and separately their functions. */
 export function memoryObjectNames(memorySql: string): { relations: string[]; functions: string[] } {
   const code = stripSqlCommentsAndStrings(memorySql)
   return {
@@ -189,12 +146,6 @@ export function memoryObjectNames(memorySql: string): { relations: string[]; fun
   }
 }
 
-/**
- * Memory owns the tables, indexes and functions its migrations create, and Threa runs memory's set too, so a Threa
- * migration added in this change that names one would fork the two schemas. That DDL goes in
- * `packages/memory/migrations`. Files already on the base branch predate memory's ownership. A function counts only
- * where it is defined, altered or dropped: Threa's own indexes call `text_search_config`.
- */
 async function checkMemoryOwnership(migrations: string[], added: ReadonlySet<string>): Promise<string[]> {
   const memoryMigrations = migrations.filter((path) => path.startsWith("packages/memory/migrations/"))
   if (memoryMigrations.length === 0) return ["  ❌ packages/memory/migrations — no memory migrations found."]
@@ -218,7 +169,6 @@ async function checkMemoryOwnership(migrations: string[], added: ReadonlySet<str
   return violations
 }
 
-/** Migration files added since `mergeBase`, committed or not. */
 async function addedMigrations(mergeBase: string): Promise<Set<string> | null> {
   const [diff, untracked] = await Promise.all([
     git(["diff", "--name-only", "--no-renames", "--diff-filter=A", mergeBase, "--", ...MIGRATION_GLOBS]),
@@ -228,22 +178,6 @@ async function addedMigrations(mergeBase: string): Promise<Set<string> | null> {
   return new Set([...diff.split("\n"), ...untracked.split("\n")].filter(Boolean))
 }
 
-/**
- * INV-17 exemptions, keyed by repository-relative path, with the reason each
- * one is safe.
- *
- * The rule protects against a file on disk disagreeing with a database that
- * already ran it. A migration that aborted on every database it reached has no
- * such disagreement to protect, and it cannot be corrected by a later migration
- * either: the runner executes pending files in order and stops at the first
- * failure, so nothing after the broken file ever runs. Editing it in place is
- * the only correction available.
- *
- * Adding an entry needs both halves: the migration must have failed everywhere
- * it ran, and the edit must leave the resulting schema byte-identical. An
- * exemption covers modification only — a deletion or rename still fails, since
- * neither can leave the schema identical.
- */
 const INV17_EXEMPT = new Map<string, string>([
   [
     "apps/backend/src/db/migrations/20260905120000_message_search_config.sql",

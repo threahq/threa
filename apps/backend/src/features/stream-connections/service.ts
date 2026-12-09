@@ -43,15 +43,10 @@ function isAdmin(role: WorkspaceRoleSlug): boolean {
   return permissionsForRole(role).includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
 }
 
-/** Only a workspace's own channel: a copy is the host's to share. */
 function isShareable(stream: Stream): boolean {
   return stream.type === StreamTypes.CHANNEL && !stream.archivedAt && !stream.e2eEnabled && !stream.originWorkspaceId
 }
 
-/**
- * Regional side of Threa Connect. The control plane owns every connection;
- * this service asks it to change state and projects the snapshots it returns.
- */
 export class StreamConnectionService {
   private pool: Pool
   private controlPlaneClient: ControlPlaneClient | null
@@ -97,7 +92,6 @@ export class StreamConnectionService {
     )
   }
 
-  /** Ends an accepted share from either side. Nothing either side holds is deleted. */
   async disconnect(params: ConnectionChangeParams): Promise<StreamConnection> {
     return this.changeConnection(
       params,
@@ -106,7 +100,6 @@ export class StreamConnectionService {
     )
   }
 
-  /** An admin's change to one of this workspace's own rows, made on the control plane and projected back here. */
   private async changeConnection(
     params: ConnectionChangeParams,
     changeable: (connection: StreamConnection) => boolean,
@@ -156,10 +149,6 @@ export class StreamConnectionService {
       params.workspaceId,
       params.streamId
     )
-    // Changes made in another region reach this one only through the control
-    // plane's outbox, which gives up after a few retries. Re-reading heals it,
-    // including rows this region shows that the control plane has since moved
-    // on. While the control plane is down the local rows are still the best answer.
     const controlPlane = this.requireControlPlane()
     let snapshots: StreamConnectionSnapshot[]
     try {
@@ -188,10 +177,6 @@ export class StreamConnectionService {
     )
   }
 
-  /**
-   * The control plane keeps no copy of the channel, so it asks here before an
-   * accept and to name the channel on the invite page.
-   */
   async describeChannel(params: {
     workspaceId: string
     streamId: string
@@ -210,7 +195,6 @@ export class StreamConnectionService {
     }
   }
 
-  /** A link carries its creator's authority, so it lapses once they stop being an admin who can read the channel. */
   private async inviterMayShare(params: {
     workspaceId: string
     streamId: string
@@ -220,11 +204,6 @@ export class StreamConnectionService {
     return (await checkStreamAccess(this.pool, params.streamId, params.workspaceId, params.invitedBy)) !== null
   }
 
-  /**
-   * The route gate trusts the session's permission claim, which lags a
-   * demotion. A connection hands the channel to another tenant, so every action
-   * also checks the member's current role here.
-   */
   private async requireAdmin(params: { workspaceId: string; userId: string }): Promise<void> {
     if (!(await this.isCurrentAdmin(params.workspaceId, params.userId))) {
       throw new HttpError("Insufficient permissions", { status: 403, code: "FORBIDDEN" })
@@ -240,14 +219,9 @@ export class StreamConnectionService {
       user.workosUserId
     )
     if (membership) return membership.status === "active"
-    // No row: either WorkOS doesn't mirror this workspace (dev, pre-mirror) and
-    // users.role is the only role there is, or the membership isn't mirrored yet
-    // (invite accepted, poll pending). The second is refused until the poll
-    // lands, since an accepted link replicates the channel to another org.
     return !(await WorkspaceUserPermissionsRepository.existsForWorkspace(this.pool, workspaceId))
   }
 
-  /** Projects a control-plane snapshot. Safe to repeat and to receive out of order. */
   async applySnapshot(snapshot: StreamConnectionSnapshot): Promise<void> {
     if ((await this.project([snapshot])) === 0) {
       throw new HttpError("No workspace of this connection lives in this region", {
@@ -257,12 +231,6 @@ export class StreamConnectionService {
     }
   }
 
-  /**
-   * Writes the snapshots, an event for each row they changed and for each partner workspace they renamed, the copies they
-   * froze or thawed, and a pull of each active partner row they changed, in one
-   * transaction: a partner that just accepted reads the channel's history
-   * without waiting for the host to post. Returns the local row count.
-   */
   private async project(snapshots: StreamConnectionSnapshot[]): Promise<number> {
     return withTransaction(this.pool, async (client) => {
       const { localRows, changed } = await StreamConnectionRepository.applySnapshots(client, snapshots)
@@ -281,7 +249,6 @@ export class StreamConnectionService {
     })
   }
 
-  /** A copy that ended reads but takes no writes, so its viewers learn it at once. */
   private async syncCopies(client: PoolClient, changed: AppliedStreamConnection[]): Promise<void> {
     const roots = changed
       .filter(({ connection }) => connection.role === "partner")
@@ -298,7 +265,6 @@ export class StreamConnectionService {
     )
   }
 
-  /** Each side's Connect tab, on the host's channel or on a partner's copy, which keeps the host's stream id. */
   private async publishChanges(client: PoolClient, changed: AppliedStreamConnection[]): Promise<void> {
     const streamIdsByWorkspace = new Map<string, Set<string>>()
     for (const { workspaceId, connection } of changed) {
@@ -327,7 +293,6 @@ export class StreamConnectionService {
     const entries = changed.flatMap(({ workspaceId, connection }) => {
       const audience = audiences.get(`${workspaceId}/${connection.streamId}`)
       if (!audience) return []
-      // A private channel with no admin among its members has no Connect tab open to update.
       if (audience.visibility === Visibilities.PRIVATE && audience.adminMemberUserIds.length === 0) return []
       return [
         {
@@ -345,7 +310,6 @@ export class StreamConnectionService {
     if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
   }
 
-  /** Every member's shared-with badges and external profiles, for each partner workspace a changed row now names differently. */
   private async publishOtherWorkspaces(client: PoolClient, changed: AppliedStreamConnection[]): Promise<void> {
     const remoteIdsByWorkspace = new Map<string, Set<string>>()
     for (const { workspaceId, connection, remoteIdentityChanged } of changed) {
@@ -367,7 +331,6 @@ export class StreamConnectionService {
     if (entries.length > 0) await OutboxRepository.insertMany(client, entries)
   }
 
-  /** The caller's projected row, which may be newer than the snapshot just applied. */
   private async readBack(workspaceId: string, connectionId: string): Promise<StreamConnection> {
     const connection = await StreamConnectionRepository.findById(this.pool, workspaceId, connectionId)
     if (!connection) throw new Error(`Stream connection ${connectionId} has no projection for ${workspaceId}`)

@@ -3,26 +3,12 @@ import type { AgentEvent } from "../runtime/agent-events"
 import type { AgentObserver } from "../runtime/agent-observer"
 import { normalizeSourceType, readStringField } from "./research-support"
 
-/**
- * Lightweight observer for the general research sub-agent's inner AgentRuntime.
- *
- * Two jobs, neither of which touches the database:
- *  1. Translate tool lifecycle events into human-readable substep text and
- *     forward it to `onSubstep`. The caller relays these to its own trace (the
- *     persona's research step on the backend, the sealed trace in the enclave),
- *     so the run renders a phase timeline.
- *  2. Accumulate citation sources as tools complete. The inner runtime only
- *     returns its merged `sources` on a clean finish; if the run is aborted
- *     (user stop / deadline) that return never happens, so we collect sources
- *     here too and the researcher falls back to them for partial results.
- */
 export class ResearchProgressObserver implements AgentObserver {
   private readonly collectedSources: SourceItem[] = []
   private readonly seenSourceKeys = new Set<string>()
 
   constructor(private readonly onSubstep: (text: string) => void) {}
 
-  /** Sources accumulated from completed tool calls, deduped by url+title. */
   get sources(): SourceItem[] {
     return this.collectedSources
   }
@@ -46,9 +32,7 @@ export class ResearchProgressObserver implements AgentObserver {
   private emit(text: string): void {
     try {
       this.onSubstep(text)
-    } catch {
-      // Substep delivery is best-effort; never let trace plumbing fault the run.
-    }
+    } catch {}
   }
 
   private collect(traceSources?: TraceSource[]): void {
@@ -68,7 +52,6 @@ export class ResearchProgressObserver implements AgentObserver {
   }
 }
 
-/** Human-readable phase text for a tool call, used as a substep. */
 function describeToolStart(toolName: string, input: unknown): string {
   const query = readStringField(input, "query")
   const url = readStringField(input, "url")

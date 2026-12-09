@@ -14,11 +14,6 @@ export interface ConversationEmbeddingWorkerDeps {
   streams: StreamGate
 }
 
-/**
- * Three phases (INV-41): read the conversation and its opener, embed with no
- * connection held, write back under a CAS on the source hash observed before
- * embedding (INV-20).
- */
 export function createConversationEmbeddingWorker(
   deps: ConversationEmbeddingWorkerDeps
 ): JobHandler<ConversationEmbeddingJobData> {
@@ -43,8 +38,6 @@ export function createConversationEmbeddingWorker(
 
     const outcome = await writeEmbeddingWithSourceHashGuard({
       subject: conversationId,
-      // Re-read rather than reuse the row above: the guard calls this again
-      // after losing the write race, and the winner is exactly what changed.
       loadText: async () => {
         const current = await ConversationRepository.findById(pool, workspaceId, conversationId)
         if (!current || !isConversationEmbeddable(current)) return null

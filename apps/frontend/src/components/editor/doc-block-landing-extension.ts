@@ -11,7 +11,6 @@ const DocBlockLandingPluginKey = new PluginKey<string | null>("docBlockLanding")
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     docBlockLanding: {
-      /** Scroll to and briefly highlight the top-level block with this id; false when the doc has none. */
       landOnBlock: (blockId: string) => ReturnType
     }
   }
@@ -29,10 +28,6 @@ interface DocBlockLandingStorage {
   clearTimer: ReturnType<typeof setTimeout> | undefined
 }
 
-/**
- * The plugin holds the block id, not positions: a remote Yjs sync can replace the whole doc, and the id still
- * resolves after it. A decoration, not a DOM class, because ProseMirror redraws a node whose attrs change.
- */
 export const DocBlockLanding = Extension.create<object, DocBlockLandingStorage>({
   name: "docBlockLanding",
 

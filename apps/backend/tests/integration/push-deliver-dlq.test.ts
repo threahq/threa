@@ -53,7 +53,6 @@ describe("dead-lettered push delivery jobs", () => {
   let uid: string
 
   beforeAll(async () => {
-    // Own database: the real QueueManager below claims every open push job it can see.
     const isolated = await setupIsolatedTestDatabase("push_deliver_dlq")
     pool = isolated.pool
     cleanup = isolated.cleanup
@@ -150,7 +149,6 @@ describe("dead-lettered push delivery jobs", () => {
     }
   }
 
-  /** One planned delivery per name, keyed by name. */
   async function planDeliveries<N extends string>(
     service: PushService,
     names: readonly N[]
@@ -207,8 +205,6 @@ describe("dead-lettered push delivery jobs", () => {
         if (params.deliveryId === d.hookFails.id) throw new Error(`dlq settle failed for ${params.deliveryId}`)
         return realFailDeadLettered(db, params)
       }),
-      // The preloaded test server's queue manager shares these repositories and
-      // logs without privateLogs, so only this test's pool may fail.
       spyOn(QueueRepository, "batchRenewClaims").mockImplementation(async (db, params) => {
         if (db !== pool) return realBatchRenewClaims(db, params)
         throw new Error(`renew failed for ${params.messageIds.join(",")} in ${ws}`)

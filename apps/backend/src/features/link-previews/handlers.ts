@@ -14,7 +14,6 @@ interface HandlerDeps {
 
 const resolveByUrlQuerySchema = z.object({ url: z.string().url() })
 
-// `URL.host` is printable ASCII (IDN hosts arrive punycoded); anything else was never a favicon key.
 const faviconParamsSchema = z.object({
   workspaceId: z.string(),
   host: z
@@ -27,7 +26,6 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
   const { linkPreviewService, linkFaviconService } = deps
 
   return {
-    /** GET /api/workspaces/:workspaceId/messages/:messageId/link-previews */
     async getForMessage(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId, messageId } = req.params
@@ -47,7 +45,6 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
       }
     },
 
-    /** POST /api/workspaces/:workspaceId/messages/:messageId/link-previews/:linkPreviewId/dismiss */
     async dismiss(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId, messageId, linkPreviewId } = req.params
@@ -60,11 +57,6 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
       }
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/link-previews/:linkPreviewId/resolve
-     * Resolves an in-app link (message, stream, or memo) to viewer-scoped,
-     * access-tiered data. Returns different data depending on the viewer's access tier.
-     */
     async resolveInAppLink(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId, linkPreviewId } = req.params
@@ -82,12 +74,6 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
       }
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/link-previews/resolve?url=...
-     * Resolves an in-app link straight from its URL (no persisted preview row),
-     * for the composer rendering a draft. Same per-viewer, access-tiered data as
-     * the by-id resolve. A URL that isn't a recognized in-app link is a 404.
-     */
     async resolveInAppLinkByUrl(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId } = req.params
@@ -110,14 +96,12 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
       }
     },
 
-    /** GET /api/workspaces/:workspaceId/link-favicons/:host */
     async getFavicon(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId, host } = validateRequest(faviconParamsSchema, req.params)
 
         const icon = await linkFaviconService.getIcon(workspaceId, req.user!.id, host)
         if (!icon) {
-          // Editors ask before a host is cached: a remembered miss would keep the globe after the icon arrives.
           res.set("Cache-Control", "no-store")
           res.status(404).json({ error: "Not found" })
           return

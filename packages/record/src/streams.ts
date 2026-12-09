@@ -83,11 +83,6 @@ export const RecordStreamRepository = {
     return result.rows.map(mapRowToRecordStream)
   },
 
-  /**
-   * Anchor ids (of the given candidate set) whose thread in this parent stream
-   * has at least one live reply according to `streams.reply_count`. Used by
-   * boundary extraction to decide which anchors to pull thread content for.
-   */
   async findAnchorsWithReplies(
     db: Querier,
     workspaceId: string,
@@ -108,11 +103,6 @@ export const RecordStreamRepository = {
   },
 }
 
-/**
- * The stream whose `memoryMode` governs memory automation for `streamId`: a
- * thread follows its root (INV-62), every other type governs itself. `null`
- * when that stream is gone, which {@link isMemoryAutomationOn} reads as off.
- */
 export async function findMemoryModeStream(
   db: Querier,
   workspaceId: string,
@@ -123,12 +113,6 @@ export async function findMemoryModeStream(
   return RecordStreamRepository.findById(db, workspaceId, stream.rootStreamId)
 }
 
-/**
- * Whether automatic capture runs for a {@link findMemoryModeStream} result —
- * the one question passive memo extraction, passive to-do capture and
- * reflective session capture all ask, so `off` means the same on each. The
- * explicit `save_memo` tool is deliberately not gated here.
- */
 export function isMemoryAutomationOn<S extends { memoryMode: MemoryMode }>(
   memoryModeStream: S | null
 ): memoryModeStream is S {

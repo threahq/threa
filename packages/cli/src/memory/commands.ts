@@ -194,7 +194,6 @@ interface Channel {
 }
 
 function renderChannel(channel: Channel): string {
-  // A dm with nobody else in it is the caller's own.
   const label = channel.kind === "channel" ? `#${channel.name ?? ""}` : channel.memberNames.join(", ") || "(you)"
   const state = channel.memoryMode === "off" ? "off" : "on"
   return [channel.id, state, channel.kind, label, ...(channel.external ? ["external"] : [])].join("  ")

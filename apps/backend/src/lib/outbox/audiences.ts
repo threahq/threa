@@ -5,15 +5,9 @@ import type { OutboxEvent } from "./repository"
 
 export interface EventAudience {
   event: OutboxEvent
-  /** `null` for bot-scoped events, which ride the bot namespace instead of client groups. */
   groups: string[] | null
 }
 
-/**
- * Each event's delivery groups, in input order. The people directory goes to browsers, but a guest
- * still sees the members and authors of the streams they read; which guests is read here, one query
- * per workspace, not carried in the payload, which every recipient receives and the sync log stores.
- */
 export async function resolveAudiences(db: Querier, events: readonly OutboxEvent[]): Promise<EventAudience[]> {
   const audiences: EventAudience[] = []
   const peopleByWorkspace = new Map<string, Array<{ audience: EventAudience; groups: string[]; userId: string }>>()

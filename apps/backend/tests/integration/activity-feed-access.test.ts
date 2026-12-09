@@ -1,9 +1,3 @@
-/**
- * The activity feed and its unread counts follow the reader's current stream access (INV-62):
- * rows on a stream the reader can no longer read are hidden, never deleted, and come back when
- * access does. Exercised against the real schema (INV-68).
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import {
@@ -82,7 +76,6 @@ describe("activity feed access", () => {
     return row!.id
   }
 
-  /** Everything the reader sees of their activity: feed, bootstrap counts, and a stream's counts. */
   async function view(ws: string, userId: string, sid: string) {
     const [feed, unread, grouped, forStream] = await Promise.all([
       activityService.listFeed(userId, ws),

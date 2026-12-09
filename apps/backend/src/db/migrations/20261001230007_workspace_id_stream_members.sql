@@ -1,5 +1,3 @@
--- One table per file: a file locking several tables can deadlock against an
--- old replica's transaction that takes the same locks in another order.
 ALTER TABLE stream_members ADD COLUMN workspace_id TEXT;
 
 CREATE TRIGGER stream_members_workspace_id_bridge

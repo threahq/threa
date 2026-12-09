@@ -1,26 +1,6 @@
 import { test, expect, type Page, type Locator } from "@playwright/test"
 import { expectApiOk, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * Regression coverage for the composer clipboard roundtrip:
- *
- * 1. A message containing every block/chip style, sent, then "Copy as
- *    Markdown" → pasted into the composer → sent again must produce the
- *    identical markdown (parseMarkdown is a true inverse of
- *    serializeToMarkdown for the wire format).
- * 2. Copy/cut from the composer itself must put markdown on the clipboard
- *    (the editor's `clipboardTextSerializer`), so cut → paste restores the
- *    full document instead of flattening it to plain text.
- */
-
-/**
- * Canonical wire-format markdown containing every style the composer can
- * hold: heading, inline marks, mention/channel pointer chips, emoji, fenced
- * code, nested bullet + ordered lists, a multi-paragraph blockquote, a
- * quote-reply chip, and a shared-message chip. Written as a
- * serializeToMarkdown fixed point so every roundtrip compares by string
- * equality.
- */
 function buildCanonicalMarkdown(refs: { streamId: string; messageId: string; authorId: string }): string {
   return [
     "## Roundtrip heading",
@@ -70,11 +50,6 @@ async function pastePlainText(page: Page, text: string): Promise<void> {
   }, text)
 }
 
-/**
- * Fire a synthetic copy/cut on the editor selection and return what the
- * editor wrote to `text/plain` — i.e. the output of the composer's
- * `clipboardTextSerializer`.
- */
 async function captureEditorClipboard(page: Page, kind: "copy" | "cut"): Promise<string> {
   return page.evaluate((eventKind) => {
     const editor = document.querySelector("main [contenteditable='true']")
@@ -86,7 +61,6 @@ async function captureEditorClipboard(page: Page, kind: "copy" | "cut"): Promise
 }
 
 async function expectCanonicalComposerClipboard(page: Page, markdown: string): Promise<void> {
-  // Ctrl-A reaches ProseMirror's selection state; native Meta-A can leave it stale.
   await expect(async () => {
     await composerEditor(page).getByText("tail paragraph").click()
     await page.keyboard.press("Control+a")
@@ -94,7 +68,6 @@ async function expectCanonicalComposerClipboard(page: Page, markdown: string): P
   }).toPass({ timeout: 10000 })
 }
 
-/** Every style from {@link buildCanonicalMarkdown}, asserted against the live editor DOM. */
 async function expectEditorHasAllStyles(page: Page): Promise<void> {
   const editor = composerEditor(page)
   await expect(editor.locator("h2")).toHaveText("Roundtrip heading")
@@ -105,7 +78,6 @@ async function expectEditorHasAllStyles(page: Page): Promise<void> {
   await expect(editor.locator("[data-id='usr_01ROUNDTRIP']")).toBeVisible()
   await expect(editor.locator("[data-id='stream_01ROUNDTRIP']")).toBeVisible()
   await expect(editor.locator("pre code")).toContainText('console.log("hi")')
-  // Nested bullet list: "nested" sits inside a list within a list item.
   await expect(editor.locator("ul ul li")).toHaveText("nested")
   await expect(editor.locator("ol li")).toHaveCount(2)
   await expect(editor.locator("blockquote").first()).toContainText("quoted one")
@@ -124,11 +96,6 @@ function sentMessageRows(page: Page): Locator {
 }
 
 async function copyMessageAsMarkdown(page: Page, row: Locator): Promise<string> {
-  // Hover the row body (not the action pill area — resting on the pill's
-  // other buttons pops their tooltips over the target), then click the
-  // revealed actions button directly. The pill takes pointer events only while
-  // its row is hovered, so a timeline scroll under the resting mouse leaves a
-  // plain click retrying forever: re-hover and re-click instead.
   const actionsButton = row.getByRole("button", { name: "Message actions" })
   const copyItem = page.getByRole("menuitem", { name: "Copy as Markdown" })
   await expect(async () => {
@@ -158,13 +125,6 @@ test.describe("Composer copy/paste roundtrip", () => {
     const body = (await response.json()) as { stream: { id: string } }
     const streamId = body.stream.id
 
-    // The quote-reply and shared-message pointers must reference a message
-    // that actually exists — the backend's share-recording step 400s
-    // (SHARE_SOURCE_MESSAGE_NOT_FOUND) on a fabricated id. The body has to be
-    // the quoted text too: the server derives a quote from the span it names in
-    // the source, so a snippet that appears nowhere in it is refused. The seed
-    // is never edited, so both pointers pin revision 1 and the canonical
-    // markdown below is already the fixed point the roundtrip compares against.
     const seedResponse = await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
       data: {
         streamId,
@@ -192,12 +152,6 @@ test.describe("Composer copy/paste roundtrip", () => {
     await expectEditorHasAllStyles(page)
     await sendComposerContent(page)
 
-    // Three normalizations the send pipeline is allowed to make, and nothing
-    // else: the pasted 🎉 becomes an emoji atom whose wire form is the
-    // shortcode; both pointers come back pinned to the source's revision; and
-    // the quote's attribution is re-derived from the author id, so a pasted
-    // name is replaced by the real one. All three are fixed points — the
-    // second cycle returns this string unchanged.
     const expectedSentMarkdown = canonicalMarkdown
       .replace("🎉", ":tada:")
       .replace(/\(quote:([^)]*)\)/, "(quote:$1?v=1)")
@@ -240,16 +194,4 @@ test.describe("Composer copy/paste roundtrip", () => {
     await expectEditorHasAllStyles(page)
     await expectCanonicalComposerClipboard(page, canonicalMarkdown)
   })
-
-  /**
-   * Copying from strictly inside a block must not carry that block's own
-   * markdown: the fence/quote marker/bullet belongs to text the selection
-   * never touched, and pasting it back into the block wrote it out literally.
-   */
-
-  /**
-   * Paste-without-formatting must land the text, not the markdown that carries
-   * its styling — the clipboard's `text/plain` flavour is markdown, and it used
-   * to be inserted literally.
-   */
 })

@@ -127,7 +127,6 @@ describe("applyReadStateSnapshotsIdb", () => {
     })
     await seedMembership()
 
-    // msg_5 was marked read; msg_9 belongs to another topic and keeps its badge.
     await applyReadStateSnapshotsIdb("ws_1", [snapshot({ markedMessageIds: ["msg_5"] })])
 
     const state = await db.unreadState.get("ws_1")
@@ -143,10 +142,8 @@ describe("applyReadStateSnapshotsIdb", () => {
 
     const state = await db.unreadState.get("ws_1")
     expect(state?.readMessageIds?.stream_1).toEqual(["msg_5", "msg_7"])
-    expect(state?.unreadCounts.stream_1).toBe(4) // 10 - 4 - 2
+    expect(state?.unreadCounts.stream_1).toBe(4)
 
-    // The frontier lands in stream_read_state — including with no membership row:
-    // upserting read state is always safe. Membership is never touched on a read.
     const readState = await db.streamReadState.get("ws_1:stream_1")
     expect(readState?.lastReadEventId).toBe("evt_4")
     expect(readState?.lastReadSequence).toBe("40")
@@ -154,12 +151,6 @@ describe("applyReadStateSnapshotsIdb", () => {
 })
 
 describe("applyReadStateSnapshotsIdb — startedAt freshness guard", () => {
-  // A conversation read/unread response begun at T0 applies per stream only to
-  // legs NOT touched at/after T0 (the request's own socket echo, or a later
-  // action). A delayed earlier read-through-M5 must not regress a later
-  // read-through-M10, and a delayed read must not erase a later explicit
-  // unread — operation order (touched-at), not sequence max, decides.
-
   beforeEach(async () => {
     resetRowConfirmations()
     await Promise.all([
@@ -174,8 +165,6 @@ describe("applyReadStateSnapshotsIdb — startedAt freshness guard", () => {
     await seedUnreadState()
     await seedMembership()
 
-    // A later read-through-M10 landed AFTER the delayed request departed: its
-    // echo/optimistic apply SET the overlay + frontier and stamped the touch.
     const touchedAt = Date.now()
     await db.streamReadState.put({
       id: "ws_1:stream_1",
@@ -193,15 +182,12 @@ describe("applyReadStateSnapshotsIdb — startedAt freshness guard", () => {
       unreadCounts: { stream_1: 0 },
     })
 
-    // The delayed earlier read-through-M5 response arrives.
     await applyReadStateSnapshotsIdb(
       "ws_1",
       [snapshot({ readMessageIds: ["m5"], lastReadEventId: "evt_5", lastReadSequence: "50", lastReadOrdinal: 5 })],
       touchedAt - 1000
     )
 
-    // Frontier and overlay survive EXACTLY — no regression. Membership is
-    // participation only and is never touched on a read.
     expect(await db.streamReadState.get("ws_1:stream_1")).toMatchObject({
       lastReadEventId: "evt_10",
       lastReadSequence: "100",
@@ -252,8 +238,6 @@ describe("commitReadAll (atomic read-all application)", () => {
       ]
     )
 
-    // All three surfaces end at the canonical seq 20 — stale memory is lifted
-    // to the persisted row instead of the incoming 15 writing over it.
     const readState = await db.streamReadState.get("ws_1:stream_1")
     expect(readState?.lastReadSequence).toBe("20")
     expect(readState?.lastReadEventId).toBe("evt_20")
@@ -266,7 +250,6 @@ describe("commitReadAll (atomic read-all application)", () => {
       streamKeys.bootstrap("ws_1", "stream_1")
     )
     expect(perStream?.readState?.lastReadSequence).toBe("20")
-    // The counter clear rode the SAME transaction.
     expect((await db.unreadState.get("ws_1"))?.unreadCounts.stream_1).toBe(0)
     expect(bootstrap?.unreadCounts.stream_1).toBe(0)
   })
@@ -301,10 +284,8 @@ describe("commitReadAll (atomic read-all application)", () => {
       putSpy.mockRestore()
     }
 
-    // No partial IDB writes: the counter clear shared the aborted transaction.
     const state = await db.unreadState.get("ws_1")
     expect(state?.unreadCounts.stream_1).toBe(6)
-    // And the caches never published the state the IDB lacks.
     const bootstrap = queryClient.getQueryData<{
       unreadCounts: Record<string, number>
       streamReadState?: Record<string, unknown>

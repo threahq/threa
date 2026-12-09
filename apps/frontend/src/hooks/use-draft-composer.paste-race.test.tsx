@@ -15,8 +15,6 @@ import * as useDraftMessageModule from "./use-draft-message"
 import * as useAttachmentsModule from "./use-attachments"
 import { useDraftComposer } from "./use-draft-composer"
 
-// The code block mounts a React node view, whose `flushSync` runs any pending
-// effects in the middle of the paste's DOM update.
 const PASTED_MARKDOWN = [
   "## Pasted heading",
   "",
@@ -51,9 +49,6 @@ beforeEach(() => {
   })) as never)
   spyOnExport(contextsModule, "usePreferences").mockReturnValue((() => ({ preferences: {} })) as never)
 
-  // The loaded-draft pointer arrives the way a Dexie live query delivers it: a
-  // plain state update outside any event, so React renders it at default
-  // priority and runs its passive effects in a later task.
   vi.spyOn(useDraftMessageModule, "useDraftMessage").mockImplementation(() => {
     const [loadedDraftId, setId] = useState<string | null>("draft_1")
     setLoadedDraftId = setId
@@ -103,12 +98,6 @@ function pasteMarkdown(editorRef: RefObject<RichEditorHandle | null>, text: stri
   editorRef.current!.getEditor()!.view.pasteText(text, event)
 }
 
-/**
- * Pastes in the gap a slow commit leaves between rendering the cleared pointer
- * and running its passive effects: a layout effect holds the commit past the
- * scheduler's 5 ms slice, so the passive effects yield to the next task and the
- * queued paste lands first — the window the CI run hit.
- */
 function PasteBeforePassiveEffects({
   loadedDraftId,
   editorRef,
@@ -119,9 +108,7 @@ function PasteBeforePassiveEffects({
   useLayoutEffect(() => {
     if (loadedDraftId !== null) return
     const start = performance.now()
-    while (performance.now() - start < 10) {
-      // hold the commit
-    }
+    while (performance.now() - start < 10) {}
     queueMicrotask(() => pasteMarkdown(editorRef, PASTED_MARKDOWN))
   }, [loadedDraftId, editorRef])
   return null

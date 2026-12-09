@@ -180,7 +180,6 @@ describe("annotateAuthorGroups", () => {
       toEventItem(createMessageEvent({ id: "4", actorId: "user_a", createdAt: "2026-04-19T10:05:00Z" })),
     ]
 
-    // First is always a head; rest are continuations (each within 5min of the one before it).
     expect(continuationFlags(annotateAuthorGroups(items))).toEqual([false, true, true, true])
   })
 
@@ -263,10 +262,6 @@ describe("findFirstMessageId", () => {
   })
 
   it("ignores companion_response events so the badge can't anchor on Ariadne's reply", () => {
-    // Restricted to user-authored messages on purpose: in a bag-attached
-    // scratchpad the conversation always opens with the user's question.
-    // Hide rather than mis-anchor when an offline-reconnect ordering glitch
-    // (or some agent edge case) puts a companion_response first.
     const items: TimelineItem[] = [
       eventItem("evt_1", "1", "companion_response", "msg_companion"),
       eventItem("evt_2", "2", "message_created", "msg_user"),
@@ -301,10 +296,6 @@ describe("annotateConversationRevivals", () => {
 
   const revivalOf = (item: TimelineItem) => (item.type === "event" ? item.revival : undefined)
 
-  // A → conv_x, B → conv_y, C → conv_x: every block start chips (the
-  // simplified rule, Kris's call) — A and B each open, chip-less on time
-  // (first local appearance of their conversation); C's block start finds
-  // conv_x locally seen at A, so it carries a real time anchor.
   const scattered = (declared: boolean): TimelineItem[] => [
     messageItem("evt_a", "msg_a", "2026-02-19T00:00:00.000Z", declared ? "conv_x" : undefined),
     messageItem("evt_b", "msg_b", "2026-02-19T01:00:00.000Z", declared ? "conv_y" : undefined),
@@ -320,8 +311,6 @@ describe("annotateConversationRevivals", () => {
       topicSummary: null,
       previousActivityAt: "2026-02-19T00:00:00.000Z",
     })
-    // Every block start chips now — A and B each open their conversation for
-    // the first time locally, so both chip too, just with no time to show.
     expect(revivalOf(items[0])).toEqual({
       conversationId: "conv_x",
       streamId: "",
@@ -348,8 +337,6 @@ describe("annotateConversationRevivals", () => {
   })
 
   it("withholds the chip from a still-settling member, which also never breaks a run", () => {
-    // msg_c is provisionally attached to conv_x (an eager warm-conversation
-    // guess awaiting the extractor): no chip until it settles or moves.
     const membership = new Map([
       ["msg_a", "conv_x"],
       ["msg_b", "conv_y"],
@@ -363,8 +350,6 @@ describe("annotateConversationRevivals", () => {
     )
     expect(settlingLast.map(revivalOf)).toEqual([undefined, undefined, undefined])
 
-    // A settling row between two settled members of one conversation is not a
-    // topic switch either — it counts as unassigned, so msg_c stays chip-less.
     const settlingMiddle = annotateConversationRevivals(
       scattered(false),
       membership,
@@ -375,9 +360,6 @@ describe("annotateConversationRevivals", () => {
   })
 
   it("falls back to the membership map when the declared conversation was merged into a retired shell", () => {
-    // conv_x (declared) was emptied + resolved by a later extraction pass; the
-    // messages now live in conv_successor. The chip must route + label from the
-    // successor, not deep-link the dead shell.
     const conversationsById = new Map<string, ConversationWithStaleness>([
       [
         "conv_x",
@@ -403,12 +385,6 @@ describe("annotateConversationRevivals", () => {
     })
   })
 
-  // Kris's report: a long-dormant conversation revived from the board, with
-  // NOTHING else of it loaded into `items` at all — no scattered earlier
-  // member anywhere in the window. The chip must still fire (simplified
-  // design supersedes the earlier server-timestamp approach): a block start
-  // is a block start, whether or not this conversation has been rendered
-  // before. There's simply no time to show for it.
   it("chips a conversation's first LOADED appearance too, with no time tail — the exact reported bug", () => {
     const items = [
       messageItem("evt_a", "msg_a", "2026-02-19T00:00:00.000Z", "conv_other"),
@@ -439,8 +415,6 @@ describe("annotateConversationRevivals", () => {
 })
 
 describe("annotateConversationRevivals run splits", () => {
-  // One author, one minute apart: annotateAuthorGroups folds all of them into a
-  // single run, so any head after the first comes from the conversation split.
   const run = (count: number): TimelineItem[] =>
     annotateAuthorGroups(
       Array.from({ length: count }, (_, i) =>
@@ -462,8 +436,6 @@ describe("annotateConversationRevivals run splits", () => {
   })
 
   it("starts a new run at the message carrying the revival chip", () => {
-    // msg_2 declares conv_x after an unassigned msg_1: no known conversation
-    // changed, but the chip row still heads its own run.
     const items = annotateAuthorGroups([
       toEventItem(createMessageEvent({ id: "1", actorId: "user_a", createdAt: "2026-04-19T10:00:00Z" })),
       toEventItem(
@@ -500,8 +472,6 @@ describe("findMessageItemIndex", () => {
   })
 
   it("returns -1 when the message is not in the window (so callers never feed Virtuoso a stale index)", () => {
-    // The crash this guards: scrollToIndex with an out-of-range index drives
-    // react-virtuoso's offset-tree binary search to an undefined node.
     const items: TimelineItem[] = [eventItem("evt_1", "msg_a")]
     expect(findMessageItemIndex(items, "msg_gone")).toBe(-1)
   })
@@ -563,17 +533,12 @@ describe("collectDividerAnchorIds", () => {
       { type: "day_divider", dayStartMs: 0 },
     ]
 
-    // Groups anchor on their FIRST event only — evt_3 is inside the session card
-    // but is not a row of its own, so it can never carry the divider.
     expect(collectDividerAnchorIds(items)).toEqual(new Set(["evt_1", "evt_2", "evt_4"]))
     for (const id of ["evt_1", "evt_2", "evt_4"]) expect(findEventItemIndex(items, id)).toBeGreaterThanOrEqual(0)
     expect(findEventItemIndex(items, "evt_3")).toBe(-1)
   })
 
   it("drops zero-height event rows the thread list renders as null", () => {
-    // The non-virtualized (thread) list skips filterVisibleItems, so the
-    // zero-height rule has to be re-applied here or the divider anchors on a
-    // reaction and renders nothing.
     const items: TimelineItem[] = [
       { type: "event", event: createEvent({ id: "evt_1", sequence: "1", eventType: "reaction_added", payload: {} }) },
       { type: "event", event: createEvent({ id: "evt_2", sequence: "2", eventType: "message_created", payload: {} }) },
@@ -656,9 +621,6 @@ describe("collectCancelledFollowUpIds", () => {
 
   it("must run on pre-filter items — filterVisibleItems strips the zero-height cancelled event", () => {
     const items = [cancelledItem("agfu_1")]
-    // Guards the call-site ordering: `agent:follow_up_cancelled` is zero-height,
-    // so collecting AFTER filterVisibleItems would miss it and the scheduled
-    // card could never flip on the virtualized path.
     expect(collectCancelledFollowUpIds(items)).toEqual(new Set(["agfu_1"]))
     // @ts-expect-error rendered rows have already lost the zero-height patch events
     expect(collectCancelledFollowUpIds(filterVisibleItems(items))).toEqual(new Set())
@@ -699,9 +661,6 @@ describe("collectSubagentStatusPatches", () => {
   })
 
   it("is never an unread-divider anchor — a trailing patch after the last read message renders no row", () => {
-    // Seen live: the read pointer sat on the last message, the card's status
-    // patches landed after it, and "New" drew under the message with nothing
-    // beneath it because the patch counted as an anchorable row.
     const items: TimelineItem[] = [
       {
         type: "event",
@@ -803,7 +762,6 @@ describe("timelineRowPropsEqual (memoized row comparator)", () => {
   })
 
   it("equal when ctx is rebuilt with fresh containers but same per-item content", () => {
-    // Simulates a data tick: new ctx object, new Set/Map identities, same content.
     const prev = {
       item: messageItem(msgA),
       ctx: makeCtx({ highlightMessageId: "msg_x" }),
@@ -852,9 +810,6 @@ describe("timelineRowPropsEqual (memoized row comparator)", () => {
     expect(timelineRowPropsEqual(rowB(before), rowB(after))).toBe(true)
   })
 
-  // A session card subscribes to the agent-activity store itself, so a progress
-  // tick must not travel through ctx and re-render the row (or its neighbours).
-  // The version bump and the hide flip are the churn that must still reach it.
   it("session group: per-message ctx churn is ignored, its own version and the hide flip are not", () => {
     const started = createSessionStartedEvent("evt_s", "300", "sess_1", "msg_a")
     const row = (sessionVersion: number, ctx: TimelineItemRenderContext) => ({
@@ -913,8 +868,6 @@ describe("timelineRowPropsEqual (memoized row comparator)", () => {
 })
 
 describe("injectDayDividers", () => {
-  // Local constructors so the day a message lands on is evaluated in the
-  // runner's timezone — the same calendar the divider renders in (INV-42).
   const isoOn = (y: number, m: number, d: number, h: number) => new Date(y, m, d, h, 0, 0).toISOString()
 
   function dayItem(id: string, y: number, m: number, d: number, h: number): TimelineItem {
@@ -933,7 +886,6 @@ describe("injectDayDividers", () => {
     const result = injectDayDividers(items)
     const types = result.map((item) => item.type)
 
-    // No leading divider; one before the first June-16 row and one before June-17.
     expect(types).toEqual(["event", "event", "day_divider", "event", "event", "day_divider", "event"])
 
     const dividers = result.filter((item) => item.type === "day_divider")
@@ -948,7 +900,6 @@ describe("injectDayDividers", () => {
     const items = [dayItem("1", 2026, 5, 16, 9), gap, dayItem("2", 2026, 5, 16, 10)]
 
     const result = injectDayDividers(items)
-    // The gap sits between two same-day rows: no divider, gap preserved in place.
     expect(result.map((item) => item.type)).toEqual(["event", "gap", "event"])
   })
 })
@@ -968,7 +919,6 @@ describe("aside anchor rows", () => {
       actorType: "user",
     }
   }
-  /** Item ids, with an item's folded anchor rows in brackets after it. */
   const ids = (items: TimelineItem[]) =>
     items.map((item) => {
       const own = item.type === "event" ? item.event.id : item.type
@@ -990,7 +940,6 @@ describe("aside anchor rows", () => {
     ]
     const items = groupTimelineItems(events, "user_me")
     expect(ids(items)).toEqual(["evt_m1[evt_aside]", "evt_m2"])
-    // The item count is what the virtualizer sees: the aside added nothing.
     expect(items).toHaveLength(2)
   })
 

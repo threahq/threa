@@ -1,5 +1,3 @@
--- API key channel access grants for public API
--- Tracks which private channels an API key can access
 CREATE TABLE api_key_channel_access (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,

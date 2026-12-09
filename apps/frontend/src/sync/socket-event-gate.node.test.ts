@@ -63,8 +63,6 @@ describe("SocketEventGate", () => {
     socket.trigger("message:created", { workspaceId: "ws_other", syncId: "9" })
     socket.trigger("message:created", { workspaceId: WS })
 
-    // The cursor advances only after the handler's write commits; reporting on
-    // dispatch would let a crash between the two skip the entry on reload.
     expect(applied).toEqual([])
     for (const commit of pendingWrites) commit()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -102,7 +100,6 @@ describe("SocketEventGate", () => {
     socket.trigger("bot_runtime:presence", { workspaceId: WS, botId: "bot_1" })
     socket.trigger("message:created", { workspaceId: "ws_other", syncId: "6" })
 
-    // The syncId-bearing event for this workspace is absent: buffered.
     expect(handler.mock.calls).toEqual([
       [{ workspaceId: WS, botId: "bot_1" }],
       [{ workspaceId: "ws_other", syncId: "6" }],
@@ -130,7 +127,6 @@ describe("SocketEventGate", () => {
     expect(seen).toEqual(["11", "12"])
     expect(applied).toEqual(["11", "12"])
 
-    // Gate is open again: live events apply immediately.
     socket.trigger("message:created", { workspaceId: WS, syncId: "13" })
     expect(seen).toEqual(["11", "12", "13"])
   })

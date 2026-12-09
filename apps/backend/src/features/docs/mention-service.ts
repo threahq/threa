@@ -17,12 +17,10 @@ import {
 } from "./mention-repository"
 import { DocRepository } from "./repository"
 
-/** Bounds a clock-skew requeue loop; the author's next write schedules a fresh chain. */
 const MAX_SETTLE_HOPS = 5
 
 const PREVIEW_MAX_CODE_POINTS = 200
 
-/** One queue-message id per (doc, author) per quiet window; a reschedule's hop keeps it off the id its own run claimed. */
 export function docMentionSettleJobId(docId: string, actorId: string, at: Date, hop = 0): string {
   const base = `doc-mention:${docId}:${actorId}:${Math.floor(at.getTime() / DOC_MENTION_QUIET_MS)}`
   return hop > 0 ? `${base}:h${hop}` : base
@@ -34,12 +32,6 @@ export type DocMentionSettleResult =
   | { status: "abandoned" }
   | { status: "requeued"; processAfter: Date; activityIds: string[] }
 
-/**
- * Notifies users mentioned in a doc once the author has settled the block holding the mention:
- * the author left the block for another one, or has not touched it for `DOC_MENTION_QUIET_MS`.
- * Mentions are read from the block as it stands at settle time, so one typed and deleted again
- * before then notifies no one.
- */
 export class DocMentionService {
   private readonly pool: Pool
   private readonly jobQueue: Pick<ThreaQueueManager, "send">
@@ -81,8 +73,6 @@ export class DocMentionService {
     const latest = authored.at(-1)
     if (!latest) return { status: "nothing" }
 
-    // Every block but those the author's latest write touched was left for another one. Those settle
-    // once the author has been away from them for the quiet window, or at once after a rewrite.
     const latestPayload = latest.payload as DocEditedEventPayload
     const latestSettles =
       latestPayload.reason !== undefined || latest.createdAt.getTime() + DOC_MENTION_QUIET_MS <= now.getTime()
@@ -101,7 +91,6 @@ export class DocMentionService {
       latestSettles ? latest.sequence : latest.sequence - 1n
     )
 
-    // A block someone else touched after this author is theirs to settle, under their name.
     const touchedByOthers = await DocMentionEditRepository.latestTouchesByOthers(db, {
       workspaceId,
       docId,

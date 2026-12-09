@@ -122,7 +122,6 @@ describe("github_issues mode=get", () => {
             html_url: "https://github.com/o/r/issues/7",
           }
         case "GET /repos/{owner}/{repo}/issues/{issue_number}/comments":
-          // GitHub returns newest-first given direction=desc; simulate.
           return [
             { id: 3, body: "newest", user: { login: "a" }, created_at: "3", updated_at: "3" },
             { id: 2, body: "middle", user: { login: "b" }, created_at: "2", updated_at: "2" },
@@ -141,8 +140,6 @@ describe("github_issues mode=get", () => {
     const commentsCall = captured[1] as Record<string, unknown>
     expect(commentsCall.direction).toBe("desc")
     expect(commentsCall.sort).toBe("created")
-    // Returned to caller chronologically (oldest first → newest last) so the
-    // model reads the conversation naturally.
     expect(parsed.issue.comments.map((c: any) => c.id)).toEqual([1, 2, 3])
   })
 })

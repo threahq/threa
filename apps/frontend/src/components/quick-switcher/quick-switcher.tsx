@@ -81,9 +81,7 @@ interface QuickSwitcherProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialMode?: QuickSwitcherMode
-  /** Stream currently in view (route param) — drives contextual stream commands. */
   currentStreamId?: string | null
-  /** Open a private aside on a stream (the layout owns the creating hook); gated here per host rules. */
   openAside?: (streamId: string) => Promise<void>
 }
 
@@ -140,11 +138,6 @@ export function QuickSwitcher({
   const keyHandlersRef = useRef<PaletteKeyHandlers>(null)
   const closeFocusRef = useRef<(() => void) | null>(null)
 
-  // Destructive stream actions confirm before running; the label picker is a
-  // standalone dialog opened after the palette closes. Both live here because
-  // the palette body unmounts on close. The pending-archive target captures its
-  // name/draft-status at request time so the confirm copy can't drift if the
-  // route (and thus `currentStreamId`) changes underneath.
   const [pendingArchive, setPendingArchive] = useState<ArchiveTarget | null>(null)
   const [labelPickerStreamId, setLabelPickerStreamId] = useState<string | null>(null)
 
@@ -174,7 +167,6 @@ export function QuickSwitcher({
     try {
       if (isDraft) {
         await deleteScratchpad(streamId)
-        // Drafts are fully deleted — leave the (now-gone) stream if viewing it.
         if (currentStreamId === streamId) navigate(`/w/${workspaceId}`)
       } else {
         await archiveStream.mutateAsync(streamId)
@@ -198,7 +190,6 @@ export function QuickSwitcher({
           drawerClassName="overflow-hidden p-0"
           hideCloseButton
           onPointerDownOutside={(e) => {
-            // Prevent closing when clicking on suggestion popover (rendered via portal)
             const target = e.target as HTMLElement
             if (target.closest('[role="listbox"]')) {
               e.preventDefault()
@@ -282,11 +273,9 @@ interface QuickSwitcherBodyProps {
   onOpenLabelPicker: (streamId: string) => void
   dialogRef: RefObject<HTMLDivElement | null>
   keyHandlersRef: RefObject<PaletteKeyHandlers | null>
-  /** Run in place of the dialog handing focus back to where it was opened from. */
   closeFocusRef: MutableRefObject<(() => void) | null>
 }
 
-/** Where Enter opens the selected item: in place, with Cmd/Ctrl to the side, with Cmd/Ctrl+Shift in a new window. */
 type Opening = "here" | "side" | "window"
 
 function openingOf(event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }): Opening {
@@ -294,8 +283,6 @@ function openingOf(event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolea
   return event.shiftKey ? "window" : "side"
 }
 
-// Mounted only while the dialog content is, so its store subscriptions stop
-// when the palette is closed.
 function QuickSwitcherBody({
   workspaceId,
   initialMode,
@@ -323,8 +310,6 @@ function QuickSwitcherBody({
   const canSettle = !!currentStreamId && isInInbox(currentStreamId)
 
   const allStreams = useWorkspaceStreams(workspaceId)
-  // The palette's "Open an aside here" follows the host rules the server
-  // enforces (host type, no E2E), so it never offers an aside that would fail.
   const cachedStream = currentStreamId ? allStreams.find((s) => s.id === currentStreamId) : undefined
   const streamBootstrap = useCachedStreamBootstrap(workspaceId, currentStreamId, streamHydrationFallback(["stream"]))
   const currentStream = cachedStream ?? streamBootstrap?.stream
@@ -347,7 +332,6 @@ function QuickSwitcherBody({
     currentStream?.e2eEnabled !== true &&
     !currentStream?.archivedAt &&
     !currentRoot?.archivedAt
-  // System-purpose streams (persona test scratchpads) are not navigable targets.
   const streams = useMemo(() => allStreams.filter((s) => !isUtilityStream(s)), [allStreams])
   const streamMemberships = useWorkspaceStreamMemberships(workspaceId)
   const users = useWorkspaceUsers(workspaceId)
@@ -359,7 +343,6 @@ function QuickSwitcherBody({
   const [inputValue, setInputValue] = useState("")
   const [focusedTabIndex, setFocusedTabIndex] = useState<number | null>(null)
   const [showEscapeHint, setShowEscapeHint] = useState(false)
-  // Ref for synchronous access in event handlers (state updates are batched)
   const isSuggestionPopoverActiveRef = useRef(false)
 
   const mode = deriveMode(query)
@@ -380,15 +363,10 @@ function QuickSwitcherBody({
   const canChangeCurrentStreamArchive = offersArchiveToggle(currentUserId, currentStream, currentRoot, ancestorArchived)
 
   const isMobile = useIsMobile()
-  // Width drives the layout (tab position, escape-hint clipping); the active
-  // input mode drives keyboard concerns (auto-focus vs. a virtual keyboard,
-  // keyboard-hint visibility) so a mouse on a touchscreen laptop autofocuses
-  // and sees the hints.
   const isTouchInput = useInputMode() === "touch"
   const richInputRef = useRef<RichInputRef>(null)
 
   const { layout, closeTabs, canCloseTab, hasTabs, linkPane, openPanel } = usePanel()
-  // An installed app has no browser tabs, so Cmd/Ctrl+Enter opens beside the pane worked in instead.
   const installed = isStandaloneApp()
   const opensToTheSide = installed && hasTabs
   const modKey = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+"
@@ -401,7 +379,6 @@ function QuickSwitcherBody({
       const closing = ids.filter(canCloseTab)
       if (closing.length === 0) return undefined
       return () => {
-        // A touch keyboard would pop up over the pane left on show.
         if (!isTouchInput) {
           const landing =
             followCurrentPanel(layout, closing.reduce(closePanelTab, layout), currentPane) ?? currentStreamId ?? null
@@ -446,14 +423,6 @@ function QuickSwitcherBody({
   const createEncryptedScratchpadRaw = useCreateEncryptedScratchpad(workspaceId, currentUserId)
   const e2eUnlock = useE2eUnlockOptional()
 
-  // Asking for an encrypted scratchpad IS the onboarding trigger (mirrors the
-  // sidebar): if the user has no key yet, or is locked, open the shared
-  // setup/unlock modal and finish the create the moment they're unlocked —
-  // rather than letting the create hook throw "called without an unlocked E2E
-  // session" and dead-ending the command on a toast. The palette closes first
-  // so the modal isn't stacked on top of it; the command then navigates to the
-  // returned stream id. Falls back to a direct create outside the provider
-  // (unit harnesses) or when the session is already unlocked.
   const createEncryptedScratchpad = useCallback(
     (withAriadne: boolean): Promise<string> => {
       const session = currentUserId ? getE2eSessionState(workspaceId, currentUserId) : null
@@ -478,8 +447,6 @@ function QuickSwitcherBody({
     setInputValue("")
   }, [])
 
-  // "Add To-do" creates a standalone saved item via the same mutation as the
-  // Saved page's quick-add, so IDB and the list caches update identically.
   const saveMutation = useSaveMessage(workspaceId)
   const { mutateAsync: saveTodoAsync } = saveMutation
   const createSavedTodo = useCallback(
@@ -489,9 +456,6 @@ function QuickSwitcherBody({
     [saveTodoAsync]
   )
 
-  // Contextual stream actions close the palette first, then open their own
-  // surface (settings dialog, confirm modal, label picker), which render as
-  // siblings so they survive the palette unmounting its content.
   const handleOpenStreamSettings = useCallback(
     (streamId: string | null, tab?: StreamSettingsTab, setting?: string) => {
       handleClose()
@@ -510,8 +474,6 @@ function QuickSwitcherBody({
 
   const requestArchiveStream = useCallback(
     (streamId: string) => {
-      // Contextual archive only ever targets the current stream, so its
-      // resolved name is correct here — freeze it for the confirm dialog.
       onRequestArchive({
         streamId,
         name: currentStreamName ?? "this stream",
@@ -546,9 +508,6 @@ function QuickSwitcherBody({
     [handleClose, clearInbox]
   )
 
-  // Message search was split out of the palette into its own surface (sidebar
-  // panel on desktop, full page on mobile). The "Search messages" command is
-  // the palette's entry point to it.
   const { openSearch } = useSearchPanel()
   const handleOpenSearch = useCallback(() => openSearch(), [openSearch])
 
@@ -646,9 +605,6 @@ function QuickSwitcherBody({
     commandContext,
   })
 
-  // Settings also answer a plain search, below the streams and people it
-  // finds, or above them when none of those match outright (Enter fires the
-  // first row).
   const streamSettingItems = useSettingItems({
     workspaceId,
     query: streamResult.searchText,
@@ -670,7 +626,6 @@ function QuickSwitcherBody({
   const currentResult = resultByMode[mode]
   const items = currentResult.items
 
-  // A click with Cmd/Ctrl on a row with a link is the browser's own; Enter goes through here.
   const handleSelectItem = useCallback(
     (item: QuickSwitcherItem, opening: Opening) => {
       if (opening === "here" || !item.href) return item.onSelect()
@@ -691,8 +646,6 @@ function QuickSwitcherBody({
     setSelectedIndex(0)
   }, [items.length, mode])
 
-  // Re-opening the palette in another mode while it is already open swaps the
-  // mode in place; the mount run is a no-op against the initial state.
   useEffect(() => {
     setQuery(initialMode ? MODE_PREFIXES[initialMode] : "")
     setSelectedIndex(0)
@@ -700,18 +653,12 @@ function QuickSwitcherBody({
   }, [initialMode])
 
   useEffect(() => {
-    // Auto-focus on open for mouse; skip on touch so the virtual keyboard
-    // doesn't shift the layout. Kept separate from the init effect so an
-    // input-mode flip while the palette is open can't reset query/selection.
     if (isTouchInput) return
     requestAnimationFrame(() => {
       richInputRef.current?.focus()
     })
   }, [isTouchInput])
 
-  // Show escape hint after 2 seconds if focus has left the dialog (Vimium scenario)
-  // Only on desktop — the hint uses absolute positioning below the dialog which is
-  // clipped by the mobile drawer's overflow-hidden
   useEffect(() => {
     if (isMobile) return
 
@@ -727,8 +674,6 @@ function QuickSwitcherBody({
 
   const focusInput = useCallback(() => {
     setFocusedTabIndex(null)
-    // Skip auto-focus only when a finger is active — the virtual keyboard causes
-    // jarring layout shifts.
     if (!isTouchInput) {
       requestAnimationFrame(() => {
         richInputRef.current?.focus()
@@ -760,24 +705,18 @@ function QuickSwitcherBody({
 
   useImperativeHandle(keyHandlersRef, () => ({
     onEscapeKeyDown: (e) => {
-      // If TipTap already handled this event (closed a popover), don't close dialog
       if (e.defaultPrevented) return
 
-      // Use ref for synchronous access (state updates are batched)
-      // When suggestion popover is open, close it instead of closing dialog
-      // (Radix intercepts Escape before TipTap sees it, so we close imperatively)
       if (isSuggestionPopoverActiveRef.current) {
         e.preventDefault()
         richInputRef.current?.closePopovers()
         return
       }
-      // When filter select picker is open, close it instead of closing dialog
       if (currentResult.isFilterSelectActive && currentResult.closeFilterSelect) {
         e.preventDefault()
         currentResult.closeFilterSelect()
         return
       }
-      // When in inputRequest mode, Escape returns to command list instead of closing
       if (inputRequest) {
         e.preventDefault()
         clearInputRequest()
@@ -787,15 +726,10 @@ function QuickSwitcherBody({
       }
     },
     onKeyDown: (e) => {
-      // If TipTap already handled this event (e.g., popover keyboard nav), don't interfere
       if (e.defaultPrevented) return
 
-      // Use ref for synchronous access (state updates are batched)
-      // When suggestion popover is open, let TipTap handle keyboard events
       if (isSuggestionPopoverActiveRef.current) return
 
-      // Global arrow key navigation - works even when focus is on tabs
-      // Refocus input so Enter works on items (not mode tabs)
       switch (true) {
         case !inputRequest && e.key === "ArrowDown":
           e.preventDefault()
@@ -823,7 +757,6 @@ function QuickSwitcherBody({
 
   return (
     <>
-      {/* Mobile: mode tabs above the input for better hierarchy */}
       {!inputRequest && isMobile && (
         <ModeTabs
           currentMode={mode}
@@ -838,7 +771,6 @@ function QuickSwitcherBody({
         <div className="flex items-center gap-3 px-4 py-3 rounded-[10px] border border-border bg-background transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
           <ModeIcon className="h-4 w-4 shrink-0 opacity-50" />
           {inputRequest ? (
-            // Plain input for command input requests (e.g., "Enter channel name")
             <input
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -853,16 +785,12 @@ function QuickSwitcherBody({
               ref={richInputRef}
               value={query}
               onChange={(value) => {
-                // Normalize the query in two steps:
-                // 1. Remove redundant prefixes: "> > bar" → "> bar"
-                // 2. Ensure space after prefix: ">bar" → "> bar" (TipTap strips trailing whitespace)
                 const withoutRedundant = value.replace(/^(>)\s*\1/, "$1")
                 const normalized = withoutRedundant.replace(/^(>)(?=\S)/, "$1 ")
                 setQuery(normalized)
                 setSelectedIndex(0)
               }}
               onSubmit={(event) => {
-                // Enter pressed with no popover open - select current item
                 const item = items[selectedIndex]
                 if (item) {
                   handleSelectItem(item, openingOf(event))
@@ -879,7 +807,6 @@ function QuickSwitcherBody({
         </div>
       </div>
 
-      {/* Desktop: mode tabs below the input (keyboard-navigable) */}
       {!inputRequest && !isMobile && (
         <ModeTabs
           currentMode={mode}
@@ -907,8 +834,6 @@ function QuickSwitcherBody({
         />
       )}
 
-      {/* Keyboard hints footer — shown whenever the active input is a mouse
-          (not a finger), so a mouse on any width sees the hints. */}
       {!inputRequest && !isTouchInput && (
         <div className="flex items-center justify-between border-t border-border px-4 py-3 text-[0.6875rem] text-muted-foreground">
           <div className="flex gap-4">
@@ -933,8 +858,6 @@ function QuickSwitcherBody({
         </div>
       )}
 
-      {/* Escape hint - shown after 2s to help users with Vimium or similar */}
-      {/* Uses absolute positioning to avoid layout shift (INV-21) */}
       {showEscapeHint && (
         <div className="absolute -bottom-8 left-0 right-0 text-xs text-muted-foreground/80 text-center animate-in fade-in duration-500">
           Tip: Use <kbd className="px-1 py-0.5 bg-muted rounded text-[0.625rem]">Ctrl+[</kbd> or click outside to close

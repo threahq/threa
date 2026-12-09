@@ -67,7 +67,6 @@ describe("buildConversationOverlayModel", () => {
     expect(model.conversations.map((c) => c.id)).toEqual(["conv_a", "conv_b"])
     expect(model.colorIndexById.get("conv_a")).toBe(0)
     expect(model.colorIndexById.get("conv_b")).toBe(1)
-    // Secondary membership does not own a row's color: msg_3's home is conv_b.
     expect(model.conversationIdByMessageId.get("msg_3")).toBe("conv_b")
     expect(model.conversationIdByMessageId.get("msg_1")).toBe("conv_a")
   })
@@ -77,23 +76,17 @@ describe("buildMessageConversationMap", () => {
   it("maps both primary and secondary members, with primary winning a conflict", () => {
     const conversations = [
       makeConversation({ id: "conv_a", messageIds: ["msg_1", "msg_2"], secondaryMessageIds: ["msg_3"] }),
-      // msg_3 is conv_b's primary (its canonical home) and conv_a's secondary.
       makeConversation({ id: "conv_b", messageIds: ["msg_3"] }),
     ]
 
     const map = buildMessageConversationMap(conversations)
 
     expect(map.get("msg_1")).toBe("conv_a")
-    // Secondary membership is still resolvable — unlike the overlay model.
     expect(map.get("msg_2")).toBe("conv_a")
-    // Primary wins: msg_3 resolves to its home conv_b, not the secondary conv_a.
     expect(map.get("msg_3")).toBe("conv_b")
   })
 
   it("resolves a cross-stream (thread) member of a root conversation", () => {
-    // A conversation can span the root + its threads (one root): the opener is
-    // a primary member in the root, the thread reply a secondary member living
-    // in the thread stream. Both must resolve to the same conversation.
     const conversations = [
       makeConversation({
         id: "conv_root",
@@ -204,9 +197,6 @@ describe("annotateConversationRevivals", () => {
     ]
     const membership = { a1: "conv_a", b1: "conv_b", a2: "conv_a" }
 
-    // Async-classified (no declaredConversationId): still requires `seen`, so
-    // a1/b1's first local appearance stays chip-less — only a2's genuine
-    // revival (conv_a seen before, at a1) chips.
     expect(revivals(items, membership)).toEqual([
       null,
       null,

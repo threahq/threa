@@ -16,7 +16,6 @@ import {
 
 export interface SearchRefineInput {
   query: string
-  /** Refinements, oldest first; all of them apply. */
   refines: SearchRefinement[]
   clusters: SearchCluster[]
   memos: MemoExplorerResult[]
@@ -24,18 +23,10 @@ export interface SearchRefineInput {
 }
 
 export interface SearchRefineResult {
-  /** Indexes into `clusters`, in the order to show them. */
   keep: number[]
-  /** The model's one-line account of what it did; empty when it said nothing. */
   note: string
 }
 
-/**
- * The refine step: one model call that turns the ranked rows plus the user's
- * instructions into a ranked subset. Fail-open like the expander: a timeout,
- * abort, model error or malformed answer returns `null`, and the caller shows
- * the unrefined list and says so.
- */
 export interface SearchRefinerLike {
   refine(input: SearchRefineInput): Promise<SearchRefineResult | null>
 }
@@ -100,7 +91,6 @@ export class SearchRefiner implements SearchRefinerLike {
   }
 }
 
-/** Rows are 1-based in the prompt; the answer comes back the same way. Unknown and repeated numbers are dropped. */
 function sanitizeKeep(keep: number[], rowCount: number): number[] {
   const seen = new Set<number>()
   const indexes: number[] = []
@@ -145,7 +135,6 @@ export function renderRefinePrompt(input: SearchRefineInput): string {
   return [`Query: ${input.query || "(none)"}`, "", "Instructions:", ...refines, "", "Rows:", ...rows].join("\n")
 }
 
-/** A row that left the list still reaches the model as its conversation id, never dropped (INV-11). */
 function renderRefinement(refine: SearchRefinement, rowByConversationId: Map<string, number>): string {
   if (typeof refine === "string") return refine
   const action = refine.kind === "more" ? "More like" : "Drop"

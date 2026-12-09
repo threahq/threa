@@ -57,8 +57,6 @@ function renderPicker(overrides: Partial<Parameters<typeof StashedDraftsPicker>[
       </TooltipProvider>
       <Routes>
         <Route path="/start" element={null} />
-        {/* A navigate row landing anywhere else renders this marker with the
-            exact location, so tests bind the destination, not just "moved". */}
         <Route path="*" element={<LocationEcho />} />
       </Routes>
     </MemoryRouter>
@@ -86,7 +84,6 @@ describe("StashedDraftsPicker", () => {
     const mousedown = createEvent.mouseDown(saveCurrent)
     fireEvent(saveCurrent, mousedown)
 
-    // preventDefault on mousedown stops focus leaving the editor (keyboard stays up).
     expect(mousedown.defaultPrevented).toBe(true)
   })
 
@@ -281,7 +278,6 @@ describe("StashedDraftsPicker", () => {
       await userEvent.click(screen.getByRole("button", { name: /drafts/i }))
       await userEvent.click(await screen.findByRole("button", { name: /delete saved draft/i }))
 
-      // The trash icon does NOT delete immediately — same guard as the Drafts explorer.
       expect(onDelete).not.toHaveBeenCalled()
       expect(await screen.findByText("Delete this draft?")).toBeInTheDocument()
 
@@ -327,8 +323,6 @@ describe("navigate rows (branch replies / mounted composers)", () => {
     })
     await open()
 
-    // Scoped to the NAVIGATE row (not a join over all rows): the badge must sit
-    // on the branch row and stay off the control row.
     const navRow = screen.getByText("branch body").closest("li")
     const plainRow = screen.getByText("plain body").closest("li")
     expect(navRow?.textContent).toContain("opens there")
@@ -336,14 +330,9 @@ describe("navigate rows (branch replies / mounted composers)", () => {
 
     await userEvent.click(screen.getByText("branch body"))
 
-    // Navigation, not restore: the row never reaches the restore path, and it
-    // lands EXACTLY on the row's href (path + panel + stash param), not merely
-    // "somewhere else".
     expect(onRestore).not.toHaveBeenCalled()
     const landed = await screen.findByTestId("navigated-away")
     expect(landed.textContent).toBe("/w/ws_1/s/stream_1?panel=conv:conv_1&stash=draft_nav")
-    // Arrival focus rides the reply-open store — a same-URL navigation is a
-    // router no-op, so without this the tap can be a silent nothing.
     expect(replyOpenSpy).toHaveBeenCalledWith("ws_1", "conv_1")
   })
 

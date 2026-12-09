@@ -1,14 +1,6 @@
 import { useSyncExternalStore } from "react"
 import type { FloatingSurfaceGeometry, Rect } from "@/components/call/call-surface-geometry"
 
-// Layout channel: the desktop floating call surface publishes its viewport
-// geometry — its own rect plus the measured rects of its interactive groups —
-// here so the sibling incoming-ring overlay (mounted elsewhere in the tree) can
-// step out of its way. Module-level state survives the account-switch remount, so
-// AccountScope clears it explicitly (INV-9) rather than relying on the surface's
-// own unmount cleanup landing first — otherwise the next account's ring avoids a
-// square that is no longer on screen.
-
 let geometry: FloatingSurfaceGeometry | null = null
 const listeners = new Set<() => void>()
 

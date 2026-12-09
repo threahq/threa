@@ -10,13 +10,6 @@ const ROOTS: Record<string, string> = {
 
 type Treatment = "skips" | "serves" | "inert"
 
-/**
- * The bridge writes a shared copy through the same events a local write
- * produces, so any handler that runs automation on those events would run it
- * a second time in the partner's workspace over content the host owns. Every
- * handler declares what it does with a copy's events; a new one fails here
- * until it does.
- */
 const COPY_TREATMENT: Record<string, { treatment: Treatment; why: string }> = {
   "features/activity/outbox-handler.ts": {
     treatment: "serves",

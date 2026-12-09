@@ -12,12 +12,9 @@ import { streamAccessPredicateSql } from "../streams"
 export interface AgentOutcomeFilters {
   workspaceId: string
   userId: string
-  /** Scope filter; empty/absent means the whole accessible workspace. */
   streamIds?: readonly string[]
-  /** `tree` also matches each scoped stream's threads; `stream` matches exactly. */
   scope?: AgentOutcomeScope
   kind?: AgentOutcomeKind
-  /** Concrete status sets the `state` filter resolved to; absent means unfiltered. */
   followUpStatuses?: readonly FollowUpStatus[]
   delegationStatuses?: readonly DelegationStatus[]
   subagentStatuses?: readonly SubagentStatus[]
@@ -27,13 +24,9 @@ export interface AgentOutcomeFilters {
 export interface ListAgentOutcomesParams extends AgentOutcomeFilters {
   cursor?: KeysetCursor
   limit: number
-  /** Soonest-first. See {@link AgentOutcomeReadRepository.list}. */
   ascending: boolean
 }
 
-// Direction is chosen from a closed set, never from caller input, so these
-// fragments are literal text rather than bound parameters — Postgres will not
-// accept a parameter in an ORDER BY direction or a row-comparison operator.
 const SQL_ASC = { text: "ASC", values: [] }
 const SQL_DESC = { text: "DESC", values: [] }
 const SQL_GT = { text: ">", values: [] }
@@ -49,14 +42,12 @@ export interface AgentOutcomeRow {
   claimedByLabel: string | null
   statusNote: string | null
   resultMessageId: string | null
-  /** Subagent runs only: when the delegated model last posted in its thread. */
   lastAgentMessageAt: string | null
   actorType: string
   actorId: string
   createdAt: Date
   statusChangedAt: Date
   occursAt: Date
-  /** Keyset position — full-precision `occurs_at` text, the only thing a cursor is built from. */
   occursAtKey: string
   anchorEventId: string | null
 }
@@ -103,13 +94,6 @@ function mapRow(row: DbRow): AgentOutcomeRow {
   }
 }
 
-/**
- * Scope + the two tables, unioned. `occurs_at` is the design-bearing column: a
- * follow-up sorts on `scheduled_for` (its firing time, usually in the future), a
- * delegation on `status_changed_at` (when it last moved), so an outstanding
- * delegation and a follow-up firing tonight interleave the way the reader
- * expects. It is also the keyset column — never swap it for `created_at`.
- */
 function scopedSql(filters: AgentOutcomeFilters) {
   const { workspaceId, userId } = filters
   const streamIds = filters.streamIds ?? []
@@ -216,21 +200,6 @@ function scopedSql(filters: AgentOutcomeFilters) {
 }
 
 export const AgentOutcomeReadRepository = {
-  /**
-   * One interleaved page. Access runs through `streamAccessPredicateSql`
-   * (INV-62), so a thread inside a readable root is included without a
-   * `stream_members` row of its own. The anchor joins key on constants and sit
-   * above the page cut, so they resolve for the rows on the page rather than
-   * for every accessible outcome — and the outer ORDER BY is load-bearing, a
-   * join does not preserve the inner order.
-   *
-   * Direction is the caller's, and it is not cosmetic. A delegation's
-   * `occurs_at` is always in the past and a follow-up's is usually in the
-   * future, so paging outstanding work newest-first fills page 1 with scheduled
-   * follow-ups and leaves every running delegation on the last page — invisible
-   * on the view whose whole purpose is to show it. Outstanding therefore reads
-   * as an agenda: soonest first, so overdue and running work heads page 1.
-   */
   async list(db: Querier, params: ListAgentOutcomesParams): Promise<AgentOutcomeRow[]> {
     const { workspaceId, cursor } = params
     const order = params.ascending ? SQL_ASC : SQL_DESC
@@ -287,7 +256,6 @@ export const AgentOutcomeReadRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Whole-scope total for the same filters — the first page's `outstandingCount`. */
   async count(db: Querier, filters: AgentOutcomeFilters): Promise<number> {
     const result = await db.query<{ count: number }>(composeSql`
       -- threa:cross-workspace cte:outcomes -- outcomes is scopedSql's CTE, pinned by workspace_id in every branch

@@ -38,7 +38,6 @@ export function UserSetupPage() {
 
   const checkSlug = useCallback(
     (slugToCheck: string) => {
-      // Always invalidate the previous check so stale responses cannot overwrite newer input state.
       slugCheckAbort.current?.abort()
 
       if (!workspaceId || slugToCheck.length === 0) {
@@ -100,7 +99,6 @@ export function UserSetupPage() {
     debouncedCheckSlug(newSlug)
   }
 
-  // Check initial slug on mount
   useEffect(() => {
     if (slug.length > 0) {
       debouncedCheckSlug(slug)

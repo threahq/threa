@@ -1,10 +1,3 @@
-/**
- * E2E tests for the activity feed system.
- *
- * Tests @mention detection, activity creation, read state, and bootstrap integration.
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/activity.test.ts
- */
-
 import { describe, test, expect, beforeAll } from "bun:test"
 import {
   TestClient,
@@ -54,17 +47,6 @@ async function getActivity(
   return data.activities
 }
 
-/**
- * Polls the activity feed until rows referencing every `messageId` are
- * visible for `client`'s user, then returns the full feed.
- *
- * Activity rows are written asynchronously by the outbox handler, so a
- * read immediately after `sendMessage` can miss them. Synchronizing on
- * the freshly-minted message id (a unique ULID) — rather than "any row
- * in the feed" — sidesteps pre-existing rows like the MEMBER_ADDED that
- * `joinStream` writes for the joiner: those carry a stream-event id, a
- * different namespace, so they can't spuriously satisfy the wait.
- */
 async function waitForMessageActivity(
   client: TestClient,
   workspaceId: string,
@@ -82,7 +64,6 @@ async function waitForMessageActivity(
     await new Promise((r) => setTimeout(r, 100))
   }
 
-  // One final attempt before returning whatever we have
   return getActivity(client, workspaceId, { unreadOnly: opts?.unreadOnly })
 }
 
@@ -110,7 +91,6 @@ describe("Activity Feed E2E", () => {
       ownerUserId = await getUserId(ownerClient, workspaceId, owner.id)
       aliceUserId = await getUserId(aliceClient, workspaceId, alice.id)
 
-      // Get Alice's slug from the bootstrap users list
       const bootstrap = await getWorkspaceBootstrap(ownerClient, workspaceId)
       const aliceMember = bootstrap.users.find((m) => m.id === aliceUserId)
       aliceSlug = (aliceMember as unknown as { slug: string }).slug
@@ -118,7 +98,6 @@ describe("Activity Feed E2E", () => {
       const channel = await createChannel(ownerClient, workspaceId, `general-${testRunId}`, "public")
       channelId = channel.id
 
-      // Both users join the channel
       await joinStream(aliceClient, workspaceId, channelId)
     })
 
@@ -133,23 +112,14 @@ describe("Activity Feed E2E", () => {
     })
 
     test("should not create a mention activity when a user mentions themselves", async () => {
-      // Get owner's slug
       const bootstrap = await getWorkspaceBootstrap(ownerClient, workspaceId)
       const ownerUser = bootstrap.users.find((m) => m.id === ownerUserId)
       const ownerSlug = (ownerUser as unknown as { slug: string }).slug
 
-      // Owner mentions themselves
       const sent = await sendMessage(ownerClient, workspaceId, channelId, `Note to @${ownerSlug}: remember this`)
 
-      // Wait until the outbox has processed *this* message (the self-message
-      // row will appear); then we can deterministically assert no self-mention
-      // row was created. Hard-sleeping for "long enough" was the previous
-      // approach and is intrinsically race-prone.
       await waitForMessageActivity(ownerClient, workspaceId, sent.id)
 
-      // Owner should have no MENTION activity from self-mention. A self "message"
-      // row exists so the owner can find their own message in the Me feed —
-      // that's expected and tested separately.
       const activities = await getActivity(ownerClient, workspaceId)
       const selfMention = activities.find(
         (a) => a.activityType === "mention" && a.actorId === ownerUserId && a.userId === ownerUserId
@@ -158,22 +128,14 @@ describe("Activity Feed E2E", () => {
     })
 
     test("should not create activity for mentions of non-members", async () => {
-      // Mention a slug that doesn't exist as a member
       const sent = await sendMessage(ownerClient, workspaceId, channelId, "Hey @nonexistent-user check this")
 
-      // Synchronize on the owner's self-message row for `sent.id` rather than
-      // sleeping — once the outbox has emitted any activity for this message,
-      // we know it's done processing it, so any absence in alice's feed is
-      // real (not a false negative from racing the handler).
       await waitForMessageActivity(ownerClient, workspaceId, sent.id)
 
-      // No activity should be created for nonexistent-user
       const activities = await getActivity(aliceClient, workspaceId)
       const fakeMention = activities.find(
         (a) => a.context.contentPreview && (a.context.contentPreview as string).includes("nonexistent-user")
       )
-      // If a mention was created, it wouldn't be for a fake user
-      // The existing activities should only be legitimate mentions
       if (fakeMention) {
         expect(fakeMention.userId).toBe(aliceUserId)
       }
@@ -215,7 +177,6 @@ describe("Activity Feed E2E", () => {
 
       await waitForMessageActivity(bobClient, workspaceId, sent.id, { unreadOnly: true })
 
-      // Read the stream (mark as read)
       const streamBootstrap = await bobClient.get<{
         data: { events: Array<{ id: string; sequence: string }> }
       }>(`/api/workspaces/${workspaceId}/streams/${channelId}/bootstrap`)
@@ -227,7 +188,6 @@ describe("Activity Feed E2E", () => {
         lastEventId: lastEvent.id,
       })
 
-      // Activity for this stream should now be marked as read
       const unreadAfter = await getActivity(bobClient, workspaceId, { unreadOnly: true })
       const stillUnreadForStream = unreadAfter.filter((a) => a.streamId === channelId)
       expect(stillUnreadForStream).toHaveLength(0)

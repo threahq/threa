@@ -3,10 +3,8 @@ import type { ComponentType } from "react"
 import { ATTACHMENT_CATEGORIES, type AttachmentCategory } from "@threahq/types"
 
 export interface CategoryMeta {
-  /** UI label shown in chip rail / picker. */
   label: string
   icon: ComponentType<{ className?: string }>
-  /** Tailwind classes for the row thumbnail tint when no image preview exists. */
   accent: string
 }
 

@@ -42,11 +42,6 @@ const EMPTY_COUNTS = {
   doc: 0,
 }
 
-/**
- * jsdom has no IntersectionObserver; capture the callbacks so a test can fire them.
- * The panel observes only once a first page with a cursor has landed, which is
- * later than the list call itself, so wait for the observer before firing.
- */
 let observerCallbacks: IntersectionObserverCallback[] = []
 async function triggerSentinel() {
   await waitFor(() => expect(observerCallbacks).not.toHaveLength(0))
@@ -114,7 +109,6 @@ function renderPanel(
   })
   const onJumpToMessage = vi.fn()
   const onFilterChange = vi.fn()
-  // The pane keeps the filter in its id; here it is plain state.
   function Panel() {
     const [filter, setFilter] = useState<Filter>(options.filter ?? "all")
     return (
@@ -135,9 +129,6 @@ function renderPanel(
     )
   }
   render(
-    // A `:workspaceId` route segment, not a bare path: the filter menu's user
-    // picker reads the workspace off the route (`useMentionables`), so a
-    // param-less router silently offers nobody and makes a scoping test vacuous.
     <MemoryRouter initialEntries={[`/w/${WS}/s`]}>
       <AuthContext.Provider value={{ user: { id: WORKOS_ME }, loading: false } as never}>
         <QueryClientProvider client={queryClient}>
@@ -155,10 +146,6 @@ function renderPanel(
 
 beforeEach(async () => {
   vi.restoreAllMocks()
-  // `virtua` renders zero rows under jsdom's zero-height, no-op-ResizeObserver
-  // layout, so swap the panel's virtualization seam for a passthrough that
-  // renders every child — these tests exercise the real rows; the windowing
-  // itself is verified in a browser. Same swap board.test.tsx makes (INV-48).
   vi.spyOn(streamContextListModule, "StreamContextList").mockImplementation(({ children }) =>
     createElement(Fragment, null, children)
   )
@@ -172,8 +159,6 @@ beforeEach(async () => {
         observerCallbacks.push(cb)
       }
       observe() {}
-      // A disconnected observer must stop firing, or a re-render's stale
-      // callback pages a second time and clobbers the real page.
       disconnect() {
         observerCallbacks = observerCallbacks.filter((cb) => cb !== this.cb)
       }
@@ -292,10 +277,6 @@ describe("StreamContextPanel", () => {
     expect(await screen.findByText("Retention decision")).toBeInTheDocument()
     expect(screen.queryByText("Alpha")).not.toBeInTheDocument()
 
-    // Counts are category-independent server-side, but they ride the feed's
-    // first page and that query is keyed on the category — so selecting a chip
-    // must not drop the chips back to the local IDB tally while the new page
-    // loads. Without the held counts this reads "1" (the cached row) mid-flight.
     expect(screen.getByRole("button", { name: /^Links/ })).toHaveTextContent("9")
     expect(screen.getByRole("button", { name: /^Memories/ })).toHaveTextContent("4")
   })
@@ -451,8 +432,6 @@ describe("StreamContextPanel", () => {
     const links = await screen.findByRole("button", { name: /^Links/ })
     await waitFor(() => expect(links).toHaveTextContent("240"))
 
-    // The second page never resolves, so this pins what the chips read while a
-    // category query is still in flight — the moment the flip-flop happened.
     await userEvent.click(screen.getByRole("button", { name: /^Memories/ }))
     await waitFor(() => expect(streamContextApi.list).toHaveBeenCalledTimes(2))
     expect(screen.getByRole("button", { name: /^Links/ })).toHaveTextContent("240")
@@ -517,11 +496,7 @@ describe("StreamContextPanel", () => {
     await userEvent.click(await screen.findByText("From user"))
 
     expect(await screen.findByText("Mara")).toBeInTheDocument()
-    // The viewer reads this stream without a membership row (INV-62 grants read
-    // through a public root), and must still be able to find their own things.
     expect(screen.getByText("Me")).toBeInTheDocument()
-    // Simon is in the workspace but not in this stream — nothing of his can ever
-    // be in this feed, so filtering by him could only ever return nothing.
     expect(screen.queryByText("Simon")).not.toBeInTheDocument()
   })
 
@@ -587,16 +562,11 @@ describe("StreamContextPanel", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: /Shared 2 times/ }))
     expect(await screen.findByText("first share")).toBeInTheDocument()
-    // The occurrence seed wrote both members into IDB; they must not re-enter the
-    // feed as top-level rows.
     expect(screen.getAllByText("Shared")).toHaveLength(1)
     expect(screen.getAllByRole("button", { name: /Shared 2 times/ })).toHaveLength(1)
   })
 
   it("jumps a delegation row to its card, which lives in an event and not a message", async () => {
-    // Delegations are created by a tool call, not by posting a message, so the
-    // row's only deep-link target is the `delegation:created` event. `?m=`
-    // resolves an event id as readily as a message id.
     await db.streamContextItems.put(
       cachedRow(
         serverItem({
@@ -646,7 +616,6 @@ describe("StreamContextPanel", () => {
       if (listRef) (listRef as { current: unknown }).current = { scrollToIndex }
       return createElement(Fragment, null, children)
     })
-    // Only the newest day is cached; the 12th arrives with the jump's page.
     const older = serverItem({
       category: "link",
       refId: "https://older.example",
@@ -657,8 +626,6 @@ describe("StreamContextPanel", () => {
         serverItem({ category: "link", refId: "https://newest.example", occurredAt: "2026-07-20T10:00:00.000Z" })
       )
     )
-    // The jump's page is held open, so the assertions below can distinguish
-    // "waited for the page" from "read IDB before it landed".
     let releasePage: (value: ListStreamContextResponse) => void = () => {}
     vi.spyOn(streamContextApi, "list")
       .mockResolvedValueOnce(listResponse({ counts: null, nextCursor: "c1" }))
@@ -674,9 +641,6 @@ describe("StreamContextPanel", () => {
     await userEvent.click(await screen.findByText("Jump to a specific date…"))
     await userEvent.click(await screen.findByText("12"))
 
-    // Still in flight: nothing to land on yet. If `fetchNextPage` resolved
-    // before the page landed, the loop would have burned its budget against
-    // stale IDB and given up here instead of waiting.
     expect(scrollToIndex).not.toHaveBeenCalled()
 
     releasePage(listResponse({ items: [older], counts: null }))
@@ -690,15 +654,12 @@ describe("StreamContextPanel", () => {
       if (listRef) (listRef as { current: unknown }).current = { scrollToIndex }
       return createElement(Fragment, null, children)
     })
-    // [marker 20th, row, marker 12th, row] — the 12th is loaded, so a jump to it
-    // needs no paging and resolves immediately.
     await db.streamContextItems.bulkPut([
       cachedRow(
         serverItem({ category: "link", refId: "https://newest.example", occurredAt: "2026-07-20T10:00:00.000Z" })
       ),
       cachedRow(serverItem({ category: "link", refId: "https://mid.example", occurredAt: "2026-07-12T10:00:00.000Z" })),
     ])
-    // The first jump's page is held open, so it finishes AFTER the second one.
     let releasePage: (value: ListStreamContextResponse) => void = () => {}
     vi.spyOn(streamContextApi, "list")
       .mockResolvedValueOnce(listResponse({ counts: null, nextCursor: "c1" }))
@@ -713,19 +674,15 @@ describe("StreamContextPanel", () => {
     renderPanel()
     await screen.findAllByRole("button", { name: /Jump to a date/ })
 
-    // Jump 1: the 2nd — older than everything, so it pages and blocks.
     await userEvent.click((await screen.findAllByRole("button", { name: /Jump to a date/ }))[0]!)
     await userEvent.click(await screen.findByText("Jump to a specific date…"))
     await userEvent.click(await screen.findByRole("button", { name: /July 2nd/ }))
 
-    // Jump 2: the 12th — in the loaded window, lands right away on flat index 2.
     await userEvent.click((await screen.findAllByRole("button", { name: /Jump to a date/ }))[0]!)
     await userEvent.click(await screen.findByText("Jump to a specific date…"))
     await userEvent.click(await screen.findByRole("button", { name: /July 12th/ }))
     await waitFor(() => expect(scrollToIndex).toHaveBeenCalledWith(2, { align: "start" }))
 
-    // Now let the abandoned first jump finish. It must not move the list: the
-    // user asked for the 12th last, and it would drag them to the oldest row.
     releasePage(listResponse({ counts: null }))
     await waitFor(() => expect(streamContextApi.list).toHaveBeenCalledTimes(2))
 
@@ -784,11 +741,6 @@ describe("StreamContextPanel", () => {
   })
 })
 
-/**
- * The Agent chip is one control over TWO categories, and a sealed stream renders
- * it from the derive path instead of the index, so both paths are exercised —
- * one proves nothing about the other.
- */
 describe("StreamContextPanel — the Agent chip", () => {
   it("indexed panel: selects both categories on one request and shows both rows", async () => {
     await db.streamContextItems.bulkPut([

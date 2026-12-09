@@ -3,11 +3,6 @@ import type { SlackTokenInstaller } from "./installer"
 import { NOT_ELIGIBLE_TEXT } from "./pages"
 import { SLACK_USER_SCOPES } from "./service"
 
-/**
- * Installs a user token pasted from the Slack app's settings page, for a bridge Slack cannot redirect to: `auth.test`
- * names the user and the team, and the token must be this tenant's and hold the scopes an OAuth install asks for.
- * Then the same install as the OAuth callback's.
- */
 export async function installPastedToken(
   deps: { slack: SlackClient; installer: SlackTokenInstaller },
   token: string

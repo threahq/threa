@@ -1,23 +1,10 @@
-/**
- * Browsers stop laying out past a fixed element height: about 17.9 million px in Firefox, 33.5 million in Chromium
- * and WebKit. A row is 19.5 px at the default text size and 22 px at the largest, so this stays under the lowest of
- * them; past it the end of the file could never be scrolled to.
- */
 export const MAX_ROWS = 800_000
 
-/**
- * A row is laid out whole however little of it is on screen: a 1 MiB line of minified JSON froze the tab for 1.2 s,
- * and past about 4.6 million characters its end is beyond the widest box a browser lays out. A longer line carries
- * on in the next row.
- */
 export const MAX_ROW_CHARS = 10_000
 
 export interface TextRows {
-  /** Where each row starts in the text. */
   starts: Uint32Array
-  /** Index of the row with the most characters. */
   widest: number
-  /** The text runs on past the last row. */
   truncated: boolean
 }
 
@@ -44,7 +31,6 @@ export function indexRows(text: string): TextRows {
   return { starts: starts.slice(0, rows), widest, truncated: start < text.length }
 }
 
-/** A row never ends between the two halves of a surrogate pair, which would draw as two broken glyphs. */
 function rowBreak(text: string, end: number): number {
   const splitsPair = (text.charCodeAt(end - 1) & 0xfc00) === 0xd800 && (text.charCodeAt(end) & 0xfc00) === 0xdc00
   return splitsPair ? end - 1 : end

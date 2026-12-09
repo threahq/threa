@@ -25,8 +25,6 @@ describe("useOlderSkeletons", () => {
   afterEach(() => vi.useRealTimers())
 
   it("never shows skeletons when the fetch settles empty before the appear delay", () => {
-    // The final older page is empty and answers fast: the tracker stays armed
-    // through the settle grace, and the appear delay must not fire in it.
     const hook = render({ oldestEventId: "evt_1", isFetchingOlder: true })
     advance(OLDER_SKELETON_APPEAR_DELAY_MS / 3)
     hook.rerender({ oldestEventId: "evt_1", isFetchingOlder: false })
@@ -45,7 +43,6 @@ describe("useOlderSkeletons", () => {
     advance(OLDER_SKELETON_APPEAR_DELAY_MS)
     expect(hook.result.current).toBe(true)
 
-    // isFetchingOlder flips before the IDB live query re-emits: still covered.
     hook.rerender({ oldestEventId: "evt_2", isFetchingOlder: false })
     expect(hook.result.current).toBe(true)
 

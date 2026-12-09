@@ -10,22 +10,12 @@ import { PersonaAvatar } from "@/components/persona-avatar"
 import { ActivityContent } from "./activity-content"
 import { isMentionActivityType, type Activity } from "@threahq/types"
 
-/** Shape returned by `useActors(...).getActorAvatar`. Repeated here to avoid a
- *  cross-hook type import and to document what each field is used for. */
 export interface ActivityItemAvatar {
   fallback: string
-  /** Persona slug — when present, a `PersonaAvatar` is rendered (SVG for Ariadne, emoji/initials otherwise). */
   slug?: string
-  /** Stored photo URL for users/bots; takes precedence over the fallback. */
   avatarUrl?: string
 }
 
-/**
- * Which strand of the sidebar's urgency vocabulary (`URGENCY_COLORS`) a row
- * belongs to. Same four meanings the stream list uses — red is a mention, gold
- * is a persona, green is a bot, blue is everything else — so gold keeps meaning
- * "an agent did this" here instead of "unread".
- */
 export function activityUrgency(activity: Activity): keyof typeof URGENCY_COLORS {
   if (isMentionActivityType(activity.activityType)) return "mentions"
   if (activity.actorType === "persona") return "ai"
@@ -41,11 +31,6 @@ interface ActivityItemProps {
   workspaceId: string
   toEmoji?: (shortcode: string) => string | null
   onMarkAsRead: (activityId: string) => void
-  /**
-   * Row is held in the Unread section but has since been read — this visit's
-   * "you just opened this". Keeps a faded rail and a hollow dot so the row
-   * still reads as part of the unread batch without competing with what's left.
-   */
   wasReadThisVisit?: boolean
 }
 
@@ -59,9 +44,6 @@ export function ActivityItem({
   onMarkAsRead,
   wasReadThisVisit = false,
 }: ActivityItemProps) {
-  // Self rows are inserted already read by the backend, so the unread dot is
-  // never shown for them regardless of the `readAt` value. Give them a muted
-  // background so they're visually distinct from things others did.
   const isSelf = activity.isSelf
   const isUnread = isActivityUnread(activity)
   const contentPreview = (activity.context.contentPreview as string) ?? ""
@@ -87,7 +69,6 @@ export function ActivityItem({
         isSelf && "opacity-75 hover:bg-muted/40 hover:opacity-100"
       )}
     >
-      {/* The slot is always 4px wide and only the colour changes, so reading a row can't shift it (INV-21). */}
       <span
         aria-hidden
         className="w-1 shrink-0 rounded-l-lg transition-colors"
@@ -118,13 +99,6 @@ export function ActivityItem({
   )
 }
 
-/**
- * Where an activity row navigates. A saved-reminder for a message saved from a
- * conversation carries `context.conversationId` and reopens the conversation
- * panel; otherwise the source-message stream permalink, which for a doc mention
- * names the block the doc lands on. Standalone saved-item
- * reminders have no source message — land on the Saved page where the item lives.
- */
 function resolveActivityHref(workspaceId: string, activity: Activity): string {
   const conversationId = activity.context.conversationId
   if (typeof conversationId === "string" && conversationId) {
@@ -134,18 +108,11 @@ function resolveActivityHref(workspaceId: string, activity: Activity): string {
   return `/w/${workspaceId}/saved`
 }
 
-/**
- * Corner badge on the avatar. A reaction shows the emoji it actually was — the
- * one thing the caption can't say — and a mention shows an @. Every other type
- * is already unambiguous in the verb line, so it gets nothing.
- */
 function renderTypeGlyph(workspaceId: string, activityType: string, reactionEmoji: string | null | undefined) {
   const badge =
     "absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-background"
   if (activityType === "reaction") {
     if (!reactionEmoji) return null
-    // Not `aria-hidden`: which emoji it was is the row's payload, and the verb
-    // line ("reacted to a message in …") can't carry it.
     return (
       <span className={cn(badge, "bg-background text-[10px] leading-none")}>
         <WorkspaceEmoji workspaceId={workspaceId} emoji={reactionEmoji} />
@@ -171,8 +138,6 @@ function renderAvatar(params: {
   actorName: string
 }) {
   const { isReminder, isPersona, isSystem, isBot, actorAvatar, actorName } = params
-  // Saved-reminder rows don't have a meaningful actor — render a Bell glyph
-  // instead of "T for Threa" so the avatar matches the verb ("Reminder for…").
   if (isReminder) {
     return (
       <div className="h-8 w-8 shrink-0 rounded-[8px] bg-amber-500/10 text-amber-500 flex items-center justify-center">

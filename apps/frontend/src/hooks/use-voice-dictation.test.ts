@@ -697,7 +697,6 @@ describe("useVoiceDictation lifecycle", () => {
 describe("friendlyTranscriptionError", () => {
   it("never echoes a raw provider string — unknown/leaky codes fall back to generic copy", () => {
     expect(friendlyTranscriptionError(undefined)).toBe("Dictation hit a problem")
-    // Even if a raw provider message arrives in `code`, we don't surface it.
     expect(friendlyTranscriptionError("ElevenLabs realtime closed (code 1000)")).toBe("Dictation hit a problem")
   })
 })
@@ -717,10 +716,6 @@ describe("shouldWarnNoAudio — initial silence branch (peak still below floor)"
 
 describe("shouldWarnNoAudio — lost-signal branch (peak above floor, was working)", () => {
   it("flags inputs that produced audio briefly and then went dead — the actual headphone-dropout case", () => {
-    // The reported bug: a single "yes" came through (peak crossed threshold),
-    // then headphones dropped HFP and the analyser went back to zeros. The
-    // initial-silence check above already passed, so we need the silence-since-last-signal
-    // check to catch the drop.
     expect(shouldWarnNoAudio({ elapsedMs: 10_000, silenceMs: NO_AUDIO_SILENCE_WAIT_MS, peakLevel: 0.4 })).toBe(true)
     expect(shouldWarnNoAudio({ elapsedMs: 12_000, silenceMs: 7_000, peakLevel: 0.4 })).toBe(true)
   })

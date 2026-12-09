@@ -26,20 +26,14 @@ import { briefSharedWith, describeAgentContext, type AgentContextItem } from "./
 
 interface AgentContextSummaryProps {
   workspaceId: string
-  /** The persona that replies here (resolved, never the inherit sentinel). */
   personaId: string | undefined
   e2e: boolean
-  /** The stream; absent for a scratchpad that isn't created yet. */
   stream?: { id: string; type: StreamType; root?: { type: StreamType; slug?: string | null } | null }
-  /** The scratchpad's tool policy; omit where the page already shows it, or the stream has none. */
   tools?: { policy: ToolPrivacyPolicy; viewerIsOwner: boolean }
-  /** Rows the surrounding page already shows as controls. */
   exclude?: readonly AgentContextItem["id"][]
-  /** `section` in the stream's Agent page, `panel` under the scratchpad's agent controls. */
   variant: "section" | "panel"
 }
 
-/** A read-only list of what shapes the agent's replies here, each linked to where it's edited. */
 export function AgentContextSummary({
   workspaceId,
   personaId,
@@ -135,15 +129,10 @@ export function AgentContextSummary({
   )
 }
 
-/** What the row is, then who edits it. */
 function aboutLine(item: AgentContextItem): string {
   return `${item.description} ${item.editedBy}.`
 }
 
-/**
- * The row's label; on the Agent page, a row that shapes only your replies says
- * so, since the rest of the section shapes everyone's.
- */
 function ItemLabel({ item, variant }: { item: AgentContextItem; variant: "section" | "panel" }) {
   if (variant === "panel") return item.label
   return (
@@ -154,7 +143,6 @@ function ItemLabel({ item, variant }: { item: AgentContextItem; variant: "sectio
   )
 }
 
-/** Label, what it is and who edits it; a prose value previews on its own line beneath. */
 function RowText({ item, variant }: { item: AgentContextItem; variant: "section" | "panel" }) {
   return (
     <>
@@ -167,7 +155,6 @@ function RowText({ item, variant }: { item: AgentContextItem; variant: "section"
   )
 }
 
-/** A row that opens in place to show its full text, so anyone can read what they can't edit. */
 function AgentContextDetailRow({
   item,
   href,

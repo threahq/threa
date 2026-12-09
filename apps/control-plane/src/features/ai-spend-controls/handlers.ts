@@ -5,7 +5,6 @@ import type { AISpendControlsService } from "./service"
 
 const setControlsSchema = z
   .object({
-    // Largest value NUMERIC(10, 2) holds.
     operatorCeilingUsd: z.number().min(0).max(99_999_999.99),
     operatorAiDisabled: z.boolean(),
   })

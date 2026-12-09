@@ -31,7 +31,6 @@ describe("Link preview edit flow", () => {
     const wsId = workspaceId()
     const msgId = messageId()
 
-    // Create initial previews (simulates message:created flow)
     const initial = await service.extractAndCreatePending(
       wsId,
       msgId,
@@ -39,7 +38,6 @@ describe("Link preview edit flow", () => {
     )
     expect(initial).toHaveLength(2)
 
-    // Edit: replace with a different URL
     const replaced = await service.replacePreviewsForMessage(
       wsId,
       msgId,
@@ -49,7 +47,6 @@ describe("Link preview edit flow", () => {
     expect(replaced).toHaveLength(1)
     expect(replaced[0].url).toBe("https://new-site.com")
 
-    // Verify only the new preview is linked to the message
     const linked = await LinkPreviewRepository.findByMessageId(pool, wsId, msgId)
     expect(linked).toHaveLength(1)
     expect(linked[0].url).toBe("https://new-site.com")
@@ -59,19 +56,16 @@ describe("Link preview edit flow", () => {
     const wsId = workspaceId()
     const msgId = messageId()
 
-    // Create and "complete" a preview (simulates worker having already fetched it)
     const initial = await service.extractAndCreatePending(wsId, msgId, parseMarkdown("Visit https://example.com"))
     expect(initial).toHaveLength(1)
     const originalId = initial[0].id
 
-    // Complete the preview metadata (simulates worker updating after fetch)
     await LinkPreviewRepository.updateMetadata(pool, wsId, originalId, {
       title: "Example Site",
       description: "An example",
       status: "completed",
     })
 
-    // Edit: same URL survives (ON CONFLICT returns existing row)
     const replaced = await service.replacePreviewsForMessage(
       wsId,
       msgId,
@@ -79,10 +73,8 @@ describe("Link preview edit flow", () => {
     )
 
     expect(replaced).toHaveLength(1)
-    // Should reuse the same preview record (same normalized URL)
     expect(replaced[0].id).toBe(originalId)
 
-    // Verify it's still completed with metadata
     const linked = await LinkPreviewRepository.findByMessageId(pool, wsId, msgId)
     expect(linked).toHaveLength(1)
     expect(linked[0]).toMatchObject({
@@ -97,14 +89,12 @@ describe("Link preview edit flow", () => {
     const stId = streamId()
     const msgId = messageId()
 
-    // Create and complete a preview
     const pending = await service.extractAndCreatePending(wsId, msgId, parseMarkdown("Visit https://example.com"))
     await LinkPreviewRepository.updateMetadata(pool, wsId, pending[0].id, {
       title: "Example",
       status: "completed",
     })
 
-    // Simulate edit flow: all previews are "skipped" (already cached), but forcePublish is true
     await service.completePreviewsAndPublish(wsId, stId, msgId, [{ id: pending[0].id, skipped: true }], {
       forcePublish: true,
     })

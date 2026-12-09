@@ -33,11 +33,6 @@ export function createMockSearchCluster(
 
 const strayClustersByResults = new WeakMap<SearchResultItem[], SearchCluster[]>()
 
-/**
- * One single-message row per hit, the shape the API returns for messages outside
- * any conversation. Stable per results array, as a query result would be, so a
- * hook spy returning it on every render doesn't re-fire effects keyed on rows.
- */
 export function strayClusters(results: SearchResultItem[]): SearchCluster[] {
   let clusters = strayClustersByResults.get(results)
   if (!clusters) {

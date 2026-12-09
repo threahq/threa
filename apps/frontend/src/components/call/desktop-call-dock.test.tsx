@@ -158,13 +158,10 @@ describe("DesktopCallDock — iOS lock notice", () => {
   afterEach(() => setUserAgent(REAL_UA))
 
   it("warns on an iPad, which is above the mobile breakpoint and never sees the drawer", () => {
-    // `useIsMobile()` is viewport-based, so an iPad — and an iPhone in landscape —
-    // gets the desktop surfaces. Gating the warning to the drawer would hide it
-    // from devices `isIosWebKit()` goes out of its way to detect.
     setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15")
     renderDock()
     enterConnected(TWO_PEERS)
-    setMode("standard") // what `CallDock` forces on iOS; `min` is the collapsed rail
+    setMode("standard")
 
     expect(screen.getByTestId("call-ios-lock-notice")).toBeInTheDocument()
   })
@@ -201,8 +198,6 @@ describe("DesktopCallDock — content push var", () => {
 })
 
 describe("DesktopCallDock — drag settles (no wedge)", () => {
-  // jsdom has neither setPointerCapture nor a real layout; stub the rects the
-  // handlers read so the drag physics run (the panel measures itself + the root).
   function stubRect(el: HTMLElement, box: Partial<DOMRect>) {
     el.getBoundingClientRect = () =>
       ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...box }) as DOMRect
@@ -218,17 +213,12 @@ describe("DesktopCallDock — drag settles (no wedge)", () => {
     stubRect(dock.parentElement as HTMLElement, { width: 900 })
     const handle = screen.getByTestId("call-dock-handle")
     handle.setPointerCapture = vi.fn()
-    // Drag the left edge leftward ~300px → width ~820 (past the full threshold).
     fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 })
     fireEvent.pointerMove(handle, { clientX: 200, pointerId: 1 })
-    // Mid-drag the preview caps at `standard` (the fullscreen stage never mounts
-    // during a drag — that thrash is what hung the capture harness), and the handle
-    // stays mounted so the settle can fire.
     expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "standard")
     expect(screen.getByTestId("call-dock-handle")).toBeInTheDocument()
     fireEvent.pointerUp(handle, { clientX: 200, pointerId: 1 })
     expect(onSelectSurface).toHaveBeenCalledWith("fullscreen")
-    // The handle is still mounted at rest-fullscreen (drag back out of fullscreen).
     expect(screen.getByTestId("call-dock-handle")).toBeInTheDocument()
   })
 
@@ -244,7 +234,6 @@ describe("DesktopCallDock — drag settles (no wedge)", () => {
     fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 })
     fireEvent.pointerMove(handle, { clientX: 100, pointerId: 1 })
     fireEvent.pointerCancel(handle, { clientX: 100, pointerId: 1 })
-    // The cancel must settle (onPointerUp ran): surfaceMode moved off "compact".
     expect(["compact", "standard"]).toContain(getCallState().surfaceMode)
   })
 })
@@ -259,12 +248,10 @@ describe("DesktopCallDock — minimized hover overlay", () => {
     enterConnected(TWO_PEERS)
     setMode("min")
     const dock = screen.getByTestId("desktop-call-dock")
-    // The un-hovered rail has no pin — it's a peek-only affordance.
     expect(screen.queryByLabelText("Keep call open")).toBeNull()
     fireEvent.mouseEnter(dock)
     act(() => fireEvent.click(screen.getByLabelText("Keep call open")))
     expect(getCallState().surfaceMode).toBe("standard")
-    // Pinned: the inset reflows to the open width instead of the 56px rail overlay.
     expect(insetRight()).toBe("520px")
   })
 
@@ -276,7 +263,6 @@ describe("DesktopCallDock — minimized hover overlay", () => {
     fireEvent.mouseEnter(dock)
     act(() => fireEvent.click(screen.getByLabelText("Keep call open")))
     expect(getCallState().surfaceMode).toBe("standard")
-    // Minimize while the cursor is still inside the panel (no mouseleave fired).
     act(() => fireEvent.click(screen.getByLabelText("Minimize call")))
     expect(getCallState().surfaceMode).toBe("min")
     expect(screen.getByTestId("desktop-call-dock")).toHaveAttribute("data-mode", "min")

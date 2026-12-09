@@ -14,7 +14,6 @@ import { useStreamRowPick } from "./stream-pick"
 
 interface SidebarQuickLinksProps {
   workspaceId: string
-  /** The viewer's quick-link layout (order + visibility) from their sidebar config. */
   quickLinks: SidebarQuickLink[]
   isDraftsPage: boolean
   draftCount: number
@@ -41,14 +40,9 @@ interface QuickLinkItem {
   signal: QuickLinkSignal
 }
 
-// Collapse-state key for the block; also its section id in the config, so the
-// editor's quick-links section and this rendered block share one stable key.
 const SECTION_KEY = QUICK_LINKS_SECTION_ID
 const DEFAULT_STATE = "open"
 
-// Inline "more" expander for the quiet tail: links set to "show when active"
-// that currently carry no signal. Mirrors the stream sections' `${parent}:more`
-// key and collapsed default so the two reveals behave identically.
 const MORE_KEY = `${QUICK_LINKS_SECTION_ID}:more`
 const MORE_DEFAULT = "collapsed"
 
@@ -84,8 +78,6 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   const state = getSectionState(SECTION_KEY, DEFAULT_STATE)
   const moreState = getSectionState(MORE_KEY, MORE_DEFAULT)
 
-  // The route/count signal data per key; presentation (label/icon) comes from
-  // QUICK_LINK_META so the editor and the list stay in sync.
   const itemByKey: Record<SidebarQuickLinkKey, QuickLinkItem> = {
     drafts: {
       to: `/w/${workspaceId}/drafts`,
@@ -119,10 +111,6 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
     },
   }
 
-  // A link renders above the fold when it's set to "show", or "show when active"
-  // and it currently carries a signal. Everything else — a quiet "show when
-  // active" link, or one the viewer set to "hidden" — is tucked under the fold
-  // rather than vanishing, so every configured link stays one click away.
   const isVisible = (link: SidebarQuickLink): boolean => {
     if (link.visibility === "show") return true
     if (link.visibility === "active") return itemByKey[link.key].unreadCount > 0
@@ -131,17 +119,12 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   const visible = quickLinks.filter(isVisible)
   const folded = quickLinks.filter((link) => !isVisible(link))
 
-  // Aggregate only "real" attention-worthy signals — drafts and saved counts
-  // are persistent artifacts, not unread activity. The activity feed is the
-  // only source of new-attention signal in the quick links today, and only when
-  // the viewer actually keeps it visible.
   const activityVisible = visible.some((link) => link.key === "activity")
   const unreadAggregate = activityVisible ? unreadActivityCount : 0
 
   const isOpen = state === "open"
   const isMoreOpen = moreState === "open"
 
-  // Render nothing only when there are no links at all to show or fold.
   if (visible.length === 0 && folded.length === 0) return null
 
   const renderLink = ({ key }: SidebarQuickLink) => (
@@ -174,7 +157,6 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   )
 })
 
-/** Memoized so a sidebar context change (hover, resize) does not re-render every link. */
 const QuickLinkRow = memo(function QuickLinkRow({
   linkKey,
   to,

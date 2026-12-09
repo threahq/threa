@@ -1,16 +1,3 @@
-/**
- * Parse and validate a `/eval` slash-command comment into a safe argv for the
- * eval CLI (`evals/run.ts`).
- *
- * Security: the comment body is attacker-influenced (anyone who can comment on
- * a PR). The GitHub workflow gates execution on write-permission, but this
- * parser is the second line of defence: it allowlists flags and character-
- * validates every value, so a crafted comment can never inject shell tokens or
- * unknown flags into the command line. Unknown tokens are a hard error, never
- * silently dropped (INV-11).
- */
-
-/** Suite names accepted by `-s` — kept in sync with `run.ts` `allSuites`. */
 export const EVAL_SUITES = [
   "companion",
   "stream-naming",
@@ -22,22 +9,17 @@ export const EVAL_SUITES = [
   "doc-edit",
 ] as const
 
-/** Default suite when the command names none — the cheap, high-signal one. */
 export const DEFAULT_SUITE = "boundary-extraction"
 
-/** Bounds that cap cost/latency of an on-demand run. */
 export const MAX_RUNS = 12
 export const MAX_MODELS = 4
 export const MAX_PARALLEL = 8
 
 const CASE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
-// Model ids look like `openrouter:openai/gpt-5.4-mini`.
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/
 
 export interface ParsedEvalCommand {
-  /** Sanitized argv to pass after `bun run eval --` (excludes infra flags). */
   args: string[]
-  /** Normalized single-line command echoed back to the user. */
   echo: string
 }
 
@@ -50,11 +32,6 @@ function intInRange(raw: string, flag: string, min: number, max: number): string
   return String(n)
 }
 
-/**
- * Split a comma-separated list value. Because the whole command is tokenized on
- * whitespace first, a space inside the list (`a, b`) would silently truncate it
- * — so an empty segment is a hard error pointing the user at the no-space form.
- */
 function splitList(raw: string, label: string): string[] {
   const parts = raw.split(",")
   if (parts.some((p) => p === "")) {
@@ -70,10 +47,6 @@ function unitFloat(raw: string, flag: string): string {
   return raw
 }
 
-/**
- * Parse the first line of a `/eval …` comment. Throws `EvalCommandError` with a
- * user-facing message on anything invalid.
- */
 export function parseEvalCommand(body: string): ParsedEvalCommand {
   const firstLine = (body ?? "").trim().split("\n")[0]?.trim() ?? ""
   const withoutPrefix = firstLine.replace(/^\/eval\b/, "")
@@ -162,9 +135,6 @@ export function parseEvalCommand(body: string): ParsedEvalCommand {
   return { args, echo: `/eval ${args.join(" ")}`.trim() }
 }
 
-// CLI entry: `bun run evals/slash/parse-args.ts` reads $EVAL_COMMAND, prints the
-// sanitized args space-separated to stdout (safe: every token is charset-
-// validated). On invalid input, prints the reason to stderr and exits 1.
 if (import.meta.main) {
   try {
     const parsed = parseEvalCommand(process.env.EVAL_COMMAND ?? "")

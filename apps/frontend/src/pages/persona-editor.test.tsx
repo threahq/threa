@@ -46,8 +46,6 @@ function cachedPersona(overrides: Partial<CachedPersona>): CachedPersona {
 }
 
 function config(kind: PersonaConfigResponse["kind"]): PersonaConfigResponse {
-  // `attachments` is a required field (persona-context-attachments); the page's
-  // usePersonaConfig refetchInterval reads it, so the mock must carry it.
   return { kind, resolved: { name: "Helper" }, draft: null, attachments: [] } as unknown as PersonaConfigResponse
 }
 
@@ -59,8 +57,6 @@ function renderPage(options: { viewerPermissions: WorkspacePermissionSlug[]; sto
   spyOnExport(builtinEditorModule, "PersonaEditorForm").mockReturnValue((() => (
     <div>built-in editor</div>
   )) as unknown as typeof builtinEditorModule.PersonaEditorForm)
-  // Peripheral chrome needs providers this focused test doesn't set up; stub to
-  // no-ops so the editor branch and the pane's URL are what's asserted.
   spyOnExport(layoutModule, "SidebarToggle").mockReturnValue(
     (() => null) as unknown as typeof layoutModule.SidebarToggle
   )
@@ -68,7 +64,6 @@ function renderPage(options: { viewerPermissions: WorkspacePermissionSlug[]; sto
     <div>test chat pane</div>
   )) as unknown as typeof testChatModule.PersonaTestChatPane)
 
-  // The pane header's focus toggle reads key bindings from preferences, not mounted here.
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: null,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
@@ -117,8 +112,6 @@ describe("PersonaEditorPage", () => {
   })
 
   it("redirects a member away from a persona that is not theirs", () => {
-    // A workspace/foreign persona never lands a `managed_by='user'` row in the
-    // member's store, so ownership is false and the fetch stays disabled.
     const getConfig = vi.spyOn(personasApi, "getConfig")
     renderPage({ viewerPermissions: [], storePersonas: [cachedPersona({ id: "persona_other" })] })
 

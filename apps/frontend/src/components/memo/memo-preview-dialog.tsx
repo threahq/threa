@@ -17,26 +17,12 @@ interface MemoPreviewDialogProps {
   onOpenChange: (open: boolean) => void
   workspaceId: string
   memoId: string
-  /** Title parsed from the inline reference; shown while the memo resolves. */
   fallbackTitle: string
 }
 
-/**
- * In-stream preview of a referenced memo — a centered modal on desktop, a
- * snap-pointed drawer on mobile (via `ResponsiveDialog`). Reuses the memory
- * explorer's `MemoDetailContent`, so the rendered memo matches the explorer
- * page exactly. Shares the `memoKeys.detail` cache with the embed card's
- * resolver, so opening a card whose memo already resolved is instant. The
- * footer links through to the full memory explorer.
- */
 export function MemoPreviewDialog({ open, onOpenChange, workspaceId, memoId, fallbackTitle }: MemoPreviewDialogProps) {
-  // Only fetch once opened; shares the detail cache key with the embed card.
   const { data, isLoading } = useMemoDetail(workspaceId, open ? memoId : null)
   const detail = data?.memo ?? null
-  // Settled with nothing to show — the memo 404'd (archived / no access) or
-  // otherwise resolved empty. Covers `isError` since the query yields no data
-  // then. We never fall through to `MemoDetailContent`'s explorer-flavored
-  // "Select a memo" empty state in the dialog context.
   const unavailable = !isLoading && !detail
 
   return (

@@ -28,12 +28,6 @@ import { SearchResultDisplayToggle } from "./search-result-display-toggle"
 import { useStoredSearchResultDisplayMode } from "@/lib/search-result-display-mode"
 import { cn } from "@/lib/utils"
 
-/**
- * Desktop sidebar in search mode — VS Code-style: the stream list swaps for a
- * search input plus grouped results, and the main view stays put so opening a
- * result previews it (stream focused on the matched message) while the result
- * list keeps the selection.
- */
 export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate()
   const { query, setQuery, refines, setRefines, activeResultId, setActiveResultId, closeSearch, registerFocusHandler } =
@@ -60,7 +54,6 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   const groups = useMemo(() => groupClustersByStream(clusters, memos), [clusters, memos])
   const rowTitles = useMemo(() => conversationTitles(clusters), [clusters])
   const { collapsedStreamIds, toggle: toggleStreamGroup } = useStreamGroupCollapse(clusters)
-  // Keyboard navigation walks the hits in the order they are on screen.
   const navigableResults = useMemo(
     () =>
       displayMode === "ranked"
@@ -77,7 +70,6 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   const resultsRef = useRef<HTMLDivElement>(null)
   const isPopoverActiveRef = useRef(false)
 
-  // Lets mod+shift+f refocus the input while the panel is already open.
   useEffect(() => {
     registerFocusHandler(() => inputRef.current?.focus())
     return () => registerFocusHandler(null)
@@ -112,7 +104,6 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
     const currentIndex = navigableResults.findIndex((r) => r.id === activeResultId)
     let nextIndex: number
     if (currentIndex === -1) {
-      // No active row yet: ArrowDown starts at the top, ArrowUp at the bottom
       nextIndex = delta === 1 ? 0 : navigableResults.length - 1
     } else {
       nextIndex = Math.min(navigableResults.length - 1, Math.max(0, currentIndex + delta))
@@ -135,7 +126,6 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   }
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    // While a suggestion popover is open, TipTap owns the keyboard
     if (event.defaultPrevented || isPopoverActiveRef.current) return
 
     switch (event.key) {

@@ -18,13 +18,6 @@ export class GithubWebhookDispatchService {
     this.regionalClient = deps.regionalClient
   }
 
-  /**
-   * Forward one recorded delivery to a single region's internal endpoint. The
-   * outbox event carries only {deliveryId, region}; the payload is read back
-   * from the delivery row here so the event stays small and the row is the
-   * single source of truth. A throw propagates to the outbox dispatcher for its
-   * existing retry/backoff/dead-letter handling.
-   */
   async dispatch(payload: GithubWebhookDispatchPayload): Promise<void> {
     const delivery = await GithubWebhookDeliveryRepository.getById(this.pool, payload.deliveryId)
     if (!delivery) {

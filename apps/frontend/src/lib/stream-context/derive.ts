@@ -23,7 +23,6 @@ import {
   type PullRequestContextItem,
 } from "./types"
 
-/** The slice of a `message_created` payload the panel reads. */
 interface MessageEventPayload {
   messageId: string
   contentMarkdown?: string
@@ -47,7 +46,6 @@ function firstLine(markdown: string | undefined): string {
   return inline.length > SNIPPET_MAX ? inline.slice(0, SNIPPET_MAX) + "…" : inline
 }
 
-/** Normalize a URL for cross-message dedup: lowercase host, drop trailing `/`. */
 function normalizeUrl(raw: string): string {
   try {
     const u = new URL(raw)
@@ -73,11 +71,6 @@ const LINEAR_BADGES: Record<string, string> = {
   linear_project: "Project",
   linear_document: "Doc",
 }
-// Labels stay type-agnostic where the reference can point at several stream
-// kinds: a stream_link may be a channel, scratchpad, or DM, and the per-viewer
-// streamType needed to distinguish them (inAppData) is absent on broadcast
-// events — "Stream" is correct for all three. Memo/delegation wording matches
-// this panel's own filter chips ("Memories", "Delegations").
 const IN_APP_BADGES: Record<string, string> = {
   message_link: "Message",
   stream_link: "Stream",
@@ -86,11 +79,6 @@ const IN_APP_BADGES: Record<string, string> = {
   delegation_link: "Delegation",
 }
 
-/**
- * The row's type badge from a preview's `previewType`/`contentType` pair —
- * shared by the derive path (which reads a `LinkPreviewSummary` off the event)
- * and the index path (which reads the same two fields off the wire `detail`).
- */
 export function linkPreviewBadge(
   preview:
     | {
@@ -118,25 +106,6 @@ export function linkPreviewBadge(
   return { previewKind: "generic", badge: null }
 }
 
-/**
- * Derive the "In this stream" overview from a stream's loaded timeline events.
- *
- * Pure and reactive: callers pass the live `useStreamEvents` array and re-run
- * on every change. Collects links (external URLs and in-app references —
- * shared messages, channels, memos, conversations, delegated tasks — badged by
- * their preview contentType), pull requests (any github.com PR URL, folded to
- * its canonical URL and colored by the PR preview's state), media (images/GIFs/videos), file
- * attachments, captured memories, doc chips, and threads branched from this
- * stream — each carrying the source message id for "jump to origin". Items dedup
- * within their category (links by normalized URL, attachments by id, memos by
- * memoId, docs by docId, threads by threadId), keeping the most recent
- * occurrence; the whole list is returned newest-first.
- *
- * Scope is the loaded window only (what's in IDB). This is the sealed-stream
- * path and only that: an E2E stream reaches the server as ciphertext, so
- * `stream_context_items` has nothing for it and deriving on-device is the only
- * way to see its artifacts at all. Every other stream reads the server index.
- */
 export function deriveStreamContext(events: readonly CachedEvent[] | undefined): DerivedStreamContext {
   const links = new Map<string, LinkContextItem>()
   const pullRequests = new Map<string, PullRequestContextItem>()
@@ -146,8 +115,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
   const threads = new Map<string, ContextItem>()
   const docs = new Map<string, DocContextItem>()
 
-  // Newest-first so the first occurrence we see of a dedup key is the most
-  // recent — later (older) occurrences only bump refCount, never overwrite.
   const ordered = events ? [...events].reverse() : []
 
   for (const event of ordered) {
@@ -178,12 +145,8 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
     const messageId = payload.messageId
     const snippet = firstLine(payload.contentMarkdown)
 
-    // ── Links: the structured document owns the href; server previews only
-    // enrich an exact normalized match. This keeps a stale/malformed preview
-    // row from replacing the URL the message actually contains.
     const previewsByUrl = new Map<string, LinkPreviewSummary>()
     for (const preview of payload.linkPreviews ?? []) {
-      // Preview hrefs render into <a> elements, so never admit a custom scheme.
       if (!/^https?:\/\//i.test(preview.url)) continue
       const norm = normalizeUrl(preview.url)
       if (!previewsByUrl.has(norm)) previewsByUrl.set(norm, preview)
@@ -248,9 +211,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
       })
     }
 
-    // Body links read from the structured document (INV-58), never serialized
-    // markdown. A regex over `**[x](url)**` can leak bold markers into the URL.
-    // Events without a document retain the legacy preview-only fallback.
     const contentJson = payload.contentJson
     if (contentJson) {
       for (const url of collectLinkUrls(contentJson)) {
@@ -262,7 +222,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
       }
     }
 
-    // ── Attachments → media (image/gif/video) or files (everything else).
     for (const attachment of payload.attachments ?? []) {
       const category = categoryFromMime(attachment.mimeType)
       const isVideo = category === "video"
@@ -304,7 +263,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
       }
     }
 
-    // ── Inline Giphy GIFs (not attachments) → media.
     for (const ref of contentJson ? collectGiphyEmbeds(contentJson) : []) {
       if (media.has(ref.giphyUrl)) continue
       media.set(ref.giphyUrl, {
@@ -322,7 +280,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
       })
     }
 
-    // ── Doc chips. A sealed stream cannot host a doc, so a chip is the only way one appears here.
     for (const { docId, title } of contentJson ? collectDocEmbeds(contentJson) : []) {
       const existing = docs.get(docId)
       if (existing) {
@@ -341,14 +298,12 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
       })
     }
 
-    // ── Threads branched from this stream.
     if (payload.threadId && (payload.replyCount ?? 0) > 0) {
       if (!threads.has(payload.threadId)) {
         const summary = payload.threadSummary
         threads.set(payload.threadId, {
           key: `thread:${payload.threadId}`,
           category: "thread",
-          // Order threads by most recent activity, not the parent's age.
           createdAt: summary?.lastReplyAt ?? createdAt,
           sourceMessageId: messageId,
           snippet: snippet || "Thread",
@@ -360,7 +315,6 @@ export function deriveStreamContext(events: readonly CachedEvent[] | undefined):
     }
   }
 
-  // ISO timestamps sort lexically; compare b→a for newest-first.
   const items = [
     ...pullRequests.values(),
     ...links.values(),

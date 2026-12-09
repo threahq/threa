@@ -35,13 +35,10 @@ describe("ScheduledMessagesPicker", () => {
     spyOnExport(hooks, "useSendScheduledNow").mockReturnValue((() => ({ mutate: vi.fn() })) as never)
     vi.spyOn(workScheduleModule, "useEffectiveWorkSchedule").mockReturnValue(DEFAULT_WORK_SCHEDULE)
     spyOnExport(contexts, "usePreferencesOptional").mockReturnValue((() => null) as never)
-    // Always-mounted edit dialog pulls in a deep react-query hook tree; stub it.
     spyOnExport(editDialogModule, "ScheduledEditDialog").mockReturnValue((() => null) as never)
   })
 
   it("publishes its pending count to the composer, and clears it on unmount", () => {
-    // The phone foot hides this trigger and its dot, so the count has to reach
-    // the composer's + through the bridge.
     spyOnExport(hooks, "useScheduledList").mockReturnValue((() => ({
       items: [{ id: "sched_1" }, { id: "sched_2" }],
     })) as never)
@@ -108,7 +105,6 @@ describe("ScheduledMessagesPicker", () => {
     await userEvent.click(screen.getByRole("button", { name: /scheduled/i }))
     await userEvent.click(screen.getByRole("button", { name: /schedule send/i }))
 
-    // Mode switch is NOT the end of the flow — nothing closes yet.
     expect(screen.getByRole("button", { name: /pick a time/i })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: /custom duration/i }))

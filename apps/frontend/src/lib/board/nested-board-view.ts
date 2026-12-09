@@ -1,31 +1,5 @@
 import type { CachedBoardPost } from "@/db"
 
-/**
- * Fold a lens/scope-filtered board feed into one card per root discussion
- * (corrected 2026-07-05). A conversation whose anchor thread forks off a member message of
- * another conversation is a **branch** rendered inside that parent's card, so it
- * is suppressed from the top-level list — but only when its parent is itself
- * present in the same filtered list. A child whose parent is filtered out or
- * inaccessible stays standalone: content never vanishes.
- *
- * Pure: the branch relationship is supplied as `parentIdOf` (the graph-only walk
- * primitive `branchParentConversationId`), so this stays testable without hooks.
- *
- * Two folds happen alongside suppression, both on **shallow copies** — the cached
- * IDB rows are never mutated:
- *
- *  - **Effective activity.** A surviving parent inherits the max `_lastActivityMs`
- *    of the branches folding into it, so a branch reply bumps the parent card for
- *    ordering (`reconcileStableView`/`postMs` read the copied `lastActivityAt`).
- *  - **Declared streams.** A survivor's `streamIds` gains its folded children's
- *    streams, so the board page's `useBoardStreamSubscriptions` (and the card's
- *    visible-streams declaration) still catch up + join the suppressed branches'
- *    thread rooms — otherwise a branch nobody joined would never sync.
- *
- * Suppression is transitive: a grandchild whose parent is also suppressed folds
- * to the nearest **present** ancestor's card. Survivors are returned newest
- * effective-activity first so the committed snapshot orders on the fold.
- */
 export function projectNestedBoardView(
   posts: CachedBoardPost[],
   parentIdOf: (conversationId: string) => string | null
@@ -33,8 +7,6 @@ export function projectNestedBoardView(
   if (posts.length === 0) return posts
   const present = new Set(posts.map((post) => post.conversation.id))
 
-  // The nearest ancestor present in the filtered list, walking branch parents.
-  // Cycle-guarded so a corrupt graph can't spin. `null` ⇒ this post survives.
   const nearestPresentAncestor = (id: string): string | null => {
     const seen = new Set<string>([id])
     let current = parentIdOf(id)
@@ -46,10 +18,6 @@ export function projectNestedBoardView(
     return null
   }
 
-  // Two passes: suppression depends only on presence, but the fold target must
-  // be the nearest SURVIVING ancestor — in a present chain A ← B ← C, B folds
-  // into A and so must C (B's card never renders), or C's activity bump and
-  // stream declarations would fold into a suppressed post and be dropped.
   const suppressed = new Set<string>()
   for (const post of posts) {
     if (nearestPresentAncestor(post.conversation.id)) suppressed.add(post.conversation.id)
@@ -107,8 +75,6 @@ export function projectNestedBoardView(
     )
   }
 
-  // Effective-activity desc; V8's stable sort keeps the input's (already
-  // activity-desc) order for ties, so only a bumped parent moves.
   survivors.sort((a, b) => b._lastActivityMs - a._lastActivityMs)
   return survivors
 }

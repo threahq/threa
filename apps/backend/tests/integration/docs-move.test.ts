@@ -1,9 +1,3 @@
-/**
- * Moving a doc against the real schema (INV-68): the doc and its section threads take the new root's
- * access (INV-62), both hosts get a `doc:moved` row, share grants stay, and unrolled edits fold into the
- * new host without naming an author who can no longer read the doc.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
@@ -88,7 +82,6 @@ async function write(docId: string, actor: string, text: string): Promise<string
   return block
 }
 
-/** Private channels A {owner, alice} and B {owner, bob}; a doc in A with one block and its comment thread. */
 async function seed() {
   const a = await createChannel([alice])
   const b = await createChannel([bob])
@@ -167,7 +160,6 @@ describe("moving a doc", () => {
     expect({
       before,
       after: await readers(subtreeIds),
-      // Bob joined neither the thread nor the doc: the thread reads through B, its root (INV-62).
       bobReadsThread: (await checkStreamAccess(pool, thread.id, wsId, bob))?.id ?? null,
       doc: { parentStreamId: moved.parentStreamId, rootStreamId: moved.rootStreamId, visibility: moved.visibility },
       thread: { parentStreamId: threadRow?.parentStreamId, rootStreamId: threadRow?.rootStreamId },
@@ -276,7 +268,6 @@ describe("moving a doc", () => {
       instanceId: "inst_docs_move",
       runtimeSessionId: sessionId,
     }
-    // Neither the unarchive path nor a session reattach may revive a link whose root no longer routes.
     const revived = await withTransaction(pool, async (client) => ({
       byStreams: await BotRuntimeSessionLinkRepository.reactivateArchivedByStreams(client, {
         workspaceId: wsId,
@@ -290,7 +281,6 @@ describe("moving a doc", () => {
       revived,
     }).toEqual({
       status: "ended",
-      // An archived link was already announced when its thread was archived.
       notified: archived ? [] : [a.id],
       revived: { byStreams: [], byRuntimeSession: null },
     })

@@ -23,8 +23,6 @@ const TRAY: PendingAttachment[] = [
   { id: "att_second", filename: "sunset.png", mimeType: "image/png", sizeBytes: 30, status: "uploaded" },
 ]
 
-// Stable across renders: RichEditor re-derives its content from these, and a
-// fresh object each render would re-apply the (empty) external value mid-test.
 const NO_MENTIONABLES = { mentionables: [], isLoading: false }
 const NO_EMOJI = {
   emojis: [],
@@ -58,7 +56,6 @@ interface Harness {
   getContent: () => JSONContent
   onRequestFileUpload: ReturnType<typeof vi.fn>
   uploads: File[]
-  /** Push a new tray array into the mounted editor, as an upload tick would. */
   setTray: (attachments: PendingAttachment[]) => void
 }
 
@@ -145,7 +142,6 @@ function attachmentNodes(doc: JSONContent): JSONContent[] {
   return found
 }
 
-/** Type the command and pick it from the slash palette, keyboard only. */
 async function openPicker(editor: Editor, prefix = "") {
   if (prefix) typeText(editor, prefix)
   typeText(editor, "/attachment")
@@ -154,7 +150,6 @@ async function openPicker(editor: Editor, prefix = "") {
   await screen.findByRole("listbox", { name: "Attachment suggestions" })
 }
 
-/** Paragraph child node types, in order — distinguishes caret-insert from append. */
 function paragraphChildTypes(doc: JSONContent): (string | undefined)[] {
   const paragraph = doc.content?.[0]
   return (paragraph?.content ?? []).map((node) => node.type)
@@ -230,12 +225,9 @@ describe("/attachment slash command", () => {
     expect(editor.state.doc.textContent).toBe("before ")
   })
 
-  // `autoFocus` is off here only because the harness's autofocus("end") drags the
-  // caret to the doc end a tick after typing, which no browser does.
   it("lands the node at a mid-paragraph caret, not at the end of the paragraph", async () => {
     const { editor, getContent } = mountEditor({ autoFocus: false })
     typeText(editor, "alpha beta")
-    // Caret between "alpha " and "beta" — position 7 in a single paragraph.
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 7)))
     for (const char of "/attachment") editor.view.dispatch(editor.state.tr.insertText(char))
     await screen.findByRole("option", { name: /\/attachment/ })
@@ -255,8 +247,6 @@ describe("/attachment slash command", () => {
       { id: "att_broken", filename: "broken.txt", mimeType: "text/plain", sizeBytes: 2, status: "error" },
     ]
 
-    // A reference binds the id, not finished bytes — the same bar as the tray
-    // drag, so a tray of in-flight/failed files is still placeable.
     const stuck = mountEditor({ trayAttachments: inFlight, noUploadPath: true })
     typeText(stuck.editor, "/attach")
     expect(await screen.findByRole("option", { name: /\/attachment/ })).toBeTruthy()
@@ -300,7 +290,6 @@ describe("/attachment slash command", () => {
     fireEvent.click(await screen.findByRole("option", { name: /Upload a file/ }))
     expect(onRequestFileUpload).toHaveBeenCalledTimes(1)
 
-    // What the composer's file input does with the picked file.
     harness.handle.insertFiles([new File(["x"], "picked.png", { type: "image/png" })])
 
     await waitFor(() => expect(attachmentNodes(getContent())[0]?.attrs?.id).toBe("att_uploaded"))

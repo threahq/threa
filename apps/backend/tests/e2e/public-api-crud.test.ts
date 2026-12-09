@@ -1,9 +1,3 @@
-/**
- * E2E tests for public API v1 — CRUD endpoints with bot API key auth.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-crud.test.ts
- */
-
 import { describe, test, expect, beforeAll } from "bun:test"
 import { TestClient, loginAs, createWorkspace, createChannel, sendMessage } from "../client"
 
@@ -22,21 +16,13 @@ interface TestContext {
   publicMessageSequence: string
   userId: string
   userName: string
-  /** Bot key with all scopes */
   allScopesKey: string
-  /** Bot key with streams:read only */
   streamsReadKey: string
-  /** Bot key with messages:read only */
   messagesReadKey: string
-  /** Bot key with messages:write only */
   messagesWriteKey: string
-  /** Bot key with users:read only */
   usersReadKey: string
-  /** Bot key with messages:search only (no CRUD scopes) */
   noScopeKey: string
-  /** Key from a second bot (different bot identity) */
   secondBotWriteKey: string
-  /** Write key whose bot intentionally has no stream grant. */
   ungrantedBotWriteKey: string
 }
 
@@ -94,13 +80,11 @@ async function setupTestWorkspace(): Promise<TestContext> {
 
   const msg = await sendMessage(client, workspace.id, publicChannel.id, `Test message ${testRunId}`)
 
-  // Get workspace user ID
   const { data: bootstrapData } = await client.get<{
     data: { users: Array<{ id: string; name: string; workosUserId: string }> }
   }>(`/api/workspaces/${workspace.id}/bootstrap`)
   const wsUser = bootstrapData.data.users[0]
 
-  // Create primary bot with keys at various scope levels
   const bot1Res = await client.post(`/api/workspaces/${workspace.id}/bots`, {
     type: "shared",
     name: BOT_NAME,
@@ -121,7 +105,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
   const noScopeKey = await createBotKey(client, workspace.id, bot1Id, "search-only", ["messages:search"])
   await client.post(`/api/workspaces/${workspace.id}/bots/${bot1Id}/streams/${publicChannel.id}/grant`, {})
 
-  // Create second bot for cross-bot ownership tests
   const bot2Res = await client.post(`/api/workspaces/${workspace.id}/bots`, {
     type: "shared",
     name: SECOND_BOT_NAME,
@@ -177,12 +160,10 @@ describe("Public API v1 — CRUD Endpoints", () => {
       const body = (await res.json()) as { data: Array<{ id: string; type: string; visibility: string }> }
       expect(body.data.length).toBeGreaterThanOrEqual(1)
 
-      // Public channel should be accessible
       const pub = body.data.find((s) => s.id === ctx.publicChannelId)
       expect(pub).toBeDefined()
       expect(pub!.visibility).toBe("public")
 
-      // Private channel should NOT be accessible (no grant)
       const priv = body.data.find((s) => s.id === ctx.privateChannelId)
       expect(priv).toBeUndefined()
     })

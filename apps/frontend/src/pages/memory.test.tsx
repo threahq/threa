@@ -91,7 +91,6 @@ describe("MemoryPage", () => {
     mockUseIsMobile.mockReset()
 
     mockUseWorkspaceStreams.mockReturnValue([])
-    // Default to desktop layout; individual tests opt into mobile.
     mockUseIsMobile.mockReturnValue(false)
   })
 

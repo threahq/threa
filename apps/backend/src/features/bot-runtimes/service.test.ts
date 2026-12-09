@@ -117,9 +117,6 @@ describe("BotRuntimeService outbox emission", () => {
     mock.restore()
   })
 
-  // Stub `withTransaction` so the service runs its callback against our fake
-  // querier without needing a real Postgres pool. The repo methods get spied
-  // independently below to capture the calls.
   function patchWithTransaction() {
     spyOn(streamsModule, "assertStreamWritable").mockResolvedValue({} as never)
     return spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn(fakeQuerier as never))
@@ -378,9 +375,6 @@ describe("BotRuntimeService outbox emission", () => {
       expect(result.available).toHaveLength(1)
       expect(result.activeActorByStream).toEqual([actor])
       expect(result.activeSessionLinks).toEqual([link])
-      // Bootstrap must apply the same attempt ceiling as the claim path, or it
-      // would re-advertise exhausted invocations even though claimOne refuses
-      // them. Pin the plumbing here so a dropped arg fails at the service layer.
       expect(findSpy.mock.calls[0]?.[1]).toMatchObject({ maxAttempts: BOT_CLAIM_MAX_ATTEMPTS })
     })
   })

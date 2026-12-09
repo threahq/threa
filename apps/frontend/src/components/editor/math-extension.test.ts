@@ -18,7 +18,6 @@ function createEditorWith(inline?: JSONContent[]) {
   return editor
 }
 
-/** Keystrokes, not `insertContent`: input rules only see text input. */
 function type(editor: Editor, text: string) {
   for (const char of text) {
     const { from, to } = editor.state.selection
@@ -52,8 +51,6 @@ describe("math node", () => {
       { type: "text", text: "Euler: " },
       { type: "math", attrs: { tex: "e^{i\\pi}+1=0", display: false } },
     ])
-    // Typing one and inserting one from the toolbar have to agree on where the
-    // caret ends up, or the two gestures feel like different features.
     expect(selectionIsAfter(editor, { attrs: { tex: "e^{i\\pi}+1=0" } })).toBe(true)
   })
 

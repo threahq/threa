@@ -98,8 +98,6 @@ describe("filterBySearch", () => {
     const thumbsUp = make("thumbs_up", "people", 1, ["thumbs_up", "+1"])
     const tulip = make("tulip", "animals", 1)
     const setup = make("setup", "objects", 1)
-    // "setup" contains "tup" raw; thumbs_up (boundary-aligned, quality 1) and
-    // tulip (gapped) only match as subsequences, in quality order behind it.
     const matches = filterBySearch([smile, tulip, thumbsUp, setup], "tup")
     expect(matches.map((e) => e.shortcode)).toEqual(["setup", "thumbs_up", "tulip"])
   })
@@ -123,7 +121,6 @@ describe("filterForColonTrigger", () => {
   const pensive = make("pensive", "smileys", 4)
   const partying = make("partying_face", "smileys", 5)
   const pray = make("pray", "people", 1)
-  // 🅿️ carries the bare letter as a keyword, an exact match for the query "p".
   const parking = make("parking", "symbols", 1, ["parking", "p_button"], ["button", "p"])
   const emojis = [tongue, slight, pleading, pensive, partying, pray, parking]
   const shortcodes = (entries: EmojiEntry[]) => entries.map((entry) => entry.shortcode)
@@ -164,8 +161,6 @@ describe("buildShortcodeIndex", () => {
   })
 
   it("never lets another emoji's alias shadow a primary shortcode", () => {
-    // A stale cached list can carry an alias that has since been reassigned;
-    // the primary must still win, whatever the input order.
     const stale = make("old", "objects", 1, ["old", "smile"])
     expect(buildShortcodeIndex([smile, stale]).get("smile")).toBe(smile)
     expect(buildShortcodeIndex([stale, smile]).get("smile")).toBe(smile)
@@ -190,7 +185,6 @@ describe("indexToCoord", () => {
 })
 
 describe("buildQuickEmojis", () => {
-  // Extra fixtures for a larger pool so fill-to-count is testable
   const heart = make("heart", "symbols", 1)
   const fire = make("fire", "symbols", 2)
   const joy = make("joy", "smileys", 3)
@@ -203,7 +197,6 @@ describe("buildQuickEmojis", () => {
   })
 
   it("falls back to defaults when weighted emojis are insufficient", () => {
-    // Only 1 weighted emoji; defaults fill the rest
     const weights = { dog: 3 }
     const defaults = ["smile", "grin"]
     const result = buildQuickEmojis(pool, weights, 3, defaults)
@@ -225,27 +218,23 @@ describe("moveSelection", () => {
 
   it("ArrowRight moves forward across the whole flat space", () => {
     expect(moveSelection(0, "ArrowRight", g)).toBe(1)
-    expect(moveSelection(11, "ArrowRight", g)).toBe(12) // recent → all
-    expect(moveSelection(111, "ArrowRight", g)).toBe(111) // last item clamps
+    expect(moveSelection(11, "ArrowRight", g)).toBe(12)
+    expect(moveSelection(111, "ArrowRight", g)).toBe(111)
   })
 
   describe("ArrowDown", () => {
     it("moves within recent when next row exists and has the col", () => {
-      // row 0 col 3 (index 3) → row 1 col 3 (index 11), which exists (recent has 12 items)
       expect(moveSelection(3, "ArrowDown", g)).toBe(11)
     })
 
     it("from last full recent row jumps to all row 0 same col", () => {
       const full = { recentCount: 8, allCount: 100, columns: 8 }
-      // index 3 is row 0 col 3 (last recent row) → all row 0 col 3 = 8 + 3 = 11
       expect(moveSelection(3, "ArrowDown", full)).toBe(11)
     })
   })
 
   describe("ArrowUp", () => {
     it("from all row 0 jumps back into recent last row same col", () => {
-      // all row 0 col 5 (index 17) → recent has 12 items, last row is row 1 (cols 0..3).
-      // target col 5 → clamp to last recent index = 11.
       expect(moveSelection(17, "ArrowUp", g)).toBe(11)
     })
 

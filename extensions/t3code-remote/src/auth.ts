@@ -9,7 +9,6 @@ export type FetchLike = (input: string, init: RequestInit) => Promise<Response>
 /** The token is missing, expired or rejected, and only a fresh login fixes it. */
 export class T3AuthError extends Error {}
 
-// T3 accepts any loopback redirect for a public client; the code is read from the redirect, never served.
 const REDIRECT_URI = "http://127.0.0.1:45999/callback"
 const PAIRING_LABEL = "Threa connector"
 const LOGIN_HINT = "Run `threa-t3code login` on the T3 Code host, or set t3AutoLogin."
@@ -21,10 +20,6 @@ async function postJson(fetchImpl: FetchLike, url: string, init: RequestInit): P
   return text ? (JSON.parse(text) as Record<string, unknown>) : {}
 }
 
-/**
- * T3's headless MCP OAuth: register a public client, consent with a pairing
- * code instead of a browser, then exchange the code (PKCE) for a bearer token.
- */
 async function exchangePairingCode(params: {
   url: string
   code: string
@@ -78,7 +73,6 @@ async function exchangePairingCode(params: {
   return token.access_token
 }
 
-/** A one-time pairing code from the `t3` CLI, which reads the server's state dir (`T3CODE_HOME`) directly. */
 async function mintPairingCode(): Promise<string> {
   let stdout: string
   try {

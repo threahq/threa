@@ -9,7 +9,6 @@ import { createDocumentExtensions } from "./editor-extensions"
 
 const editors: Editor[] = []
 
-/** y-prosemirror's defaultCursorBuilder pads the caret's name label with word joiners. */
 const CARET_WORD_JOINERS = /\u2060/g
 
 function createEditor(ydoc: Y.Doc, awareness: Awareness | null = null): Editor {
@@ -29,7 +28,6 @@ function texts(editor: Editor): string[] {
   return editor.state.doc.children.map((block) => block.textContent)
 }
 
-/** Forwards every update either doc makes to the other, like a server relaying both ways. */
 function connect(a: Y.Doc, b: Y.Doc) {
   Y.applyUpdate(b, Y.encodeStateAsUpdate(a), "remote")
   Y.applyUpdate(a, Y.encodeStateAsUpdate(b), "remote")

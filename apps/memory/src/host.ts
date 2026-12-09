@@ -18,7 +18,6 @@ const ingestStreamGate: StreamGate = {
   filterSealed: (db, workspaceId, streamIds) => IngestRepository.filterSealedStreams(db, workspaceId, streamIds),
 }
 
-/** The open host, with every stream under a hidden container withheld from all readers and from extraction. */
 export const memoryServiceHost: MemoryHost = {
   ...openMemoryHost,
   access,

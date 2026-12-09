@@ -2,21 +2,6 @@ import { AISpendDeniedError, type DecisionsAvailability, type AIResidencyPolicy 
 import { logger } from "@threahq/backend-common"
 import type { BoundaryExtractor, ExtractionContext, ExtractionResult, SplitContext, SplitProposal } from "./types"
 
-/**
- * Picks the extraction path by the workspace's AI residency pin.
- *
- * Pinned means the workspace keeps the models Threa can run in its own region,
- * so it stays on the inference path. Unpinned — the default, and what every
- * workspace is today — trades that option away for the decision model, which
- * classifies faster, cheaper and with calibrated confidence but exists in one
- * region only.
- *
- * Fallback only ever runs toward the stricter path. A decision-model failure on
- * an unpinned workspace degrades to inference, which costs more and is slower
- * but promises nothing the workspace did not already accept. A pinned workspace
- * never reaches the decision model, failure or not. A spend denial is not a
- * path failure and is rethrown: inference would only spend more.
- */
 export class ResidencyRoutedBoundaryExtractor implements BoundaryExtractor {
   private readonly residency: AIResidencyPolicy
   private readonly decisions: Pick<BoundaryExtractor, "extract">
@@ -53,11 +38,6 @@ export class ResidencyRoutedBoundaryExtractor implements BoundaryExtractor {
     }
   }
 
-  /**
-   * Always inference. A split is a prose task end to end — it regroups a whole
-   * conversation and writes a title and summary for every group — so there is
-   * no decision-model equivalent to route to.
-   */
   splitConversation(context: SplitContext): Promise<SplitProposal> {
     return this.inference.splitConversation(context)
   }

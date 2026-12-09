@@ -28,13 +28,6 @@ export class QueueDynamicNamingScheduler implements DynamicNamingJobScheduler {
   }
 }
 
-/**
- * Dynamic naming is user-initiated, so a bot-authored message resolves no
- * initiating user and the automatic triggers (assigned, reassigned, structural)
- * skip at `debug`: in a workspace where agents post, that is the ordinary case
- * and not a fault. `dynamic_naming:requested` keeps its warn — someone asked
- * for a rename by hand and got nothing back.
- */
 export class DynamicNamingOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(
     pool: Pool,
@@ -226,7 +219,6 @@ export class DynamicNamingOutboxHandler extends DebouncedOutboxHandler<OutboxEve
     if (!payload || payload.event.actorType !== AuthorTypes.USER || !payload.event.actorId) return
 
     const stream = await StreamRepository.findById(this.db, payload.workspaceId, payload.streamId)
-    // A shared copy takes its name from the host workspace.
     if (!stream || stream.archivedAt || stream.originWorkspaceId) return
     if (
       stream.type !== StreamTypes.SCRATCHPAD &&
@@ -261,10 +253,6 @@ export class DynamicNamingOutboxHandler extends DebouncedOutboxHandler<OutboxEve
     return message?.authorType === AuthorTypes.USER ? message.authorId : null
   }
 
-  /**
-   * A doc flushes every few seconds while someone types and its block count rarely
-   * moves, so the checkpoint test runs here, before a job can lock the host chain.
-   */
   private async isNameableDoc(workspaceId: string, streamId: string): Promise<boolean> {
     const doc = await StreamRepository.findById(this.db, workspaceId, streamId)
     if (!isNameableDocStream(doc)) return false

@@ -19,16 +19,9 @@ const linearCallbackSchema = z.object({
 
 interface Dependencies {
   workspaceIntegrationService: WorkspaceIntegrationService
-  /** Origins the install callback may redirect to; anything else falls back to a relative redirect. */
   allowedFrontendOrigins: string[]
 }
 
-/**
- * Forwarded-host validation prevents an attacker-controlled `x-forwarded-host`
- * from turning the callback into an open redirect if the backend is reached
- * outside the trusted proxy chain; outside the allowlist we fall back to a
- * relative redirect.
- */
 export function buildProviderCallbackRedirectUrl(
   req: Pick<Request, "headers" | "protocol">,
   workspaceId: string,

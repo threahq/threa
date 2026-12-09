@@ -33,7 +33,6 @@ describe("MarkdownContent — agent block", () => {
     expect(screen.getByText("Ariadne")).toBeInTheDocument()
     expect(screen.getByText("Two options.")).toBeInTheDocument()
     expect(block?.querySelectorAll("li")).toHaveLength(2)
-    // The attribution line itself is chrome, never body text.
     expect(screen.queryByText("agent:persona_01ARIADNE")).toBeNull()
   })
 

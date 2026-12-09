@@ -10,11 +10,6 @@ interface ThreadAncestor {
   parentStreamId: string | null
 }
 
-/**
- * Builds the full ancestor chain from current thread to root.
- * Uses cached workspace streams to walk parentStreamId chain.
- * Returns array ordered from root to immediate parent (excluding current).
- */
 export function useThreadAncestors(
   workspaceId: string,
   currentStreamId: string,
@@ -31,7 +26,6 @@ export function useThreadAncestors(
       return []
     }
 
-    // Build a lookup map for O(1) access
     const streamMap = new Map(streams.map((s) => [s.id, s]))
 
     const chain: ThreadAncestor[] = []

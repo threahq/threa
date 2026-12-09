@@ -12,7 +12,6 @@ export function verifyApiKey(value: string, row: { keyHash: string }): boolean {
   return storedHash.length === valueHash.length && timingSafeEqual(storedHash, valueHash)
 }
 
-/** The identifying slice stored beside a key's hash: the characters right after its key-type prefix. */
 export function splitKeyPrefix(value: string, typePrefix: string): string {
   return value.slice(typePrefix.length, typePrefix.length + STORED_KEY_PREFIX_LENGTH)
 }

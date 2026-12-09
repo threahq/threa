@@ -98,18 +98,11 @@ import { useScrollEdges } from "@/hooks/use-scroll-edges"
 
 const GROUPS: SettingsGroup[] = ["you", "workspace"]
 
-/** Opened in a stream, its settings come first everywhere; with none, any stream's come last. */
 function scopeOrder(stream: StreamSettingsScope | null): SettingsScope[] {
   return stream ? ["stream", ...GROUPS] : [...GROUPS, "stream"]
 }
-/**
- * A jump list earns its place on a page of several sections that runs past the
- * window. With two, its first jump repeats the heading right under it and the
- * other is one scroll away.
- */
 const MIN_JUMP_SECTIONS = 3
 
-/** How a page's nav and overview rows mark who may change it. */
 function pageAccess(tab: SettingsTab, visibility: ViewerSettingsVisibility): SettingsPageAccess | undefined {
   if (SETTINGS_PAGE_CONFIG[tab].admins) return "admins"
   return visibility.viewOnly.has(tab) ? "view-only" : undefined
@@ -120,7 +113,6 @@ interface JumpSection {
   title: string
 }
 
-/** A page's sections, less those whose every setting is hidden; a section of rows outside the registry, such as shortcuts, stays. */
 function pageSections(tab: SettingsTab, visibility: SettingsVisibility): JumpSection[] {
   return sectionsOfTab(tab)
     .filter((section) => {
@@ -137,14 +129,8 @@ function streamPageSections(tab: StreamSettingsTab, stream: StreamSettingsScope)
   }))
 }
 
-/** The overview's group of stream pages with no stream in view: each asks which stream. */
 const ANY_STREAM_GROUP_LABEL = "Stream settings"
 
-/**
- * Focus after the window closes (Escape, its close button, Back): the control
- * that opened it, or, when that is gone or the window opened from a link, the
- * sidebar's settings link.
- */
 function restoreFocus(opener: HTMLElement | null) {
   opener?.focus()
   if (opener?.isConnected && document.activeElement === opener) return
@@ -156,21 +142,16 @@ export function SettingsDialog() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>()
   const [mounted, setMounted] = useState(false)
   const [isShortcutCaptureActive, setIsShortcutCaptureActive] = useState(false)
-  // Escape reaches the dialog before the search field: a query clears first.
   const clearQueryRef = useRef<(() => boolean) | null>(null)
-  // A created invite link exists only in its create response, and the Connect
-  // page unmounts on a page switch, so the links live here until the window closes.
   const [inviteLinks, setInviteLinks] = useState<ReadonlyMap<string, string>>(() => new Map())
   useEffect(() => {
     if (!isOpen) setInviteLinks(new Map())
   }, [isOpen])
 
-  // Delay dialog render until after hydration to avoid scroll lock measurement issues
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  // Read before the window takes focus: layout effects run ahead of its own.
   const openerRef = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     if (!isOpen) return
@@ -194,7 +175,6 @@ export function SettingsDialog() {
         onEscapeKeyDown={(event) => {
           if (isShortcutCaptureActive || clearQueryRef.current?.()) event.preventDefault()
         }}
-        // Focus is placed by the window itself: search, the heading, or the setting a link named.
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -262,22 +242,15 @@ function SettingsWindow({
   const preferencesPending = preferencesState !== null && preferencesState.preferences === null
   const [content, setContent] = useState<HTMLDivElement | null>(null)
 
-  // A page this viewer can't see (an admin page, before or without admin
-  // rights) waits for permissions, then falls back to the overview; a
-  // workspace page waits too, rather than showing controls it may lock.
   const pendingPermissions =
     activeTab !== null &&
     !visibility.permissionsLoaded &&
     (!visibility.tabs.includes(activeTab) || SETTINGS_PAGE_CONFIG[activeTab].group === "workspace")
   const tab = activeTab && visibility.tabs.includes(activeTab) ? activeTab : null
-  // A stream page waits while its stream may still load; two columns show the
-  // first page for the stream's bare `?stream-settings=`, one column the index
-  // at the stream.
   let streamTab: StreamSettingsTab | null = activeStreamTab
   if (stream && (activeStreamTab || (streamIndex && !singleColumn))) {
     streamTab = activeStreamTab && stream.tabs.includes(activeStreamTab) ? activeStreamTab : stream.tabs[0]
   }
-  // A stream page with no stream to show, none in view or one gone, asks which stream.
   const picking = !stream && !streamLoading ? activeStreamTab : null
   const streamPending = !stream && streamLoading && (activeStreamTab !== null || (streamIndex && !singleColumn))
   const onPage = tab !== null || streamTab !== null || picking !== null
@@ -288,7 +261,6 @@ function SettingsWindow({
 
   const { searchRef, headingRef, searchTriggerRef, pageSearchOpen, setPageSearchOpen, dismissPageSearch } =
     useSettingsPageFocus(pageKey, activeSetting, isMobile, content)
-  // One column shows the search field on the index, and on a page once asked for.
   const searchShown = !singleColumn || !onPage || pageSearchOpen
 
   const resultHref = (result: SettingSearchResult): string =>
@@ -339,7 +311,6 @@ function SettingsWindow({
   const onWindowKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isSearchKey(event, capturingShortcut, shortcutBindings)) return
     event.preventDefault()
-    // The same chord searches the stream behind the window; this press is the window's.
     event.stopPropagation()
     if (searchShown) {
       searchRef.current?.focus()
@@ -401,7 +372,6 @@ function SettingsWindow({
   } else {
     body = <Overview {...indexProps} singleColumn={singleColumn} />
   }
-  // Results cover the page rather than replace it, so a draft on it survives a search.
   body = (
     <>
       {searching && (
@@ -534,7 +504,6 @@ function SettingsWindow({
   )
 }
 
-/** Results open at their top; clearing the query returns the page to where it was being read. */
 function useSearchScroll(content: HTMLElement | null, searching: boolean) {
   const wasSearching = useRef(searching)
   const pageScrollTop = useRef(0)
@@ -550,7 +519,6 @@ function useSearchScroll(content: HTMLElement | null, searching: boolean) {
   }, [content, searching])
 }
 
-/** Whether `container`'s content runs past it. */
 function useOverflows(container: HTMLElement | null): boolean {
   const [overflows, setOverflows] = useState(false)
   useLayoutEffect(() => {
@@ -564,7 +532,6 @@ function useOverflows(container: HTMLElement | null): boolean {
     }
     const resize = new ResizeObserver(later)
     resize.observe(container)
-    // Pages mount their sections as their data arrives.
     const mutation = new MutationObserver(later)
     mutation.observe(container, { childList: true, subtree: true })
     return () => {
@@ -576,7 +543,6 @@ function useOverflows(container: HTMLElement | null): boolean {
   return overflows
 }
 
-/** How far below the content's top a part counts as the one being read. */
 const SPY_OFFSET_PX = 32
 
 function sectionElement(container: HTMLElement, id: JumpSection["id"]): HTMLElement | null {
@@ -585,7 +551,6 @@ function sectionElement(container: HTMLElement, id: JumpSection["id"]): HTMLElem
   )
 }
 
-/** `ids` in the order their parts render, those not rendered yet last. */
 function renderedOrder<Id extends string>(
   container: HTMLElement,
   ids: readonly Id[],
@@ -597,19 +562,8 @@ function renderedOrder<Id extends string>(
   return [...rendered.map((part) => part.id), ...parts.filter((part) => !part.element).map((part) => part.id)]
 }
 
-/** What a reader does to scroll by hand, which lets go of a jump. */
 const READER_SCROLL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const
 
-/**
- * Jumps down one scroll to its parts, focusing what `focusIn` picks in the
- * part, and tracks the part being read: the last whose top has passed the
- * content's top, the one holding a focused row in view, or the last once the
- * scroll ends. A jump, or landing on `landing`, holds its part at the top and
- * current until the reader scrolls by hand, so content arriving above it, or
- * a part too near the end to reach the top, can't take that away. Parts are
- * listed in the order the page renders them, whatever order `ids` gives.
- * `partOf` and `focusIn` must be stable between renders.
- */
 function useJumpSpy<Id extends string>(
   container: HTMLElement | null,
   ids: readonly Id[],
@@ -625,8 +579,6 @@ function useJumpSpy<Id extends string>(
   useEffect(() => {
     if (!container) return
     const partIds = key.split(" ") as Id[]
-    // A row a link landed on, or one being tabbed through, is centred rather
-    // than at the top: while it shows, its part is the one being read.
     const focusedPart = (bounds: DOMRect): Id | undefined => {
       const focused = document.activeElement
       if (!(focused instanceof HTMLElement) || !container.contains(focused)) return undefined
@@ -691,7 +643,6 @@ function useJumpSpy<Id extends string>(
 
   useLayoutEffect(() => {
     if (landing) hold(landing, "auto")
-    // `key` lands again once a part rendering late, such as the stream's group, reorders the parts.
   }, [container, landing, key])
 
   const jump = (id: Id): boolean => {
@@ -705,7 +656,6 @@ function useJumpSpy<Id extends string>(
   return { active, jump, order }
 }
 
-/** A row of jump buttons, the one being read marked as the current location. */
 function JumpChips<Id extends string>({
   label,
   items,
@@ -737,7 +687,6 @@ function JumpChips<Id extends string>({
   )
 }
 
-/** A section's first row, else its heading. */
 function sectionFocusTarget(section: HTMLElement): HTMLElement | null {
   const headingId = section.getAttribute("aria-labelledby")
   return (
@@ -746,11 +695,6 @@ function sectionFocusTarget(section: HTMLElement): HTMLElement | null {
   )
 }
 
-/**
- * Jumps down a long page to one of its sections, focusing its first row and
- * marking the section being read. Desktop wraps them as chips; a phone has
- * one menu button naming the current section, so no title is cut.
- */
 function SectionJumpList({
   sections,
   container,
@@ -767,7 +711,6 @@ function SectionJumpList({
     sectionFocusTarget
   )
   const ordered = order.flatMap((id) => sections.filter((section) => section.id === id))
-  // The menu traps focus until it closes, so a picked section is jumped to once it has.
   const picked = useRef<JumpSection["id"] | null>(null)
 
   if (menu) {
@@ -815,7 +758,6 @@ function SectionJumpList({
   return <JumpChips label="On this page" items={ordered} active={active} onJump={jump} />
 }
 
-/** A scope's own name after its label, as written: an uppercase heading doesn't recase it. */
 const GROUP_NAME_CLASS = "font-normal normal-case tracking-normal"
 
 interface GroupWorkspace {
@@ -867,7 +809,6 @@ function GroupLabelText({
 
 interface NavItem {
   key: string
-  /** Permissions still decide whether it shows. */
   pending: boolean
   href: string
   icon: SettingsIndexItem["icon"]
@@ -876,7 +817,6 @@ interface NavItem {
   access?: SettingsPageAccess
 }
 
-/** A group's pages in order, with a placeholder where permissions still decide. */
 function navTabsOfGroup(visibility: ViewerSettingsVisibility, group: SettingsGroup) {
   return SETTINGS_TABS.filter(
     (tab) =>
@@ -895,7 +835,6 @@ function DesktopNav({
   getStreamSettingsUrl,
   onNavigate,
 }: {
-  /** The page shown; undefined while results replace it, so nothing reads as current. */
   tab: SettingsTab | null | undefined
   streamTab: StreamSettingsTab | null | undefined
   visibility: ViewerSettingsVisibility
@@ -993,16 +932,12 @@ interface IndexProps {
   summaries: SettingsSummaries
   workspace: GroupWorkspace | undefined
   stream: StreamSettingsScope | null
-  /** Without a stream: the stream pages some stream of the viewer's has, each asking which stream. */
   anyStreamTabs: readonly StreamSettingsTab[]
-  /** A stream link with no page names the stream's scope: the index opens scrolled to it. */
   scope: SettingsScope | null
   getSettingsUrl: (tab?: SettingsTab, setting?: string) => string
   getStreamSettingsUrl: (streamId: string | null, tab?: StreamSettingsTab) => string
   linkHistory: SettingsLinkHistory
-  /** The last changed setting was reset, so its list is gone; focus goes elsewhere. */
   onChangedEmptied: () => void
-  /** The window's scroll, which the index lands in. */
   container: HTMLElement | null
 }
 
@@ -1050,7 +985,6 @@ function pageItems({ visibility, summaries, getSettingsUrl }: IndexProps, group:
     }))
 }
 
-/** "Replies, what the agent sees, context": one sentence, as your pages' lists of what they cover read. */
 function sectionTitles(sections: readonly StreamSettingsSectionId[]): string {
   return sections
     .map((section, index) => {
@@ -1060,7 +994,6 @@ function sectionTitles(sections: readonly StreamSettingsSectionId[]): string {
     .join(", ")
 }
 
-/** The stream in view's pages, or with none, every stream page, each asking which stream. */
 function streamItems({ stream, anyStreamTabs, summaries, getStreamSettingsUrl }: IndexProps): SettingsIndexItem[] {
   if (!stream) {
     const sections = Object.keys(STREAM_SETTINGS_SECTIONS) as StreamSettingsSectionId[]
@@ -1082,10 +1015,6 @@ function streamItems({ stream, anyStreamTabs, summaries, getStreamSettingsUrl }:
   }))
 }
 
-/**
- * Settings whose value differs from the default, one press from each and,
- * where nothing the user wrote would be lost, from its reset.
- */
 function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, onChangedEmptied }: IndexProps) {
   const preferencesContext = usePreferencesOptional()
   const preferences = preferencesContext?.preferences
@@ -1100,12 +1029,9 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
   const reset = (id: SettingId) => {
     const input = settingReset(id, preferences)
     if (!input) return
-    // The row leaves the list, so focus moves to what stays.
     if (changed.length > 1) triggerRef.current?.focus()
     else onChangedEmptied()
-    void preferencesContext.updatePreferences(input).catch(() => {
-      // The provider reports a failed save in a toast; the row comes back as its value rolls back.
-    })
+    void preferencesContext.updatePreferences(input).catch(() => {})
   }
 
   return (
@@ -1155,11 +1081,6 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
   )
 }
 
-/**
- * Opens the overview scrolled to the scope a link named, its section's margin
- * clear of the content's top; the stream's group renders once its stream loads.
- * In one column `ScopeJumps` lands instead, so `container` is null there.
- */
 function useScrollToScope(
   container: HTMLElement | null,
   scope: SettingsScope | null,
@@ -1172,10 +1093,6 @@ function useScrollToScope(
   }, [container, scope, streamId])
 }
 
-/**
- * Every scope's pages down one scroll, in `scopeOrder`. Beside the nav each
- * scope's rows run two across, so no scope's column runs long beside a short one.
- */
 function Overview({ singleColumn, ...props }: IndexProps & { singleColumn: boolean }) {
   const { stream, workspace, linkHistory, scope, container } = props
   useScrollToScope(singleColumn ? null : container, scope, stream)
@@ -1210,11 +1127,6 @@ function scopeElement(container: HTMLElement, scope: SettingsScope): HTMLElement
   return container.querySelector<HTMLElement>(`#${groupAnchor(scope)}`)?.closest("section") ?? null
 }
 
-/**
- * A one-column index's jumps down its single scroll, one per scope, marking
- * the scope in view. Short enough for one line: the stream's name is on its
- * group's heading.
- */
 function ScopeJumps({
   stream,
   container,
@@ -1222,7 +1134,6 @@ function ScopeJumps({
 }: {
   stream: StreamSettingsScope | null
   container: HTMLElement | null
-  /** The scope a link named, which the index opens at. */
   landing: SettingsScope | null
 }) {
   const { active, jump, order } = useJumpSpy(container, scopeOrder(stream), scopeElement, firstLink, landing)
@@ -1233,10 +1144,6 @@ function ScopeJumps({
   return <JumpChips label="Settings scope" items={items} active={active} onJump={jump} />
 }
 
-/**
- * Which stream a setting found with no stream in view opens on: the viewer's
- * streams that have its page and the setting.
- */
 function StreamSettingsPicker({
   workspaceId,
   tab,

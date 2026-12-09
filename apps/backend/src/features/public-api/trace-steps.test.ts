@@ -24,7 +24,6 @@ describe("botInvocationStepEvents", () => {
       type: "tool:complete",
       trace: { stepType: AgentStepTypes.TOOL_CALL, content: '{"headline":"ran ls"}' },
     })
-    // The pair correlates on one toolCallId so the projector finalizes the step it opened.
     const start = events[0] as { toolCallId: string }
     const complete = events[1] as { toolCallId: string }
     expect(complete.toolCallId).toBe(start.toolCallId)
@@ -58,8 +57,6 @@ function arrangeSink() {
     contentCiphertext: null,
     contentEnvelope: null,
   } as unknown as AgentSessionStep
-  // Echo the generated id like a real INSERT does — the sink compares the row's
-  // id to the id it generated to tell a fresh insert from an idempotent dedup.
   const appendStep = spyOn(AgentSessionRepository, "appendStep").mockImplementation((async (
     _db: unknown,
     _workspaceId: string,
@@ -101,7 +98,6 @@ describe("BotInvocationTraceSink via the shared projector", () => {
       stepType: AgentStepTypes.TOOL_CALL,
       content: '{"headline":"ran ls"}',
     })
-    // Post-hoc frame: the row lands already completed.
     expect(params.completedAt).toEqual(params.startedAt)
     expect(updateCurrentStepType).toHaveBeenCalledWith(expect.anything(), "ws_1", "binv_1", AgentStepTypes.TOOL_CALL)
     expect(sink.lastStep?.stepNumber).toBe(3)
@@ -139,8 +135,6 @@ describe("BotInvocationTraceSink via the shared projector", () => {
     const io = { to: () => ({ emit }) } as unknown as Server
     spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
       fn({} as never)) as never)
-    // Dedup: appendStep returns a PRE-EXISTING row whose id is NOT the one the
-    // sink generated for this call — the signal that this was a deduped replay.
     const deduped = {
       id: "step_already_there",
       sessionId: "binv_1",
@@ -165,11 +159,8 @@ describe("BotInvocationTraceSink via the shared projector", () => {
       await projector.handle(event)
     }
 
-    // No backward flicker of the live indicators, no current_step_type regress —
-    // the row was already broadcast when it first landed.
     expect(updateCurrentStepType).not.toHaveBeenCalled()
     expect(emit).not.toHaveBeenCalled()
-    // …but the response still resolves to the pre-existing row (idempotent).
     expect(sink.lastStep?.id).toBe("step_already_there")
   })
 })
@@ -221,8 +212,6 @@ describe("synthesizeReplyOnlyBotTrace", () => {
       content: "High tide is at 14:32.",
       messageId: "msg_reply",
     })
-    // The reconstruction rides the caller's transaction and is no live run:
-    // no current-step pointer to advance.
     expect(updateCurrentStepType).not.toHaveBeenCalled()
     expect(steps.map((s) => s.stepType)).toEqual([AgentStepTypes.CONTEXT_RECEIVED, AgentStepTypes.MESSAGE_SENT])
   })

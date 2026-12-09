@@ -111,7 +111,6 @@ describe("ConversationResolver.assertAccess", () => {
 
     await ConversationResolver.assertAccess(
       dbReading("stream_real_root"),
-      // Client-supplied streamId is a stale/wrong value — must be ignored.
       { kind: ContextRefKinds.CONVERSATION, conversationId: "conv_1", streamId: "stream_wrong" },
       "usr_x",
       "ws_1"
@@ -126,7 +125,6 @@ describe("ConversationResolver.fetch", () => {
     spyOn(ConversationRepository, "findByIds").mockResolvedValue([
       makeConversation({ messageIds: ["msg_a", "msg_b", "msg_deleted"] }),
     ])
-    // Returned out of order, spanning root + a thread, with one soft-deleted.
     spyOn(MessageRepository, "findByIds").mockResolvedValue(
       new Map([
         ["msg_b", makeMessage({ id: "msg_b", streamId: "stream_thread", createdAt: new Date("2026-04-22T10:00:00Z") })],

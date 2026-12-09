@@ -3,7 +3,6 @@ import { ChevronDown } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-/** `className` sizes the wrapper; `compact` matches a segmented control's height from `sm` up. */
 const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"select"> & { compact?: boolean }>(
   ({ className, compact = false, ...props }, ref) => (
     <div className={cn("relative", className)}>

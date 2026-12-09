@@ -97,7 +97,6 @@ describe("buildSessionDigest", () => {
     expect(digest).not.toBeNull()
     expect(digest!.hasResearch).toBe(true)
     expect(digest!.anchorMessageId).toBe("msg_trigger_1")
-    // Only human authors count as participants; the persona reply doesn't.
     expect(digest!.participantUserIds).toEqual(["usr_1"])
     expect(digest!.text).toContain("Trigger message:")
     expect(digest!.text).toContain("What the assistant researched:")

@@ -56,7 +56,6 @@ interface Pipeline {
   filename: string
   mimeType: string
   run: (data: ProcessingJobData) => Promise<void>
-  /** What the stub leaves behind in workspace A once the job ran for it. */
   completed: Partial<Observed> & Pick<Observed, "processingStatus">
   followUps?: (data: { workspaceId: string; attachmentId: string }) => { queue: string; data: unknown }[]
 }

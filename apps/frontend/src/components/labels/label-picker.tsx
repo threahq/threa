@@ -18,20 +18,12 @@ import type { LabelableResourceType } from "@threahq/types"
 
 interface LabelPickerProps {
   workspaceId: string
-  /**
-   * What kind of thing is being labeled. The picker is resource-generic — this
-   * and `resourceId` are the only per-resource inputs; everything else (catalog,
-   * toggle, persistence) is identical for every labelable surface.
-   */
   resourceType: LabelableResourceType
   resourceId: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-// A toggle that resolves under this threshold flips the box without ever
-// flashing a spinner; past it the round-trip is slow enough that silent UI
-// reads as broken. Mirrors the app's other anti-flicker delays.
 const LOADING_DELAY_MS = 300
 
 function NoLabelsYet({ workspaceId }: { workspaceId: string }) {
@@ -45,14 +37,6 @@ function NoLabelsYet({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-/**
- * One catalog row. A checked box means this label is applied to the resource;
- * unchecking it removes the assignment. The checkbox is the control and the
- * adjacent label (linked by `htmlFor`) extends the hit area across the whole
- * row, so the same markup feels right with a mouse or a thumb. While a slow
- * toggle is in flight a spinner takes the checkbox's slot (same 16px box, no
- * layout shift) so the row reads as working rather than dead.
- */
 function LabelRow({
   label,
   checked,
@@ -104,14 +88,6 @@ function LabelRow({
   )
 }
 
-/**
- * Apply or remove labels on a single resource. A checkbox list: ticking a row
- * applies the label, unticking it removes the assignment. The list stays open so
- * several labels can be set in one pass. Renders as a centered dialog on desktop
- * and a bottom drawer on mobile (ResponsiveDialog); the rows are identical on
- * both. The catalog is the viewer's labels (`useLabelsView().myLabels`) and the
- * checked state reflects which are applied to this resource (`myLabelIds`).
- */
 export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpenChange }: LabelPickerProps) {
   const isOnline = useIsOnline()
   const { myLabels } = useLabelsView(workspaceId)
@@ -119,9 +95,6 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
   const assign = useAssignLabel(workspaceId)
   const unassign = useUnassignLabel(workspaceId)
   const [query, setQuery] = useState("")
-  // labelIds with a toggle in flight. A single mutation hook can't track which
-  // row is settling, so the picker owns the per-row pending set and clears each
-  // id when its own mutation settles.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set())
 
   const toggle = (label: CachedLabel) => {
@@ -169,8 +142,6 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search labels…"
                 aria-label="Search labels"
-                // text-base keeps the font ≥16px so iOS doesn't zoom on focus; the
-                // drawer never auto-focuses it, so opening the sheet stays keyboard-free.
                 className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
               />
             </div>

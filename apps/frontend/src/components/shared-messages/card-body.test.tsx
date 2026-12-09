@@ -11,8 +11,6 @@ function renderUnderRoute(node: ReactNode, initialPath = "/w/ws_1/s/current") {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
-        {/* The attachment row resolves presigned URLs through the gallery
-            context, exactly as both card surfaces mount it in the app. */}
         <Route path="/w/:workspaceId/s/:streamId" element={<MediaGalleryProvider>{node}</MediaGalleryProvider>} />
       </Routes>
     </MemoryRouter>
@@ -28,7 +26,6 @@ describe("SharedMessageCardBody — Slice 2 placeholders", () => {
     }
     renderUnderRoute(<SharedMessageCardBody source={source} fallbackAuthor="Should not appear" />)
 
-    // The stub must NOT surface the cached fallback author (privacy leak).
     expect(screen.queryByText("Should not appear")).not.toBeInTheDocument()
     expect(screen.getByText("Private message")).toBeInTheDocument()
     expect(screen.getByText(/references content you don't have access to in a private channel/i)).toBeInTheDocument()
@@ -72,7 +69,6 @@ describe("SharedMessageCardBody — pinned references", () => {
 
     const link = screen.getByRole("link", { name: /edited since/i })
     expect(link.getAttribute("href")).toBe("/w/ws_1/s/stream_src?m=msg_1")
-    // The card still shows what was pinned, not what the source reads now.
     expect(screen.getByText("the pinned body")).toBeInTheDocument()
   })
 

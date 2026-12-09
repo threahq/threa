@@ -15,7 +15,6 @@ import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { streamKeys } from "./use-streams"
 
 export function isDraftId(id: string): boolean {
-  // Draft scratchpads use "draft_xxx" format, draft thread panels use "draft:xxx:xxx" format
   return id.startsWith("draft_") || id.startsWith("draft:")
 }
 
@@ -33,24 +32,14 @@ function aggregateQueryLoadState(states: QueryLoadState[]): QueryLoadState {
   return QUERY_LOAD_STATE.READY
 }
 
-/**
- * Fetches multiple stream bootstraps in parallel using React Query's useQueries.
- * Filters out draft IDs since they're local IndexedDB data.
- */
 export function useCoordinatedStreamQueries(workspaceId: string, streamIds: string[]) {
   const socket = useSocket()
   const streamService = useStreamService()
   const queryClient = useQueryClient()
   const syncEngine = useOptionalSyncEngine()
 
-  // Filter out draft IDs - they don't need server fetches
   const serverStreamIds = useMemo(() => streamIds.filter((id) => !isDraftId(id)), [streamIds])
 
-  // Check which queries have already errored - don't re-enable them.
-  // Note: queryClient is stable (never changes reference), so this memo only re-runs
-  // when serverStreamIds or workspaceId change. This is intentional - we want to check
-  // cached query state when the stream list changes, but not re-check on every render.
-  // Queries that error after mount will still be caught because useQueries tracks them.
   const erroredStreamIds = useMemo(() => {
     const errored = new Set<string>()
     for (const streamId of serverStreamIds) {
@@ -71,8 +60,6 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
               debugBootstrap("Coordinated stream bootstrap queryFn start", { workspaceId, streamId })
               await joinRoomBestEffort(socket, `ws:${workspaceId}:stream:${streamId}`, "CoordinatedStreamBootstrap")
 
-              // A first connect applies this window with the workspace sweep;
-              // fetching here too would paint it a second time on its own.
               const swept = await (syncEngine?.claimStreamBootstrap(streamId) ?? null)
               if (swept) return swept
 
@@ -93,8 +80,6 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
               )
             }
           : queryFnWithoutSocket,
-        // Terminal 403/404 errors disable the query to prevent loops; recoverable
-        // errors stay enabled and self-heal via STREAM_BOOTSTRAP_QUERY_OPTIONS.retry.
         enabled: !!workspaceId && !!socket && !erroredStreamIds.has(streamId),
         ...STREAM_BOOTSTRAP_QUERY_OPTIONS,
       })),

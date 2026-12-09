@@ -11,12 +11,6 @@ function roleSlugsHolding(scope: WorkspacePermissionSlug): string[] {
 const BROWSE_ROLE_SLUGS = roleSlugsHolding(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE)
 const ADMIN_ROLE_SLUGS = roleSlugsHolding(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
 
-/**
- * A permission is read from the user row, never the JWT claim: sessions minted before the scope
- * existed lack it until refresh. Roles resolve like `expandRoleSlugs`: an active mirror row holding
- * any known slug decides, otherwise `users.role` does. Ids that are not user rows (bots, personas,
- * system, removed users) match no row, so they never lack browse and never hold admin.
- */
 function holdsRoleSlugsSql(holdingRoleSlugs: readonly string[]): QueryConfig {
   return composeSql`CASE WHEN wup.role_slugs && ${[...KNOWN_ROLE_SLUGS]}::text[]
     THEN wup.role_slugs && ${holdingRoleSlugs as string[]}::text[]
@@ -34,21 +28,14 @@ function viewersLackingBrowseSql(workspaceId: string, viewerFilter: QueryConfig)
   return workspaceUsersSql(workspaceId, composeSql`${viewerFilter} AND NOT (${holdsRoleSlugsSql(BROWSE_ROLE_SLUGS)})`)
 }
 
-/**
- * True when `userId` is a user of the workspace without the browse permission. A string id is
- * uncorrelated, so the planner evaluates it once per statement however many rows the outer query
- * scans; a `QueryConfig` column reference correlates to the outer row and must not name `u` or `wup`.
- */
 export function viewerLacksBrowseSql(workspaceId: string, userId: string | QueryConfig): QueryConfig {
   return composeSql`EXISTS (SELECT 1 ${viewersLackingBrowseSql(workspaceId, composeSql`u.id = ${userId}`)})`
 }
 
-/** One column of ids: every user of the workspace without browse. */
 export function userIdsLackingBrowseSql(workspaceId: string): QueryConfig {
   return composeSql`SELECT u.id ${viewersLackingBrowseSql(workspaceId, sql`TRUE`)}`
 }
 
-/** True when any user `userIdsSql` selects (one column of ids) lacks browse; false for an empty selection. */
 export function anyUserLacksBrowseSql(workspaceId: string, userIdsSql: QueryConfig): QueryConfig {
   return composeSql`EXISTS (SELECT 1 ${viewersLackingBrowseSql(workspaceId, composeSql`u.id IN (${userIdsSql})`)})`
 }
@@ -65,7 +52,6 @@ export async function findUserIdsWithoutBrowse(
   return new Set(result.rows.map((row) => row.id))
 }
 
-/** The ids among `userIds` that are users of the workspace holding the admin permission; any other id is not an admin. */
 export async function findUserIdsWithAdmin(
   db: Querier,
   workspaceId: string,

@@ -30,11 +30,6 @@ interface ServiceLike {
   getLinearClient(workspaceId: string): Promise<LinearClientLike | null>
 }
 
-/**
- * Returns null for non-Linear URLs, a workspace-slug mismatch against the connected org, no active
- * integration, or any not-found/API error. A null return makes the worker fall back to the generic
- * HTML fetcher, which hits Linear's login wall and correctly yields no preview.
- */
 export async function fetchLinearPreview(
   workspaceId: string,
   url: string,
@@ -623,7 +618,6 @@ function toLinearIssueState(node: LinearStateNode): LinearIssueState {
   }
 }
 
-/** Normalize a Linear color value — keeps leading `#`, strips whitespace. */
 function normalizeColor(value: unknown): string {
   if (typeof value !== "string") return "#95A2B3"
   const trimmed = value.trim()

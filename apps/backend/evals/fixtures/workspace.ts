@@ -1,34 +1,17 @@
-/**
- * Workspace fixtures for evaluations.
- *
- * Creates a workspace with a test user for evaluation cases.
- */
-
 import type { Pool } from "pg"
 import { withTransaction } from "../../src/db"
 import { WorkspaceRepository, UserRepository } from "../../src/features/workspaces"
 import { workspaceId, userId } from "../../src/lib/id"
 
-/**
- * Workspace fixture data created for evals.
- */
 export interface WorkspaceFixture {
   workspaceId: string
   workspaceName: string
   workspaceSlug: string
-  userId: string // Internal usr_xxx ULID
+  userId: string
   userName: string
   userEmail: string
 }
 
-/**
- * Create a workspace fixture for evaluations.
- *
- * Creates:
- * - A test user
- * - A test workspace
- * - The user as owner of the workspace
- */
 export async function createWorkspaceFixture(pool: Pool): Promise<WorkspaceFixture> {
   const wsId = workspaceId()
   const timestamp = Date.now()
@@ -38,7 +21,6 @@ export async function createWorkspaceFixture(pool: Pool): Promise<WorkspaceFixtu
   const userEmail = `eval-user-${timestamp}@test.local`
 
   const fixture = await withTransaction(pool, async (client) => {
-    // Create workspace
     const workspace = await WorkspaceRepository.insert(client, {
       id: wsId,
       name: `Eval Workspace ${timestamp}`,
@@ -46,7 +28,6 @@ export async function createWorkspaceFixture(pool: Pool): Promise<WorkspaceFixtu
       createdBy: ownerUserId,
     })
 
-    // Add owner user
     await UserRepository.insert(client, {
       id: ownerUserId,
       workspaceId: workspace.id,
@@ -70,7 +51,6 @@ export async function createWorkspaceFixture(pool: Pool): Promise<WorkspaceFixtu
   return fixture
 }
 
-/** The fixture a kept eval database was seeded with: its one workspace and that workspace's owner. */
 export async function loadWorkspaceFixture(pool: Pool): Promise<WorkspaceFixture> {
   const { rows } = await pool.query<{
     workspace_id: string
@@ -99,10 +79,6 @@ export async function loadWorkspaceFixture(pool: Pool): Promise<WorkspaceFixture
   }
 }
 
-/**
- * Create additional users in a workspace.
- * Useful for testing multi-participant scenarios.
- */
 export async function createAdditionalUser(
   pool: Pool,
   workspaceId: string,
@@ -120,7 +96,6 @@ export async function createAdditionalUser(
   const internalUserId = userId()
 
   const result = await withTransaction(pool, async (client) => {
-    // Add to workspace as user
     await UserRepository.insert(client, {
       id: internalUserId,
       workspaceId,

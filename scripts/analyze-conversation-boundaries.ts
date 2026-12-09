@@ -1,14 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Audit conversation boundary classification quality for a given stream.
- *
- * Reads from the prod-read DB proxy (see .agents/skills/prod-db-readonly/).
- * Output is written to .tmp/conversation-boundary-audit.txt — never committed,
- * because it contains user message previews.
- *
- * Usage:
- *   bun scripts/analyze-conversation-boundaries.ts <stream_id> [user_id_a] [user_id_b]
- */
 
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
@@ -136,9 +126,6 @@ async function main() {
   log(`Total messages (non-deleted): ${totalMessages}`)
   log(`Message-ids referenced by conversations: ${totalAssigned}`)
 
-  // Cross-conv primary membership: enforced only by the service, so worth
-  // checking — a message_id appearing in two conversations' message_ids would
-  // indicate a service bug or a race.
   const dupRes = await q(
     `SELECT count(*)::int FROM (
        SELECT m.id
@@ -151,7 +138,6 @@ async function main() {
   )
   log(`Messages with >1 primary conv: ${dupRes.rows[0][0]}`)
 
-  // Dangling refs: message_ids that no longer point at a real, non-deleted message.
   const danglingRes = await q(
     `SELECT
        count(*) FILTER (WHERE m.id IS NULL)::int AS dangling,
@@ -165,7 +151,6 @@ async function main() {
   log(`Dangling message_id refs: ${danglingRes.rows[0][0]}`)
   log(`Soft-deleted refs: ${danglingRes.rows[0][1]}`)
 
-  // Map message_id -> conv for surrounding-window display
   const msgIdToConv = new Map<string, Conversation>()
   for (const c of conversations) for (const mid of c.message_ids ?? []) msgIdToConv.set(mid, c)
 

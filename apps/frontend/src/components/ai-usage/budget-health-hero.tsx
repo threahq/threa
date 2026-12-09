@@ -11,12 +11,6 @@ export function BudgetHealthHero({
   isLoading,
 }: {
   metrics: BudgetMetrics
-  /**
-   * The zone the cycle window was drawn in. These dates are the boundaries of
-   * that window, not wall-clock events, so they render in the zone the viewer
-   * chose to report in — device-local (INV-42) would label a workspace-timezone
-   * cycle with the neighbouring day.
-   */
   timezone: string
   isLoading: boolean
 }) {

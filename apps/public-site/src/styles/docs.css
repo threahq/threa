@@ -1,11 +1,3 @@
-/*
- * Developer docs — styling.
- * Extends the marketing site's tokens (styles/global.css :root) so the docs
- * read as the same Threa site in "developer mode": same paper canvas, gold
- * thread, Switzer + Commit Mono. The signature here is the live
- * variable chip (gold, substitutable) and the playground console.
- */
-
 body.docs {
   background: hsl(var(--paper-sunk));
   color: hsl(var(--ink));
@@ -15,7 +7,6 @@ a {
   color: inherit;
 }
 
-/* ---------- TOP NAV ---------- */
 .docs-nav {
   position: sticky;
   top: 0;
@@ -35,8 +26,6 @@ a {
   gap: 10px;
   min-width: 0;
 }
-/* Hamburger: hidden on desktop (the side nav is always in flow); revealed at
-   the mobile breakpoint where the side nav becomes an off-canvas drawer. */
 .docs-menu-toggle {
   display: none;
   align-items: center;
@@ -55,12 +44,9 @@ a {
   color: hsl(var(--ink));
   border-color: hsl(var(--muted));
 }
-/* Drawer-only footer links; the same destinations sit in the top nav on
-   desktop, so hide them there to avoid duplication. */
 .docs-side-foot {
   display: none;
 }
-/* Scrim behind the open drawer. Sits unused (hidden) on desktop. */
 .docs-side-backdrop {
   display: none;
 }
@@ -104,10 +90,6 @@ a {
   color: hsl(var(--ink));
 }
 
-/* ---------- SHELL ---------- */
-/* Every docs page puts the sidebar at the same x: under the top bar's brand,
-   centring only once the screen is wider than 1560px. Its width is the
-   reader's (scripts/docs-side.ts), capped so the article always keeps room. */
 .docs-shell {
   display: grid;
   grid-template-columns: min(var(--docs-side-w, 272px), 40vw) minmax(0, 1fr);
@@ -123,8 +105,6 @@ a {
   overflow-y: auto;
   padding: 32px 20px 48px 0;
   border-right: 1px solid hsl(var(--line));
-  /* The gutter is reserved so opening a section never shifts the list, and
-     the thumb only shows while the pointer or focus is in the sidebar. */
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -137,7 +117,6 @@ a {
   grid-area: 1 / 2;
 }
 
-/* Sits over the sidebar's border; the line lights up when grabbed. */
 .docs-side-resize {
   grid-area: 1 / 1;
   justify-self: end;
@@ -176,9 +155,6 @@ body.docs-resizing {
   user-select: none;
 }
 
-/* The reference is ~18k nodes and a full reflow costs ~100ms, so a drag only
-   lays out the operations on screen. `auto` keeps each skipped operation at its
-   last real height, so nothing above the viewport moves until release. */
 .api-op {
   contain-intrinsic-size: auto 600px;
 }
@@ -186,8 +162,6 @@ body.docs-resizing .api-op {
   content-visibility: auto;
 }
 
-/* Entries never wrap or scroll sideways; a clipped one ends in an ellipsis
-   and shows in full on hover (.docs-side-tip). */
 .docs-side-group h4,
 .docs-side-group a,
 .dss-group-head > span {
@@ -241,7 +215,6 @@ body.docs-resizing .api-op {
   font-weight: 500;
 }
 
-/* The open page's row carries a toggle that folds its section list away. */
 .docs-side-page {
   display: flex;
   align-items: center;
@@ -276,7 +249,6 @@ body.docs-resizing .api-op {
   display: none;
 }
 
-/* Per-page section anchors, nested under the active nav item. */
 .docs-side-sub {
   margin: 2px 0 8px;
   border-left: 2px solid hsl(var(--line));
@@ -301,9 +273,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink));
   border-left-color: hsl(var(--gold));
 }
-/* Collapsible groups (the API reference groups its 26 endpoints by tag, so a
-   flat list would bury the rest of the nav). Headers toggle; only the active
-   section's group is open by default. */
 .docs-side-sub[data-collapsible] {
   border-left: none;
   margin-left: 0;
@@ -329,7 +298,6 @@ body.docs-resizing .api-op {
 .dss-group-head:hover {
   color: hsl(var(--ink));
 }
-/* Closed by default → chevron points right; rotates down when the group opens. */
 .dss-chevron {
   flex-shrink: 0;
   opacity: 0.65;
@@ -343,7 +311,6 @@ body.docs-resizing .api-op {
   border-left: 2px solid hsl(var(--line));
   margin-left: 14px;
 }
-/* API-reference sidebar entries are method+path, so monospace reads better. */
 .docs-side-sub[data-collapsible] a[data-section] {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -354,7 +321,6 @@ body.docs-resizing .api-op {
   padding: clamp(32px, 5vw, 64px) clamp(20px, 4vw, 56px) 80px;
 }
 
-/* ---------- CREDENTIALS (nav toggle + popover) ---------- */
 .docs-nav-right {
   display: flex;
   align-items: center;
@@ -549,7 +515,6 @@ body.docs-resizing .api-op {
   border-color: hsl(var(--muted));
 }
 
-/* ---------- ARTICLE TYPOGRAPHY ---------- */
 .docs-article {
   max-width: 760px;
 }
@@ -569,7 +534,6 @@ body.docs-resizing .api-op {
   letter-spacing: -0.025em;
   margin: 76px 0 12px;
 }
-/* Anchored sections shouldn't land under the sticky nav. */
 .docs-article h2[id],
 .docs-article h3[id] {
   scroll-margin-top: 64px;
@@ -582,8 +546,6 @@ body.docs-resizing .api-op {
   letter-spacing: -0.01em;
   margin: 36px 0 8px;
 }
-/* Prose holds to a reading measure; code, tables and previews use the full
-   column. */
 .docs-article p,
 .docs-article li {
   font-size: 15.5px;
@@ -610,8 +572,6 @@ body.docs-resizing .api-op {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* `.pg-pre code` is redundant with `pre code` but holds the specificity that
-   lets this rule beat later per-component code rules. */
 .docs-article code:not(.pg-pre code, pre code) {
   font-family: var(--font-mono);
   font-size: 0.84em;
@@ -624,7 +584,6 @@ body.docs-resizing .api-op {
   font-weight: 600;
 }
 
-/* ---------- CALLOUT ---------- */
 .note {
   margin: 26px 0;
   padding: 14px 18px;
@@ -648,7 +607,6 @@ body.docs-resizing .api-op {
   border-left-color: hsl(8 60% 52%);
 }
 
-/* ---------- FACT ROWS ---------- */
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -666,9 +624,6 @@ body.docs-resizing .api-op {
   overflow-wrap: anywhere;
 }
 
-/* ---------- STREAM PREVIEW ----------
-   What a sample produces in the app (components/StreamPreview.astro). Sits
-   directly under the code block that causes it. */
 .stream-preview {
   margin: 0 0 36px;
   padding: 0 0 10px;
@@ -713,15 +668,11 @@ body.docs-resizing .api-op {
   margin: 10px 12px 0;
 }
 
-/* Recipe scenes: the app surfaces a sample's result lands in, redrawn at the
-   app's metrics. Each class block names the component it follows. */
-
 .stream-preview p,
 .stream-preview li {
   max-width: none;
 }
 
-/* memo/memo-result-item.tsx, sources expanded */
 .stream-preview .scene-memo {
   margin: 10px 12px 0;
   border: 1px solid hsl(var(--line));
@@ -833,7 +784,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--muted));
 }
 
-/* search/search-grouped-list.tsx + result-row.tsx */
 .stream-preview .scene-search {
   display: flex;
   flex-direction: column;
@@ -884,7 +834,6 @@ body.docs-resizing .api-op {
   border-radius: 2px;
 }
 
-/* timeline/delegation-event.tsx (completed) over its thread-card.tsx */
 .stream-preview .scene-delegation {
   margin: 10px 12px 0;
 }
@@ -1017,7 +966,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink-soft));
 }
 
-/* timeline/decision-event.tsx, open, decrypted for the viewer */
 .stream-preview .scene-decision {
   margin: 10px 12px 0;
 }
@@ -1130,11 +1078,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* ---------- OUTCOMES (overview) ----------
-   A thread down the middle of the column with outcomes hung off it. Outcome k
-   spans grid rows k and k+1 on alternating sides, so each side starts half an
-   outcome below the other and uneven heights never sit side by side. A column
-   too narrow for two previews gets a numbered rail instead. */
 .outcomes {
   container-type: inline-size;
 }
@@ -1203,7 +1146,6 @@ body.docs-resizing .api-op {
   color: inherit;
   text-decoration: none;
 }
-/* The whole outcome is the link. */
 .ot-text h3 a::after {
   content: "";
   position: absolute;
@@ -1268,7 +1210,6 @@ body.docs-resizing .api-op {
   .ot-item:nth-child(even) .ot-node {
     left: calc((var(--ot-gutter) + var(--ot-node)) / -2);
   }
-  /* The stub from the thread to the outcome's edge. */
   .ot-item::before {
     content: "";
     position: absolute;
@@ -1288,7 +1229,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* ---------- CODE BLOCK + VARIABLE CHIPS ---------- */
 .pg-block {
   margin: 20px 0;
   border: 1px solid hsl(var(--line));
@@ -1305,9 +1245,6 @@ body.docs-resizing .api-op {
   border-bottom: 1px solid hsl(var(--line));
   background: hsl(var(--paper-warm));
   border-radius: 6px 6px 0 0;
-  /* The label carries the full "VERB /path" on the reference side rail; without
-     wrap it refuses to shrink and shoves the Copy/Run buttons off the block's
-     right edge (no scroll — the buttons become untappable on narrow phones). */
   flex-wrap: wrap;
 }
 .pg-lang {
@@ -1321,9 +1258,6 @@ body.docs-resizing .api-op {
   display: flex;
   gap: 6px;
 }
-/* Bare controls that wash in on hover. Copy carries both icons and swaps
-   them in place (data-copied, scripts/playground.ts), so confirming never
-   moves anything. */
 .pg-btn {
   display: inline-grid;
   place-items: center;
@@ -1379,8 +1313,6 @@ body.docs-resizing .api-op {
     height: 36px;
   }
 }
-/* The code surface follows the theme: paper in light mode, night in dark.
-   Token colors come from lib/highlight.ts as --shiki-light / --shiki-dark. */
 .pg-pre {
   margin: 0;
   padding: 14px 16px;
@@ -1404,15 +1336,12 @@ body.docs-resizing .api-op {
 [data-theme="dark"] .pg-pre code span[style] {
   color: var(--shiki-dark);
 }
-/* Chrome breaks at <wbr> even under white-space: pre; only wrapping blocks
-   (the API reference) use the slash breaks highlight.ts emits. */
 .pg-pre wbr {
   display: none;
 }
 .api-op-code .pg-pre wbr {
   display: inline;
 }
-/* The pre closes the block unless Run's output or a joined preview follows. */
 .pg-pre {
   border-radius: 0 0 5px 5px;
 }
@@ -1427,9 +1356,6 @@ body.docs-resizing .api-op {
   padding: 0;
 }
 
-/* ---------- RENDERED MATH SAMPLE ---------- */
-/* The .pg-block frame with a light body: what's inside is the equation as a
-   reader sees it in Threa, not a code sample. */
 .math-render {
   margin: 20px 0;
   border: 1px solid hsl(var(--line));
@@ -1454,8 +1380,6 @@ body.docs-resizing .api-op {
 .math-render-body p {
   margin: 0;
 }
-/* Same scale the message surface sets on .katex, so what the page shows is the
-   size a reader gets in Threa. */
 .math-render-body .katex {
   font-size: 1.05em;
 }
@@ -1463,7 +1387,6 @@ body.docs-resizing .api-op {
   margin: 14px 0 0;
 }
 
-/* the live variable chip */
 .pg-var {
   font-family: var(--font-mono);
   border-radius: 3px;
@@ -1473,7 +1396,6 @@ body.docs-resizing .api-op {
   position: relative;
   transition: background 0.15s;
 }
-/* Gold dims on the light code surface and lifts on the night one. */
 .pg-var.is-set {
   background: hsl(var(--gold) / 0.16);
   color: hsl(var(--gold-dim));
@@ -1488,9 +1410,6 @@ body.docs-resizing .api-op {
 .pg-var.is-unset:hover {
   background: hsl(var(--gold) / 0.2);
 }
-/* explain-on-hover tooltip. A single fixed element (positioned in JS) instead
-   of a ::after, so it escapes the code block's overflow clipping and can flip
-   below the chip when it would collide with the sticky top nav. */
 .pg-tip {
   position: fixed;
   z-index: 80;
@@ -1533,10 +1452,6 @@ body.docs-resizing .api-op {
   color: hsl(8 55% 42%);
 }
 
-/* parameter / scope tables */
-/* Cells hold unbreakable code strings, so a table wider than its column would
-   push the page past the viewport. The wrapper clips that to a horizontal
-   scroll with a thin scrollbar. */
 .docs-table-wrap {
   max-width: 100%;
   margin: 18px 0;
@@ -1550,7 +1465,6 @@ body.docs-resizing .api-op {
   margin: 18px 0;
   font-size: 14px;
 }
-/* Margins live on the wrapper when present; avoid double vertical spacing. */
 .docs-table-wrap > .docs-table {
   margin: 0;
 }
@@ -1586,7 +1500,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--gold-dim));
 }
 
-/* key-type cards */
 .keytype-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1630,7 +1543,6 @@ body.docs-resizing .api-op {
   margin-bottom: 3px;
 }
 
-/* step list */
 .docs-article .steps {
   list-style: none;
   counter-reset: step;
@@ -1668,7 +1580,6 @@ body.docs-resizing .api-op {
   margin: 0 0 6px;
 }
 
-/* ---------- FEATURE REQUEST PAGE ---------- */
 .fr-form {
   margin: 26px 0;
   padding: 22px;
@@ -1711,11 +1622,6 @@ body.docs-resizing .api-op {
   resize: vertical;
 }
 
-/* ---------- API REFERENCE (hand-rendered from the spec) ---------- */
-/* Each operation is a DocRow (components/ApiEndpoint.astro): the contract as
-   prose, the example request and response as its code. Request lines and
-   example strings wrap instead of hiding behind a sideways scrollbar; Copy
-   uses the raw template, so display wrapping is safe. */
 .api-op-code .pg-pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1735,7 +1641,6 @@ body.docs-resizing .api-op {
   margin: -4px 0 10px;
   font-size: 14px;
 }
-/* Recipe links under a group heading — the task-shaped path into the group. */
 .api-recipes {
   display: flex;
   align-items: baseline;
@@ -1760,9 +1665,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--gold));
 }
 
-/* Version picker — dated-spec switcher above the endpoints. Links only, so the
-   active view comes from the URL. The current-version pill keeps its border in
-   both states, so selecting one causes no layout shift. */
 .version-picker {
   display: flex;
   align-items: baseline;
@@ -1876,10 +1778,6 @@ body.docs-resizing .api-op {
   font-weight: 500;
   color: hsl(var(--muted));
 }
-/* Required scopes — plain gold-tinted mono tokens, no chip. .api-scope is a
-   <code> element, so explicitly drop the generic in-article code chrome
-   (background/border/padding) that would otherwise box it. The flex gap on
-   .api-scopes keeps multiple scopes legible as a list. */
 .docs-article .api-scopes code.api-scope {
   background: none;
   border: none;
@@ -1952,7 +1850,6 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink-soft));
   line-height: 1.5;
 }
-/* Nested object / array-item fields, grouped under their parent with a guide. */
 .api-nest {
   margin: 9px 0 1px;
   padding-left: 16px;
@@ -1975,7 +1872,6 @@ body.docs-resizing .api-op {
   margin-right: 6px;
 }
 
-/* ---------- FOOTER ---------- */
 .docs-foot {
   max-width: 760px;
   margin-top: 64px;
@@ -1991,9 +1887,6 @@ body.docs-resizing .api-op {
 .docs-foot-brand {
   flex-shrink: 0;
 }
-/* Links as a real list: flex-wrap keeps whole items together (no wrapping
-   mid-separator), and the "·" is a pseudo-element between items rather than a
-   non-breaking-space glyph that could strand a lone dot on its own line. */
 .docs-foot-links {
   list-style: none;
   margin: 0;
@@ -2011,13 +1904,9 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink));
 }
 
-/* ---------- SEARCH ---------- */
 .ds-inline {
   position: relative;
 }
-/* Three tracks: the field sits at the page's centre while the side groups
-   fit beside it, and slides toward the brand once the right group needs the
-   room. */
 @media (min-width: 1301px) {
   .docs-nav {
     display: grid;
@@ -2282,8 +2171,6 @@ body.docs-resizing .api-op {
   display: none;
 }
 
-/* Below this the field would be too narrow for results, so search opens as
-   a dialog from the icon button. */
 @media (max-width: 1300px) {
   .ds-inline {
     display: none;
@@ -2306,9 +2193,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* Where a search result lands: a gold wash that fades out. A field row's
-   parts are washed separately (its nested fields stay clear), so they take an
-   opaque mix with the canvas: translucent washes would darken where they meet. */
 .api-prop[id] {
   scroll-margin-top: 76px;
 }
@@ -2347,7 +2231,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* ---------- RESPONSIVE ---------- */
 @media (max-width: 880px) {
   .docs-shell {
     grid-template-columns: 1fr;
@@ -2359,26 +2242,18 @@ body.docs-resizing .api-op {
   .docs-side-resize {
     display: none;
   }
-  /* The drawer has no hover to reveal a clipped entry, so entries wrap. */
   .docs-side-group h4,
   .docs-side-group a,
   .dss-group-head > span {
     white-space: normal;
   }
 
-  /* Reveal the hamburger; the horizontal top links collapse into the drawer
-     (whose nav groups + foot cover every destination). */
   .docs-menu-toggle {
     display: inline-flex;
   }
   .docs-nav-links {
     display: none;
   }
-  /* The top bar collapses to hamburger + brand + search + theme toggle +
-     Credentials here. None of the right-hand controls shrink, so on narrow
-     phones the brand's "Developers" tag would overflow into them — drop the
-     tag and tighten the gaps; below 360px the mark goes too, so the row fits
-     down to 320px. */
   .docs-nav {
     gap: 8px;
   }
@@ -2389,19 +2264,12 @@ body.docs-resizing .api-op {
     display: none;
   }
 
-  /* Side nav becomes an off-canvas drawer that slides in below the sticky
-     top bar (which stays above it, so the hamburger keeps toggling it). */
   .docs-side {
     position: fixed;
     top: 52px;
     left: 0;
     z-index: 35;
     width: min(82vw, 320px);
-    /* dvh, not bottom:0 — on mobile the dynamic browser toolbar sits over the
-       bottom of the layout viewport, so a `bottom: 0` box extends behind it and
-       its tail (a long group like Bot invocations) becomes unreachable. An
-       explicit dvh-based height bounds the drawer to what's actually visible and
-       makes it its own scroll container. */
     height: calc(100dvh - 52px);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -2415,7 +2283,6 @@ body.docs-resizing .api-op {
   body.docs-nav-open {
     overflow: hidden;
   }
-  /* Shadow only while open: a closed drawer's blur bleeds past the left edge. */
   body.docs-nav-open .docs-side {
     transform: translateX(0);
     box-shadow: 0 0 60px -18px hsl(28 30% 22% / 0.5);
@@ -2470,9 +2337,6 @@ body.docs-resizing .api-op {
     padding-left: 30px;
   }
 
-  /* Stack the footer: brand over links, both left-aligned. space-between +
-     mono-uppercase links crammed to the right wrapped mid-separator on narrow
-     phones. */
   .docs-foot {
     flex-direction: column;
     align-items: flex-start;
@@ -2485,12 +2349,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* ---------- SPLIT ROWS (DocsLayout `split`, components/DocRow.astro) ----------
-   Below 1200px a row is plain flow, prose then its code, and code takes the
-   article's full width. From 1200px each row is prose beside a pane that runs
-   the article's full height to the viewport edge, with the row's code sticky
-   inside it. The pane follows the theme: a shade below the page in light mode,
-   near-black in dark. */
 .docs-article.is-split {
   --pane: 36 14% 90%;
   --pane-block: var(--paper);
@@ -2515,8 +2373,6 @@ body.docs-resizing .api-op {
   max-width: none;
 }
 
-/* Steps whose code runs the full width: the number and prose keep their
-   indent, the rail runs behind the code. */
 .steps > li.dr {
   padding-left: 0;
   margin-left: 0;
@@ -2551,12 +2407,9 @@ body.docs-resizing .api-op {
 }
 
 @media (min-width: 1200px) {
-  /* The article runs to the right edge, so the pane takes whatever width the
-     screen has. */
   body.docs-split .docs-shell {
     overflow-x: clip;
   }
-  /* The pane would read through the translucent bar as a grey band. */
   body.docs-split .docs-nav {
     background: hsl(var(--paper));
   }
@@ -2587,8 +2440,6 @@ body.docs-resizing .api-op {
     background: hsl(var(--pane));
   }
 
-  /* Anything between rows (headings, lone prose, notes) holds the prose
-     column like row text does. */
   .docs-article.is-split > :not(.dr, .api-group),
   .is-split .api-group > :not(.dr) {
     box-sizing: border-box;
@@ -2650,8 +2501,6 @@ body.docs-resizing .api-op {
     margin-top: 14px;
   }
 
-  /* Code on the pane: the block steps up one shade from the pane instead of
-     carrying the paper header it has in flow. */
   .is-split .dr-code .pg-block {
     margin: 0;
     background: hsl(var(--pane-block));
@@ -2704,14 +2553,6 @@ body.docs-resizing .api-op {
     width: calc(var(--split) - var(--gut));
     border-top: 1px solid hsl(var(--line));
   }
-  /* The operation's height comes from its contract: size containment keeps
-     the code out of the row's height, the cell stretches to the row, and the
-     code rides sticky inside it at full length. Only code taller than the
-     operation or the viewport scrolls, in a box the smaller of the two, and
-     a wheel past either end of it moves the page. A short
-     contract still gives the code up to 360px, sized from the build-time
-     line and block counts ApiEndpoint sets (12.5px x 1.6 lines, ~84px of
-     block chrome and gap each), so a short DELETE gets no empty band. */
   .is-split .api-op > .dr-code {
     position: relative;
     top: auto;
@@ -2728,8 +2569,6 @@ body.docs-resizing .api-op {
     max-height: min(100%, calc(100dvh - 72px - 16px));
     overflow-y: auto;
   }
-  /* The example response gives up height first and scrolls inside its own
-     block, so a clipped sample keeps its frame. */
   .is-split .api-op-code .pg-block {
     display: flex;
     flex-direction: column;
@@ -2749,8 +2588,6 @@ body.docs-resizing .api-op {
   }
 }
 
-/* ---------- DARK MODE OVERRIDES ----------
-   Tokens flip in global.css; these are the docs-local hardcoded values. */
 [data-theme="dark"] .pg-var.is-set {
   background: hsl(var(--gold) / 0.22);
   color: hsl(var(--gold-soft));
@@ -2779,7 +2616,6 @@ body.docs-resizing .api-op {
   border-left-color: hsl(8 55% 55%);
 }
 
-/* ---------- USER GUIDE ---------- */
 .docs-draft-banner {
   max-width: 760px;
   margin: 0 0 28px;
@@ -2801,7 +2637,6 @@ body.docs-resizing .api-op {
   text-underline-offset: 2px;
 }
 
-/* An app: link in running prose: a chip, so it reads as a place in the app. */
 .docs-article a.app-link {
   display: inline-block;
   padding: 0 7px;
@@ -2816,8 +2651,6 @@ body.docs-resizing .api-op {
   border-color: hsl(var(--gold-dim));
 }
 
-/* Guide articles are plain markdown, so a fenced block is a bare <pre> on the
-   code surface the docs' samples use, without their toolbar. */
 .docs-article.is-guide pre {
   margin: 18px 0;
   padding: 14px 16px;
@@ -2835,7 +2668,6 @@ body.docs-resizing .api-op {
   color: hsl(38 14% 86%);
 }
 
-/* Guide tables are plain markdown, so they take the docs tables' look here. */
 .docs-article.is-guide table {
   display: block;
   max-width: 100%;

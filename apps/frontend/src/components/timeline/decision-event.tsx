@@ -31,16 +31,7 @@ interface DecisionEventProps {
   event: StreamEvent
   workspaceId: string
   streamId: string
-  /**
-   * The `decision:resolved` patch for this request within the loaded window — the
-   * authoritative outcome, so every viewer sees the same terminal state and it
-   * survives a reload. Absent means the request is still open in this window.
-   */
   statusPatch?: DecisionResolvedEventPayload
-  /**
-   * True when this card is pinned atop its OWN thread panel as the thread parent.
-   * Its footer chip would loop back to the panel already open, so it's suppressed.
-   */
   isThreadParent?: boolean
 }
 
@@ -67,26 +58,12 @@ const OUTCOME_ICON_CLASS: Record<DecisionOption["tone"], string> = {
   destructive: "text-destructive",
 }
 
-/** Stand-in for a sealed card's question when it can't be read (locked / decrypting / failed). */
 const DECISION_DECRYPT_NOTICE_TEXT: Record<"locked" | "pending" | "failed", string> = {
   locked: "Unlock this scratchpad to read this decision",
   pending: "Decrypting…",
   failed: "Couldn't decrypt this decision",
 }
 
-/**
- * Timeline card for `decision:requested` (Hermes): a call a bot runtime cannot
- * make for itself, put to its human. One component renders every status
- * (INV-29/43) — the requested row is the card, the `decision:resolved` patch
- * resolves it via `statusPatch`.
- *
- * The card renders entirely from the event payload; no fetch on the happy path.
- * Anyone who can see the stream may answer — the backend gates on
- * `checkStreamAccess` (INV-62), so there is no membership gate here. Every click
- * sends the version the card is showing, so a second answer loses the CAS race
- * (409 `DECISION_NOT_OPEN`) whose body carries the winning row, which the card
- * shows instead. INV-63: no success toast — the card flips.
- */
 export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThreadParent }: DecisionEventProps) {
   const payload = event.payload as
     | (DecisionRequestedEventPayload & { threadId?: string; replyCount?: number; threadSummary?: ThreadSummary })
@@ -94,13 +71,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const { getActorName, getBot } = useActors(workspaceId)
   const [note, setNote] = useState("")
   const [pendingOptionId, setPendingOptionId] = useState<string | null>(null)
-  // What this client learned first-hand: the row the resolve call returned, or
-  // the winning row the 409 handed back after losing the CAS race. Carries its
-  // own version, so it never walks a newer patch back.
   const [local, setLocal] = useState<DecisionSnapshot | null>(null)
-  // The highest-version patch this card has seen. Patch delivery is not ordered
-  // across a socket append and a window re-read, so a lower version is stale and
-  // must never walk the card back to an earlier state.
   const highestPatch = useRef<DecisionResolvedEventPayload | null>(null)
 
   const { effectiveThreadId, draftPanelId } = useThreadAnchor(workspaceId, streamId, event.id, {
@@ -115,8 +86,6 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
     if (!seen || statusPatch.version > seen.version) highestPatch.current = statusPatch
   }
 
-  // Resolved before the early return so the sealed-card hook can be given the
-  // winning resolution (its note is sealed under the same key as the card).
   const patch = highestPatch.current
   let snapshot: DecisionSnapshot | null = decision
     ? { status: decision.status, resolution: decision.resolution, version: decision.version }
@@ -136,10 +105,6 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const requesterLabel = (decision.requesterBotId ? getBot(decision.requesterBotId)?.name : null) ?? "A bot"
 
   const cardIsSealed = sealed.status !== "plaintext"
-  // A sealed card that can't be opened has zero-width placeholders where its
-  // question and its option labels should be, so it shows a notice and no
-  // buttons: nobody answers a question they can't read, and a locked viewer
-  // couldn't seal the note anyway.
   const unreadable = cardIsSealed && sealed.status !== "decrypted" ? sealed.status : null
   const title = sealed.content?.title ?? decision.title
   const bodyMarkdown = cardIsSealed ? sealed.content?.bodyMarkdown : decision.bodyMarkdown
@@ -147,15 +112,10 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const shownNote = cardIsSealed ? sealed.note : resolution?.note
 
   const handleResolve = async (optionId: string) => {
-    // Re-entrancy guard instead of `disabled`: disabling would blur the button
-    // the viewer just pressed.
     if (!open || pendingOptionId) return
     setPendingOptionId(optionId)
     const trimmed = note.trim()
     try {
-      // A sealed card takes only a sealed note and a plaintext one only plaintext
-      // (INV-E1) — the seal happens here, client-side, or the answer goes without
-      // a note rather than sending one the server could read.
       let sealedNote: { ciphertext: string; envelope: EnclaveStreamEnvelope } | undefined
       if (cardIsSealed && trimmed.length > 0) {
         if (!sealed.sealNote) {
@@ -200,9 +160,6 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const deciderName = resolution?.decidedBy ? getActorName(resolution.decidedBy, "user") : null
   const decidedAgo = resolution?.decidedAt ? formatRelativeTime(new Date(resolution.decidedAt)) : null
 
-  // Terminal with a resolution keeps ONLY the chosen option's Button mounted, in
-  // the same slot with the same key, so the button the viewer just pressed keeps
-  // focus and its relabeling is announced (the bot-access pattern).
   let shownOptions = open ? decision.options : decision.options.filter((option) => option.id === resolution?.optionId)
   if (unreadable) shownOptions = []
 

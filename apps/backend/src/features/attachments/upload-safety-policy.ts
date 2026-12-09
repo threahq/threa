@@ -34,9 +34,6 @@ const SCAN_HEAD_BYTES = 8 * 1024
 const MALWARE_SIGNATURES = ["EICAR-STANDARD-ANTIVIRUS-TEST-FILE", "X5O!P%@AP"] as const
 
 export function isAttachmentSafeForSharing(safetyStatus: AttachmentSafetyStatus): boolean {
-  // Scanned-clean or E2E ciphertext (unscannable but the owner's own bytes).
-  // SHAREABLE_SAFETY_STATUSES is the single source of truth this and the
-  // race-safe `attachToMessage`/`attachToStream` SQL filters read from (INV-33).
   return (SHAREABLE_SAFETY_STATUSES as readonly AttachmentSafetyStatus[]).includes(safetyStatus)
 }
 
@@ -54,11 +51,6 @@ export function safetyStatusBlockReason(safetyStatus: AttachmentSafetyStatus): s
   }
 }
 
-/**
- * The Content-Type storage keeps for bytes whose type the uploader declared. A signed link serves
- * that type from the bucket's own origin, so only types a browser cannot run as a document keep
- * theirs: HTML, XHTML and SVG are stored as a plain download.
- */
 export function storedContentType(declaredMimeType: string): string {
   const type = declaredMimeType.split(";")[0].trim().toLowerCase()
   const isMedia = /^(video|audio|image)\//.test(type) && type !== "image/svg+xml"

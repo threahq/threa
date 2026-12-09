@@ -110,7 +110,6 @@ const SELECT_FIELDS = `
   wi.accepted_workos_user_id, wi.acceptance_consumes_capacity, wi.revision,
   ${USE_COUNT_EXPR("wi")} AS use_count`
 
-/** Parents without remaining capacity are not pending, matching the CP shadow filter. */
 const PARENT_HAS_CAPACITY = `(parent.id IS NULL OR parent.max_uses IS NULL OR ${USE_COUNT_EXPR("parent")} < parent.max_uses)`
 
 async function findById(db: Querier, workspaceId: string, id: string, forUpdate = false): Promise<Invitation | null> {

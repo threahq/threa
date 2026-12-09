@@ -9,11 +9,6 @@ interface SavedQuickAddProps {
   workspaceId: string
 }
 
-/**
- * Inline composer for standalone to-dos at the top of the Saved tab. Enter or
- * the plus button creates the item; context (note) and reminders are added
- * afterwards from the row, keeping capture itself one keystroke cheap.
- */
 export function SavedQuickAdd({ workspaceId }: SavedQuickAddProps) {
   const [title, setTitle] = useState("")
   const saveMutation = useSaveMessage(workspaceId)

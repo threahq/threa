@@ -28,7 +28,6 @@ describe("AgentConfigOverrideRepository.upsertActive", () => {
     })
 
     expect(result).toEqual({ outcome: "written", updatedAt: D2.toISOString() })
-    // Locks the row first (INV-20) then inserts race-safely.
     expect(db.queries[0]!.text).toContain("FOR UPDATE")
     expect(db.queries[1]!.text).toContain("ON CONFLICT")
     expect(db.queries[1]!.values).toContain(JSON.stringify({ name: "Custom" }))
@@ -48,7 +47,6 @@ describe("AgentConfigOverrideRepository.upsertActive", () => {
       outcome: "conflict",
       current: { patch: { name: "Theirs" }, updatedAt: D2.toISOString() },
     })
-    // Only the locking SELECT ran — no write attempted.
     expect(db.queries).toHaveLength(1)
   })
 
@@ -69,11 +67,7 @@ describe("AgentConfigOverrideRepository.upsertActive", () => {
   })
 
   test("conflicts when the create race is lost, reporting the winner's row", async () => {
-    const db = createDb([
-      [], // no existing row under lock
-      [], // INSERT ... ON CONFLICT DO NOTHING returns nothing (someone else inserted)
-      [{ patch: { name: "Winner" }, updated_at: D2 }], // re-read
-    ])
+    const db = createDb([[], [], [{ patch: { name: "Winner" }, updated_at: D2 }]])
 
     const result = await AgentConfigOverrideRepository.upsertActive(db, {
       workspaceId: "workspace_1",

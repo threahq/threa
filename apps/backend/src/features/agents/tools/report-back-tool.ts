@@ -19,12 +19,6 @@ You are running as a subagent: another model handed you this question and the us
 - When you are done, call \`report_back\` once with your closing answer. That posts your summary and closes the run — the card in the parent stream flips to done and you will not be woken up in this thread again.
 - Do not \`report_back\` on your first turn just to acknowledge the brief, and do not report back while a question you asked the user is still unanswered.`
 
-/**
- * The subagent closing its own run. The summary is posted as an ordinary
- * message through the turn's message path first, so the closure and the answer
- * can never disagree; the CAS then settles the run. Bound only inside a
- * subagent thread — everywhere else the tool is never built.
- */
 export function createReportBackTool(deps: ReportBackToolDeps) {
   return defineAgentTool({
     name: AgentToolNames.REPORT_BACK,

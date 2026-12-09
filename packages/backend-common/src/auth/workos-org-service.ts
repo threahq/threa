@@ -9,10 +9,6 @@ type WidgetScope =
   | "widgets:sso:manage"
   | "widgets:domain-verification:manage"
 
-/**
- * Extract error code from WorkOS SDK exceptions.
- * Duck-typed to handle both BadRequestException (.code) and GenericServerException (.rawData.code).
- */
 export function getWorkosErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object") return null
   if ("code" in error && typeof error.code === "string") return error.code
@@ -22,7 +18,6 @@ export function getWorkosErrorCode(error: unknown): string | null {
   return null
 }
 
-/** Shape of an app-level WorkOS invitation as the backoffice needs it. */
 export interface WorkosAppInvitation {
   id: string
   email: string
@@ -32,7 +27,6 @@ export interface WorkosAppInvitation {
   expiresAt: string
   createdAt: string
   updatedAt: string
-  /** Populated after the invitee signs up; null until accepted. */
   acceptedUserId: string | null
 }
 
@@ -42,7 +36,6 @@ export interface WorkosInvitationSummary {
   expiresAt: Date
 }
 
-/** Minimal WorkOS user shape the backoffice needs for resolving owners. */
 export interface WorkosUserSummary {
   id: string
   email: string
@@ -50,11 +43,6 @@ export interface WorkosUserSummary {
   lastName: string | null
 }
 
-/**
- * The subset of organization-membership events the authz mirror cares about.
- * Listed explicitly so the service contract makes the supported set obvious
- * without leaking the full WorkOS event union.
- */
 export const WORKOS_MIRROR_EVENT_TYPES = [
   "organization_membership.created",
   "organization_membership.updated",
@@ -63,7 +51,6 @@ export const WORKOS_MIRROR_EVENT_TYPES = [
 
 export type WorkosMirrorEventType = (typeof WORKOS_MIRROR_EVENT_TYPES)[number]
 
-/** Decoded WorkOS organization membership event the mirror consumes. */
 export interface WorkosMembershipEvent {
   id: string
   type: WorkosMirrorEventType
@@ -71,11 +58,6 @@ export interface WorkosMembershipEvent {
   membership: WorkosOrganizationMembership
 }
 
-/**
- * WorkOS organization-membership lifecycle states. Sourced from the WorkOS
- * dashboard event payload; mirrored in `workspace_user_permissions.status`
- * and validated at the regional fan-out endpoint.
- */
 export const WORKOS_MEMBERSHIP_STATUSES = ["active", "inactive", "pending"] as const
 
 export type WorkosMembershipStatus = (typeof WORKOS_MEMBERSHIP_STATUSES)[number]
@@ -84,14 +66,12 @@ function isWorkosMembershipStatus(value: unknown): value is WorkosMembershipStat
   return typeof value === "string" && (WORKOS_MEMBERSHIP_STATUSES as readonly string[]).includes(value)
 }
 
-/** Mirror-shaped membership returned from `listOrganizationMemberships`. */
 export interface WorkosOrganizationMembership {
   id: string
   organizationId: string
   userId: string
   status: WorkosMembershipStatus
   roleSlugs: string[]
-  /** WorkOS-side updated_at; used as last_event_at when backfill upserts. */
   updatedAt: Date
 }
 
@@ -104,61 +84,28 @@ export interface WorkosOrgService {
     organizationId?: string
     email: string
     inviterUserId: string
-    /** WorkOS role slug applied when the invitation is accepted. */
     roleSlug?: string
   }): Promise<{ id: string; expiresAt: Date }>
   getInvitation(invitationId: string): Promise<WorkosInvitationSummary>
   revokeInvitation(invitationId: string): Promise<void>
-  /** Resend an existing invitation. WorkOS issues a fresh token + expiry. */
   resendInvitation(invitationId: string): Promise<{ id: string; expiresAt: Date }>
-  /**
-   * List every app-level WorkOS invitation (no organizationId). Paginates
-   * through the full WorkOS result set — backoffice-only surface, not meant
-   * for large tenants.
-   */
   listAppInvitations(): Promise<WorkosAppInvitation[]>
-  /** Look up a user by WorkOS id. Returns null if the user no longer exists. */
   getUser(workosUserId: string): Promise<WorkosUserSummary | null>
-  /**
-   * List every user that belongs to a WorkOS organization. Paginates the
-   * underlying `userManagement.listUsers({ organizationId })` call to
-   * completion. Used by the backoffice members tab to avoid N parallel
-   * `getUser` round-trips.
-   */
   listOrganizationUsers(organizationId: string): Promise<WorkosUserSummary[]>
   getOrganization(organizationId: string): Promise<{ id: string; domains: string[] } | null>
   ensureOrganizationMembership(params: { organizationId: string; userId: string; roleSlug: string }): Promise<void>
-  /**
-   * Update an existing membership's role. Caller resolves the membership id
-   * from the mirror — the SDK keys updates by membership id, not by
-   * `(orgId, userId)`, so the lookup belongs at the call site.
-   */
   changeOrganizationMembershipRole(params: { organizationMembershipId: string; roleSlug: string }): Promise<void>
   removeOrganizationMembership(organizationMembershipId: string): Promise<void>
   getWidgetToken(params: { organizationId: string; userId: string; scopes: string[] }): Promise<string>
-  /**
-   * List WorkOS events for the authz mirror. Returns a normalized, mirror-shaped
-   * payload — callers don't need to know the WorkOS SDK union.
-   */
   listMirrorEvents(params: {
     after?: string
     limit?: number
   }): Promise<{ data: WorkosMembershipEvent[]; after: string | null }>
-  /**
-   * List raw WorkOS events for a caller-supplied event set. Unlike
-   * {@link listMirrorEvents} (which decodes membership payloads for the authz
-   * mirror), this returns the SDK events unmodified so a second consumer — the
-   * control-plane `auth_log` ingestion — can extract its own fields.
-   */
   listEvents(params: {
     events: EventName[]
     after?: string
     limit?: number
   }): Promise<{ data: Event[]; after: string | null }>
-  /**
-   * List every membership for an organization, paginated to completion. Used
-   * by backfill — low-frequency, run by an explicit operator action.
-   */
   listOrganizationMemberships(organizationId: string): Promise<WorkosOrganizationMembership[]>
 }
 
@@ -313,8 +260,6 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
       })
 
       for (const invite of page.data) {
-        // App-level invitations only — scoped invites are handled inside
-        // their owning workspace, not the global backoffice.
         if (invite.organizationId != null) continue
         results.push({
           id: invite.id,
@@ -363,9 +308,6 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
     } catch (error) {
       const code = getWorkosErrorCode(error)
       if (code === "user_already_organization_member") {
-        // Upgrade role if needed (e.g., member promoted to admin in Threa).
-        // Only upgrades to "admin" — never downgrades, so acceptShadow("member")
-        // won't demote an existing admin.
         if (params.roleSlug === "admin") {
           try {
             const memberships = await this.workos.userManagement.listOrganizationMemberships({

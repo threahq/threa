@@ -3,23 +3,8 @@ import type { Querier } from "../../db"
 import { E2eStreamsRepository } from "./repository"
 import { E2eStreamActorsRepository } from "./actor-repository"
 
-/**
- * The actor a dispatch site is about to hand a turn to, identified by its
- * authentication channel. The companion is in-process and holds no keys by
- * construction; the enclave and bots are pinned principals in
- * `e2e_stream_actors`.
- */
 export type SealingActorRef = { kind: "companion" } | { kind: "enclave" } | { kind: "bot"; botId: string }
 
-/**
- * Threads carry their own `e2e_streams` and `e2e_stream_actors` rows (copied
- * from the root on creation), so the lookup is always against the message's
- * own stream id — no thread→root hop here.
- *
- * The grant is actor-row presence, not instance liveness: a momentarily-down
- * runtime must still produce a dispatchable verdict so park/revive can hold
- * the turn instead of the dispatch site silently dropping it.
- */
 export async function resolveSealingContext(
   db: Querier,
   params: { workspaceId: string; streamId: string; actor: SealingActorRef }

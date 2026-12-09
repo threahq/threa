@@ -1,10 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react"
 
-/** Marks the focusable element of each list item (such as its remove button). */
 export const FOCUS_ITEM = { "data-focus-item": "" } as const
-/** The list's stable control (its add field, filter or day switch), focused once no item is left. */
 export const FOCUS_FALLBACK = { "data-focus-fallback": "" } as const
-/** Bounds one list's items and its fallback. */
 export const FOCUS_SCOPE = { "data-focus-scope": "" } as const
 
 interface PendingRemoval {
@@ -13,14 +10,6 @@ interface PendingRemoval {
   index: number
 }
 
-/**
- * Removing a list item takes its focused control out of the page. Call the
- * returned function with that control (a {@link FOCUS_ITEM}) just before
- * removing it: once a render of this component drops it, focus moves to the
- * item that took its place, else the one before, else the scope's
- * {@link FOCUS_FALLBACK}. Removal may land a few renders later (a save), and
- * nothing moves if focus went elsewhere meanwhile.
- */
 export function useFocusAfterRemoval(): (removed: HTMLElement) => void {
   const pending = useRef<PendingRemoval | null>(null)
 

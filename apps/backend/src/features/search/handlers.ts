@@ -51,10 +51,6 @@ export function createSearchHandlers({ pool, searchService, searchQueryLogServic
         refine,
       } = data
 
-      // `in` mixes stream ids and user ids (in:@user = the DM with that user).
-      // An unresolvable filter (e.g. no DM exists) must yield zero results, not
-      // fall through to an unfiltered search — the service treats an empty
-      // streamIds array as "no filter".
       let resolvedInStreamIds: string[] | undefined
       if (inStreams && inStreams.length > 0) {
         resolvedInStreamIds = await resolveInFilterStreamIds(pool, workspaceId, userId, inStreams)
@@ -81,7 +77,6 @@ export function createSearchHandlers({ pool, searchService, searchQueryLogServic
         after: after ? new Date(after) : undefined,
       }
 
-      // Resolve access before calling the auth-agnostic search service
       const [accessibleStreamIds, flags] = await Promise.all([
         resolveUserAccessibleStreamIds(pool, workspaceId, userId, filters),
         featureFlagService.getFlags(workspaceId, req.user!.workosUserId),
@@ -112,7 +107,6 @@ export function createSearchHandlers({ pool, searchService, searchQueryLogServic
         ...memos.map((m) => ({ type: "memo", id: m.memo.id })),
       ])
 
-      // Consent is the user's or workspace's flag, resolved here, never sent by the client.
       let queryLogId: string | null = null
       if (flags.searchQueryLog === "on") {
         try {
@@ -143,7 +137,6 @@ export function createSearchHandlers({ pool, searchService, searchQueryLogServic
             })
           ).id
         } catch (err) {
-          // The log is a side channel: the search already succeeded, so a failed write must not take it down.
           logger.error({ err, workspaceId, userId }, "Failed to record search query log")
         }
       }
@@ -164,8 +157,6 @@ export function createSearchHandlers({ pool, searchService, searchQueryLogServic
       const { id } = validateRequest(searchClickParamsSchema, req.params)
       const { kind, id: targetId } = validateRequest(searchClickSchema, req.body)
 
-      // Consent is re-checked per click: a log id from before the flag was
-      // switched off must not keep writing behavioural data.
       const flags = await featureFlagService.getFlags(workspaceId, req.user!.workosUserId)
       if (flags.searchQueryLog !== "on") {
         res.status(204).end()

@@ -37,8 +37,6 @@ describe("negotiateCapabilities", () => {
       streamPolicy: ["web"],
       tools: [webSearch, searchMessages, githubIssues],
     })
-    // github_issues rides the `web` grant (public-web-class egress);
-    // workspace reads drop.
     expect(tools).toEqual([webSearch, githubIssues])
   })
 

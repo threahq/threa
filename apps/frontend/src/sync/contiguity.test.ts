@@ -31,9 +31,7 @@ describe("computeTimelineHoles", () => {
   it("never flags rows without a broadcast sequence (other viewers' commands, pre-deploy cache)", () => {
     const events = [
       event({ id: "e1", sequence: "10", broadcastSequence: "5" }),
-      // Own command event: consumes a global slot but no broadcast slot.
       event({ id: "cmd", sequence: "11", broadcastSequence: null, eventType: "command_dispatched" }),
-      // Pre-deploy cached row: no stamp at all.
       event({ id: "old", sequence: "12", broadcastSequence: undefined }),
       event({ id: "e2", sequence: "13", broadcastSequence: "6" }),
     ]
@@ -43,9 +41,7 @@ describe("computeTimelineHoles", () => {
   it("counts a subagent card in the chain and its status patch out of it", () => {
     const events = [
       event({ id: "e1", sequence: "10", broadcastSequence: "5" }),
-      // The card takes a broadcast slot, like `delegation:created`...
       event({ id: "event_card", sequence: "11", broadcastSequence: "6", eventType: "subagent:created" }),
-      // ...its status patch takes none, so it cannot open a phantom gap.
       event({ id: "event_patch", sequence: "12", broadcastSequence: null, eventType: "subagent:status_changed" }),
       event({ id: "e2", sequence: "13", broadcastSequence: "7" }),
     ]
@@ -95,7 +91,6 @@ describe("computeTimelineHoles", () => {
         payload: { vacatedBroadcastSequences: ["6", "8"] },
       }),
     ]
-    // Slot 7 is neither present nor vacated — a real missed event.
     expect(computeTimelineHoles(events)).toEqual([{ afterEventId: "e1", afterSequence: "10", missingCount: 1 }])
   })
 })

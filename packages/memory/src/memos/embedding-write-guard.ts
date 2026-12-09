@@ -10,7 +10,6 @@ export function hashEmbeddingText(text: string): string {
 export type EmbeddingWriteOutcome = "written" | "text-missing" | "unchanged"
 
 export interface EmbeddingWriteGuard {
-  /** Names the row in the exhaustion error and the retry logs. */
   subject: string
   loadText: () => Promise<string | null>
   readExpectedHash: () => Promise<string | null>
@@ -18,13 +17,6 @@ export interface EmbeddingWriteGuard {
   write: (row: { embedding: number[]; sourceHash: string; expectedSourceHash: string | null }) => Promise<number>
 }
 
-/**
- * A row is embedded twice in quick succession (once when it is written, again
- * once conversation context lands), so losing the CAS on the source hash to the
- * other job is the common case, not an anomaly. The loser re-reads the text and
- * the stored hash and reuses its embedding when the text has not moved; only a
- * guard that keeps losing is handed back to the queue.
- */
 export async function writeEmbeddingWithSourceHashGuard(guard: EmbeddingWriteGuard): Promise<EmbeddingWriteOutcome> {
   let embedded: { sourceHash: string; embedding: number[] } | null = null
 

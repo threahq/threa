@@ -12,7 +12,6 @@ const makeDoc = (text: string): JSONContent => ({
   content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : undefined }],
 })
 
-// Mock useDraftMessage
 const mockSaveDraft = vi.fn()
 const mockSaveDraftDebounced = vi.fn()
 const mockAddDraftAttachment = vi.fn()
@@ -21,7 +20,6 @@ const mockClearDraft = vi.fn()
 const mockResolveDraft = vi.fn()
 const mockCancelPendingSave = vi.fn()
 
-/** What `saveDraft` resolves to when it actually persisted (see its contract). */
 const persistedRow = (id: string) => ({ id }) as unknown as import("@/db").CachedDraft
 
 interface MockDraftState {
@@ -45,7 +43,6 @@ let mockDraftAttachments: Array<{ id: string; filename: string; mimeType: string
 let mockDraftLoadedId: string | null = "draft_mock"
 let mockDraftStateByKey: Record<string, MockDraftState> = {}
 
-// Mock useAttachments
 let mockPendingAttachments: Array<{
   id: string
   filename: string
@@ -127,7 +124,6 @@ describe("useDraftComposer", () => {
             .filter((a) => a.status !== "error" && !a.id.startsWith("temp_"))
             .map((a) => a.id),
           isUploading: mockPendingAttachments.some((a) => a.status === "uploading"),
-          // Mirrors the real hook: a temp-id chip is a reservation in flight.
           isReserving: mockPendingAttachments.some((a) => a.status === "uploading" && a.id.startsWith("temp_")),
           hasFailed: mockPendingAttachments.some((a) => a.status === "error"),
           clear: mockClearAttachments,
@@ -173,14 +169,12 @@ describe("useDraftComposer", () => {
         initialProps: { scopeId: "stream_1" },
       })
 
-      // Set content
       const newContent = makeDoc("Some content")
       act(() => {
         result.current.setContent(newContent)
       })
       expect(result.current.content).toEqual(newContent)
 
-      // Change to a scope that points at another identity.
       mockDraftLoadedId = null
       rerender({ scopeId: "stream_2" })
 
@@ -300,7 +294,6 @@ describe("useDraftComposer", () => {
         result.current.setContent(makeDoc("Hello"))
       })
 
-      // No id yet — sending now would silently drop the file.
       expect(result.current.canSend).toBe(false)
     })
 
@@ -315,7 +308,6 @@ describe("useDraftComposer", () => {
         result.current.setContent(makeDoc("Hello"))
       })
 
-      // The id is real: the message binds it and the bytes finish in the background.
       expect(result.current.canSend).toBe(true)
     })
 
@@ -366,7 +358,6 @@ describe("useDraftComposer", () => {
       const { result, unmount } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       const resolve = result.current.resolveDraft
       act(() => result.current.setContent(EMPTY_DOC))
-      // The upload manager advances before React re-renders, then the user leaves.
       mockPendingAttachments = [{ ...failed, status: "uploading" }]
       unmount()
       await resolve({ content: sentContent, attachmentIds: [] })
@@ -376,9 +367,6 @@ describe("useDraftComposer", () => {
 
   describe("flushDraft (safe flush — never deletes)", () => {
     it("no-ops on an empty editor so a restore mid-hydration can't delete the loaded draft", async () => {
-      // Regression: stash/restore used to flush `composer.content` unconditionally;
-      // when the editor was still mid-hydration (transiently empty), the save took
-      // the empty→delete path and destroyed the loaded draft.
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
 
       await act(async () => {
@@ -396,7 +384,6 @@ describe("useDraftComposer", () => {
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.content).toEqual(makeDoc("first"))
 
-      // A restore swaps the loaded pointer to a different draft, then re-hydrates.
       mockDraftContentJson = makeDoc("restored")
       act(() => {
         result.current.markNeedsRehydrate()
@@ -412,26 +399,21 @@ describe("useDraftComposer", () => {
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.content).toEqual(makeDoc("saved body"))
 
-      // User clears the editor — `savedDraft` still lags at "saved body" for a tick.
       act(() => {
         result.current.handleContentChange(EMPTY_DOC)
       })
       rerender()
 
-      // Stays cleared: the late-hydrate yields to user engagement.
       expect(result.current.content).toEqual(EMPTY_DOC)
     })
 
     it("blanks the editor when the loaded draft is removed underneath it (resolved on another device)", () => {
-      // Start typing on one device, finish + send on another: the partial draft
-      // must not linger here once its pointer is cleared (loaded id → null).
       mockDraftIsLoaded = true
       mockDraftContentJson = makeDoc("roamed body")
       mockDraftLoadedId = "draft_roamed"
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.content).toEqual(makeDoc("roamed body"))
 
-      // The draft is sent/resolved elsewhere: its `draft:deleted` clears the pointer.
       mockDraftLoadedId = null
       mockDraftContentJson = EMPTY_DOC
       rerender()
@@ -440,18 +422,11 @@ describe("useDraftComposer", () => {
     })
 
     it("does not clobber typed content when a deferred (decrypting) draft body lands after the user types", () => {
-      // Repro of the staging data-loss bug: restore an E2E draft whose sealed body
-      // is still decrypting. `isDraftLoaded` stays false, so the one-shot init is
-      // DEFERRED. The user types into the blanked editor; when the decrypt lands,
-      // `isDraftLoaded` flips true and the deferred init runs for the FIRST time.
-      // It must yield to the keystrokes the user already made — a focused composer
-      // is never overwritten by anything but the user's own typing.
       mockDraftIsLoaded = true
       mockDraftContentJson = makeDoc("original body")
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.content).toEqual(makeDoc("original body"))
 
-      // Restore a different draft, then simulate its sealed body still decrypting.
       act(() => {
         result.current.markNeedsRehydrate()
       })
@@ -459,13 +434,11 @@ describe("useDraftComposer", () => {
       mockDraftContentJson = EMPTY_DOC
       rerender()
 
-      // User types into the blank editor before the restored body is readable.
       act(() => {
         result.current.handleContentChange(makeDoc("typed during decrypt"))
       })
       expect(result.current.content).toEqual(makeDoc("typed during decrypt"))
 
-      // Decrypt lands: the loaded body becomes available and isLoaded flips true.
       mockDraftIsLoaded = true
       mockDraftContentJson = makeDoc("decrypted loaded body")
       rerender()
@@ -474,31 +447,20 @@ describe("useDraftComposer", () => {
     })
 
     it("preserves in-progress edits when the loaded pointer briefly flickers to null", () => {
-      // Repro of the mobile revert seen on staging: while the user edits (live
-      // content ahead of the debounced save), `loadedDraftId` momentarily reads
-      // null — a transient re-read of the loaded pointer. The clear-on-removal
-      // effect used to blank the editor and reset the engagement guard; on the
-      // pointer's return, the late-hydrate rising edge then re-filled the stale
-      // last-saved body, dropping the un-saved keystrokes. A real removal migrates
-      // unpushed edits to a NEW id rather than nulling, so a null-while-engaged is
-      // a flicker and must never wipe the editor.
       mockDraftIsLoaded = true
       mockDraftContentJson = makeDoc("saved body")
       mockDraftLoadedId = "draft_x"
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
       expect(result.current.content).toEqual(makeDoc("saved body"))
 
-      // User types ahead of the debounce (savedDraft still lags at "saved body").
       act(() => {
         result.current.handleContentChange(makeDoc("saved body and more"))
       })
       expect(result.current.content).toEqual(makeDoc("saved body and more"))
 
-      // Pointer flickers to null (no loaded row → savedDraft reads empty) …
       mockDraftLoadedId = null
       mockDraftContentJson = EMPTY_DOC
       rerender()
-      // … then returns, with savedDraft still the stale last-saved body.
       mockDraftLoadedId = "draft_x"
       mockDraftContentJson = makeDoc("saved body")
       rerender()
@@ -522,7 +484,6 @@ describe("useDraftComposer", () => {
       })
 
       expect(result.current.content).toEqual(makeDoc("Y body"))
-      // An idle editor holds only the hydrated body, so nothing needs flushing.
       expect(mockSaveDraft).not.toHaveBeenCalled()
     })
 
@@ -530,8 +491,6 @@ describe("useDraftComposer", () => {
       mockDraftIsLoaded = true
       mockDraftLoadedId = "draft_x"
       mockDraftContentJson = makeDoc("X body")
-      // The flush must report a PERSISTED row: the reset is gated on it, so a
-      // gated save (null) deliberately leaves the editor untouched instead.
       mockSaveDraft.mockResolvedValue({ id: "draft_x" })
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
 
@@ -539,15 +498,12 @@ describe("useDraftComposer", () => {
         result.current.handleContentChange(makeDoc("X body and typing"))
       })
 
-      // The rehydrate happens once the flush RESOLVES (persist-gated), so the
-      // pointer change and the settled flush need an async act.
       await act(async () => {
         mockDraftLoadedId = "draft_y"
         mockDraftContentJson = makeDoc("Y body")
         rerender()
       })
 
-      // Identity-addressed: the typed body is written to draft_x, never to draft_y.
       expect(mockSaveDraft).toHaveBeenCalledWith(makeDoc("X body and typing"), [], "draft_x")
       expect(result.current.content).toEqual(makeDoc("Y body"))
     })
@@ -556,8 +512,6 @@ describe("useDraftComposer", () => {
       mockDraftIsLoaded = true
       mockDraftLoadedId = "draft_x"
       mockDraftContentJson = makeDoc("X body")
-      // A gated save (locked E2E): the content reached no disk, so blanking the
-      // editor would destroy it — the composer must keep it and its identity.
       mockSaveDraft.mockResolvedValue(null)
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
 
@@ -579,10 +533,6 @@ describe("useDraftComposer", () => {
       mockDraftIsLoaded = true
       mockDraftLoadedId = "draft_x"
       mockDraftContentJson = makeDoc("X body")
-      // A flush the test controls: X→Y arrives while typed content is engaged,
-      // and Y→Z lands BEFORE the X-flush resolves. The Z transition must queue
-      // behind it — running it immediately would read half-updated refs and
-      // flush the fragment into Y's real row.
       let resolveFlush!: (row: { id: string }) => void
       mockSaveDraft.mockImplementationOnce(() => new Promise<{ id: string }>((resolve) => (resolveFlush = resolve)))
       const { result, rerender } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
@@ -595,15 +545,12 @@ describe("useDraftComposer", () => {
         mockDraftContentJson = makeDoc("Y body")
         rerender()
       })
-      // The X-flush is in flight; a second repoint lands.
       act(() => {
         mockDraftLoadedId = "draft_z"
         mockDraftContentJson = makeDoc("Z body")
         rerender()
       })
 
-      // Only the X flush has run — the Z transition is queued, so no save was
-      // fired against Y (that would be the fragment landing in Y's row).
       expect(mockSaveDraft).toHaveBeenCalledTimes(1)
       expect(mockSaveDraft).toHaveBeenCalledWith(makeDoc("X body and typing"), [], "draft_x")
 
@@ -611,8 +558,6 @@ describe("useDraftComposer", () => {
         resolveFlush({ id: "draft_x" })
       })
 
-      // The queued Z transition ran after the flush settled: the editor shows Z
-      // and still only one save ever fired.
       expect(mockSaveDraft).toHaveBeenCalledTimes(1)
       expect(result.current.content).toEqual(makeDoc("Z body"))
     })
@@ -640,10 +585,6 @@ describe("useDraftComposer", () => {
     })
 
     it("follows an id migration without flushing or blanking the editor", () => {
-      // A split ack / remote-delete preserve re-keys the SAME draft underneath the
-      // composer. The pointer changes value, but the editor's content still belongs
-      // to that row — treating it as a repoint would flush to the deleted id and
-      // `resetForReinit` mid-typing.
       mockDraftIsLoaded = true
       mockDraftLoadedId = "draft_x"
       mockDraftContentJson = makeDoc("X body")
@@ -662,7 +603,6 @@ describe("useDraftComposer", () => {
       expect(result.current.content).toEqual(makeDoc("X body and typing"))
       expect(mockSaveDraft).not.toHaveBeenCalled()
 
-      // Engagement survived: a stale saved body arriving now must not re-fill.
       act(() => {
         mockDraftContentJson = makeDoc("stale saved body")
         rerender()
@@ -671,8 +611,6 @@ describe("useDraftComposer", () => {
     })
 
     it("detaches a typed fragment to its own row when a first pointer arrives under an engaged editor", async () => {
-      // null → Y with the user mid-typing: the fragment has no identity, so the
-      // armed pointer-addressed save would land in Y and destroy its body.
       mockDraftIsLoaded = true
       mockDraftLoadedId = null
       mockDraftContentJson = EMPTY_DOC
@@ -692,10 +630,8 @@ describe("useDraftComposer", () => {
       expect(mockSaveDraft).toHaveBeenCalledTimes(1)
       const [flushedContent, , detachedId] = mockSaveDraft.mock.calls[0]
       expect(flushedContent).toEqual(makeDoc("fragment"))
-      // A row id of its own — never Y's, and never the pointer-addressed null.
       expect(typeof detachedId).toBe("string")
       expect(detachedId).not.toBe("draft_y")
-      // Y rehydrates intact.
       expect(result.current.content).toEqual(makeDoc("Y body"))
     })
   })

@@ -38,14 +38,6 @@ import { PaneFocusContext } from "./pane-focus"
 import { endTabDrag, startTabDrag, useStripCaret, useStripDropZone } from "./pane-drop"
 import { PanelTabMenu, SPLIT_LABELS, closeTabItems, type PanelTabMenuItem } from "./panel-tab-menu"
 
-/**
- * A section's open tabs as an underline row, standing in for the panel's title
- * while more than one tab is open anywhere. Each tab is a link (switching is
- * navigation, so it's in the URL) and the one on show is underlined and
- * `aria-current`; the underline mutes while another pane is current. The row
- * never scrolls: short of room, the panel's `labels` fold first, then
- * trailing tabs fold into a "+N" menu.
- */
 export function PanelTabStrip({
   workspaceId,
   labels,
@@ -56,9 +48,7 @@ export function PanelTabStrip({
   workspaceId: string
   labels?: ReactNode
   className?: string
-  /** The pane's own actions menu offers its splits, so the row drops its "Tab actions" menu. */
   splitsInPaneMenu?: boolean
-  /** The header still has a control to fold, which hands the row its reserve back. */
   canFoldControls?: boolean
 }) {
   const {
@@ -99,14 +89,12 @@ export function PanelTabStrip({
   const handOffFocus = (nextActive: string | null) => {
     if (stripRef.current?.contains(document.activeElement)) focusHandoff.current = nextActive
   }
-  // The sole first pane shows neither a strip nor a close button, so nothing there would take a handoff.
   const activeAfterClosing = (ids: readonly string[]) => {
     if (activePanelId === null || !ids.includes(activePanelId)) return activePanelId
     const next = ids.reduce(closePanelTab, layout)
     const active = followCurrentPanel(layout, next, activePanelId)
     return active === soleFirstPanelOf(next) ? null : active
   }
-  // The menu holds focus while it is open, so its close hands off to the tab left on show unconditionally.
   const closeFromMenu = (ids: readonly string[]) => {
     focusHandoff.current = activeAfterClosing(ids)
     closeTabs(ids)
@@ -129,7 +117,6 @@ export function PanelTabStrip({
       <DropdownMenuItem
         key={direction}
         onSelect={() => {
-          // The split-off tab's row takes focus in its new section, as the menu that held it closes.
           focusHandoff.current = activePanelId
           splitTab(activePanelId, direction)
         }}
@@ -157,7 +144,6 @@ export function PanelTabStrip({
                   "group relative flex items-center",
                   !active && "min-w-24 max-w-48 shrink",
                   active && "max-w-56 shrink",
-                  // The tab on show keeps the others' floor, short of room for it beside "+N".
                   active && (folded.length > 0 ? "min-w-[min(6rem,calc(100%_-_3rem))]" : "min-w-[min(6rem,100%)]"),
                   active && "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full",
                   active && (isCurrent ? "after:bg-primary" : "after:bg-muted-foreground/40")
@@ -173,8 +159,6 @@ export function PanelTabStrip({
                   onDragStart={(event) => startTabDrag(event, workspaceId, id, event.currentTarget.textContent ?? "")}
                   onDragEnd={endTabDrag}
                   onClick={(event) => {
-                    // The tab on show is the panel's title: following its link would close its overview.
-                    // A floating tab's title puts it back in its place.
                     setCurrentPane(id)
                     if (active) {
                       event.preventDefault()
@@ -197,8 +181,6 @@ export function PanelTabStrip({
                   <button
                     type="button"
                     onClick={() => {
-                      // A tab closing behind the one on show leaves focus with it, even when the
-                      // strip folds several sections; the last tab left takes it on its close button.
                       handOffFocus(activeAfterClosing([id]))
                       closeTab(id)
                     }}
@@ -278,7 +260,6 @@ export function PanelTabStrip({
           </DropdownMenu>
         )}
       </nav>
-      {/* The labels carry the header's gap before them as padding, so folding them frees exactly the width the fit counts. */}
       {labels && (
         <div
           ref={labelsRef}
@@ -312,10 +293,8 @@ export function PanelTabStrip({
   )
 }
 
-/** What a tab's own close adds to its width. */
 const TAB_CLOSE_WIDTH = 24
 
-/** Where a dragged tab would land in the strip: before a tab, or after the last one shown. */
 function StripCaret({ side }: { side: "left" | "right" }) {
   return (
     <span
@@ -329,11 +308,6 @@ function StripCaret({ side }: { side: "left" | "right" }) {
   )
 }
 
-/**
- * Re-fits the row whenever the room, the labels or the tab on show change
- * size. Folded labels stay laid out out of flow, so their width is always known,
- * and the tab on show is measured untruncated, so shrinking it never re-shows them.
- */
 function usePanelTabFit(
   stripRef: RefObject<HTMLElement | null>,
   labelsRef: RefObject<HTMLElement | null>,
@@ -347,7 +321,6 @@ function usePanelTabFit(
   const actionsWidth = offersTabActions ? TAB_ACTIONS_WIDTH : 0
   const tabs = panelIds.length
 
-  // Stays above the measuring effect: a measure reads the fit that committed, never one still rendering.
   useLayoutEffect(() => {
     shown.current = fit
   }, [fit])
@@ -358,8 +331,6 @@ function usePanelTabFit(
     const activeTab = strip.querySelector<HTMLElement>('[aria-current="page"]')?.parentElement
     const measure = () => {
       const labelsWidth = Math.ceil(labelsRef.current?.getBoundingClientRect().width ?? 0)
-      // The room is the row's, whatever the last fit left showing in it. A header with a control left to fold
-      // is a commit behind the row, so until it has folded the row fits to no less than its reserve.
       const room = Math.max(
         Math.floor(strip.getBoundingClientRect().width) +
           (shown.current.labels ? labelsWidth : 0) +
@@ -377,7 +348,6 @@ function usePanelTabFit(
       )
     }
     measure()
-    // Re-fit before the resized frame paints, so it never shows the old fit clipped.
     const observer = new ResizeObserver(() => flushSync(measure))
     observer.observe(strip)
     if (labelsRef.current) observer.observe(labelsRef.current)
@@ -388,17 +358,12 @@ function usePanelTabFit(
   return fit
 }
 
-/** The tab's width were it not shrunk to fit: its title untruncated, up to its own max width. */
 function naturalTabWidth(tab: HTMLElement): number {
   const title = tab.querySelector<HTMLElement>("[data-tab-title]")
   const width = tab.getBoundingClientRect().width + (title ? title.scrollWidth - title.clientWidth : 0)
   return Math.min(width, parseFloat(getComputedStyle(tab).maxWidth) || width)
 }
 
-/**
- * Lands focus handed off by a tab row that closed down to this panel alone on
- * the panel's own close button (on a phone, Back), which takes the returned ref.
- */
 export function usePanelCloseFocusLanding() {
   const { panelId, tabbed } = usePanel()
   const covered = usePaneCovered()

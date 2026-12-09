@@ -1,12 +1,4 @@
 ---
-/*
- * One operation in the API reference, rendered from the OpenAPI spec we ship.
- * Method + path header, description, path/query parameters, request body, the
- * success response shape, status codes, and a runnable curl whose credentials
- * come from the one Credentials panel (top right). The contract is the row's
- * prose and the curl + example response its code (DocRow), so on the split
- * layout the code sits on the pane beside the contract it illustrates.
- */
 import CodeBlock from "./CodeBlock.astro"
 import DocRow from "./DocRow.astro"
 import SchemaTable from "./SchemaTable.astro"
@@ -53,28 +45,22 @@ interface Props {
   anchor: string
   op: Operation
   run?: RunConfig
-  /** Entity noun for synthesized ids in the example response (e.g. "stream"). */
   hint?: string
 }
 const { method, path, anchor, op, run, hint = "" } = Astro.props
 const verb = method.toUpperCase()
 
-// Required scopes come straight from the spec's per-operation security. An empty
-// list means a valid key of any scope works (e.g. /me).
 const scopes = Array.from(
   new Set((op.security ?? []).flatMap((req) => Object.values(req).flat())),
 )
 
 const params = op.parameters ?? []
-// workspaceId is on every endpoint and explained once in the Base URL section;
-// showing it on all 26 operations is noise, so the per-op table omits it.
 const pathParams = params.filter((p) => p.in === "path" && p.name !== "workspaceId")
 const queryParams = params.filter((p) => p.in === "query")
 
 const bodySchema = jsonSchemaOf(op.requestBody?.content)
 const bodyNodes: SchemaNode[] = buildSchemaTree(bodySchema)
 
-// Success response shape (first 2xx), rendered as a property tree.
 const responseEntries = Object.entries(op.responses ?? {})
 const successCode = responseEntries.find(([c]) => c.startsWith("2"))?.[0]
 const successSchema = successCode
@@ -91,12 +77,7 @@ const paramNode = (p: Parameter): SchemaNode => ({
   children: [],
 })
 
-// Example curl. workspaceId becomes a live token; other path ids become
-// editable placeholders (e.g. {streamId} -> STREAM_ID).
 function tokenizePath(p: string): string {
-  // Single pass so we don't re-match the {{workspaceId}} we just emitted:
-  // workspaceId becomes the live playground token; other ids become editable
-  // placeholders (e.g. {streamId} -> STREAM_ID).
   return p.replace(/\{(\w+)\}/g, (_, k: string) =>
     k === "workspaceId" ? "{{workspaceId}}" : k.replace(/Id$/, "").toUpperCase() + "_ID",
   )
@@ -113,9 +94,6 @@ const queryString = requiredQuery.length
   ? "?" + requiredQuery.map((p) => `${p.name}=${exampleQueryValue(p)}`).join("&")
   : ""
 
-// For runnable endpoints, build the example from the exact Run config so the
-// copyable curl matches what Run sends (and is valid). Otherwise derive it from
-// the schema, with editable placeholders for path ids the reader must supply.
 const exampleUrl = run ? run.path : `{{baseUrl}}${tokenizePath(path)}${queryString}`
 let exampleBodyStr: string | null = null
 if (run?.body) exampleBodyStr = JSON.stringify(JSON.parse(run.body), null, 2)
@@ -131,15 +109,10 @@ if (method === "get") {
   }
 }
 
-// Synthesized example response (the schema beside it stays the contract).
 const responseExample = successSchema?.properties
   ? JSON.stringify(exampleResponse(successSchema, hint), null, 2)
   : null
 
-// Rendered size of the code column, in wrapped lines and blocks, so the split
-// layout can give a short operation enough height for its code without
-// measuring it at runtime (styles/docs.css, .api-op). Tokens count at the width
-// of their default chip values; lines wrap at about 80 columns in the pane.
 const codeSamples = [curl, responseExample].filter((c): c is string => c !== null)
 const wrappedLines = codeSamples
   .flatMap((c) => c.replace(/\{\{\w+\}\}/g, "x".repeat(22)).split("\n"))

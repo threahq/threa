@@ -43,8 +43,6 @@ export function TraceDialog() {
   const { sessionId, highlightMessageId, getTraceUrl, closeTraceModal } = useTrace()
   const socket = useSocket()
   const abortSession = useAbortSession(socket)
-  // Resolved once and threaded into the step list so each step can decrypt
-  // sealed (enclave) content via the viewer's E2E session.
   const userId = useWorkspaceUserId(workspaceId!)
 
   const { steps, streamingSubsteps, session, relatedSessions, persona, status, isLoading, error } = useAgentTrace(
@@ -53,15 +51,12 @@ export function TraceDialog() {
   )
   const stopAgentSession = useStopAgentSession(socket, workspaceId!, session?.streamId ?? "")
 
-  // Bind workspace + session once here so the in-flight step card can invoke
-  // session-control without needing either identifier in its own scope.
   const handleStopSession = useCallback(() => {
     if (!sessionId || !workspaceId) return
     if (session?.streamId) stopAgentSession(sessionId)
     else abortSession({ sessionId, workspaceId })
   }, [abortSession, session?.streamId, sessionId, stopAgentSession, workspaceId])
 
-  // The composer sits behind the dialog, so Redirect closes it and takes the focus the close would restore.
   const redirectOnClose = useRef(false)
   const handleRedirectSession = useCallback(() => {
     redirectOnClose.current = true

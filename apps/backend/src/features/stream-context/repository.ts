@@ -2,10 +2,6 @@ import { sql, type Querier } from "../../db"
 import { MESSAGE_BODY_CONTEXT_CATEGORIES, type ContextCategory, type NewStreamContextItem } from "./types"
 
 export const StreamContextRepository = {
-  /**
-   * Set-based insert (INV-56), idempotent on the identity index so retries and
-   * the backfill can coexist with the write path.
-   */
   async insertMany(db: Querier, rows: NewStreamContextItem[]): Promise<number> {
     if (rows.length === 0) return 0
     const result = await db.query(sql`
@@ -44,7 +40,6 @@ export const StreamContextRepository = {
     return result.rowCount ?? 0
   },
 
-  /** A moved doc's subtree takes the new root; the rows stay on the streams they were written on. */
   async reRootStreams(db: Querier, workspaceId: string, streamIds: string[], rootStreamId: string): Promise<number> {
     if (streamIds.length === 0) return 0
     const result = await db.query(sql`
@@ -56,7 +51,6 @@ export const StreamContextRepository = {
     return result.rowCount ?? 0
   },
 
-  /** The row a doc's hosting writes on its host; a chip of the doc inside a message is a separate row and stays. */
   async deleteHostedDoc(db: Querier, workspaceId: string, hostStreamId: string, docId: string): Promise<number> {
     const result = await db.query(sql`
       DELETE FROM stream_context_items
@@ -90,11 +84,6 @@ export const StreamContextRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * Delete-then-insert refresh for an edited message. The caller owns the
-   * transaction. Scoped to the categories a message body owns: memo and thread
-   * landmarks also carry this `source_message_id` and no path re-creates them.
-   */
   async replaceForMessage(
     db: Querier,
     workspaceId: string,
@@ -105,12 +94,6 @@ export const StreamContextRepository = {
     return this.insertMany(db, rows)
   },
 
-  /**
-   * Re-home every row owned by the moved messages onto the destination thread.
-   * The move re-sequences the messages in the destination stream, so the rows'
-   * `sequence` has to be rewritten too — keeping the source stream's number
-   * would make it a tie-break/jump key from a different counter.
-   */
   async reparentMessages(
     db: Querier,
     workspaceId: string,

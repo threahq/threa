@@ -20,11 +20,6 @@ export const WorkspaceSettingsRepository = {
     return result.rows.map((row) => ({ key: row.key, value: row.value }))
   },
 
-  /**
-   * Read a single setting override by key, or null when unset (i.e. the code
-   * default applies). Cheaper than merging the whole settings object when a
-   * caller needs one key (INV-27).
-   */
   async findOverride(db: Querier, workspaceId: string, key: string): Promise<WorkspaceSettingOverrideRecord | null> {
     const result = await db.query<WorkspaceSettingOverrideRow>(sql`
       SELECT key, value
@@ -36,10 +31,6 @@ export const WorkspaceSettingsRepository = {
     return row ? { key: row.key, value: row.value } : null
   },
 
-  /**
-   * Upsert a single setting override. Race-safe via ON CONFLICT so concurrent
-   * admins don't clobber with a check-then-act (INV-20).
-   */
   async setOverride(db: Querier, workspaceId: string, key: string, value: unknown): Promise<void> {
     await db.query(sql`
       INSERT INTO workspace_setting_overrides (workspace_id, key, value)
@@ -50,12 +41,6 @@ export const WorkspaceSettingsRepository = {
     `)
   },
 
-  /**
-   * Seed an override only when the workspace has none — used to give a setting a
-   * real starting value at setup without ever overwriting a deliberate choice.
-   * `DO NOTHING` rather than a check-then-insert so a concurrent admin's write
-   * wins outright instead of racing (INV-20).
-   */
   async insertOverrideIfAbsent(db: Querier, workspaceId: string, key: string, value: unknown): Promise<void> {
     await db.query(sql`
       INSERT INTO workspace_setting_overrides (workspace_id, key, value)

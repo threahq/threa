@@ -75,9 +75,6 @@ describe("voice polish comparison decision", () => {
   })
 
   test("an unqualified without-previous baseline is evidence, not a blocker", () => {
-    // Baseline fails the per-case gate (stability 4/6 < 5/6) while the enabled
-    // variant is clean: that gap is exactly what the previous-accepted prompt is
-    // meant to prove, so the decision ships it and allows exit.
     const results = [
       { suiteName: "voice-polish: production", permutations: [permutation(voicePolishConfig.model, 1000)] },
       {

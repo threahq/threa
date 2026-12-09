@@ -11,7 +11,6 @@ import {
   isWithinWorkingHours,
 } from "./work-schedule"
 
-/** Build a schedule where every listed weekday gets the same shift(s). */
 function schedule(days: Partial<Record<Weekday, ShiftInterval[]>>): WorkSchedule {
   const full: Record<Weekday, ShiftInterval[]> = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }
   for (const [day, shifts] of Object.entries(days)) {
@@ -67,7 +66,6 @@ describe("within working hours", () => {
   })
 
   test("reads the shift on the zone's wall clock, start inclusive and end exclusive", () => {
-    // Monday 2026-11-02 07:00 UTC is 08:00 in Stockholm (CET).
     const at = (iso: string) => isWithinWorkingHours(split, new Date(iso), "Europe/Stockholm")
     expect({
       shiftStart: at("2026-11-02T07:00:00Z"),
@@ -78,7 +76,6 @@ describe("within working hours", () => {
   })
 
   test("uses the zone's weekday, not UTC's", () => {
-    // Monday 23:30 UTC is already Tuesday 08:30 in Tokyo.
     const tuesday = schedule({ 2: NINE_FIVE })
     expect(isWithinWorkingHours(tuesday, new Date("2026-11-03T00:30:00Z"), "Asia/Tokyo")).toBe(true)
     expect(isWithinWorkingHours(tuesday, new Date("2026-11-03T00:30:00Z"), "UTC")).toBe(false)

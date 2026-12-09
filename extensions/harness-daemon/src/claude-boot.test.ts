@@ -16,8 +16,6 @@ describe("classifyClaudePane", () => {
   test("recognizes each interstitial family", () => {
     expect(classifyClaudePane(RESUME_PROMPT)).toBe("resume-prompt")
     expect(classifyClaudePane("Do you trust the files in this folder?\n❯ 1. Yes\nEnter to confirm")).toBe("safe-dialog")
-    // Captured 2026-08-10 (v2.1.226): confirm dialog behind /model in any
-    // session with history; no Enter-hint line, highlighted option is "Yes".
     expect(
       classifyClaudePane(
         [
@@ -47,8 +45,6 @@ describe("classifyClaudePane", () => {
 
 describe("acceptClaudeBootPrompts", () => {
   test("answers the resume-from-summary interstitial and settles idle", async () => {
-    // The 2026-08-10 incident: three revived sessions sat at this prompt while
-    // presence reported them available. Enter selects the recommended option.
     const screens = [RESUME_PROMPT, "\n❯ \n"]
     const keys: string[][] = []
     let frame = 0

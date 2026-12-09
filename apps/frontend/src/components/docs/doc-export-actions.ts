@@ -8,13 +8,11 @@ import type { SidebarActionItem } from "@/components/layout/sidebar/sidebar-acti
 import { downloadBlob } from "@/lib/image-utils"
 import { streamFallbackLabel } from "@/lib/streams"
 
-/** The doc as one Markdown file: its title as the heading, then the body as the editor holds it now. */
 export function docMarkdown(ydoc: Y.Doc, title: string | null): string {
   const body = serializeToMarkdown(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(DOC_FRAGMENT)) as JSONContent)
   return [title ? `# ${title}` : "", body].filter(Boolean).join("\n\n")
 }
 
-/** A file name every OS accepts: path separators, reserved and control characters out, no leading dot. */
 export function docMarkdownFilename(title: string | null): string {
   const name = (title ?? "")
     .replace(/[\\/:*?"<>|\p{Cc}]/gu, " ")
@@ -25,7 +23,6 @@ export function docMarkdownFilename(title: string | null): string {
   return `${name || streamFallbackLabel(StreamTypes.DOC, "generic")}.md`
 }
 
-/** Copy as Markdown, Copy as Plain text and Download as Markdown, each reading the doc when picked. */
 export function docExportActions(ydoc: Y.Doc, title: string | null): SidebarActionItem[] {
   return [
     ...COPY_CONTENT_ENTRIES.map(({ copy, ...entry }) => ({ ...entry, onSelect: () => copy(docMarkdown(ydoc, title)) })),

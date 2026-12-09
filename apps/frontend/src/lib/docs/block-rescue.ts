@@ -5,15 +5,8 @@ import { DOC_FRAGMENT, type JSONContent } from "@threahq/types"
 
 type Parent = Y.XmlFragment | Y.XmlElement
 
-/**
- * Local edits a server update is about to delete, read before it is applied: a
- * move, or a rewrite that changes a block's type, deletes the block's Y element
- * and writes a fresh one, and edits inside the old element would vanish with it.
- */
 interface EditsAtRisk {
-  /** Outermost edited elements the update deletes, each with the server's version before the update. */
   blocks: { element: Y.XmlElement; blockId: string | null; base: JSONContent }[]
-  /** Every local element as JSON, before the update. */
   mine: Map<Y.XmlElement, JSONContent>
 }
 
@@ -47,7 +40,6 @@ function elementsBy(ydoc: Y.Doc, key: (element: Y.XmlElement) => string | null):
   return found
 }
 
-/** A text run is never an element, so with text skipped the JSON children line up with the Y children. */
 function jsonByElement(ydoc: Y.Doc): Map<Y.XmlElement, JSONContent> {
   const fragment = ydoc.getXmlFragment(DOC_FRAGMENT)
   const found = new Map<Y.XmlElement, JSONContent>()
@@ -79,7 +71,6 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-/** Each attribute takes the local value when the local side changed it, else the server's. */
 function mergeAttrs(
   base: JSONContent["attrs"] = {},
   mine: JSONContent["attrs"] = {},
@@ -89,9 +80,7 @@ function mergeAttrs(
   return Object.fromEntries([...keys].map((key) => [key, sameJson(mine[key], base[key]) ? theirs[key] : mine[key]]))
 }
 
-/** Yjs does the merge: both sides become diffs against `base`, so text typed on each side survives. */
 function mergeBlock(base: JSONContent, mine: JSONContent, theirs: JSONContent): JSONContent | null {
-  // A server type change wins; merging across types would replace the element again and drop the other side.
   const type = theirs.type !== base.type ? theirs.type : mine.type
   const attrs = mergeAttrs(base.attrs, mine.attrs, theirs.attrs)
   const shape = (node: JSONContent): JSONContent => ({ ...node, type, attrs })
@@ -130,14 +119,12 @@ function insertBlock(ydoc: Y.Doc, parent: Parent, index: number, json: JSONConte
   writeBlock(ydoc, element, json)
 }
 
-/** The deleted element itself, or its highest deleted ancestor: what has to come back for it to have a place. */
 function outermostDeleted(element: Y.XmlElement): Y.XmlElement {
   let top = element
   while (top.parent instanceof Y.XmlElement && isDeleted(top.parent)) top = top.parent
   return top
 }
 
-/** Where a deleted child stood among its parent's live children. */
 function liveIndexOf(parent: Parent, element: Y.XmlElement): number {
   let index = 0
   for (let item = parent._start; item && item !== element._item; item = item.right) {
@@ -146,7 +133,6 @@ function liveIndexOf(parent: Parent, element: Y.XmlElement): number {
   return index
 }
 
-/** Compared by Y item, not `blockId`: an offline split copies its block's id until the server stamps a new one. */
 function readEditsAtRisk(local: Y.Doc, server: Y.Doc, update: Uint8Array): EditsAtRisk | null {
   const { ds } = Y.decodeUpdate(update)
   if (ds.clients.size === 0) return null
@@ -169,19 +155,11 @@ function readEditsAtRisk(local: Y.Doc, server: Y.Doc, update: Uint8Array): Edits
   if (atRisk.length === 0) return null
   const base = jsonByElement(server)
   return {
-    // Read now: a deleted element's attributes read as unset.
     blocks: atRisk.map(({ element, held }) => ({ element, blockId: blockIdOf(element), base: base.get(held)! })),
     mine: jsonByElement(local),
   }
 }
 
-/**
- * Carries each at-risk edit over as a local edit for the caller to send on. A block still
- * on the server under its `blockId` gets the edit merged in; a merge the schema rejects
- * keeps both versions, local beside theirs with its ids left for the server to mint. A
- * block the update deleted outright comes back where it stood, with the edit: losing
- * the edit is worse than undoing a delete.
- */
 function carryOver(local: Y.Doc, server: Y.Doc, risk: EditsAtRisk): void {
   const serverBlocks = elementsBy(server, blockIdOf)
   const localByItem = elementsBy(local, itemKey)
@@ -214,10 +192,6 @@ function carryOver(local: Y.Doc, server: Y.Doc, risk: EditsAtRisk): void {
   })
 }
 
-/**
- * Applies a server update to the server's doc and the local one. With `rescue`, local
- * edits the update would delete are carried over (see `carryOver`).
- */
 export function applyServerUpdate(
   local: Y.Doc,
   server: Y.Doc,

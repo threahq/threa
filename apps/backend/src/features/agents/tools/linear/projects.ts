@@ -185,9 +185,6 @@ async function fetchProject(
       const response = await client.request<{ project: LinearProjectNode | null }>(GET_PROJECT_QUERY, { id: candidate })
       if (response.project) return toProjectDetail(response.project)
     } catch (error) {
-      // Some URL slug forms are rejected before returning null; try the short-id
-      // fallback when available, but preserve the final error so auth/rate-limit
-      // failures are not mislabeled as "not found".
       if (index === candidates.length - 1) throw error
     }
   }

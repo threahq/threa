@@ -1,9 +1,3 @@
-/**
- * Shared seeding for the subagent suites: a workspace, its users, a persona to
- * delegate to, and channels of either visibility — the four things every
- * subagent test needs before it can open a run.
- */
-
 import type { Pool } from "pg"
 import { withTransaction } from "../../src/db"
 import { userId, workspaceId as newWorkspaceId } from "../../src/lib/id"
@@ -77,10 +71,8 @@ export async function createSubagentTestContext(pool: Pool, label: string): Prom
   }
 }
 
-/** The persona's own model, so a pinned subagent model is visibly a different one. */
 export const PERSONA_MODEL = "openrouter:anthropic/claude-sonnet-5"
 
-/** A delegable model from the workspace default set (`DEFAULT_SUBAGENT_MODELS`). */
 export const DELEGATED_MODEL = "openrouter:openai/gpt-5.6-terra"
 
 export function createParams(

@@ -29,26 +29,15 @@ import {
   suspendConnectivityDiagnostics,
 } from "@/lib/connectivity-diagnostics"
 
-/** How soon after a gesture a doc opening or closing still counts as that gesture. */
 const OPEN_DOC_GESTURE_MS = 5_000
 
-/** Throttle for focus-change-driven heartbeats so a flicker of blur/focus events doesn't flood the socket. */
 const FOCUS_CHANGE_HEARTBEAT_THROTTLE_MS = 10_000
 
-/**
- * Socket connection status.
- * - "disconnected": No connection (initial state or after reconnect failure)
- * - "connecting": Attempting initial connection
- * - "connected": Successfully connected
- * - "reconnecting": Was connected, now attempting to reconnect
- */
 export type SocketStatus = "disconnected" | "connecting" | "connected" | "reconnecting"
 
 interface SocketContextValue {
   socket: Socket | null
-  /** Current connection status */
   status: SocketStatus
-  /** Counter that increments on each reconnection (use in useEffect deps to trigger re-bootstrap) */
   reconnectCount: number
 }
 
@@ -75,13 +64,9 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
   const pageActivity = usePageActivity()
   const pageInteraction = usePageInteraction()
   const accountId = useAccountScopeOptional()?.activeWorkosUserId ?? null
-  // SocketProvider sits outside PreferencesProvider, so read the store directly. A ref keeps
-  // the heartbeat effects from re-subscribing when the toggle flips. Until preferences load the
-  // choice is unknown, so nothing is shared.
   const shareDeviceWithAgentsRef = useRef(false)
   shareDeviceWithAgentsRef.current = useWorkspaceUserPreferences(workspaceId)?.shareDeviceWithAgents === true
 
-  // Track if we've ever been connected (to distinguish initial connect from reconnect)
   const hasEverConnectedRef = useRef(false)
 
   useEffect(() => {
@@ -91,30 +76,17 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
 
     let cancelled = false
     let activeSocket: Socket | null = null
-    // Raw (pre-dev-rewrite) wsUrl the active socket was built from, so a
-    // background revalidation can tell whether it actually moved.
     let activeWsUrl: string | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     function buildSocket(config: WorkspaceConfig): Socket {
-      // In dev, the router returns ws://localhost:PORT but we may be accessing
-      // from a different host (e.g. phone over WiFi). Rewrite to match the actual host.
       const wsUrl = import.meta.env.DEV ? config.wsUrl.replace("localhost", window.location.hostname) : config.wsUrl
 
       const connectionId = createDiagnosticId()
       let connectionGeneration = 0
       const s = io(wsUrl, {
         path: "/socket.io/",
-        // The account this socket is built for. The shared session cookie can
-        // already name a different one (another tab switched); the backend then
-        // refuses rather than streaming that account's events into this page.
         auth: { [ACCOUNT_ASSERTION_SOCKET_FIELD]: getAssertedAccount() },
-        // Prefer a direct WebSocket so the socket skips Engine.IO's HTTP
-        // long-polling handshake (several round-trips before it upgrades). On a
-        // cold boot the workspace/stream bootstrap is gated on the socket
-        // connecting (SyncEngine.onConnect → subscribe-then-fetch), so a faster
-        // connect directly shortens time-to-fresh-data. Polling stays as a
-        // fallback for networks that block raw WebSocket.
         transports: ["websocket", "polling"],
         withCredentials: true,
         autoConnect: true,
@@ -122,11 +94,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
 
       setSocketDiagnosticContext(s, { connectionId, generation: connectionGeneration })
 
-      // Only the socket that is still the active instance may drive provider
-      // state. A socket that was superseded (wsUrl moved → start() built a
-      // replacement) or torn down (workspace change) still emits a
-      // close-disconnect; without this guard that stale instance would
-      // backfire status/reconnectCount onto the socket that replaced it.
       const isStale = () => cancelled || activeSocket !== s
 
       s.on("connect", () => {
@@ -175,14 +142,10 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       s.on("connect_error", (error: Error & { data?: { code?: string } }) => {
         if (isStale()) return
         recordConnectivityEvent("socket_error", { connectionId, generation: connectionGeneration, reason: "transport" })
-        // The handshake asserted an account the cookie no longer names. Retrying
-        // it can only fail again, so hand it to the identity owner: it
-        // revalidates and this subtree remounts under the account it becomes.
         if (error.data?.code !== AuthErrorCodes.ACCOUNT_MISMATCH) return
         reportAccountMismatch()
       })
 
-      // Socket.io manager events for reconnection tracking
       s.io.on("reconnect_attempt", (socketAttempt) => {
         if (isStale()) return
         setStatus("reconnecting")
@@ -219,9 +182,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
     }
 
     function start(config: WorkspaceConfig) {
-      // Swap the active ref to the replacement before closing the previous
-      // socket, so the previous socket's synchronous close-disconnect is
-      // rejected by isStale() instead of clobbering the new socket's status.
       const previous = activeSocket
       activeSocket = buildSocket(config)
       activeWsUrl = config.wsUrl
@@ -235,9 +195,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
         if (cancelled) return
         setCachedWsConfig(workspaceId, config)
 
-        // Cold boot (no cache) ⇒ connect now. Warm boot ⇒ only swap if the
-        // (effectively immutable) URL actually moved; otherwise keep the
-        // socket that already connected from cache — no needless reconnect.
         if (!activeSocket || config.wsUrl !== activeWsUrl) {
           start(config)
         }
@@ -245,12 +202,8 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
         console.error("[Socket] Failed to fetch workspace config:", error)
         if (cancelled) return
 
-        // A warm boot already has a working socket from the cached config — a
-        // failed background revalidation is harmless, so don't churn status or
-        // burn retries; the socket's own reconnection logic handles drops.
         if (activeSocket) return
 
-        // Cold boot: retry with exponential backoff (1s, 2s, 4s, then give up)
         if (attempt < 3) {
           const delay = 1000 * Math.pow(2, attempt)
           console.log(`[Socket] Retrying config fetch in ${delay}ms (attempt ${attempt + 1}/3)`)
@@ -265,9 +218,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       }
     }
 
-    // The region/wsUrl is assigned at workspace creation and effectively
-    // immutable, so a cached value lets the socket connect with zero round
-    // trip on a returning launch. The fetch still runs to revalidate.
     const cached = getCachedWsConfig(workspaceId)
     if (cached) {
       start(cached)
@@ -286,9 +236,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
     }
   }, [workspaceId, accountId])
 
-  // Heartbeat for push notification session tracking. Sends { focused, interacted }
-  // so the backend can pick the device the user is actually on (focused window
-  // with a recent interaction) and avoid pushing to background PWAs.
   const focusChangeThrottleRef = useRef(0)
   const interactionThrottleRef = useRef(0)
   const lastSentInteractionAtRef = useRef(0)
@@ -296,8 +243,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
   const pageFocusedRef = useRef(pageActivity.isFocused)
   pageFocusedRef.current = pageActivity.isFocused
 
-  // Viewport-nudge transport: while connected, the preview-visibility batcher
-  // can flush `previews:visible` frames; while disconnected it just accumulates.
   useEffect(() => {
     if (!socket || status !== "connected") return
     setPreviewVisibilityEmitter((wsId, previewIds) => {
@@ -313,9 +258,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       const lastInteractionAt = pageInteraction.getLastInteractionAt()
       const freshInteraction = lastInteractionAt > lastSentInteractionAtRef.current
       lastSentInteractionAtRef.current = Math.max(lastSentInteractionAtRef.current, lastInteractionAt)
-      // The backend stores a device only from an interacted heartbeat. A doc opened or closed by a
-      // gesture just now is this device in use, even when the click's own heartbeat already went
-      // out; a pane restored on load or closed from elsewhere is not.
       const docsGesture = docsChanged && Date.now() - lastInteractionAt < OPEN_DOC_GESTURE_MS
       socket.emit(
         "heartbeat",
@@ -328,13 +270,9 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       )
     }
 
-    // Emit immediately so the backend knows this tab is active right away
     emitHeartbeat()
     const heartbeatInterval = setInterval(() => emitHeartbeat(), PERIODIC_HEARTBEAT_INTERVAL_MS)
 
-    // Fire an immediate heartbeat on the first interaction after a quiet
-    // stretch so the backend learns about renewed activity within seconds,
-    // not up to 30s.
     const unsubscribe = pageInteraction.subscribe(() => {
       const now = Date.now()
       if (now - interactionThrottleRef.current < HEARTBEAT_INTERACTION_THROTTLE_MS) return
@@ -342,7 +280,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       emitHeartbeat()
     })
 
-    // Unthrottled: the change has to land before the message it gives meaning to.
     const unsubscribeOpenDocs = subscribeOpenDocs(() => emitHeartbeat({ docsChanged: true }))
 
     return () => {
@@ -352,8 +289,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
     }
   }, [socket, status, pageInteraction])
 
-  // Record recent interaction so the SW can gate push suppression on activity,
-  // not focus alone (see useSwPresence). Reuses the tracker the heartbeats use.
   useSwPresence(pageInteraction)
 
   useEffect(() => {
@@ -370,8 +305,6 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
 
     if (!gainedFocus && !becameVisible) return
 
-    // Focus gains bypass the throttle so a becameVisible heartbeat
-    // (focused=false) doesn't block the closely-following gainedFocus heartbeat.
     const now = Date.now()
     if (gainedFocus || now - focusChangeThrottleRef.current > FOCUS_CHANGE_HEARTBEAT_THROTTLE_MS) {
       focusChangeThrottleRef.current = now

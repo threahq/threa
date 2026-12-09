@@ -1,5 +1,3 @@
--- Platform tables for a host that is not Threa. Threa never runs this set: its legacy migrations own these tables,
--- and schema-agreement.test.ts holds the two equal.
 
 CREATE TABLE outbox (
     id BIGSERIAL PRIMARY KEY,

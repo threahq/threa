@@ -40,7 +40,6 @@ export class DynamicNamingService {
     private readonly now: () => Date = () => new Date()
   ) {}
 
-  /** Whether the target still has an authority stream; throws when the initiator can no longer write it. */
   private async authorize(client: PoolClient, adapter: DynamicNamingTargetAdapter, ref: TargetRef): Promise<boolean> {
     const authorityStreamId = await adapter.resolveAuthorityStreamId(client, ref)
     if (!authorityStreamId) return false
@@ -67,9 +66,6 @@ export class DynamicNamingService {
       })
       const changed = await DynamicNamingStateRepository.recordStructuralEvent(client, { ...ref, eventId })
       const state = changed ?? ensured
-      // A retry after queue-send failure sees the same monotonic event id. It
-      // must still schedule while the structural frontier remains dirty; only a
-      // duplicate already evaluated is a true no-op.
       return state.structureVersion > state.lastEvaluatedStructureVersion ? snapshot : null
     }).catch((error: unknown) => {
       const denial = error as { code?: string }

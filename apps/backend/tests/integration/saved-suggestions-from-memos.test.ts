@@ -52,7 +52,6 @@ describe("suggestions written from captured action items", () => {
     }
   }
 
-  /** Each owner as a user and a member of `stream`, a private channel, so they can read it. */
   async function seedReaders(ws: string, stream: string, owners: string[]): Promise<void> {
     await pool.query(
       `INSERT INTO users (id, workspace_id, workos_user_id, email, role, slug, name)
@@ -111,7 +110,6 @@ describe("suggestions written from captured action items", () => {
     const pending = actionItem({ owner, title: "Ship the beta", conversation })
     const dismissed = actionItem({ owner, title: "Ship the beta build", conversation })
     await record(ws, stream, [pending])
-    // Ids are ULIDs: a later millisecond gives the pending row the smaller id.
     await Bun.sleep(5)
     await record(ws, stream, [dismissed])
     await dismiss(ws, owner, dismissed.memoId)

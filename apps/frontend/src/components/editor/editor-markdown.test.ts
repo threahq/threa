@@ -45,9 +45,6 @@ const x = 1
   describe("mentions and channels", () => {
     describe("serialization", () => {
       it("should wrap mention with bold when adjacent text is bold", () => {
-        // When user selects "@here hello" and applies bold, ProseMirror produces:
-        // [mention @here] [text " hello" with bold mark]
-        // This should serialize as **@here hello** (not @here ** hello**)
         const doc: JSONContent = {
           type: "doc",
           content: [
@@ -68,7 +65,6 @@ const x = 1
       })
 
       it("should preserve trailing whitespace outside bold marks", () => {
-        // "Hello @ariadne " with bold should become "**Hello @ariadne** " not "**Hello @ariadne **"
         const doc: JSONContent = {
           type: "doc",
           content: [

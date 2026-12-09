@@ -22,8 +22,6 @@ describe("SyncService.catchUp retention floor", () => {
     ])
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 9n, retainedFrom: 5n })
 
-    // after == retainedFrom is in-window: the floor is the highest PRUNED id,
-    // so everything strictly above it still exists.
     const result = await setupService().catchUp({ ...baseParams, after: 5n })
 
     expect(result.requiresBootstrap).toBeUndefined()
@@ -45,8 +43,6 @@ describe("SyncService.catchUp retention floor", () => {
   })
 
   it("signals requiresBootstrap and discards the page when the cursor is below the floor", async () => {
-    // Entries are read first (race-safety), then the floor read reveals the
-    // cursor is below it — the surviving page is dropped in favor of bootstrap.
     spyOn(SyncLogRepository, "listEntriesForUser").mockResolvedValue([
       { syncId: 150n, eventType: "message:created", payload: { workspaceId: "ws_1" }, createdAt: new Date() },
     ])

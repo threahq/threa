@@ -51,11 +51,6 @@ function useUnstableConnectionVisible(state: ConnectionState): boolean {
   return visible
 }
 
-/**
- * Floating pill that overlays the content area when not connected.
- * Uses absolute positioning so it never affects layout or pushes
- * content under the mobile keyboard.
- */
 export function ConnectionStatus() {
   const phase = useCoordinatedLoading((loading) => loading.phase)
   const state = useConnectionState()

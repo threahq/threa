@@ -48,9 +48,6 @@ export function useWorkspaces() {
     },
   })
 
-  // Read back the IDB cache the query above writes — this closes the
-  // previously write-only loop so a returning user can render their
-  // workspaces instantly while the list query revalidates in the background.
   const cachedWorkspaces = useLiveQuery(() => db.workspaces.toArray(), [])
 
   return {
@@ -70,18 +67,11 @@ export function useAcceptInvitation() {
     mutationFn: (invitationId: string) => workspaceService.acceptInvitation(invitationId),
     resultShownBy: "the caller navigates into the workspace; onSuccess invalidates the workspace list",
     onSuccess: () => {
-      // Fire-and-forget: don't await so per-call onSuccess (navigate) fires promptly
-      // and races don't cause the workspace-select auto-redirect to win
       queryClient.invalidateQueries({ queryKey: workspaceKeys.list() })
     },
   })
 }
 
-/**
- * The fetching observer for the workspace bootstrap. The entry is rewritten on
- * every message, so an always-mounted caller passes `select` to re-render only
- * when its own slice changes.
- */
 export function useWorkspaceBootstrap(workspaceId: string): WorkspaceBootstrapObserver<CacheReadableWorkspaceBootstrap>
 export function useWorkspaceBootstrap<T>(
   workspaceId: string,
@@ -97,8 +87,6 @@ export function useWorkspaceBootstrap<T>(
   const { activeWorkosUserId } = useAccountScope()
   const syncEngine = useOptionalSyncEngine()
 
-  // Check if this query has already errored - don't re-enable if so
-  // This prevents continuous refetching when the server is down
   const existingQueryState = queryClient.getQueryState(workspaceKeys.bootstrap(workspaceId))
   const hasTerminalError = existingQueryState?.status === "error" && isTerminalBootstrapError(existingQueryState.error)
   const query = useQuery<WorkspaceBootstrap, Error, T>({
@@ -118,11 +106,6 @@ export function useWorkspaceBootstrap<T>(
       if (swept) return swept
       signal.throwIfAborted()
 
-      // The service worker's snapshot is keyed by owner, so an unnamed account
-      // never reads it. Same rule as the SyncEngine: it answers only a device
-      // with nothing local. A copy captured when the tab last hid can predate
-      // rows already here, and applying it stamps its rows as fresh, so they
-      // would outrank newer ones in every later local-wins merge.
       const [cachedWorkspace, cursor] = await Promise.all([
         account.database.workspaces.get(workspaceId),
         account.database.syncCursors.get(syncLogCursorKey(workspaceId)),
@@ -130,8 +113,6 @@ export function useWorkspaceBootstrap<T>(
       signal.throwIfAborted()
       if (getAccountGeneration() !== account.generation) throw new DOMException("Account changed", "AbortError")
 
-      // Capture timestamp BEFORE fetch — any socket writes during the fetch
-      // will have _cachedAt > fetchStartedAt and survive stale cleanup.
       const fetchStartedAt = Date.now()
       const bootstrap = await workspaceService.bootstrap(workspaceId, {
         fresh: cachedWorkspace !== undefined || cursor !== undefined,
@@ -143,15 +124,9 @@ export function useWorkspaceBootstrap<T>(
         streamCount: bootstrap.streams.length,
         userCount: bootstrap.users.length,
       })
-      // Shred bootstrap into individual IDB tables (including unreadState +
-      // userPreferences); cache the returned merged bootstrap so the query
-      // cache carries the same counter values as IDB.
       return (await applyWorkspaceBootstrap(workspaceId, bootstrap, fetchStartedAt, account)).bootstrap
     },
-    // Keep terminal auth/not-found errors disabled to avoid loops.
-    // Non-terminal errors can recover automatically on future attempts.
     enabled: !!workspaceId && !!socket && !hasTerminalError,
-    // Prevent automatic refetching - socket events handle updates
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -175,18 +150,9 @@ export function useWorkspaceBootstrap<T>(
     isError: query.isError,
   })
 
-  // Spreading the query result would read every tracked field, so each cache write would re-render the caller.
   return { data: query.data, fetchStatus: query.fetchStatus }
 }
 
-/**
- * Cache-only observer for the workspace bootstrap. Returns the cached value
- * (or `null`) without ever fetching — pair with `useWorkspaceBootstrap` higher
- * in the tree to populate the cache. Use this in surfaces that only need to
- * read bootstrap-derived state (e.g. `viewerPermissions`, `streams`). The
- * entry is rewritten on every message; an always-mounted reader passes `select`
- * so it re-renders only when its own slice changes.
- */
 export function useCachedWorkspaceBootstrap(workspaceId: string): CacheReadableWorkspaceBootstrap | null
 export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select: WorkspaceBootstrapSelect<T>): T | null
 export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select?: WorkspaceBootstrapSelect<T>): T | null {
@@ -231,7 +197,7 @@ export function useRegions() {
   return useQuery({
     queryKey: ["regions"] as const,
     queryFn: () => workspaceService.listRegions(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000,
   })
 }
 
@@ -240,9 +206,6 @@ export function useCreateWorkspace() {
   const queryClient = useQueryClient()
 
   return useActionMutation({
-    // The creator's zone seeds the workspace's billing timezone — the boundary
-    // its AI spend month is cut on. Sent at create because the owner never runs
-    // the setup flow that would otherwise report it.
     mutationFn: (data: { name: string; slug: string; region?: string }) =>
       workspaceService.create({ ...data, timezone: deviceTimezone() }),
     showResult: (newWorkspace) => {
@@ -257,10 +220,6 @@ export function useCreateWorkspace() {
   })
 }
 
-/**
- * Admin rename. Silent either way: the new name shows wherever the workspace is
- * named, and the rename field shows a failure in place.
- */
 export function useRenameWorkspace(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
@@ -271,7 +230,6 @@ export function useRenameWorkspace(workspaceId: string) {
   })
 }
 
-/** Admin icon upload; the answer carries the new key, so the actor's screen updates without the socket event. */
 export function useUploadWorkspaceIcon(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
@@ -348,7 +306,6 @@ export function useClearStatus(workspaceId: string) {
   })
 }
 
-/** Pause notifications (do-not-disturb): `until` is an ISO instant, or null for indefinite. */
 export function usePauseNotifications(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
@@ -379,14 +336,12 @@ export function useUploadAvatar(workspaceId: string) {
   })
 }
 
-/** Returns the workspace-scoped user ID for the current WorkOS user, or null if not found. */
 export function useWorkspaceUserId(workspaceId: string): string | null {
   const user = useUser()
   const users = useWorkspaceUsers(workspaceId)
   return useMemo(() => users.find((u) => u.workosUserId === user?.id)?.id ?? null, [users, user?.id])
 }
 
-/** Returns the full workspace-scoped User for the current WorkOS user, or null if not found. */
 export function useCurrentWorkspaceUser(workspaceId: string): User | null {
   const user = useOptionalUser()
   const users = useWorkspaceUsers(workspaceId)

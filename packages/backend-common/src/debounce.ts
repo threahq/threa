@@ -1,12 +1,3 @@
-/**
- * Debounce utility with maximum wait time
- *
- * Ensures the callback is called:
- * - After `debounceMs` milliseconds of inactivity (standard debounce)
- * - Or after `maxWaitMs` milliseconds from the first trigger (prevents indefinite delays)
- *
- * Handles async callbacks by blocking new batches until the current callback completes.
- */
 export class DebounceWithMaxWait {
   private debounceTimer: Timer | null = null
   private maxWaitTimer: Timer | null = null
@@ -22,7 +13,6 @@ export class DebounceWithMaxWait {
   ) {}
 
   trigger(): void {
-    // If currently executing, queue a trigger for after completion
     if (this.isExecuting) {
       this.pendingTrigger = true
       return
@@ -66,7 +56,6 @@ export class DebounceWithMaxWait {
   }
 
   private executeCallback(): void {
-    // Guard against race condition when both timers fire in same event loop tick
     if (this.isExecuting) {
       return
     }

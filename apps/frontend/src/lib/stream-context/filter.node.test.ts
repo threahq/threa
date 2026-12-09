@@ -28,9 +28,6 @@ function row(overrides: Partial<CachedStreamContextItem> = {}): CachedStreamCont
 }
 
 describe("filterContextRows date bounds", () => {
-  // The endpoint is `occurred_at >= after` and `occurred_at < before`; phase 1
-  // has to match on the boundary instant or a row flickers out until the server
-  // page lands.
   it("keeps a row exactly on the after bound and drops one exactly on before", () => {
     const onBound = row({ occurredAt: "2026-06-24T10:00:00.000Z" })
 
@@ -40,9 +37,6 @@ describe("filterContextRows date bounds", () => {
 })
 
 describe("filterContextRows free text", () => {
-  // A follow-up's display text is `detail.note`, and the endpoint searches
-  // `afu.note`. Phase 1 dropping what phase 2 returns leaves the chip row
-  // claiming a match the list cannot show.
   it("matches a follow-up on its note, the term a user actually types", () => {
     const followUp = row({
       category: "follow_up",

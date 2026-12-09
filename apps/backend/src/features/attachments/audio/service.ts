@@ -51,7 +51,6 @@ async function emitAudioProcessed(querier: Querier, workspaceId: string, attachm
   })
 }
 
-/** Ends an audio attachment without a result (skipped or failed) and tells clients, unless it already settled. */
 export async function settleAudioWithoutResult(
   querier: Querier,
   workspaceId: string,
@@ -65,12 +64,6 @@ export async function settleAudioWithoutResult(
   await emitAudioProcessed(querier, workspaceId, attachmentId)
 }
 
-/**
- * Probes and decodes an uploaded audio file with ffmpeg straight from a
- * presigned URL, storing duration, waveform peaks and (unless the original
- * already plays everywhere) an AAC .m4a. No DB connection is held while
- * ffmpeg runs (INV-41).
- */
 export class AudioProcessingService implements AudioProcessingServiceLike {
   private readonly pool: Pool
   private readonly storage: StorageProvider

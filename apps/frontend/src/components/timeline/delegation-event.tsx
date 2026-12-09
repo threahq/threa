@@ -63,32 +63,10 @@ interface DelegationEventProps {
   event: StreamEvent
   workspaceId: string
   streamId: string
-  /**
-   * The latest `delegation:status_changed` patch for this delegation within
-   * the loaded window — the authoritative live status, so every viewer (not
-   * just the one who clicked Cancel) sees the same state, and it survives a
-   * reload. Absent means the delegation is still open.
-   */
   statusPatch?: DelegationStatusChangedEventPayload
-  /**
-   * True when this card is pinned atop its OWN thread panel as the thread parent.
-   * Its thread affordance (footer chip + Discuss) would loop back to the panel
-   * already open, so it's suppressed here.
-   */
   isThreadParent?: boolean
 }
 
-/**
- * Compile the card's payload into one paste-ready prompt for a local agent —
- * the zero-tooling hand-off path (roadmap 5.2). Everything comes from the
- * `delegation:created` payload, so no fetch is needed.
- *
- * With `opts`, the prompt is self-contained for the lifecycle too: it carries
- * the delegation id, the API breadcrumb (claim → token header → status →
- * complete), and an honest note that context refs resolve only through Threa —
- * so an agent WITH an API key knows exactly how to claim and report, and one
- * without knows to ask instead of hallucinating (adversarial-review finding).
- */
 export function buildDelegationPrompt(
   payload: DelegationCreatedEventPayload,
   opts?: { workspaceId: string; origin: string }
@@ -123,29 +101,16 @@ export function buildDelegationPrompt(
   return parts.join("\n")
 }
 
-/**
- * Timeline card for `delegation:created`. One action list drives the desktop
- * quick toolbar, overflow/right-click menus, and mobile long-press drawer. Copy
- * prompt stays on the mobile card and confirms in place (INV-63/21). Status
- * patches remain authoritative; local flips only fast-path the clicker's action.
- */
 export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isThreadParent }: DelegationEventProps) {
   const { getActorName } = useActors(workspaceId)
   const { getPanelUrl } = usePanel()
   const queryClient = useQueryClient()
-  // Healing (chunk-2) lands thread stats on the card's own payload once a thread
-  // exists, keyed on this event's id — the same anchor the thread was created on.
   const payload = event.payload as
     | (DelegationCreatedEventPayload & { threadId?: string; replyCount?: number; threadSummary?: ThreadSummary })
     | undefined
-  // Shared thread affordance, keyed on the card's canonical id (its event id) —
-  // the anchor delegation completion threads on. `replyPanelId` is the real
-  // thread when one exists, else the draft panel for starting one.
   const { effectiveThreadId, draftPanelId, replyPanelId } = useThreadAnchor(workspaceId, streamId, event.id, {
     threadId: payload?.threadId,
   })
-  // The viewer's unsent reply on this card's thread — shown on the slot before
-  // the thread stream exists too (keyed on the anchor until promotion).
   const threadDraft = useThreadDraft(workspaceId, event.id, effectiveThreadId)
   const hostArchived = useHostArchived()
   const [optimisticallyCancelled, setOptimisticallyCancelled] = useState(false)
@@ -183,10 +148,6 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
   if (statusPatch?.claimedByLabel && !optimisticFlip) metaParts.push(statusPatch.claimedByLabel)
   const statusNote = !optimisticFlip ? statusPatch?.statusNote : null
 
-  // "View result" target. New completions carry `threadStreamId` — the result
-  // lives in a thread anchored on this card, so open that thread panel. Legacy
-  // completions have only `resultMessageId` (a synthetic anchor message), which
-  // still deep-links via `?m=`. Both are navigation (INV-40).
   const completed = status === DelegationStatuses.COMPLETED
   const threadStreamId = completed ? (statusPatch?.threadStreamId ?? undefined) : undefined
   const legacyResultMessageId = completed && !threadStreamId ? (statusPatch?.resultMessageId ?? undefined) : undefined
@@ -270,8 +231,6 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
       if (didCancel) {
         setOptimisticallyCancelled(true)
       } else {
-        // Lost the race (completed/failed/cancelled elsewhere). Don't
-        // flip — the authoritative patch will land with what actually happened.
         toast.info("This delegation already finished or was cancelled")
       }
     } catch {
@@ -389,9 +348,6 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{metaParts.join(" · ")}</p>
           </div>
 
-          {/* Copy remains a persistent, finger-sized mobile affordance. Every
-              other action lives in the long-press drawer; desktop gets the
-              message-style hover toolbar + overflow menu. */}
           <button
             type="button"
             onClick={handleCopy}
@@ -425,8 +381,6 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
         </button>
         {briefOpen && (
           <div className="mt-1.5 ml-10 rounded-md border border-border/60 bg-background/60 p-2">
-            {/* The brief IS a prompt — show it as source text (mono, pre-wrap),
-                not rendered prose, so what you read is exactly what Copy ships. */}
             <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground/80">
               {promptText()}
             </pre>
@@ -438,11 +392,6 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
         )}
       </div>
 
-      {/* Thread anchored on this card — surfaces the discussion (and a completed
-          delegation's result) as a footer chip once replies land. Keyed on the
-          card's event id via `useThreadAnchor`; healed payload drives the count.
-          Suppressed when the card IS the thread parent (chip would link to the
-          panel already open). */}
       {!isThreadParent && (
         <ThreadSlot
           anchorId={event.id}

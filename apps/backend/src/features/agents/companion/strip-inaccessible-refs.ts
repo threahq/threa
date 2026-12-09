@@ -7,13 +7,6 @@ import { AttachmentRepository, AttachmentReferenceRepository } from "../../attac
 import { StreamRepository, scopeReadsDocWithoutGrant } from "../../streams"
 import { logger } from "../../../lib/logger"
 
-/**
- * Reasons a structural reference (share, quote, attachment, memo, doc) was stripped
- * from an agent's outgoing message. Logged for observability — we never
- * surface them to the model in this turn (no auto-retry today), but they
- * help diagnose access drift between context-formatting and write-time
- * validation.
- */
 export type DroppedRefReason =
   | "message-not-found"
   | "stream-mismatch"
@@ -29,7 +22,6 @@ export type DroppedRefReason =
 export interface DroppedRef {
   type: "sharedMessage" | "quoteReply" | "attachmentReference" | "memoEmbed" | "docEmbed"
   reason: DroppedRefReason
-  /** Identifier(s) the agent tried to use; logged only — not echoed to UI. */
   ids: Record<string, string>
 }
 
@@ -42,55 +34,15 @@ export interface StripResult {
 export interface StripParams {
   pool: Pool
   workspaceId: string
-  /** The stream the agent is posting INTO (used to skip same-stream quote-reply validation). */
   targetStreamId: string
-  /** Agent's `AgentAccessSpec` reach. Refs to streams outside this set are stripped. */
   accessibleStreamIds: string[]
   contentJson: JSONContent
 }
 
-/**
- * Pre-validate `sharedMessage` / `quoteReply` / `attachmentReference` /
- * `memoEmbed` / `docEmbed` nodes in an agent's outgoing message and drop the
- * ones that shouldn't ship. Returns the cleaned content tree + matching markdown.
- *
- * Why: event-service rejects the entire message when a share/quote/attachment
- * reference fails the access gate (intentional — strict for users,
- * defense-in-depth here). For agent-authored messages we'd rather lose the bad
- * pointer than the whole response, since the prose around it is usually still
- * useful.
- *
- * The share/quote/attachment validation mirrors event-service step 1
- * (attachments) and step 7 (cross-stream shares/quotes) exactly: same
- * access-scope semantics (`accessibleStreamIds` from `AgentAccessSpec`), same
- * workspace boundary (cross-workspace messages collapse into "not found" per
- * INV-8), same reference-projection fallback for attachments. Refs that survive
- * here will pass event-service.
- *
- * `memoEmbed` has no write-time gate (event-service silently passes it, same as
- * for users), so this isn't about avoiding rejection — it's about not posting a
- * card for a memo the model invented. LLMs hallucinate ids, so we drop memo
- * pointers that don't resolve to an active memo in the workspace (INV-8).
- * Per-recipient visibility is still enforced at render time by the memo-detail
- * endpoint, so we deliberately don't re-check stream reach here.
- *
- * `docEmbed` grants its doc to the target's readers, so event-service rejects
- * one that is not a doc in the workspace or that the agent can't read; it is
- * dropped in both cases.
- *
- * Every `quoteReply` must name a message in the workspace. One in the target
- * stream needs no scope (scheduled turns pass an empty one); one that names the
- * target stream but lives elsewhere is kept when in scope, because event-service
- * corrects the stream. A quote with no `version`/`range` whose snippet is not in
- * the source becomes a quote of the whole source message, since event-service
- * rejects unlocatable wording; when that source is deleted the quote is dropped,
- * so a misquote never republishes deleted text.
- */
 export async function stripInaccessibleAgentRefs(params: StripParams): Promise<StripResult> {
   const { pool, workspaceId, targetStreamId, contentJson } = params
   const accessibleSet = new Set(params.accessibleStreamIds)
 
-  // Pass 1: collect candidate ids so we batch the DB lookups.
   const messageIdsToCheck = new Set<string>()
   const attachmentIdsToCheck = new Set<string>()
   const memoIdsToCheck = new Set<string>()
@@ -135,16 +87,6 @@ export async function stripInaccessibleAgentRefs(params: StripParams): Promise<S
       : []
   const attachmentMap = new Map(attachments.map((a) => [a.id, a]))
 
-  // Per-attachment access decision, mirroring `AttachmentService.getAccessible`
-  // plus event-service step 1's safety gate. The two checks compose to:
-  //   1. Workspace boundary (the lookup is workspace-scoped)
-  //   2. Safety: malware-scan must be CLEAN (event-service rejects otherwise)
-  //   3. Reachability: direct stream membership in scope, OR any referencing
-  //      stream in scope (so attachments visible via inline references in
-  //      scope still pass even when the upload stream isn't directly reachable)
-  //
-  // Step 3's reference-projection lookups are batched via Promise.all so
-  // multi-attachment messages don't pay sequential round-trip latency.
   const attachmentDecisions: Array<{
     attachId: string
     decision: "ok" | "not-found" | "not-clean" | "out-of-scope"
@@ -173,7 +115,6 @@ export async function stripInaccessibleAgentRefs(params: StripParams): Promise<S
   )
   const attachmentDecisionMap = new Map(attachmentDecisions.map((d) => [d.attachId, d.decision]))
 
-  // Pass 2: walk and rewrite, recording drops.
   const dropped: DroppedRef[] = []
   const widenedQuotes: Array<{ messageId: string; streamId: string }> = []
   const cleanedJson = rewrite(contentJson, {
@@ -186,8 +127,6 @@ export async function stripInaccessibleAgentRefs(params: StripParams): Promise<S
       }
       const msg = messageMap.get(messageId)
       if (!msg) {
-        // INV-8: cross-workspace messages collapse here; in-workspace deny
-        // can also surface as "not found" depending on upstream pattern.
         dropped.push({ type: "sharedMessage", reason: "message-not-found", ids: { messageId, streamId } })
         return null
       }
@@ -247,8 +186,6 @@ export async function stripInaccessibleAgentRefs(params: StripParams): Promise<S
           dropped.push({ type: "attachmentReference", reason: "attachment-not-found", ids: { id } })
           return null
         case "not-clean":
-          // Mirrors event-service step 1's malware-scan gate. Refs surviving
-          // strip without this would still throw at write time.
           dropped.push({ type: "attachmentReference", reason: "attachment-not-clean", ids: { id } })
           return null
         case "out-of-scope":
@@ -264,7 +201,6 @@ export async function stripInaccessibleAgentRefs(params: StripParams): Promise<S
       }
       const memo = memoMap.get(memoId)
       if (!memo) {
-        // INV-8: cross-workspace memos collapse here into "not found".
         dropped.push({ type: "memoEmbed", reason: "memo-not-found", ids: { memoId } })
         return null
       }
@@ -323,11 +259,6 @@ interface RewriteHandlers {
   onDocEmbed: (node: JSONContent) => JSONContent | null
 }
 
-/**
- * Recursively rewrite a content tree, replacing each handler's matched node
- * with the handler's return value. Returning `null` removes the node from
- * its parent's `content` array.
- */
 function rewrite(node: JSONContent, handlers: RewriteHandlers): JSONContent {
   if (node.type === "sharedMessage") {
     const replaced = handlers.onSharedMessage(node)

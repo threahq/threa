@@ -74,7 +74,6 @@ function isExpired(invitation: Invitation, now = new Date()): boolean {
   return invitation.expiresAt !== null && invitation.expiresAt <= now
 }
 
-/** Even unlimited links stop fanning out invite emails once this many claims sit unaccepted. */
 const MIN_PENDING_LINK_CLAIMS = 10
 
 function assertLinkAvailable(invitation: Invitation): void {
@@ -390,8 +389,6 @@ export class InvitationService {
           legacyClaim ?? (await InvitationRepository.findLinkChild(client, parent.workspaceId, parent.id, email))
         if (!existingChild) {
           assertLinkAvailable(parent)
-          // Each pending child becomes a WorkOS email to a distinct address;
-          // bound the fan-out per link. Successful joins free slots.
           const pendingClaims = await InvitationRepository.countPendingLinkChildren(
             client,
             parent.workspaceId,

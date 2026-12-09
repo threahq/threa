@@ -72,8 +72,6 @@ describe("persona config handlers", () => {
   })
 
   it("resolves a non-admin member as isAdmin: false at the handler boundary", async () => {
-    // A regression resolving every member as admin would bypass the service's
-    // workspace-persona authorization without failing any admin-role test.
     const persona = { id: "persona_x", slug: "helper", name: "Helper", kind: "personal" }
     const setCustomStatus = mock(async () => persona)
     const res = fakeRes()

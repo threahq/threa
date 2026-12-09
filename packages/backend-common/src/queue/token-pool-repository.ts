@@ -30,19 +30,7 @@ export interface BatchLeaseTokensParams {
   leasedUntil: Date
   now: Date
   limit: number
-  queueNames: string[] // Only lease tokens for these queues
-  /**
-   * Fairness mode:
-   * - "workspace" (default for this function) leases one token per
-   *   (queue_name, workspace_id) pair, preventing a single workspace from
-   *   starving others.
-   * - "none" allows multiple concurrent tokens per (queue_name, workspace_id)
-   *   pair, letting a single workspace use the full tier budget.
-   *
-   * Note: QueueManager always passes this explicitly based on handler
-   * registration (default there is `QueueFairness.NONE`). The repository
-   * default of "workspace" is a safety net for direct callers only.
-   */
+  queueNames: string[]
   fairnessMode?: "workspace" | "none"
 }
 
@@ -81,29 +69,11 @@ const SELECT_FIELDS = sql.raw(`
 `)
 
 export const TokenPoolRepository = {
-  /**
-   * Atomically lease a batch of tokens. Returns empty array if no work available.
-   *
-   * TODO: Implement chunking based on scalingThreshold - split pairs with high
-   * pending_count into multiple tokens.
-   */
   async batchLeaseTokens(db: Querier, params: BatchLeaseTokensParams): Promise<QueueToken[]> {
     const fairnessMode = params.fairnessMode ?? "workspace"
 
-    // Pre-generate ULIDs (INV-2). Usage is bounded by available pairs.
     const tokenIds = Array.from({ length: params.limit }, () => tokenId())
 
-    // Two query shapes, one per fairness mode. We keep them as separate
-    // tagged-template SQL literals because squid's `sql` tag returns a
-    // QueryConfig (not a composable fragment), so interpolating one sql block
-    // inside another would stringify the object.
-    //
-    // - "workspace": preserves the pre-existing behaviour — at most one active
-    //   token per (queue_name, workspace_id) pair. Prevents a noisy workspace
-    //   from starving others on the same instance.
-    // - "none":      expands each pair into up to `pending_count` slots so a
-    //   single workspace burst can consume the full tier budget. Concurrent
-    //   claims are made race-safe by batchClaimMessages' FOR UPDATE SKIP LOCKED.
     const result =
       fairnessMode === "workspace"
         ? await db.query<QueueTokenRow>(
@@ -241,7 +211,6 @@ export const TokenPoolRepository = {
     return result.rows.map(mapRowToToken)
   },
 
-  /** Verifies leasedBy so only the holder renews; returns false if the lease was lost. */
   async renewLease(db: Querier, params: RenewLeaseParams): Promise<boolean> {
     const result = await db.query(
       sql`
@@ -256,7 +225,6 @@ export const TokenPoolRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Verifies leasedBy so only the holder releases the token. */
   async deleteToken(db: Querier, params: DeleteTokenParams): Promise<void> {
     const result = await db.query(
       sql`

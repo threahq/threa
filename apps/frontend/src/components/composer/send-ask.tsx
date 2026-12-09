@@ -12,7 +12,6 @@ interface SendAskRowProps {
   compact: boolean
   onPrimary: () => void
   onAlternative?: () => void
-  /** Without it the question is plain text; with it, tapping the question opens who and what it is about. */
   detail?: { workspaceId: string; lead: ReferenceAudience }
   mirrored?: boolean
   className?: string
@@ -34,8 +33,6 @@ export function SendAskRow({
     if (!compact) primaryRef.current?.focus()
   }, [compact])
 
-  // Enter is handled on keydown so the browser's synthetic click can't add a
-  // second send, and a held key's repeats can't send at all.
   const handlePrimaryKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "Enter") return
     event.preventDefault()
@@ -111,7 +108,6 @@ export function SendAskRow({
   )
 }
 
-/** A split pane is desktop too narrow for the full sentence; there the row falls back to the short copy. */
 export function FitCopy({ compact, copy }: { compact: boolean; copy: { full: string; short: string } }) {
   if (compact) return copy.short
   if (copy.full === copy.short) return copy.full
@@ -140,7 +136,6 @@ export function SendWarningBadge({ tone }: { tone: SendWarning["tone"] }) {
   )
 }
 
-/** The question takes the footer's place without moving it: the footer stays laid out, hidden, under the row. */
 export function AskOverlay({
   askRow,
   className,

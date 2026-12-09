@@ -17,10 +17,6 @@ const openEditors: Editor[] = []
 let originalVibrateDescriptor: PropertyDescriptor | undefined
 let vibrateMocked = false
 
-/**
- * The gesture layer lives in React now, so an editor only drags once its
- * dnd-kit provider is mounted around it.
- */
 function mountPillDnd(editor: Editor) {
   render(<ComposerPillDndProvider editor={editor} />)
 }
@@ -120,7 +116,6 @@ describe("composer pill moves", () => {
       { type: "text", text: " " },
       pill("mention"),
     ])
-    // The caret lands after the moved pill, past the separator.
     expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1)
   })
 

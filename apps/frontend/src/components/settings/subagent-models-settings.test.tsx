@@ -40,7 +40,6 @@ function renderSection(workspaceModels: string[]) {
   return view
 }
 
-/** The models sit behind a disclosure whose trigger carries the current summary. */
 function openModels() {
   const trigger = screen.queryByRole("button", { name: /Your subagent models/ })
   if (trigger) fireEvent.click(trigger)
@@ -88,8 +87,6 @@ describe("PersonalSubagentModelsSection", () => {
     mockPreferences([OPUS])
     renderSection([TERRA, SONNET])
 
-    // Ticks come from the STORED preference, so nothing is ticked — the picker
-    // must not claim the full set the user does not actually have.
     expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAttribute("data-state", "unchecked")
     expect(screen.getByLabelText("Claude Sonnet 5")).toHaveAttribute("data-state", "unchecked")
     expect(screen.getByText(/nothing can be delegated for you/)).toBeInTheDocument()

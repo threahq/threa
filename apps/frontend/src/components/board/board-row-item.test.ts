@@ -24,9 +24,6 @@ function msg(id: string, authorId: string, minute: number, streamId?: string): R
   }
 }
 
-// The builders only read `kind` / `key` / `sortMs` / `streamId`, so the `event`
-// field is a stub — kept off `@/db` to leave this a pure-logic test (no
-// persistence import).
 function memoEventRow(key: string, minute: number, streamId = "root"): BoardEventRow {
   const createdAt = `2026-07-04T10:${String(minute).padStart(2, "0")}:00Z`
   return {
@@ -45,10 +42,8 @@ describe("buildBoardRows", () => {
   })
 
   it("an interleaved event row breaks a same-author continuation run", () => {
-    // Two same-author messages that WOULD group, with an event between them by time.
     const rows = buildBoardRows([msg("a", "u1", 0), msg("b", "u1", 2)], [memoEventRow("evt", 1)])
     expect(rows.map((r) => r.kind)).toEqual(["message", "event", "message"])
-    // The second message follows an event row, so it is not a continuation.
     const secondMessage = rows[2]
     expect(secondMessage.kind === "message" && secondMessage.continuation).toBe(false)
   })
@@ -64,8 +59,6 @@ describe("buildBranchedBoardRows continuation", () => {
   }
 
   it("a soft seam breaks a same-author continuation run", () => {
-    // A flat two-message discussion migrated into a thread: the seam sits
-    // between the runs and the post-seam message doesn't group.
     const streams = new Map([
       ["root", streamNode(null, null, null)],
       ["thread", streamNode("root", "root", "b")],
@@ -81,8 +74,6 @@ describe("buildBranchedBoardRows continuation", () => {
   })
 
   it("a lone opener continuing into a thread renders seamlessly (convert-to-thread)", () => {
-    // The first reply to a lone post files into a thread by design — the thread
-    // IS the conversation, so no seam row and continuation flows across.
     const streams = new Map([
       ["root", streamNode(null, null, null)],
       ["thread", streamNode("root", "root", "a")],
@@ -99,8 +90,6 @@ describe("buildBranchedBoardRows continuation", () => {
   })
 
   it("a branch group lands after its fork message and breaks a same-author continuation run", () => {
-    // Two same-author messages that WOULD group, with a branch conversation
-    // forked off the first — the group resets continuation like an event row.
     const streams = new Map([["root", streamNode(null, null, null)]])
     const grouping = groupBranches([msg("a", "u1", 0, "root"), msg("b", "u1", 1, "root")], {
       streams,
@@ -164,8 +153,6 @@ function messageRow(id: string, at: Date): BoardRow {
   return { kind: "message", key: id, message: msgAt(id, at), continuation: false }
 }
 
-// Local-clock dates so the bucketing is asserted in the device timezone (INV-42),
-// which is what the divider renders.
 const day1Morning = new Date(2026, 6, 4, 9, 0, 0)
 const day1Evening = new Date(2026, 6, 4, 23, 30, 0)
 const day2Morning = new Date(2026, 6, 5, 0, 30, 0)
@@ -177,9 +164,6 @@ describe("injectBoardDayDividers", () => {
   })
 
   it("a spanning grouping yields unique divider keys in non-decreasing day order", () => {
-    // Base rows are globally time-sorted, thread runs are spliced in beside
-    // their fork message — so a later-dated thread run sits between two earlier
-    // base rows and must not open a day.
     const streams = new Map<string, BranchStreamNode>([
       ["root", { parentStreamId: null, rootStreamId: null, parentAnchorId: null }],
       ["tx", { parentStreamId: "root", rootStreamId: "root", parentAnchorId: "a" }],

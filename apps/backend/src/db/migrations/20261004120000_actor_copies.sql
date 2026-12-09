@@ -1,6 +1,3 @@
--- Threa Connect: a partner workspace's copy of a shared channel names the host
--- personas and bots that wrote or reacted in it. A copy is display only, under
--- the host's id (its prefix says persona or bot), never a persona or bot here.
 CREATE TABLE actor_copies (
     workspace_id TEXT NOT NULL,
     id TEXT NOT NULL,

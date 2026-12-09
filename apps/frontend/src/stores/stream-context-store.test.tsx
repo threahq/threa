@@ -95,7 +95,6 @@ describe("stream-context-store", () => {
     await waitFor(() => expect(result.current).toBeDefined())
     expect(result.current?.map((r) => r.key)).toEqual(["link:b:msg_2", "link:a:msg_1"])
 
-    // `stream` scope sees only the rows filed on that stream.
     const streamScope = renderHook(() => useStreamContextRows(WORKSPACE_ID, ROOT, ROOT, "stream"))
     await waitFor(() => expect(streamScope.result.current).toBeDefined())
     expect(streamScope.result.current?.map((r) => r.key)).toEqual(["link:a:msg_1"])
@@ -146,7 +145,6 @@ describe("stream-context-store", () => {
       }),
     ])
 
-    // Event replay (catch-up, gate resume) re-derives the same local row.
     await putLocalContextRows(local)
 
     const row = await db.streamContextItems.get([WORKSPACE_ID, local[0].key])
@@ -168,7 +166,6 @@ describe("stream-context-store", () => {
       }),
     ])
 
-    // The edit keeps the first link and adds a new one; the second is gone.
     const rebuilt = contextItemsFromEvent(messageEvent("msg_1", "https://example.com/a", "2026-07-01T10:00:00.000Z"), {
       workspaceId: WORKSPACE_ID,
       streamId: ROOT,
@@ -218,7 +215,6 @@ describe("stream-context-store", () => {
         },
         { workspaceId: WORKSPACE_ID, streamId: toStreamId, rootStreamId: toStreamId }
       )
-    // A→B then B→C, each applied live; the server reconciles C's row.
     await putMovedDocContextRows(movedRows("event_01B", "stream_a", "stream_b"))
     await putMovedDocContextRows(movedRows("event_01C", "stream_b", "stream_c"))
     await dropMovedDocContextRow(WORKSPACE_ID, "stream_b", "stream_doc", "event_01C")
@@ -236,7 +232,6 @@ describe("stream-context-store", () => {
       }),
     ])
 
-    // Catch-up replays both moves on every host.
     await putMovedDocContextRows(movedRows("event_01B", "stream_a", "stream_b"))
     await dropMovedDocContextRow(WORKSPACE_ID, "stream_a", "stream_doc", "event_01B")
     await putMovedDocContextRows(movedRows("event_01C", "stream_b", "stream_c"))

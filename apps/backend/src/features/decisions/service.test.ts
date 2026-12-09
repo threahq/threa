@@ -70,9 +70,7 @@ const REQUEST_PARAMS = {
 }
 
 const SEALED_ID = "dreq_01K5M0000000000000000000ZZ"
-/** base64 of `stream_1|decision|<SEALED_ID>|bot_1` — the slot the card is sealed to. */
 const SEALED_CARD_AAD = "c3RyZWFtXzF8ZGVjaXNpb258ZHJlcV8wMUs1TTAwMDAwMDAwMDAwMDAwMDAwMDBaWnxib3RfMQ=="
-/** base64 of `stream_1|decision-note|dreq_1|usr_1` — the slot the answer's note is sealed to. */
 const SEALED_NOTE_AAD = "c3RyZWFtXzF8ZGVjaXNpb24tbm90ZXxkcmVxXzF8dXNyXzE="
 const SEALED_BODY = {
   ciphertext: "c2VhbGVk",

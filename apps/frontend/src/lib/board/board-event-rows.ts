@@ -11,14 +11,6 @@ import type { CachedEvent } from "@/db"
 import { getSessionId, getSessionSlotKey, getTriggerMessageId } from "@/components/timeline/session-grouping"
 import { getCommandId, isOwnCommandEvent } from "@/components/timeline/command-grouping"
 
-/**
- * A non-message stream event, resolved to the conversation it should draw on for
- * the board card / conversation panel. Agent-session lifecycle events are grouped
- * into one `session` row (start + complete/failed/deleted), matching the timeline;
- * memo captures, scheduled follow-ups and delegations are single rows. Every kind is
- * render-only — none is a conversation member and none bumps activity (INV: the
- * `bumps: false` contract in STREAM_ROW_SPEC).
- */
 export type BoardEventRow =
   | { kind: "session"; key: string; sortMs: number; streamId: string; events: CachedEvent[] }
   | { kind: "memo"; key: string; sortMs: number; streamId: string; event: CachedEvent }
@@ -51,26 +43,9 @@ export type BoardEventRow =
     }
 
 export interface ResolveBoardEventRowsCtx {
-  /** The conversation the card renders. */
   conversationId: string
-  /**
-   * The conversation's member message ids (opening + replies + server
-   * `messageIds`). An agent session belongs here iff its invoking message is one
-   * of these — the same "trigger message is a conversation member" rule the board
-   * design specifies for showing traces without new delivery.
-   */
   memberMessageIds: Set<string>
-  /**
-   * Whose commands the card may draw. Command events are stream-scoped over the
-   * socket, so without this every member's IDB would render everyone's
-   * invocations — the same author rule the timeline applies.
-   */
   currentUserId?: string | null
-  /**
-   * Asides that are archived draw no row, folded or full — the anchor row's
-   * own rule (`AsideAnchorEvent` renders nothing for an archived aside). The
-   * card resolves this from the stream cache; absent, no aside row is dropped.
-   */
   archivedAsideIds?: ReadonlySet<string>
 }
 
@@ -78,30 +53,6 @@ function timeMs(event: CachedEvent): number {
   return new Date(event.createdAt).getTime()
 }
 
-/**
- * Resolve the spec-eligible non-message events on a card's stream rail into the
- * ordered, conversation-scoped rows the board draws. Pure over its inputs so the
- * placement rules are unit-testable in isolation.
- *
- * - `source-conversation` rows (memos:captured, follow-ups, delegations) match on
- *   the conversation id their payload names.
- * - `trigger-message` rows (agent sessions) are grouped by session id; the group
- *   shows iff the session's `started` event names a trigger that is a member.
- * - command events are grouped by `commandId` into one chip row, author-scoped,
- *   placed on the conversation the dispatch names (a stream-level dispatch names
- *   none and draws nowhere).
- * - `aside:anchored` is a single author-scoped row placed on the conversation
- *   its payload names (a message-anchored aside names none and draws nowhere).
- * - `agent:follow_up_cancelled` is a patch, not a row: it flips the matching
- *   scheduled card's `cancelled` flag (mirrors the timeline's cancel handling).
- * - `delegation:status_changed` is likewise a patch: the latest one per
- *   delegation rides on the delegation row as `statusPatch`.
- * - `decision:requested` is `trigger-message` but names its trigger directly
- *   (it is no agent session): the card draws it iff `payload.triggerMessageId`
- *   is a member message. A request with no trigger draws nowhere on the board —
- *   it still renders on the stream timeline. `decision:resolved` is its patch,
- *   highest `version` winning.
- */
 export function resolveBoardEventRows(events: CachedEvent[], ctx: ResolveBoardEventRowsCtx): BoardEventRow[] {
   const cancelledFollowUpIds = new Set<string>()
   const delegationStatusPatches = new Map<string, { payload: DelegationStatusChangedEventPayload; atMs: number }>()
@@ -133,8 +84,6 @@ export function resolveBoardEventRows(events: CachedEvent[], ctx: ResolveBoardEv
       if (!subagentId) continue
       const atMs = timeMs(event)
       const existing = subagentStatusPatches.get(subagentId)
-      // The whole event, not just the payload: the card's meta line reports who
-      // ended the run and when, and only the event row carries actor and time.
       if (!existing || atMs >= existing.atMs) subagentStatusPatches.set(subagentId, { event, atMs })
     }
   }
@@ -200,10 +149,6 @@ export function resolveBoardEventRows(events: CachedEvent[], ctx: ResolveBoardEv
       const payload = event.payload as { conversationId?: string; sourceConversationId?: string }
       const target = payload?.conversationId ?? payload?.sourceConversationId ?? null
       if (event.eventType === "memos:captured" && target === null) {
-        // A memo saved before its source message was assigned to a conversation
-        // carries no conversation id, and the event payload is immutable — placing
-        // it by provenance is the only way it ever lands. Same rule the session rows
-        // use, so it stays a single membership test.
         const memos = (event.payload as MemosCapturedEventPayload | undefined)?.memos ?? []
         const belongs = memos.some((memo) =>
           memo.sourceMessageIds.some((messageId) => ctx.memberMessageIds.has(messageId))
@@ -249,13 +194,6 @@ export function resolveBoardEventRows(events: CachedEvent[], ctx: ResolveBoardEv
     }
   }
 
-  // Collapse sessions that share a trigger slot to the latest one, mirroring the
-  // timeline's `groupTimelineItems` (event-list.tsx). A re-run after an
-  // invoking-message edit supersedes the old session — SAME triggerMessageId, NEW
-  // sessionId, no `agent_session:deleted` tombstone — so keying by raw sessionId
-  // would leave the old completed trace on the card as a duplicate that the
-  // timeline hides. Keyed by slot (trigger), newest-started wins; the row key is
-  // the slot, so a re-run updates the card in place.
   const bySlot = new Map<string, { events: CachedEvent[]; startMs: number }>()
   for (const [sessionId, session] of sessions) {
     if (!session.trigger || !ctx.memberMessageIds.has(session.trigger)) continue
@@ -276,9 +214,6 @@ export function resolveBoardEventRows(events: CachedEvent[], ctx: ResolveBoardEv
     })
   }
 
-  // A command lands on the card its dispatch names. `command_completed` /
-  // `command_failed` carry no conversation at all — they reach the row through
-  // the group's `commandId`, which is why the group, not the event, is placed.
   for (const [commandId, command] of commands) {
     if (!command.dispatched || command.conversation !== ctx.conversationId) continue
     const ordered = [...command.events].sort((a, b) => timeMs(a) - timeMs(b))

@@ -113,7 +113,6 @@ export function JoinPage() {
     },
   })
 
-  // Reset claim state if token changes (shouldn't happen, but defensive)
   useEffect(() => {
     setSubmittedEmail(null)
     setAlreadyMemberWorkspaceId(null)

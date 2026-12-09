@@ -1,8 +1,3 @@
-/**
- * Centralized date utilities. All date formatting goes through this module so
- * user date/time-format preferences apply consistently and ad-hoc Date
- * manipulation doesn't scatter across the codebase.
- */
 import {
   format,
   subDays,
@@ -30,13 +25,11 @@ interface DatePrefs {
 
 export interface TimePrefs {
   timeFormat?: TimeFormat
-  /** IANA timezone (e.g. "America/New_York"); falls back to system local when absent. */
   timezone?: string
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
-/** Intl formatters are costly to build, and a timeline row builds several per render. */
 function cachedFormatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const key = `${locale ?? ""}|${JSON.stringify(options)}`
   let formatter = formatters.get(key)
@@ -47,14 +40,7 @@ function cachedFormatter(locale: string | undefined, options: Intl.DateTimeForma
   return formatter
 }
 
-/**
- * `date.toLocaleDateString(undefined, options)` for the device-local calendar
- * day (INV-42). A formatter fixes its zone when built, so the cached one is
- * pinned to UTC and fed the local y/m/d: a device that changes zone mid-session
- * still gets its current local day, never the zone the formatter was built in.
- */
 function formatLocalDate(date: Date, options: Intl.DateTimeFormatOptions): string {
-  // A formatter throws on an invalid date where toLocaleDateString returns "Invalid Date".
   if (Number.isNaN(date.getTime())) return date.toLocaleDateString(undefined, options)
   const localDay = new Date(0)
   localDay.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
@@ -76,33 +62,19 @@ export function formatShortMonthDay(date: Date, withYear: boolean): string {
   ).format(date)
 }
 
-/**
- * Format a date as ISO date string (YYYY-MM-DD), for filter values and API calls.
- */
 export function formatISODate(date: Date): string {
   return format(date, "yyyy-MM-dd")
 }
 
-/**
- * Format a date according to user preferences
- * (e.g., "2025-01-15", "15/01/2025", or "01/15/2025").
- */
 export function formatDisplayDate(date: Date, prefs?: DatePrefs): string {
   const dateFormat = prefs?.dateFormat ?? "YYYY-MM-DD"
   return format(date, DATE_FORMAT_MAP[dateFormat])
 }
 
-/**
- * Format time according to user preferences (e.g., "14:30" or "2:30 PM").
- */
 export function formatTime(date: Date, prefs?: TimePrefs): string {
   return format(date, prefs?.timeFormat === "12h" ? "h:mm a" : "HH:mm")
 }
 
-/**
- * Format time in 24-hour format (legacy, prefer formatTime with prefs).
- * Example: "14:30"
- */
 export function formatTime24h(date: Date): string {
   return format(date, "HH:mm")
 }
@@ -113,25 +85,14 @@ export function isSameDay(a: Date, b: Date): boolean {
   return dateFnsIsSameDay(a, b)
 }
 
-/**
- * Local start-of-day timestamp (ms) — the stable per-day key for grouping
- * timeline rows into day buckets in the device's timezone (INV-42).
- */
 export function localStartOfDayMs(date: Date): number {
   return startOfDay(date).getTime()
 }
 
 interface RelativeTimeOptions {
-  /** Use terse format (e.g., "2m ago") vs verbose (e.g., "yesterday 14:30") */
   terse?: boolean
 }
 
-/**
- * Format a date relative to now.
- *
- * Verbose (default): "yesterday 14:30", "Monday 09:00" - includes time
- * Terse: "2m ago", "1h ago", "yesterday" - compact, no time
- */
 export function formatRelativeTime(
   date: Date,
   now: Date = new Date(),
@@ -147,7 +108,6 @@ export function formatRelativeTime(
   return formatRelativeTimeVerbose(date, now, prefs)
 }
 
-/** Verbose format: includes time (e.g., "yesterday 14:30", "Monday 09:00") */
 function formatRelativeTimeVerbose(date: Date, now: Date, prefs?: TimePrefs): string {
   const time = formatTime(date, prefs)
 
@@ -155,7 +115,6 @@ function formatRelativeTimeVerbose(date: Date, now: Date, prefs?: TimePrefs): st
     return time
   }
 
-  // Days difference relative to the `now` parameter, not system time.
   const daysAgo = differenceInDays(startOfDay(now), startOfDay(date))
 
   if (daysAgo === 1) {
@@ -180,7 +139,6 @@ function formatRelativeTimeVerbose(date: Date, now: Date, prefs?: TimePrefs): st
   return `${fullDate} ${time}`
 }
 
-/** Terse format: compact, no time (e.g., "2m ago", "yesterday") */
 function formatRelativeTimeTerse(date: Date, now: Date): string {
   const diffMs = now.getTime() - date.getTime()
   const diffSec = Math.floor(diffMs / 1000)
@@ -199,7 +157,6 @@ function formatRelativeTimeTerse(date: Date, now: Date): string {
     return `${diffHour}h ago`
   }
 
-  // Days difference relative to the `now` parameter, not system time.
   const daysAgo = differenceInDays(startOfDay(now), startOfDay(date))
 
   if (daysAgo === 1) {
@@ -221,11 +178,6 @@ function formatRelativeTimeTerse(date: Date, now: Date): string {
   })
 }
 
-/**
- * Format a full date-time for tooltips.
- * Uses user preferences for time format.
- * Example: "Wednesday, January 15, 2025, 14:30" or "Wednesday, January 15, 2025, 2:30 PM"
- */
 export function formatFullDateTime(date: Date, prefs?: TimePrefs): string {
   const datePart = formatLocalDate(date, {
     weekday: "long",
@@ -237,17 +189,6 @@ export function formatFullDateTime(date: Date, prefs?: TimePrefs): string {
   return `${datePart}, ${timePart}`
 }
 
-/**
- * Label for an in-stream day divider, in the device's local calendar (INV-42).
- *
- *   today                 → "Today"
- *   yesterday             → "Yesterday"
- *   same calendar year    → "Monday, June 16"
- *   other year            → "Monday, June 16, 2024"
- *
- * Future days (rare — clock skew, a message dated ahead) fall through to the
- * absolute date. Weekday/month names come from the runtime locale.
- */
 export function formatDayDivider(date: Date, now: Date = new Date()): string {
   if (isSameDay(date, now)) return "Today"
 
@@ -260,11 +201,6 @@ export function formatDayDivider(date: Date, now: Date = new Date()): string {
   return formatLocalDate(date, { weekday: "long", year: "numeric", month: "long", day: "numeric" })
 }
 
-/**
- * Extract y/m/d in a specific IANA timezone without extra deps. Intl is a
- * native, timezone-aware formatter; parsing its numeric parts gives the
- * user-local calendar day for boundary comparisons.
- */
 function calendarDayInZone(date: Date, timezone: string | undefined): { y: number; m: number; d: number } {
   if (!timezone) {
     return { y: date.getFullYear(), m: date.getMonth(), d: date.getDate() }
@@ -291,27 +227,11 @@ function calendarDaysBetween(from: Date, to: Date, timezone: string | undefined)
   }
   const a = calendarDayInZone(from, timezone)
   const b = calendarDayInZone(to, timezone)
-  // Construct UTC dates for the two calendar days so differenceInDays handles
-  // month/year rollover correctly regardless of the source timezone.
   const aDate = new Date(Date.UTC(a.y, a.m, a.d))
   const bDate = new Date(Date.UTC(b.y, b.m, b.d))
   return Math.round((bDate.getTime() - aDate.getTime()) / 86_400_000)
 }
 
-/**
- * Format a future timestamp as a compact relative-or-absolute string, in the
- * user's timezone (INV-42).
- *
- *   within next hour        → "Nm"   (5m, 47m, 0m = firing now-ish)
- *   today (>= 1h)           → "HH:mm" (user timeFormat + timezone)
- *   tomorrow                → "tomorrow HH:mm"
- *   within next 6 days      → "<weekday> HH:mm" (e.g. "Fri 09:00")
- *   beyond 6 days same year → "MMM d HH:mm" (e.g. "Apr 22 14:30")
- *   different year          → "MMM d, yy HH:mm"
- *
- * Past dates clamp to "now" (0m). The spec's UI clamping — we never render a
- * reminder time that's already elapsed even if the server hasn't fired yet.
- */
 export function formatFutureTime(date: Date, now: Date = new Date(), prefs?: TimePrefs): string {
   const deltaMs = date.getTime() - now.getTime()
   const tz = prefs?.timezone
@@ -340,16 +260,6 @@ export function formatFutureTime(date: Date, now: Date = new Date(), prefs?: Tim
   return `${formatPartInZone(date, tz, { month: "short", day: "numeric", year: "2-digit" })} ${timeStr}`
 }
 
-/**
- * An action item's due date as a label, in device-local time (INV-42).
- *
- *   later today            → "Due 17:00"
- *   tomorrow               → "Due tomorrow 17:00"
- *   within next 6 days     → "Due Fri 17:00"
- *   further out            → "Due Dec 22 17:00" ("Due Jan 4, 2027 17:00" in another year)
- *   earlier today          → "Overdue since 09:00"
- *   before today           → "Overdue since Dec 7 17:00", never a weekday or "yesterday"
- */
 export function formatDueDate(date: Date, now: Date = new Date(), prefs?: Pick<TimePrefs, "timeFormat">): string {
   const time = formatTime(date, prefs)
   const days = calendarDaysBetween(now, date, undefined)
@@ -376,8 +286,6 @@ function formatTimeInZone(date: Date, prefs?: TimePrefs): string {
 
 function formatPartInZone(date: Date, timezone: string | undefined, opts: Intl.DateTimeFormatOptions): string {
   if (!timezone) {
-    // Map Intl options back to date-fns tokens for the system-local path so
-    // tests on runners without a fixed TZ get stable output.
     if (opts.weekday === "short") return format(date, "EEE")
     if (opts.year === "2-digit") return format(date, "MMM d, yy")
     return format(date, "MMM d")
@@ -391,10 +299,6 @@ export interface DatePreset {
   date: Date
 }
 
-/**
- * Get past date presets for "after:" filters.
- * Shows dates you might want to search after (looking back in time).
- */
 export function getPastDatePresets(now: Date = new Date()): DatePreset[] {
   return [
     { id: "today", label: "Today", date: now },
@@ -406,13 +310,6 @@ export function getPastDatePresets(now: Date = new Date()): DatePreset[] {
   ]
 }
 
-/**
- * Get future date presets for "before:" filters.
- * Shows dates you might want to search before (upper bounds).
- *
- * Note: "before:" typically means "messages sent before this date",
- * so we show a mix of past and future to allow flexible filtering.
- */
 export function getFutureDatePresets(now: Date = new Date()): DatePreset[] {
   return [
     { id: "tomorrow", label: "Tomorrow", date: addDays(now, 1) },
@@ -424,16 +321,11 @@ export function getFutureDatePresets(now: Date = new Date()): DatePreset[] {
   ]
 }
 
-/** Compact fire time in the viewer's local zone (INV-42): "Wed, Jul 8 at 2:30 PM". */
 export function formatFireTime(date: Date): string {
   const day = formatLocalDate(date, { weekday: "short", month: "short", day: "numeric" })
   return `${day} at ${formatTime(date)}`
 }
 
-/**
- * Format a duration in milliseconds to a human-readable string.
- * Examples: "150ms", "2.3s", "1m 30s"
- */
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "0ms"
   if (ms < 1000) return `${Math.round(ms)}ms`
@@ -446,7 +338,6 @@ export function formatDuration(ms: number): string {
 
 const padTwo = (n: number) => String(n).padStart(2, "0")
 
-/** Elapsed-time clock: `m:ss`, or `h:mm:ss` when the value or `reference` (a total it sits beside) reaches an hour. */
 export function formatClock(seconds: number, reference = seconds): string {
   const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
   const h = Math.floor(total / 3600)
@@ -455,45 +346,25 @@ export function formatClock(seconds: number, reference = seconds): string {
   return withHours ? `${h}:${padTwo(m)}:${padTwo(total % 60)}` : `${m}:${padTwo(total % 60)}`
 }
 
-/** YYYY-MM-DD in local time — the shape `<input type="date">` expects. */
 export function toDateInputValue(date: Date): string {
   return `${date.getFullYear()}-${padTwo(date.getMonth() + 1)}-${padTwo(date.getDate())}`
 }
 
-/** HH:mm in local time — the shape `<input type="time">` expects. */
 export function toTimeInputValue(date: Date): string {
   return `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`
 }
 
-/**
- * Parse the YYYY-MM-DD + HH:mm pair produced by split native pickers into a
- * Date (interpreted in the local timezone, matching `<input type="datetime-local">`).
- * Returns null when either half is empty or the combined string is invalid.
- */
 export function parseLocalDateTime(dateStr: string, timeStr: string): Date | null {
   if (!dateStr || !timeStr) return null
   const parsed = new Date(`${dateStr}T${timeStr}`)
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
-/**
- * Convert a date-only string (YYYY-MM-DD) to the ISO instant where that
- * calendar date starts in the device's local timezone. Used to widen the
- * date-only search filter syntax (`before:2026-06-19`) into the full ISO
- * datetimes the search API validates, anchored to the searcher's own day
- * boundaries. Returns null for anything that isn't a date-only string.
- */
 export function localStartOfDayISO(dateStr: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
   return parseLocalDateTime(dateStr, "00:00")?.toISOString() ?? null
 }
 
-/**
- * Future-time label for surfaces that count down toward an imminent send —
- * scheduled message rows, the in-composer popover, etc. Wraps `formatFutureTime`
- * but collapses the sub-1m window ("0m" / "1m") to "Sending soon" so we don't
- * render a stressful 0m countdown while the worker is still claiming the row.
- */
 export function formatSendCountdown(date: Date, now: Date = new Date(), prefs?: TimePrefs): string {
   const deltaMs = date.getTime() - now.getTime()
   if (deltaMs <= 60_000) return "Sending soon"

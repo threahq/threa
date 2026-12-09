@@ -1,12 +1,3 @@
-/**
- * HTTP capture integration: the audit middleware writes access_log rows on
- * response finish. Boots the real server (setup.ts preload) and reads rows back
- * from threa_test. Rows are fire-and-forget on `res.on("finish")`, so every
- * assertion polls briefly for the row to land.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/access-log-http.test.ts
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
@@ -64,7 +55,6 @@ describe("access-log HTTP capture", () => {
       if (predicate(rows)) return rows
       await new Promise((r) => setTimeout(r, 50))
     }
-    // On timeout hand back what did land, so a failing assertion shows the rows rather than nothing.
     return rows
   }
 
@@ -92,9 +82,7 @@ describe("access-log HTTP capture", () => {
       access_kind: "read",
       outcome: "success",
     })
-    // request_id (pino genReqId) is populated.
     expect(row.request_id).toBeTruthy()
-    // Subjects carry the stream ref (a range read), never content.
     expect(row.subjects).toEqual(expect.arrayContaining([expect.objectContaining({ type: "stream", id: stream.id })]))
   })
 
@@ -141,8 +129,6 @@ describe("access-log HTTP capture", () => {
     const { status } = await outsiderClient.get(`/api/workspaces/${targetWs.id}/streams`)
     expect(status).toBe(403)
 
-    // workspaceUser denied before the route-level audit ran; the boundary
-    // backstop must have recorded the probe, attributed to the WorkOS user.
     const rows = await pollRow(
       "workspace_id = $1 AND operation = 'auth.boundary_denied' AND actor_id = $2 AND outcome = 'denied'",
       [targetWs.id, outsider.id]

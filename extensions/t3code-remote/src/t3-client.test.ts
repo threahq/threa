@@ -225,7 +225,6 @@ describe("T3Client", () => {
       restarted && method === "tools/call" && seen.session === "sess_1" ? new Response("", { status: 404 }) : undefined
     )
     let dropped = 0
-    // The second 404 lands after the first call has already re-opened the session.
     const fetch = async (url: string, init: RequestInit) => {
       const res = await server.fetch(url, init)
       if (res.status === 404 && ++dropped === 2) await new Promise((resolve) => setTimeout(resolve, 20))

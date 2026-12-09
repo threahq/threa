@@ -1,12 +1,3 @@
-/**
- * ConversationService.reassignMessage Integration Tests
- *
- * User corrections from the timeline conversation overlay: moving a message's
- * primary membership to another conversation must update both membership
- * arrays, record a conversation_feedback row (ground truth for the boundary
- * extractor), and emit outbox events for real-time delivery (INV-4, INV-7).
- */
-
 import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
 import { Pool } from "pg"
 import {
@@ -125,7 +116,6 @@ describe("ConversationService.reassignMessage", () => {
     }
   }
 
-  /** Insert two conversations (A owning msg1+msg2, B owning msg0) in the shared test stream. */
   async function seedTwoConversations() {
     const convAId = conversationId()
     const convBId = conversationId()
@@ -332,7 +322,7 @@ describe("ConversationService.reassignMessage", () => {
 
     await expect(
       service.reassignMessage({
-        workspaceId: workspaceId(), // some other workspace
+        workspaceId: workspaceId(),
         conversationId: convBId,
         messageId: msg2Id,
         userId: testUserId,

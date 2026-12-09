@@ -31,11 +31,6 @@ function renderSection(queryClient: QueryClient) {
   )
 }
 
-/**
- * Open the picker and choose a zone. The picker also offers the device zone as a
- * quick-pick row, so a label can appear twice when the runner's own zone is the
- * one being picked; the trailing match is always the list item.
- */
 async function pickZone(user: ReturnType<typeof userEvent.setup>, zone: RegExp) {
   await user.click(screen.getByRole("combobox"))
   await user.click(screen.getByPlaceholderText("Search time zones"))
@@ -52,8 +47,6 @@ describe("BillingTimezoneSection", () => {
   it("reflects an admin's pick immediately, before the save resolves", async () => {
     const queryClient = new QueryClient()
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
-    // Never resolves: the displayed zone must come from the optimistic write,
-    // not from the server round-trip.
     vi.spyOn(workspaceSettingsApi, "update").mockReturnValue(new Promise(() => {}))
     const user = userEvent.setup()
 
@@ -72,8 +65,6 @@ describe("BillingTimezoneSection", () => {
     renderSection(queryClient)
     await pickZone(user, /Asia\/Tokyo/)
 
-    // Assert the save was actually attempted, else the trailing UTC below would
-    // pass just as well for a picker that never fired at all.
     await waitFor(() => expect(update).toHaveBeenCalledWith("ws_1", { billingTimezone: "Asia/Tokyo" }))
     await waitFor(() => expect(screen.getByRole("combobox")).toHaveTextContent(/UTC/))
   })

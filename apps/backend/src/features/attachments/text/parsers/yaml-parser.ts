@@ -1,4 +1,3 @@
-// Reuses JSON structure types since YAML maps to the JSON data model.
 import yaml from "js-yaml"
 import type { TextSection, JsonStructure } from "@threahq/types"
 import type { ParseResult, TextParser } from "./types"
@@ -16,7 +15,6 @@ export const yamlParser: TextParser = {
     try {
       parsed = yaml.load(content)
     } catch {
-      // Invalid YAML - treat as plain text with yaml format
       return {
         format: "yaml",
         sections: [],
@@ -64,7 +62,7 @@ export const yamlParser: TextParser = {
           path: key,
           title: key,
           startLine: lineIndex >= 0 ? lineIndex : 0,
-          endLine: totalLines, // YAML keys don't have clear end boundaries
+          endLine: totalLines,
         })
       }
     } else {

@@ -49,15 +49,10 @@ export interface VideoPlayerProps {
   src: string
   poster?: string
   filename: string
-  /** Owned by the gallery; the player's chrome fades and goes inert with it. */
   chromeVisible: boolean
-  /** Touch tap on the video: the gallery decides whether the chrome toggles. */
   onChromeTap(): void
-  /** Reports playback state on every change and on each chrome interaction. */
   onActivity(playing: boolean): void
-  /** Scrub-preview sprite; without one the scrub bar decodes preview frames itself. */
   storyboard?: LoadedStoryboard | null
-  /** A fresh URL for the same media, asked for once when the current one stops working mid-playback. */
   refreshSrc?: () => Promise<string>
   ref?: React.Ref<MediaKeyHandle>
 }
@@ -177,8 +172,6 @@ function SpeedMenu({
   )
 }
 
-// The controls sit under the frame, not over it, in a strip of fixed height: filename, scrub bar, button row.
-// A slide that only shows the poster reserves the same strip, so its frame is where the player will draw it.
 function controlsStripClass(touch: boolean) {
   return cn(
     "box-content shrink-0 pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]",
@@ -293,7 +286,6 @@ export function VideoPlayer({
   )
 
   const handleSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    // The gallery's own tap handling (edge navigation, chrome toggle) never sees the player.
     e.stopPropagation()
     if (e.target instanceof Element && e.target.closest("[data-media-controls]")) return
     const rect = e.currentTarget.getBoundingClientRect()
@@ -308,15 +300,12 @@ export function VideoPlayer({
     const prev = lastTapRef.current
     const isDouble = direction !== null && prev?.zone === zone && now - prev.at < DOUBLE_TAP_MS
     lastTapRef.current = isDouble ? null : { zone, at: now }
-    // The second tap of a double undoes the first: the gallery drops a pending
-    // chrome toggle, and a mouse play/pause toggles back.
     if (touch) onChromeTap()
     else playback.togglePlay()
     if (isDouble) playback.nudgeBy(direction, NUDGE_SECONDS)
   }
 
   const chromeHidden = !chromeVisible
-  // Touch has no click-to-pause: its play/pause is the centre button, which comes and goes with the chrome.
   const centerHidden = playback.started && chromeHidden
   const failed = playback.failed && !source.recovering
   const buffering = (playback.busy && playback.started && !playback.failed) || source.recovering
@@ -343,7 +332,6 @@ export function VideoPlayer({
           playsInline
           preload="metadata"
           className={cn(
-            // Sized by the stage, not the media: a poster and its video differ in pixels, so either one jumps on play.
             frameClass,
             "transition-opacity duration-150",
             playback.scrubbing && playback.busy && "opacity-60"
@@ -413,7 +401,6 @@ export function VideoPlayer({
         onPointerDown={() => onActivity(!playback.paused)}
       >
         <span className="truncate text-sm text-white">{filename}</span>
-        {/* Only the controls own touches and clicks; the filename stays part of the video surface. */}
         <div ref={setControls} data-gallery-owns-touch="" data-media-controls="" className="flex flex-col">
           <ScrubBar
             src={source.src}

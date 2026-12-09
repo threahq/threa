@@ -130,7 +130,6 @@ export async function readTranscriptTurn(path: string, invocationId: string): Pr
     let scanned = 0
     const newestFirst: string[] = []
     let sinceIntake: number | undefined
-    // Escaped as it appears inside a JSON string; Claude's own tool calls carry the id as `"invocation_id":"…"`.
     const intake = `invocation_id=\\"${invocationId}\\"`
     let seen = false
     let queueSettled = false
@@ -141,7 +140,6 @@ export async function readTranscriptTurn(path: string, invocationId: string): Pr
       const buffer = Buffer.concat([chunk, carry])
       end = start
       scanned += chunk.length
-      // The first line of a chunk may continue in the chunk before it; it waits for that one.
       const firstBreak = start > 0 ? buffer.indexOf(LINE_BREAK) : -1
       if (start > 0 && firstBreak < 0) {
         carry = buffer

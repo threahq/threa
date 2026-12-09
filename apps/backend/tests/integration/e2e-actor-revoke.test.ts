@@ -4,11 +4,6 @@ import { setupTestDatabase } from "./setup"
 import { E2eStreamActorsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
 import { streamId, workspaceId, userId } from "../../src/lib/id"
 
-/**
- * Revoking an actor against the real schema: the actor row goes from the root
- * and every thread under it, and the wraps only that bot's keys could open go
- * with it — while a key shared with a bot that keeps its grant survives.
- */
 describe("E2E actor revoke", () => {
   let pool: Pool
   const ws = workspaceId()
@@ -142,7 +137,6 @@ describe("E2E actor revoke", () => {
       await wrap({ streamId: otherRoot, keyId: "rek_a_only", generation })
     }
 
-    // botB keeps its grant, so the shared host key still has a live holder.
     await E2eStreamActorsRepository.add(pool, ws, root, "bot", botB, null)
 
     const deleted = await StreamE2eKeyWrapsRepository.deleteWrapsExclusiveToBot(pool, {
@@ -159,7 +153,6 @@ describe("E2E actor revoke", () => {
     await registerKey({ keyId: "rek_shared_host", holders: [botA, botB] })
     await wrap({ streamId: root, keyId: "rek_shared_host", generation: 1 })
 
-    // Neither holder is an actor any more: the second revoke takes the wrap.
     const deleted = await StreamE2eKeyWrapsRepository.deleteWrapsExclusiveToBot(pool, {
       workspaceId: ws,
       streamId: root,

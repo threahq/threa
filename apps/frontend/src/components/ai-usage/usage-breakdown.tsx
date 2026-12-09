@@ -52,7 +52,6 @@ export function UsageSplitCard({
         <CardTitle className="text-base font-medium">Where the spend is going</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        {/* Stacked composition bar */}
         <div className="space-y-2">
           <div className="relative h-3 overflow-hidden rounded-full bg-muted">
             <div
@@ -124,7 +123,6 @@ export function TopSpendersCard({
     for (const u of byUser) {
       if (u.userId !== null) costByUser.set(u.userId, u.totalCostUsd)
     }
-    // People with limits stay listed even before they spend this cycle, so their limits remain editable.
     for (const l of userLimits) {
       if (!costByUser.has(l.userId)) costByUser.set(l.userId, 0)
     }

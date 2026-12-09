@@ -1,17 +1,3 @@
-/**
- * Cross-stream agent-outcomes read, against a real schema.
- *
- * The statement unions two tables, joins `stream_events` on a payload key, and
- * keysets on a computed `occurs_at` that is a different column per branch. None
- * of that survives a fake Querier, and an assertion on the query's TEXT cannot
- * tell a column that exists from one that does not (INV-68). These seed rows,
- * run the statement, and assert on what comes back.
- *
- * The access case that matters is INV-62: a follow-up inside a thread of a
- * public channel the viewer never joined must be returned — membership is not
- * access.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -122,8 +108,6 @@ describe("agent outcomes read path", () => {
     })
     channelId = channel.id
 
-    // Created by the outsider, so the viewer holds no membership row on it —
-    // the case a `stream_members` filter would silently drop.
     const anchor = await eventService.createMessage({
       workspaceId: wsId,
       streamId: channelId,
@@ -246,13 +230,6 @@ describe("agent outcomes read path", () => {
   })
 })
 
-/**
- * Paging across rows that share one instant. Every keyset timestamp here comes
- * from the database's own `NOW()` inside a single statement, so all five rows
- * carry the same microsecond-bearing `status_changed_at` — exactly what the
- * expiry sweep produces. Hand-written `.000Z` literals would put microseconds at
- * zero and the test could not fail, which is the INV-66 trap this replaces.
- */
 describe("agent outcomes keyset paging over a shared instant", () => {
   const wsId = workspaceId()
   const memberId = userId()
@@ -309,14 +286,6 @@ describe("agent outcomes keyset paging over a shared instant", () => {
   })
 })
 
-/**
- * The third UNION arm. It differs from the other two in a way a fake Querier
- * cannot show: a subagent scopes on `parent_stream_id` (the card's stream, not
- * the run's thread) and resolves its own anchor from the stored `card_event_id`
- * rather than the payload join the other arms use — so a column that does not
- * exist, or a join that quietly wins over it, only shows up against the schema
- * (INV-68). Its own workspace, so the suite above keeps its exact row sets.
- */
 describe("agent outcomes subagent arm", () => {
   const wsId = workspaceId()
   const memberId = userId()
@@ -427,8 +396,6 @@ describe("agent outcomes subagent arm", () => {
   })
 
   test("returns a run whose card sits in a thread of a readable channel (INV-62)", async () => {
-    // A delegation asked inside a thread puts its card in that thread, so the
-    // arm scopes on `parent_stream_id` - which is a THREAD, not a root.
     const streamService = new StreamService(pool)
     const anchor = await new EventService(pool).createMessage({
       workspaceId: wsId,

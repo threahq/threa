@@ -4,7 +4,6 @@ import type { DeviceContext } from "@threahq/types"
 import { storeHeartbeatDevice } from "./heartbeat"
 import { UserDeviceContextRepository } from "./repository"
 
-// A client stand-in: withTransaction runs the work under a savepoint on it.
 const pool = { query: async () => ({ rows: [] }), release() {} } as unknown as Pool
 const targets = [{ workspaceId: "ws_1", userId: "usr_1" }]
 const phone: DeviceContext = { layout: "mobile", os: "android", installed: true, openDocIds: ["stream_doc1"] }

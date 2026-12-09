@@ -10,7 +10,6 @@ import { TooltipContent, TooltipProvider } from "./tooltip"
 
 const nativeMatches = Element.prototype.matches
 
-/** jsdom never matches `:hover`; this stands in for the browser hit-testing the pointer onto the trigger. */
 function pointerRestsOnTrigger() {
   vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
     return selector === ":hover" || nativeMatches.call(this, selector)
@@ -138,8 +137,6 @@ describe("LazyHoverCard", () => {
       </LazyHoverCard>
     )
     await user.hover(screen.getByRole("button", { name: "Save" }))
-    // user-event keeps addressing the node it hovered, so the swapped-in node's
-    // boundary events are fired directly.
     const swappedIn = screen.getByRole("button", { name: "Save" })
     fireEvent.pointerOver(swappedIn)
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))

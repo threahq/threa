@@ -1,5 +1,3 @@
-// First on purpose: the modules below reach agent tools that read these
-// limits while this barrel is still loading.
 export {
   DOC_ACTIVITY_QUIET_MS,
   DOC_MENTION_QUIET_MS,

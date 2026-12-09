@@ -104,7 +104,6 @@ export {
 export { createBrowserbasePageBrowser, type PageBrowser } from "./tools/page-browser"
 export { createGuardedReader, type GuardedRead, type GuardedReader } from "./url-guard"
 
-// Bounded research sub-agent (shared by backend personas + the enclave)
 export {
   runGeneralResearch,
   ResearchProgressObserver,
@@ -213,7 +212,6 @@ export {
   type StreamingCapability,
 } from "./ai/model-registry"
 
-// Truncation helpers (used by enclave-side orchestrator + backend personas)
 export { MAX_MESSAGE_CHARS, truncateMessages } from "./runtime/truncation"
 
 export { screenWebToolOutput, type ToolOutputScreen } from "./runtime/tool-trust-boundary"

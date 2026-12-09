@@ -32,19 +32,12 @@ export interface OptimisticBootstrap {
   latestSequence: string
 }
 
-/**
- * Creates an optimistic bootstrap cache for a newly created stream.
- * Used when promoting drafts (scratchpads or threads) to real streams
- * to enable instant navigation without waiting for server fetch.
- */
 export function createOptimisticBootstrap({
   stream,
   message,
   contentMarkdown,
   attachments,
 }: CreateOptimisticBootstrapParams): OptimisticBootstrap {
-  // Use temp_ prefix so WebSocket handler can dedupe by content matching
-  // (real events have different IDs like evt_xxx vs the message's msg_xxx)
   const event: StreamEvent = {
     id: generateOptimisticEventId(),
     streamId: stream.id,
@@ -72,8 +65,6 @@ export function createOptimisticBootstrap({
     events: [event],
     members: [membership],
     membership,
-    // The creator's own message is born-read: seed the frontier so the optimistic
-    // stream doesn't show it as unread.
     readState: { lastReadEventId: event.id, lastReadSequence: "1", lastReadAt: message.createdAt },
     latestSequence: "1",
   }

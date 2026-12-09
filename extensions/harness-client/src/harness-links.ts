@@ -89,9 +89,7 @@ export function recordHarnessLink(
         clearHarnessLink(other.runtimeSessionId)
       }
     }
-  } catch {
-    // A missing record only costs the reaper a candidate; it never breaks a turn.
-  }
+  } catch {}
 }
 
 /**
@@ -115,10 +113,7 @@ export function markHarnessLinkWoundDown(runtimeSessionId: string): void {
     if (!existing) return
     const record: HarnessLink = { ...existing, windDownRequestedAt: new Date().toISOString() }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`)
-  } catch {
-    // Losing the mark only costs the reaper its shortcut: the record is still
-    // there, and the ordinary archivedAt margin reaps the worktree anyway.
-  }
+  } catch {}
 }
 
 /**
@@ -134,9 +129,7 @@ export function clearHarnessLink(runtimeSessionId: string): void {
   if (!path) return
   try {
     rmSync(path, { force: true })
-  } catch {
-    // A stale record is harmless — readers re-derive liveness from the server.
-  }
+  } catch {}
 }
 
 /** Every recorded link. Unreadable or malformed files are skipped, not fatal. */
@@ -148,9 +141,6 @@ export function readHarnessLinks(): HarnessLink[] {
   try {
     entries = readdirSync(dir).filter((name) => name.endsWith(".json"))
   } catch (error) {
-    // A scan that could not run must not read as a scan that found nothing:
-    // `doctor` prints the count, and "0 drift" from an unreadable directory is
-    // the unfalsifiable clean result this whole effort exists to remove.
     throw new Error(`harnessd: could not read the harness link directory ${dir}: ${error}`)
   }
   for (const entry of entries) {
@@ -177,9 +167,7 @@ export function readHarnessLinks(): HarnessLink[] {
             : {}),
         })
       }
-    } catch {
-      // Skip: a half-written or hand-edited file must not abort the sweep.
-    }
+    } catch {}
   }
   return links
 }

@@ -108,13 +108,6 @@ import { useNotificationActionFailure } from "./use-notification-action-failure"
 import { PANEL_PARAM, panelIdsOf, parsePanelLayout } from "@/lib/panel-tabs"
 import { useLinkFaviconAnnouncements } from "@/hooks/use-link-favicon-announcements"
 
-/**
- * How long the tab must be backgrounded before a resume triggers the engine's
- * socket probe + catch-up. A few seconds away is enough for socket events to
- * be missed (a notification-shade peek that delivered a push, a quick app
- * switch), and the resume path is cheap in active mode (cursor catch-up +
- * per-stream deltas).
- */
 const PAGE_RESUME_THRESHOLD_MS = 5_000
 
 interface WorkspaceKeyboardHandlerProps {
@@ -175,12 +168,6 @@ function useOnlineStatus(): boolean {
   )
 }
 
-/**
- * Registers the "copy link" shortcut. Must be rendered inside PanelProvider so
- * it can read the current pane. When it is a panel: a conversation panel copies
- * the conversation link, a real (non-draft) thread copies the thread link;
- * otherwise it falls through to the main stream link.
- */
 function StreamLinkKeyboardHandler({
   workspaceId,
   mainStreamId,
@@ -199,7 +186,6 @@ function StreamLinkKeyboardHandler({
             void copyConversationLink(workspaceId, conversationId)
             return
           }
-          // Malformed `conv:` id (hand-edited/stale URL) — fall through to the main link.
         } else if (!isDraftPanel(panelId)) {
           const paneStreamId = streamOfPane(panelId)
           if (paneStreamId) {
@@ -215,10 +201,6 @@ function StreamLinkKeyboardHandler({
   return null
 }
 
-/**
- * Registers sidebar-related keyboard shortcuts. Must be rendered inside
- * SidebarProvider so it can access the sidebar context.
- */
 function SidebarKeyboardHandler() {
   const { togglePinned } = useSidebar()
 
@@ -229,11 +211,6 @@ function SidebarKeyboardHandler() {
   return null
 }
 
-/**
- * Registers the workspace search shortcut. Must be rendered inside
- * SearchPanelProvider (and thus SidebarProvider) — search opens as a sidebar
- * mode on desktop and as a full page on mobile.
- */
 function SearchKeyboardHandler() {
   const { openSearch } = useSearchPanel()
 
@@ -244,11 +221,6 @@ function SearchKeyboardHandler() {
   return null
 }
 
-/**
- * Constructs a SyncEngine per workspace and wires it to socket lifecycle.
- * The engine owns bootstrap, reconnection, and all workspace-level socket
- * event handlers.
- */
 export function WorkspaceSyncHandler({
   workspaceId,
   visibleStreamIds,
@@ -272,8 +244,6 @@ export function WorkspaceSyncHandler({
   const isOnline = useOnlineStatus()
   const { streamId: currentStreamId } = useParams<{ streamId: string }>()
   const wasOfflineRef = useRef(!navigator.onLine)
-  // One SyncEngine per mount (the layout remounts per workspace); rebuilt only
-  // after it destroys itself on an account switch.
   const syncEngineRef = useRef<SyncEngine | null>(null)
   let syncEngine = syncEngineRef.current
   if (!syncEngine || syncEngine.isDestroyed) {
@@ -281,9 +251,6 @@ export function WorkspaceSyncHandler({
       workspaceId,
       syncStatus: syncStatusStore!,
       queryClient,
-      // Bound to the account this subtree was mounted for, so the service
-      // worker can only answer a bootstrap from a copy pre-fetched for the same
-      // viewer. A switch remounts the subtree, which rebuilds the binding.
       workspaceService: {
         bootstrap: (id, opts) => workspaceService.bootstrap(id, { ...opts, accountId: activeWorkosUserId }),
       },
@@ -311,7 +278,6 @@ export function WorkspaceSyncHandler({
     syncEngineRef.current = syncEngine
   }
 
-  // Keep syncEngine refs in sync with React state
   useEffect(() => {
     syncEngine.setCurrentStreamId(currentStreamId)
   }, [syncEngine, currentStreamId])
@@ -331,7 +297,6 @@ export function WorkspaceSyncHandler({
     syncEngine.setCurrentUser(user)
   }, [syncEngine, user])
 
-  // Wire SyncEngine to socket connect/disconnect/reconnect based on actual socket status.
   useEffect(() => {
     if (!socket || socketStatus !== "connected") {
       syncEngine.onDisconnect()
@@ -361,10 +326,6 @@ export function WorkspaceSyncHandler({
     }
   }, [isOnline, socket, syncEngine])
 
-  // Re-read visible event windows after every real away/back cycle: Android can
-  // freeze the PWA and let the service worker write a pushed message even during
-  // a sub-5s app switch. Socket probing and network catch-up keep the threshold
-  // because those are unnecessary for momentary focus loss.
   usePageResume((awayDurationMs) => {
     if (awayDurationMs < PAGE_RESUME_THRESHOLD_MS) {
       void syncEngine.refreshVisibleEventReads()
@@ -373,9 +334,6 @@ export function WorkspaceSyncHandler({
     void syncEngine.handlePageResume()
   }, 0)
 
-  // StrictMode runs cleanup then setup synchronously and would hand the socket
-  // connect effect a destroyed engine, so destroy waits a microtask and only
-  // runs if no setup followed — i.e. a real unmount.
   const mountedRef = useRef(false)
   useEffect(() => {
     mountedRef.current = true
@@ -387,17 +345,11 @@ export function WorkspaceSyncHandler({
     }
   }, [])
 
-  // A push for a parked account stashes its recipient id (notification-intent);
-  // flip the active account in place before this deep link bootstraps wrong.
   useNotificationAccountSwitch(workspaceId)
   useNotificationActionFailure()
 
-  // Terminal workspace error (404/403): a different signed-in account may own
-  // this deep link — resolve→flip in place, else bounce to the list.
   useResolveOrBounce(workspaceId, syncEngine)
 
-  // The outbound read-commit pipeline, one owner per mount (same ref-based
-  // lifecycle as the SyncEngine above).
   const { markAsRead } = useUnreadCounts(workspaceId)
   const readCommitQueueRef = useRef<ReadCommitQueue | null>(null)
   let readCommitQueue = readCommitQueueRef.current
@@ -406,10 +358,6 @@ export function WorkspaceSyncHandler({
     readCommitQueueRef.current = readCommitQueue
   }
   readCommitQueue.commitRef.current = markAsRead
-  // Unlike the SyncEngine's deferred destroy, the queue disposes synchronously
-  // on unmount: the recreate check above rebuilds a disposed queue on the next
-  // render. Without this, the pagehide listener held the queue alive after
-  // leaving the workspace layout.
   useEffect(() => {
     return () => {
       readCommitQueueRef.current?.dispose()
@@ -455,21 +403,11 @@ function StreamConversationPersister() {
   return null
 }
 
-/**
- * Publishes the main stream for push suppression. Panel panes register their
- * own streams while they show: a covered or folded tab is in the URL but not
- * on screen, and its pushes must still arrive.
- */
 function VisibleStreamPresence({ workspaceId, streamIds }: { workspaceId: string; streamIds: string[] }) {
   useVisibleStreams(workspaceId, streamIds.filter(isServerStreamId))
   return null
 }
 
-/**
- * Wires the socket's reconnect signal into the app-lifetime update controller.
- * The update notifier itself lives at the app root so its per-build dedup is
- * mount-once; this checker only triggers a check on reconnect.
- */
 function AppUpdateChecker() {
   const reconnectCount = useSocketReconnectCount()
   const { check } = useAppUpdate()
@@ -489,7 +427,6 @@ function FreshnessWatchers() {
   return null
 }
 
-/** Each of these reads the stream list, so they live in a leaf, never on the layout that renders every provider. */
 function LocationRecorders({ workspaceId }: { workspaceId: string }) {
   usePersistLastLocation(workspaceId)
   useRecordNavigationJournal(workspaceId)
@@ -507,11 +444,6 @@ function TraceDialogContainer() {
   return <TraceDialog />
 }
 
-/**
- * Bridges UserProfileProvider with MentionableMarkdownWrapper (INV-18: standalone component).
- * Reads the mentionables itself: the layout renders every provider inline, so a
- * data subscription there re-renders the whole provider tree on each write.
- */
 function MentionableWrapper({ children }: { children: ReactNode }) {
   const { mentionables } = useMentionables()
   const { openUserProfile } = useUserProfile()
@@ -519,8 +451,6 @@ function MentionableWrapper({ children }: { children: ReactNode }) {
   const handleMentionClick = useCallback(
     (slug: string, type: MentionType, id?: string) => {
       if (type !== "user" && type !== "me") return
-      // Pointer-link mentions carry the resolved id (INV-64) — use it directly
-      // rather than re-resolving a (mutable) slug. Bare-slug mentions fall back.
       if (id) {
         openUserProfile(id)
         return
@@ -544,7 +474,6 @@ function pickLinkTargets(streams: CachedStream[]) {
     .map(({ id, type, slug, displayName }) => ({ id, type, slug, displayName }))
 }
 
-/** Owns the stream-list subscription for channel links, for the same reason. */
 function WorkspaceChannelLinkProvider({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
   const streams = useWorkspaceStreamsSelect(workspaceId, pickLinkTargets)
   return (
@@ -554,11 +483,6 @@ function WorkspaceChannelLinkProvider({ workspaceId, children }: { workspaceId: 
   )
 }
 
-/**
- * The palette with the aside opener bound. The opener creates a stream, so it
- * needs the services and sync providers the layout mounts below — hence a
- * sibling of the palette inside them, not a hook on the layout itself.
- */
 function WorkspaceQuickSwitcher(props: Omit<ComponentProps<typeof QuickSwitcher>, "openAside">) {
   const openAside = useOpenAside(props.workspaceId)
   const openAsideOnStream = useCallback(
@@ -570,7 +494,6 @@ function WorkspaceQuickSwitcher(props: Omit<ComponentProps<typeof QuickSwitcher>
 
 export function WorkspaceLayout() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  // Connect copies share ids across workspaces: no state mounted for one workspace survives into another.
   return <WorkspaceLayoutContent key={workspaceId} />
 }
 
@@ -581,19 +504,14 @@ function WorkspaceLayoutContent() {
   const [switcherMode, setSwitcherMode] = useState<QuickSwitcherMode>("stream")
   const { user, loading: authLoading } = useAuth()
 
-  // Extract streamId from nested route (if on /s/:streamId)
   const streamMatch = useMatch("/w/:workspaceId/s/:streamId")
   const streamId = streamMatch?.params.streamId
 
-  // Collect all stream IDs: main stream + any open panels
   const panelValue = searchParams.get(PANEL_PARAM)
   const streamIds = useMemo(
     () => [streamId, ...panelIdsOf(parsePanelLayout(panelValue))].filter((id): id is string => Boolean(id)),
     [streamId, panelValue]
   )
-  // The first reveal waits for each section's tab on show; background tabs stay
-  // synced without holding it. Sections folded away at this width still count:
-  // that costs a slower reveal, never an early one.
   const onScreenStreamIds = useMemo(
     () =>
       [
@@ -603,18 +521,10 @@ function WorkspaceLayoutContent() {
     [streamId, panelValue]
   )
   const mainStreamIds = useMemo(() => (streamId ? [streamId] : []), [streamId])
-  // A `conv:<id>` panel is not a stream: fetching its bootstrap 404s and joining
-  // its room is rejected, and both delayed the coordinated reveal on every cold
-  // open with a conversation panel in the URL. Same rule the SyncEngine and the
-  // presence registration above already apply (INV-35).
   const coordinatedStreamIds = useMemo(() => onScreenStreamIds.filter(isServerStreamId), [onScreenStreamIds])
 
   useCapturePageviews()
 
-  // Remember the workspace the user is in so the `/` entry route can redirect
-  // straight here on a returning launch (renders from IndexedDB) instead of
-  // routing through the control-plane workspace list. Only once auth resolved
-  // to a real user so a pre-auth render can't pin a workspace.
   useEffect(() => {
     if (workspaceId && user) {
       setLastWorkspaceId(user.id, workspaceId)
@@ -626,7 +536,6 @@ function WorkspaceLayoutContent() {
     setSwitcherOpen(true)
   }, [])
 
-  // Single SyncStatusStore instance per workspace — tracks sync state for all resources.
   const syncStatusStore = useMemo(() => new SyncStatusStore(), [workspaceId])
 
   if (!workspaceId) {

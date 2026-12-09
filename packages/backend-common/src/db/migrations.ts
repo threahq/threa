@@ -4,17 +4,10 @@ import { Umzug } from "umzug"
 import { Pool } from "pg"
 import { logger } from "../logger"
 
-// Advisory lock ID for migrations (arbitrary number, must be consistent)
 const MIGRATION_LOCK_ID = 1234567890
 
-/** The platform tables (outbox, queue, cron, leases, backfill tracking) for a host that is not Threa. */
 export const PLATFORM_MIGRATIONS_DIR = path.join(import.meta.dirname, "../../migrations")
 
-/**
- * Every `.sql` file in `migrationDirs`, ordered by basename across directories. Umzug records a
- * migration by basename alone, so a basename in two directories would run once and silently skip
- * the other: that throws instead.
- */
 export function collectMigrationFiles(migrationDirs: readonly string[]): { name: string; filepath: string }[] {
   const byName = new Map<string, string>()
   for (const dir of migrationDirs) {
@@ -63,15 +56,11 @@ export function createMigrator(pool: Pool, migrationDirs: readonly string[], opt
   })
 }
 
-/**
- * Run migrations with advisory lock to prevent concurrent execution
- */
 export async function runMigrations(pool: Pool, migrationDirs: readonly string[]): Promise<void> {
   const migrator = createMigrator(pool, migrationDirs)
   const maxAttempts = 30
   const retryDelayMs = 1000
 
-  // Try to acquire advisory lock with retry
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const result = await pool.query<{ acquired: boolean }>("SELECT pg_try_advisory_lock($1) as acquired", [
       MIGRATION_LOCK_ID,
@@ -89,7 +78,6 @@ export async function runMigrations(pool: Pool, migrationDirs: readonly string[]
       }
     }
 
-    // Lock not acquired, another process is running migrations
     if (attempt < maxAttempts) {
       logger.info(`Migration lock held by another process, waiting... (attempt ${attempt}/${maxAttempts})`)
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs))

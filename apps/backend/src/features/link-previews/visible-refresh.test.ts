@@ -64,7 +64,6 @@ afterEach(() => {
 
 describe("visibleRefreshQueueId", () => {
   test("same debounce-window bucket collapses, next window gets a fresh id", () => {
-    // Aligned to a bucket boundary so "+ window - 1" provably stays inside it.
     const t0 = Math.floor(1_000_000_000_000 / VISIBLE_REFRESH_DEBOUNCE_MS) * VISIBLE_REFRESH_DEBOUNCE_MS
     const sameWindow = t0 + VISIBLE_REFRESH_DEBOUNCE_MS - 1
     const nextWindow = t0 + VISIBLE_REFRESH_DEBOUNCE_MS

@@ -122,8 +122,6 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   const closeEditor = (presetId: string) =>
     setEditor((current) => (current?.preset.id === presetId ? { ...current, open: false } : current))
 
-  // Edits derive from the cache, not this render's `saved`: the optimistic write
-  // lands there before a second click can, the re-render showing it may not.
   const latestPresets = () => cachedPresets(queryClient, workspaceId)
 
   const savePreset = async (next: StatusPreset, isNew: boolean) => {
@@ -254,12 +252,10 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   )
 }
 
-/** What a preset is called in controls' names: its text, else its position. */
 function presetName(preset: StatusPreset, index: number): string {
   return preset.text?.trim() || `Status ${index + 1}`
 }
 
-/** One preset as a list item: emoji and name, its duration and pause as the meta line, then Edit and remove for admins. */
 function StatusPresetItem({
   workspaceId,
   preset,

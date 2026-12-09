@@ -1,9 +1,7 @@
--- WorkOS organization link on workspaces (lazy — populated on first invitation)
 ALTER TABLE workspaces ADD COLUMN workos_organization_id TEXT;
 CREATE INDEX idx_workspaces_workos_org
   ON workspaces (workos_organization_id) WHERE workos_organization_id IS NOT NULL;
 
--- Workspace invitations table
 CREATE TABLE workspace_invitations (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
@@ -25,5 +23,4 @@ CREATE INDEX idx_workspace_invitations_email_status
 CREATE INDEX idx_workspace_invitations_workos_id
   ON workspace_invitations (workos_invitation_id) WHERE workos_invitation_id IS NOT NULL;
 
--- Member setup tracking — new members from invitations start incomplete
 ALTER TABLE workspace_members ADD COLUMN setup_completed BOOLEAN NOT NULL DEFAULT TRUE;

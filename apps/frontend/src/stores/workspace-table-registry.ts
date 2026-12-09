@@ -1,7 +1,6 @@
 import { liveQuery, type Subscription } from "dexie"
 import { trackRead } from "./apply-window"
 import { semanticEqual } from "@/sync/bootstrap-diff"
-// Namespace import so a test can spy the facade against the module (INV-48).
 import * as perfCapture from "@/lib/perf/capture"
 import { createDbScopedRegistry } from "@/lib/db-scoped-registry"
 import {
@@ -24,7 +23,6 @@ import {
   type ThreaDatabase,
 } from "@/db"
 
-/** The row type each table key resolves to (INV-31: the key union is derived from it). */
 export interface WorkspaceTableRowTypes {
   users: CachedWorkspaceUser
   streams: CachedStream
@@ -56,10 +54,6 @@ function oneRow<T extends IdentifiedRow>(row: T | undefined): T[] {
   return row ? [row] : []
 }
 
-// Every query takes the entry's OWN database rather than reading the shared
-// `db` proxy: a liveQuery re-runs on any storage mutation, so a proxy read
-// would re-execute a subscription opened by one account against whichever
-// account is active when it fires.
 const WORKSPACE_TABLE_QUERIES: Record<WorkspaceTableKey, TableQuery> = {
   users: (database, workspaceId) => database.workspaceUsers.where("workspaceId").equals(workspaceId).toArray(),
   streams: (database, workspaceId) => database.streams.where("workspaceId").equals(workspaceId).toArray(),
@@ -93,34 +87,12 @@ interface WorkspaceTableEntry {
   teardown: ReturnType<typeof setTimeout> | null
 }
 
-// INV-9 exception, the same one `railRegistry`/`threadIndexRegistry` carry
-// (`hooks/use-board-card-messages.ts`): one module-level `liveQuery` per
-// (workspace, table), ref-counted across every consumer. `useWorkspaceUsers`
-// alone has 40 call sites and each used to open its own whole-table
-// subscription, so a rendered timeline opened ~50 identical reads of the same
-// rows. A context provider would re-render its whole subtree on every table
-// change — which is the cost this exists to remove.
-//
-// Scoped to the account database the entry read from. Two accounts can be
-// members of one workspace, so (workspace, table) alone is a key they SHARE:
-// the outgoing account's rows answered the incoming account's reads, and its
-// teardown timer — armed for longer than the switch takes — fired against the
-// replacement entry. Subscribers capture their (database, entry) pair and act
-// on it directly, so nothing resolves a key a second time.
 const registry = createDbScopedRegistry<WorkspaceTableEntry>()
 
-// Matches `RAIL_TEARDOWN_GRACE_MS`: a remount unsubscribes before it
-// re-subscribes, and tearing the query down in between would re-read the table.
 const TABLE_TEARDOWN_GRACE_MS = 5_000
 
 let lastMarkedLiveEntries = -1
 
-/**
- * Rows compare on every own key, `_cachedAt` included: a caller reading
- * freshness off a row must not be handed an object whose stamp is older than
- * IDB's. Unchanged rows keep their stamp (the bootstrap diff skips them), so
- * identity still survives the writes that matter.
- */
 const COMPARE_ALL_KEYS: ReadonlySet<string> = new Set()
 
 function entryKeyFor(workspaceId: string, tableKey: WorkspaceTableKey): string {
@@ -154,8 +126,6 @@ function applyEmission(entry: WorkspaceTableEntry, incoming: IdentifiedRow[]): v
   const wasResolved = entry.resolved
   entry.byId = byId
   entry.resolved = true
-  // A snapshot reference that survives an emission is what keeps array
-  // consumers from re-rendering when nothing they read changed.
   if (changed) entry.rows = next
 
   if (changed || !wasResolved) {
@@ -168,7 +138,6 @@ function applyEmission(entry: WorkspaceTableEntry, incoming: IdentifiedRow[]): v
   }
 }
 
-/** Entries holding a Dexie subscription that is not already scheduled for teardown. */
 function liveEntryCount(): number {
   let count = 0
   for (const entry of registry.all()) {
@@ -208,9 +177,6 @@ function ensureEntry(workspaceId: string, tableKey: WorkspaceTableKey): HeldEntr
     entry.subscription = liveQuery(() =>
       trackRead(() => WORKSPACE_TABLE_QUERIES[tableKey](database, workspaceId))
     ).subscribe((rows) => {
-      // The captured entry, checked against the registry: an emission that
-      // arrives after this entry was torn down (or after its account was
-      // replaced) has nowhere to land.
       if (!registry.holds(database, entryKey, entry)) return
       applyEmission(entry, rows)
     })
@@ -235,7 +201,6 @@ function releaseEntry({ database, entry, entryKey }: HeldEntry): void {
   markLiveEntries()
 }
 
-/** Subscribe one consumer to a workspace table. */
 export function subscribeWorkspaceTable(
   workspaceId: string,
   tableKey: WorkspaceTableKey,
@@ -256,7 +221,6 @@ export function subscribeWorkspaceTable(
   }
 }
 
-/** Subscribe to one row of a table, so a change to row X wakes only X's readers (D6). */
 export function subscribeWorkspaceTableRow(
   workspaceId: string,
   tableKey: WorkspaceTableKey,
@@ -287,7 +251,6 @@ export function subscribeWorkspaceTableRow(
   }
 }
 
-/** The table's rows, or `undefined` while the first read is in flight (`useLiveQuery`'s contract). */
 export function getWorkspaceTableSnapshot<K extends WorkspaceTableKey>(
   workspaceId: string,
   tableKey: K

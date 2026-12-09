@@ -9,16 +9,11 @@ import { applyServerUpdate } from "./block-rescue"
 import { rowsAfter } from "./doc-delivery"
 import { dexieDocLocalCopies, docLockName, type DocLocalCopies } from "./doc-local-copy"
 
-/** Transaction origin of every update that came from the server; anything else is a local edit to send. */
 export const REMOTE_ORIGIN = Symbol("doc-sync-remote")
-/** What the leading tab relays to a following one: its doc, which it sends on itself. */
 const LEADER_ORIGIN = Symbol("doc-sync-leader")
-/** An edit another tab made, applied by the leading tab, which sends it. */
 const TAB_ORIGIN = Symbol("doc-sync-tab")
 
-/** Longest a run of non-boundary edits waits, counted from its first change. */
 export const FLUSH_CAP_MS = 2500
-/** Longest a change waits before the local copy is saved. */
 export const LOCAL_COPY_SAVE_MS = 1000
 const MAX_BACKOFF_MS = 10_000
 const BOUNDARY_TEXT = /[\s\p{P}]$/u
@@ -27,11 +22,6 @@ export type DocSyncStatus = { phase: "loading" } | { phase: "ready" } | { phase:
 
 export type DocsApi = Pick<typeof docsApi, "get" | "listUpdates" | "postUpdate">
 
-/**
- * Between the tabs that hold one doc open. Followers send their edits to the leader;
- * the leader relays every change to its doc, theirs included, so each follower knows
- * what the leader holds. A follower answers a `state` with what the leader lacks.
- */
 type TabMessage =
   | { kind: "hello" }
   | { kind: "edit"; update: Uint8Array }
@@ -43,7 +33,6 @@ type TabMessage =
   | { kind: "rejected"; status: number; code: string; message: string }
   | { kind: "base"; state: Uint8Array; seq: number }
 
-/** Account-scoped: two accounts signed in to one browser must never relay edits between them. */
 function tabsName(scope: string, workspaceId: string, docId: string): string {
   return `threa-doc-tabs:${scope}:${workspaceId}:${docId}`
 }
@@ -52,7 +41,6 @@ function backoffMs(failures: number): number {
   return Math.min(1000 * 2 ** (failures - 1), MAX_BACKOFF_MS)
 }
 
-/** A word, block, formatting, or delete boundary: worth saving at once rather than at the cap. */
 function isBoundary(update: Uint8Array): boolean {
   const { structs, ds } = Y.decodeUpdate(update)
   if (ds.clients.size > 0) return true
@@ -64,12 +52,10 @@ function isBoundary(update: Uint8Array): boolean {
   })
 }
 
-/** The server's final answer on the edits themselves. An expired session (401) is not one: they replay after sign-in. */
 function isRefusal(error: unknown): error is ApiError {
   return isPermanentApiError(error) && error.status !== 401
 }
 
-/** The doc is gone or no longer readable, so its local copy can never sync again. */
 function isAccessGone(error: unknown): boolean {
   return ApiError.isApiError(error) && (error.status === 403 || error.status === 404)
 }
@@ -78,7 +64,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index])
 }
 
-/** What `doc` holds that `base` lacks, deletions included, or null when nothing. */
 function unsentSince(doc: Y.Doc, base: Y.Doc): Uint8Array | null {
   if (Y.equalSnapshots(Y.snapshot(doc), Y.snapshot(base))) return null
   return Y.encodeStateAsUpdate(doc, Y.encodeStateVector(base))
@@ -90,12 +75,10 @@ function sameStatus(a: DocSyncStatus, b: DocSyncStatus): boolean {
   return true
 }
 
-/** Keeps one `Y.Doc` in sync with a doc stream over REST, fed live `doc:updated` payloads by the caller. */
 export class DocSync {
   private readonly workspaceId: string
   private readonly docId: string
   private readonly ydoc: Y.Doc
-  // Exactly the server's doc at `seq`: the base a rescue diffs local edits against, and what the local copy stores.
   private readonly serverDoc = new Y.Doc()
   private readonly api: DocsApi
   private readonly localCopies: DocLocalCopies
@@ -107,7 +90,6 @@ export class DocSync {
   private status: DocSyncStatus = { phase: "loading" }
   private seq: number | null = null
   private highestSeen = 0
-  // Every local update the server has not acked. A POST always carries all of them: the server refuses bytes whose dependencies it lacks.
   private unacked: Uint8Array[] = []
   private capTimer: ReturnType<typeof setTimeout> | null = null
   private flushRun: Promise<void> | null = null
@@ -117,25 +99,18 @@ export class DocSync {
   private catchUpRun: Promise<void> | null = null
   private catchUpAgain = false
   private saveTimer: ReturnType<typeof setTimeout> | null = null
-  // Off once the server refused this doc's edits or access: the copy holds bytes it will never take.
   private keepLocalCopy = true
-  // Queue rows a restore folded into `unacked`: a refusal of `unacked` is a refusal of them too.
   private restoredQueueIds: string[] = []
-  // A refused session's edits are dropped, never carried over a move.
   private refused = false
   private releaseDocLock: () => void = () => {}
   private stopped = false
   private readonly tabScope: string
   private role: "electing" | "leader" | "follower" = "electing"
-  // Off until this tab leads and has loaded: `unacked` lacks what it edited before, so a POST of it would be refused.
   private sending = false
   private tabs: BroadcastChannel | null = null
-  // What the leader holds, as a follower knows it: the base its own edits are rescued against.
   private leaderDoc: Y.Doc | null = null
   private relayed: Uint8Array[] = []
-  // The leader's server doc as of its last save: its own copy may not have landed when this tab takes over. Any base the server holds will do; the rows after it replay in order.
   private leaderBase: { state: Uint8Array; seq: number } | null = null
-  // The server doc changes only with `seq`, so a save at the same seq has no new base to post.
   private postedBaseSeq: number | null = null
   private readonly stopLeading = new AbortController()
 
@@ -145,14 +120,10 @@ export class DocSync {
     ydoc: Y.Doc
     api?: DocsApi
     localCopies?: DocLocalCopies
-    /** Called after the server permanently refused local edits; they were dropped and the doc reloaded. */
     onRejected?: (refusal: ApiError) => void
-    /** Called when unsent edits could not be handed to the operation queue either; they are gone. */
     onLost?: (error: unknown) => void
-    /** Called each time the server applies a flush of local edits. */
     onSaved?: () => void
     kickOperationQueue: () => void
-    /** Which signed-in account this tab holds the doc for; defaults to the active database's. */
     tabScope?: string
   }) {
     this.workspaceId = params.workspaceId
@@ -187,7 +158,6 @@ export class DocSync {
     return this.load()
   }
 
-  /** Detaches; edits the server has not acked go to the operation queue. */
   stop(): void {
     if (this.stopped) return
     void this.saveLocalCopy()
@@ -206,11 +176,6 @@ export class DocSync {
     this.releaseDocLock()
   }
 
-  /**
-   * One tab leads the doc: it alone talks to the server, rescues edits, and saves the
-   * local copy, so two tabs never rescue the same edit twice. The rest follow it over a
-   * channel and stay in step offline, and the first in line takes over when it closes.
-   */
   private async elect(): Promise<void> {
     if (this.stopped) return
     if (!navigator.locks || typeof BroadcastChannel === "undefined") return this.lead()
@@ -231,7 +196,6 @@ export class DocSync {
     this.tell({ kind: "hello" })
     navigator.locks
       .request(name, { signal: this.stopLeading.signal }, () => {
-        // A refused follower is about to be replaced; leading would resend the refused edits.
         if (this.stopped || this.refused) return
         void this.takeOver()
         return leading
@@ -247,10 +211,6 @@ export class DocSync {
     return this.lead()
   }
 
-  /**
-   * Sends nothing until loaded, then everything the server's doc lacks: a closed leader may not have sent what this
-   * tab shows, and an edit typed meanwhile builds on it. The server skips what it already holds.
-   */
   private async lead(): Promise<void> {
     this.role = "leader"
     try {
@@ -270,7 +230,6 @@ export class DocSync {
   }
 
   private onTabMessage(message: TabMessage): void {
-    // A refused tab's doc holds bytes the server will never take; anything built on them would be refused too.
     if (this.stopped || this.refused || this.role === "electing") return
     if (this.role === "leader") {
       if (message.kind === "hello") {
@@ -280,7 +239,6 @@ export class DocSync {
       } else if (message.kind === "retry") {
         void this.retry()
       } else if (message.kind === "edit" || message.kind === "update" || message.kind === "state") {
-        // An update or state can only be a closed leader's, landing after this tab took over.
         Y.applyUpdate(this.ydoc, message.update, TAB_ORIGIN)
       }
       return
@@ -309,7 +267,6 @@ export class DocSync {
     }
   }
 
-  /** Batched to a microtask, so a server row and the rescue it caused reach a follower as one change. */
   private relay(update: Uint8Array): void {
     if (!this.tabs) return
     this.relayed.push(update)
@@ -322,7 +279,6 @@ export class DocSync {
     this.relayed = []
   }
 
-  /** Shared with other tabs holding the doc open; the queue delivers this doc's rows only while nobody does. */
   private holdDocLock(): Promise<void> {
     if (!navigator.locks) return Promise.resolve()
     const released = new Promise<void>((release) => (this.releaseDocLock = release))
@@ -334,7 +290,6 @@ export class DocSync {
     })
   }
 
-  /** Sends every unacked edit now; one request is in flight at a time, so a call during one runs after it. */
   flush(): Promise<void> {
     if (this.stopped || !this.sending) return Promise.resolve()
     this.clearCapTimer()
@@ -347,17 +302,12 @@ export class DocSync {
     return this.flushRun
   }
 
-  /** Hands unacked edits to the operation queue without waiting: for a page that is about to unload. */
   queueUnsent(): void {
     if (this.stopped) return
     void this.saveLocalCopy()
     this.handOffUnsent()
   }
 
-  /**
-   * A sending leader's edits are `unacked`. Any other tab's are what its base lacks: a follower's, what the leader
-   * has not relayed back, since a closing leader may never apply them; an unloaded leader's, all it shows.
-   */
   private handOffUnsent(): void {
     if (this.refused) return
     let unsent: Uint8Array | null
@@ -389,7 +339,6 @@ export class DocSync {
     return this.catchUpRun
   }
 
-  /** Pure deletions add no items, so only `unacked` shows them. */
   private get hasLocalEdits(): boolean {
     return this.unacked.length > 0 || !sameBytes(Y.encodeStateVector(this.ydoc), Y.encodeStateVector(this.serverDoc))
   }
@@ -398,14 +347,11 @@ export class DocSync {
     return this.seq !== null && this.highestSeen > this.seq
   }
 
-  /** A restored local copy is ready at once; the server then fills in what it lacks, or the reconnect catch-up does. */
   private async load(): Promise<void> {
     const restored = this.seq === null && (await this.restoreLocalCopy())
     if (this.stopped) return
     this.setStatus({ phase: restored ? "ready" : "loading" })
     try {
-      // Row by row from a restored copy: one merged diff would show our own delivered edit and a later move of its
-      // block as a single change, and the rescue would add the edit a second time.
       if (restored) await this.fetchMissed(this.seq!)
       else await this.reload()
     } catch (error) {
@@ -420,7 +366,6 @@ export class DocSync {
     if (this.hasMissed) void this.catchUp()
   }
 
-  /** Unsent edits rejoin `unacked`: later edits build on them, and a POST must carry its dependencies. */
   private async restoreLocalCopy(): Promise<boolean> {
     let copy
     try {
@@ -441,7 +386,6 @@ export class DocSync {
   }
 
   private async reload(): Promise<void> {
-    // The server doc's vector, not the local one: the local doc holds acked edits the server doc may not yet.
     const stateVector = this.seq === null ? undefined : bytesToBase64(Y.encodeStateVector(this.serverDoc))
     const doc = await this.api.get(this.workspaceId, this.docId, stateVector)
     if (this.stopped) return
@@ -472,7 +416,6 @@ export class DocSync {
         }
       } while (this.catchUpAgain && !this.stopped)
     } finally {
-      // Cleared in the same tick as the last `catchUpAgain` check, so no request can land on a finished run.
       this.catchUpRun = null
     }
   }
@@ -511,7 +454,6 @@ export class DocSync {
     this.saveTimer ??= setTimeout(() => void this.saveLocalCopy(), LOCAL_COPY_SAVE_MS)
   }
 
-  /** Encodes before its first await: `stop` runs right before the doc is destroyed. */
   private async saveLocalCopy(): Promise<void> {
     this.clearSaveTimer()
     if (this.stopped || !this.keepLocalCopy || this.seq === null) return
@@ -551,10 +493,6 @@ export class DocSync {
     this.capTimer = null
   }
 
-  /**
-   * Entered only with unacked edits, so every pass awaits before it can return. A hand-off or reload is a pass
-   * too: an edit typed while one waits sets `flushAgain` and gets its own pass instead of waiting for the next trigger.
-   */
   private async runFlush(): Promise<void> {
     try {
       do {
@@ -575,21 +513,15 @@ export class DocSync {
         this.unacked = this.unacked.filter((update) => !carried.has(update))
       } while (this.flushAgain && !this.stopped && this.unacked.length > 0)
     } finally {
-      // Cleared in the same tick as the last `flushAgain` check, so no request can land on a finished run.
       this.flushRun = null
     }
   }
 
-  /**
-   * Bytes stay in `unacked` too: the next flush re-sends them and the server skips what it already holds.
-   * No kick while offline: the queue would burn its retry budget on requests that cannot leave the device.
-   */
   private async handOff(update: Uint8Array): Promise<void> {
     try {
       await enqueueDocUpdate(this.workspaceId, this.docId, bytesToBase64(update))
     } catch (error) {
       console.error("Doc edits could not be queued for retry", { docId: this.docId, error })
-      // A live sync still holds the bytes and re-sends them; only a stopped one has nowhere left to keep them.
       if (this.stopped) this.onLost?.(error)
       return
     }
@@ -599,9 +531,6 @@ export class DocSync {
   private async post(update: Uint8Array): Promise<void> {
     const before = this.seq
     const result = await this.api.postUpdate(this.workspaceId, this.docId, bytesToBase64(update))
-    // Advance only past our own row, and only when the head did not move during the request: a no-op answers a head
-    // that may be a peer's row, a server stamp adds a row after ours, and any head that moved meanwhile belongs to
-    // the broadcasts, which apply each row in order.
     if (result.applied && before !== null && this.seq === before && result.seq === before + 1) {
       this.seq = result.seq
       Y.applyUpdate(this.serverDoc, update, REMOTE_ORIGIN)

@@ -254,8 +254,6 @@ describe("AppUpdateController", () => {
     registration.active = worker
     makeController()
     await controller.start()
-    // start() alone must not claim "current" from local worker identity
-    // alone — that's true even before any server probe has ever run.
     expect(stateSnapshot().phase).not.toBe("current")
     ;(controller as unknown as { deps: { fetchLatestVersion: () => Promise<string | null> } }).deps.fetchLatestVersion =
       async () => "A"
@@ -273,15 +271,10 @@ describe("AppUpdateController", () => {
     registration.active = worker
     makeController()
     await controller.start()
-
-    // Server reports a newer version we haven't downloaded — must not claim
-    // "current" just because our own controller matches our own build.
     ;(controller as unknown as { deps: { fetchLatestVersion: () => Promise<string | null> } }).deps.fetchLatestVersion =
       async () => "C"
     await controller.check()
     expect(stateSnapshot().phase).not.toBe("current")
-
-    // Probe failure (null) is equally not proof of "current".
     ;(controller as unknown as { deps: { fetchLatestVersion: () => Promise<string | null> } }).deps.fetchLatestVersion =
       async () => null
     await controller.check()
@@ -319,9 +312,6 @@ describe("AppUpdateController", () => {
     const applyPromise = controller.apply()
     expect(stateSnapshot().phase).toBe("applying")
 
-    // The fake reload() never actually navigates, so apply() must not stay
-    // pending (or "applying") forever — the bounded confirm timeout has to
-    // fire and reset the guard.
     await vi.advanceTimersByTimeAsync(APP_UPDATE_RELOAD_CONFIRM_TIMEOUT_MS + 100)
     await applyPromise
     expect(reload).toHaveBeenCalledOnce()
@@ -351,7 +341,6 @@ describe("AppUpdateController", () => {
     expect(stateSnapshot().phase).toBe("failed")
     expect(stateSnapshot().failure).toBe("activation-timeout")
     expect(reload).not.toHaveBeenCalled()
-    // Offline, a reset would leave nothing to boot from: the running build stays.
     expect(hardReload).not.toHaveBeenCalled()
     expect(reportApplyFailure.mock.calls).toEqual([
       [{ failure: "activation-timeout", stage: "activation-wait", workerState: "installed", recovery: "none" }],
@@ -360,7 +349,6 @@ describe("AppUpdateController", () => {
 
   it("apply falls back to a hard reload when the worker never activates and the server answers", async () => {
     vi.useFakeTimers()
-    // A reset that never gets as far as navigating must still end the apply.
     hardReload.mockImplementation(() => new Promise(() => {}))
     const worker = new FakeWorker("installed", () => ({ version: "B", buildId: "B", ready: true }))
     registration.waiting = worker
@@ -375,7 +363,6 @@ describe("AppUpdateController", () => {
 
     await vi.advanceTimersByTimeAsync(APP_UPDATE_HARD_RELOAD_CONFIRM_TIMEOUT_MS)
     await promise
-    // The worker is gone by now, so the build the user asked for stays offered for a retry.
     expect(stateSnapshot()).toMatchObject({ phase: "failed", failure: "activation-timeout", readyBuildId: "B" })
     expect(reportApplyFailure.mock.calls).toEqual([
       [{ failure: "activation-timeout", stage: "activation-wait", workerState: "installed", recovery: "hard-reload" }],
@@ -411,8 +398,6 @@ describe("AppUpdateController", () => {
     makeController()
     await controller.start()
     await controller.check()
-    // Guard is keyed on the in-flight operation itself (applyPromise), not on
-    // the mutable target+phase pair, so both calls share the same attempt.
     const a = controller.apply()
     const b = controller.apply()
     expect(stateSnapshot().phase).toBe("applying")
@@ -500,7 +485,6 @@ describe("AppUpdateController", () => {
     makeController()
     await controller.start()
     expect(registration.update).not.toHaveBeenCalled()
-    // Far short of the 5-minute poll interval.
     await vi.advanceTimersByTimeAsync(0)
     expect(registration.update).toHaveBeenCalled()
   })

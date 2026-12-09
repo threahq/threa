@@ -15,12 +15,9 @@ import type { AuthorType } from "@threahq/types"
 
 export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
   const attrs = node.attrs as QuoteReplyAttrs
-  // The snippet is the formatted slice the server will store, so the chip strips
-  // it to inline text rather than showing raw markdown (INV-60).
   const displaySnippet = truncateInline(stripMarkdownToInline(attrs.snippet), 200)
 
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  // A private quote carries nothing of its source, so it reveals nothing either.
   const exposed = useReferenceExposed(attrs.streamId) && !attrs.private
   const tone = AUDIENCE_TONE.reveal
   const RestingIcon = attrs.private ? Lock : Quote

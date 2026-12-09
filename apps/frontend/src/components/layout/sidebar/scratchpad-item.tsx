@@ -72,18 +72,11 @@ interface ScratchpadItemProps {
   mentionCount: number
   compact?: boolean
   showPreviewOnHover?: boolean
-  /** Trailing "· home" hint — set only in the Unread section. See {@link StreamItem}. */
   homeHint?: string
-  /** Board-mode descriptor when on `/board` (flag on); `null`/absent in chats mode. */
   boardMode?: SidebarBoardMode | null
-  /** True in the Inbox section (chats mode only — board mode never sets this). */
   isInboxRow?: boolean
-  /** Clear this stream from the Inbox. Set only alongside `isInboxRow`. */
   onClearFromInbox?: () => void
-  /** Pointer hover/leave on an Inbox row, for the clear shortcut's hovered-row tracking. */
   onInboxHoverChange?: (hovering: boolean) => void
-  /** Formatted effective binding for the clear-inbox shortcut, shown as the row
-   *  Clear button's tooltip hint. Set only alongside `isInboxRow`. */
   clearInboxKeyHint?: string
 }
 
@@ -115,24 +108,15 @@ export function ScratchpadItem({
   const { handlePointerEnter: handleInboxHoverEnter, handlePointerLeave: handleInboxHoverLeave } =
     useInboxRowHover(onInboxHoverChange)
   const hasUnread = unreadCount > 0
-  // Held: sitting in the Inbox with nothing new to read — dimmed until cleared.
   const isHeld = !!isInboxRow && !hasUnread
   const isDraft = isDraftId(streamWithPreview.id)
   const agentSessions = useAgentActivityForStream(workspaceId, streamWithPreview.id)
   const agentActive = agentSessions.length > 0
 
   const name = streamLabel(streamWithPreview, "sidebar")
-  // Resolved once by the stream-list builder off the shared name cache, so the
-  // row shows a loader (not the "New scratchpad" placeholder) while an encrypted
-  // scratchpad's sealed name is still decrypting on cold load — same treatment as
-  // the open-stream header.
   const nameDecrypting = streamWithPreview.nameDecrypting ?? false
   const preview = streamWithPreview.lastMessagePreview
 
-  // Board mode re-aims the row (see {@link StreamItem}). A scratchpad is a board
-  // root, so it scopes by its own id — unless it's an unsaved draft (no
-  // conversations yet) or E2E (extraction skips it), where the tri-state control
-  // and filter verbs are withheld.
   const isE2e = !!streamWithPreview.e2eEnabled
   const boardScopable = !!boardMode && !isDraft && !isE2e
   const boardIncluded = boardScopable && boardMode.includedStreamIds.has(streamWithPreview.id)
@@ -145,12 +129,10 @@ export function ScratchpadItem({
   const handleArchive = useCallback(async () => {
     if (isDraft) {
       await deleteScratchpad(streamWithPreview.id)
-      // Drafts are fully deleted — navigate away if viewing
       if (isActive) {
         navigate(`/w/${workspaceId}`)
       }
     } else {
-      // Real streams stay viewable as read-only after archival
       await archiveStream.mutateAsync(streamWithPreview.id)
     }
   }, [archiveStream, deleteScratchpad, isActive, isDraft, navigate, streamWithPreview.id, workspaceId])
@@ -190,8 +172,6 @@ export function ScratchpadItem({
   }, [boardMode, boardScopable, boardIncluded, boardExcluded, boardMuted, streamWithPreview.id, workspaceId])
 
   const actions = useMemo<SidebarActionItem[]>(() => {
-    // Inbox and board mode are mutually exclusive (isInboxRow is forced false
-    // whenever boardMode is set), so boardActions is always empty here.
     const clearInbox: SidebarActionItem[] =
       isInboxRow && onClearFromInbox
         ? [{ id: "clear-inbox", label: "Settle", icon: Check, onSelect: onClearFromInbox }]
@@ -293,21 +273,13 @@ export function ScratchpadItem({
       collapseOnMobile,
       onSwipeRight: isInboxRow ? onClearFromInbox : undefined,
     })
-  // Presentation (select-none, right-click suppression, hover preview) follows
-  // the active input; the long-press gesture follows touch capability above.
   const isTouchInput = useInputMode() === "touch"
 
-  // Dense pointer rows: see StreamItem.
   const dense = compact && !isTouchInput
   const hover = useSidebarHoverIntent(dense && !isDraft)
   const showHoverPreview = compact && showPreviewOnHover && !dense && !isTouchInput && !!preview?.content
-  // Non-null only while the quick-jump modifier is held and this row is one of
-  // the first nine. It takes over the "…" menu's slot below.
   const quickJump = useQuickJumpSlot(streamWithPreview.id)
 
-  // E2E and companion-on are mutually exclusive (INV-E1 forces companion off
-  // server-side for encrypted streams), so a single decoration slot is enough
-  // — lock takes priority when both shapes could theoretically apply.
   let decoration: { icon: typeof Lock; color: string; ariaLabel: string } | null = null
   if (streamWithPreview.e2eEnabled) {
     decoration = { icon: Lock, color: "text-muted-foreground", ariaLabel: "Encrypted scratchpad" }
@@ -315,8 +287,6 @@ export function ScratchpadItem({
     decoration = { icon: Sparkles, color: "text-primary", ariaLabel: "AI companion attached" }
   }
 
-  // An E2E scratchpad has no board cards (extraction skips it), so its Link opens
-  // the timeline rather than focusing an empty scope. See {@link StreamItem}.
   const pickRow = useStreamRowPick()
   const timelineHref = `/w/${workspaceId}/s/${streamWithPreview.id}`
   const rowTo = boardMode && !isE2e ? boardMode.focusHref(streamWithPreview.id) : timelineHref
@@ -330,15 +300,11 @@ export function ScratchpadItem({
     handleClick(e)
     pickRow(e, streamWithPreview.id)
   }
-  // Mute-skip parity with StreamItem: an active `?in=` include overrides the
-  // board mute, so the muted dim + status line yield to the include state.
   let boardStatusLine: string | null = null
   if (isE2e && boardMode) boardStatusLine = "Not on the board"
   else if (boardMuted && !boardIncluded) boardStatusLine = "Muted on the board"
   const boardDimmed = boardExcluded || (boardMuted && !boardIncluded) || (isE2e && !!boardMode)
 
-  // Second line: board status (muted/E2E — precedence), else board topic stats,
-  // else the chats-mode message preview. See {@link StreamItem}.
   let previewNode: ReactNode
   if (dense && boardMode) {
     previewNode = null
@@ -398,9 +364,6 @@ export function ScratchpadItem({
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
                 "flex items-stretch rounded-lg text-sm transition-colors",
-                // The tinted background means exactly one thing: "you are here" — or,
-                // in board mode, "included in the scope". See StreamItem; unread
-                // keeps its own title weight and mentions keep their badge.
                 isActive || boardIncluded ? "bg-primary/10" : "hover:bg-muted/50",
                 boardDimmed && "opacity-50",
                 isTouchInput && actions.length > 0 && "select-none",
@@ -428,7 +391,6 @@ export function ScratchpadItem({
                     showHoverPreview && "group-hover:-translate-y-[0.3125rem]"
                   )}
                 >
-                  {/* Right reserve for the hover "…" menu — see StreamItem. */}
                   <div className={cn("flex items-center gap-2", !isTouchInput && "pr-8")}>
                     {nameDecrypting ? (
                       <Skeleton className="h-4 w-28" />
@@ -457,7 +419,6 @@ export function ScratchpadItem({
             </Link>
           </StreamHoverCard>
 
-          {/* Sibling of the Link because a button inside an anchor is invalid. */}
           {boardScopable && (
             <BoardTileToggle
               state={boardTileState}
@@ -467,8 +428,6 @@ export function ScratchpadItem({
             />
           )}
 
-          {/* The number cap takes the "…" menu's slot rather than adding one, so
-              a held modifier never reflows a row (INV-21). */}
           {quickJump ? (
             <QuickJumpCap slot={quickJump.slot} />
           ) : (

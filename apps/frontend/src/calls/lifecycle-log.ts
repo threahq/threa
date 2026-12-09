@@ -1,11 +1,5 @@
 import { useSyncExternalStore } from "react"
 
-// Bounded in-memory ring of call page-lifecycle events (module store +
-// useSyncExternalStore, like call-store). Diagnostic only — nothing reads it to
-// make a decision. NOT cleared on teardown or on the next call's start: it exists
-// to explain a call that already died, so clearing it there would erase the
-// evidence. Bounded instead, and dropped only by the account flush.
-
 export const CALL_LIFECYCLE_KINDS = [
   "visible",
   "hidden",
@@ -42,14 +36,12 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-/** Append an event, stamping `at`; oldest entries fall off at the cap. */
 export function recordCallLifecycleEvent(entry: { kind: CallLifecycleKind; detail?: string }): void {
   const next = entries.concat({ at: Date.now(), ...entry })
   entries = next.length > CALL_LIFECYCLE_LOG_MAX ? next.slice(next.length - CALL_LIFECYCLE_LOG_MAX) : next
   emit()
 }
 
-/** Oldest first. */
 export function getCallLifecycleEvents(): CallLifecycleEntry[] {
   return entries
 }
@@ -61,7 +53,6 @@ export function subscribeCallLifecycle(listener: () => void): () => void {
   }
 }
 
-/** Flush entry point (account switch / logout), beside `resetCallStoreCache`. */
 export function clearCallLifecycleLog(): void {
   if (entries.length === 0) return
   entries = []

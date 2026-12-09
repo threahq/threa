@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspaceViaApi } from "./helpers"
 
-/** The settings window, opened from the sidebar so it sits on the app's own history. */
 async function openSettings(page: Page, workspaceId: string) {
   await page.goto(`/w/${workspaceId}`)
   await page.locator("[data-settings-entry]").first().click()
@@ -38,7 +37,6 @@ test.describe("Settings history", () => {
     await page.getByRole("button", { name: "Close settings" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(page).not.toHaveURL(/settings=/)
-    // The window's entries are behind Forward now, as after pressing Back through them.
     await page.goForward()
     await expect(page).toHaveURL(/settings=/)
   })

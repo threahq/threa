@@ -27,9 +27,7 @@ export interface MemoExplorerSourceMessage {
 
 export interface MemoExplorerDetail extends MemoExplorerResult {
   sourceMessages: MemoExplorerSourceMessage[]
-  /** For a superseded memo, the id of the active memo that replaced it. */
   successorMemoId: string | null
-  /** For an agent-authored memo, the persona that captured it (null when unresolvable or pipeline-authored). */
   capturedByPersonaName: string | null
 }
 
@@ -39,7 +37,6 @@ export interface MemoSearchFilters {
   knowledgeType?: KnowledgeType[]
   tags?: string[]
   status?: MemoStatus[]
-  /** Positive visibility filter (roadmap 6.4) — `'user'` is the "About you" view. */
   scope?: MemoScope
   before?: string
   after?: string
@@ -56,14 +53,6 @@ export interface MemoSearchRequest {
   query?: string
   exact?: boolean
   limit?: number
-  /**
-   * Access anchor: the stream the search is being run from (e.g. the `/memos`
-   * picker in a composer). Not a "memos in this stream" filter — when set,
-   * results are scoped to what is shareable into that stream so memos from
-   * unrelated streams can't leak in. May be a thread or its root; the backend
-   * resolves the root. Omit for the memory explorer, which browses everything
-   * the user can access.
-   */
   anchorStreamId?: string
   filters?: MemoSearchFilters
 }
@@ -115,7 +104,6 @@ export async function unarchiveMemo(workspaceId: string, memoId: string): Promis
   return api.post<MemoDetailResponse>(`/api/workspaces/${workspaceId}/memos/${memoId}/unarchive`, {})
 }
 
-/** Hard-delete a user-scoped memo ("forget what you know about me", roadmap 6.4). */
 export async function deleteMemo(workspaceId: string, memoId: string): Promise<{ ok: true }> {
   return api.delete<{ ok: true }>(`/api/workspaces/${workspaceId}/memos/${memoId}`)
 }

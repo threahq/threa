@@ -19,7 +19,6 @@ const CommitsSchema = z
       ),
     owner: z.string().min(1).describe("Repository owner"),
     repo: z.string().min(1).describe("Repository name"),
-    // list filters
     sha: z
       .string()
       .optional()
@@ -30,7 +29,6 @@ const CommitsSchema = z
     until: z.string().optional().describe("list: ISO 8601 timestamp; only commits before this time"),
     perPage: z.number().int().min(1).max(100).optional().default(20).describe("list: commits per page (max 100)"),
     page: z.number().int().min(1).optional().default(1).describe("list: 1-indexed page number"),
-    // get params
     ref: z.string().min(1).optional().describe("get: commit SHA (full or short) or a branch/tag name to resolve"),
     includeFiles: z
       .boolean()
@@ -38,8 +36,6 @@ const CommitsSchema = z
       .default(true)
       .describe("get: when true, include the changed-files list and diff patches (truncated)"),
   })
-  // ref backs the {ref} path param for a single-commit fetch — required for get,
-  // unused for list, so it's optional at the schema level and enforced per-mode here.
   .superRefine((value, ctx) => {
     if (value.mode === "get" && !value.ref) {
       ctx.addIssue({ code: "custom", path: ["ref"], message: "ref is required when mode=get" })

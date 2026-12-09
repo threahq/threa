@@ -142,7 +142,6 @@ const withDm: CachedDmPeer[] = [
 ]
 
 beforeEach(() => {
-  // A Dexie live snapshot left by the previous case outranks the seeded cache.
   resetWorkspaceTableRegistry()
   resetWorkspaceStoreCache()
   clearCallState()

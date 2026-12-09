@@ -22,8 +22,6 @@ describe("isIosWebKit", () => {
   })
 
   it("matches iPadOS, which reports a desktop platform and no iPad in the UA", () => {
-    // Since iPadOS 13 Safari claims Macintosh; touch points are the only tell, and
-    // this branch is why the probe cannot be a plain UA test.
     stubNavigator({
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15",
       platform: "MacIntel",

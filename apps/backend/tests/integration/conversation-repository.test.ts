@@ -1,13 +1,3 @@
-/**
- * Conversation Repository Integration Tests
- *
- * Tests verify:
- * 1. CRUD operations work correctly
- * 2. Message and participant associations live in the arrays on the
- *    conversations row; addPrimaryMessage / addSecondaryMessage / etc maintain them.
- * 3. Status filtering works
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember } from "./setup"
@@ -30,7 +20,6 @@ describe("ConversationRepository", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
 
-    // Create shared test data
     testUserId = userId()
     testWorkspaceId = workspaceId()
     testStreamId = streamId()
@@ -103,8 +92,6 @@ describe("ConversationRepository", () => {
   })
 
   describe("findByWorkspaceForViewer — board lenses", () => {
-    // A public channel so the viewer reads these without a stream_members row
-    // (INV-62), keeping the lens filter — not access — the thing under test.
     let lensStreamId: string
     let activeConv: string
     let stalledConv: string
@@ -159,7 +146,6 @@ describe("ConversationRepository", () => {
           completenessScore: 2,
         })
         idleCompleteConv = await seedConversation(client, { status: ConversationStatuses.ACTIVE, completenessScore: 7 })
-        // Resolved but idle + low-score: done, so it must NOT read as a loose end.
         resolvedIdleConv = await seedConversation(client, {
           status: ConversationStatuses.RESOLVED,
           completenessScore: 2,
@@ -167,7 +153,6 @@ describe("ConversationRepository", () => {
         decisionConv = await seedConversation(client, { status: ConversationStatuses.ACTIVE, completenessScore: 5 })
         archivedMemoConv = await seedConversation(client, { status: ConversationStatuses.ACTIVE, completenessScore: 5 })
 
-        // A captured memo makes decisionConv a member of the Decisions lens.
         await MemoRepository.insert(client, {
           id: memoId(),
           workspaceId: testWorkspaceId,
@@ -182,8 +167,6 @@ describe("ConversationRepository", () => {
           tags: [],
           status: "active",
         })
-        // An archived memo is no longer captured knowledge — its conversation must
-        // drop off the Decisions lens.
         await MemoRepository.insert(client, {
           id: memoId(),
           workspaceId: testWorkspaceId,
@@ -199,8 +182,6 @@ describe("ConversationRepository", () => {
           status: "archived",
         })
       })
-      // Backdate the "idle" conversations past the staleness window; the fresh ones
-      // keep their insert-time `last_activity_at` (≈ now).
       await pool.query(`UPDATE conversations SET last_activity_at = NOW() - INTERVAL '20 hours' WHERE id = ANY($1)`, [
         [idleIncompleteConv, idleCompleteConv, resolvedIdleConv],
       ])
@@ -216,7 +197,6 @@ describe("ConversationRepository", () => {
         limit: 100,
       })
       const ids = new Set(rows.map((r) => r.id))
-      // Every seeded conversation lists the test user as a participant.
       for (const id of [activeConv, stalledConv, decisionConv]) expect(ids.has(id)).toBe(true)
 
       const stranger = await ConversationBoardRepository.findByWorkspaceForViewer(
@@ -229,7 +209,6 @@ describe("ConversationRepository", () => {
         }
       )
       expect(stranger.map((r) => r.id)).toEqual([])
-      // The stranger CAN read the public channel — `mine` is what empties it, not access.
       const strangerAll = await ConversationBoardRepository.findByWorkspaceForViewer(
         pool,
         testWorkspaceId,
@@ -289,8 +268,6 @@ describe("ConversationRepository", () => {
           })
         }
         channelConv = await seedScopedConversation(client, scopedChannelId, 1)
-        // A thread under the scoped channel: its conversation is thread-anchored,
-        // and must still match the CHANNEL's scope via the root rule.
         const parentMsgId = messageId()
         await MessageRepository.insert(client, {
           workspaceId: testWorkspaceId,
@@ -334,7 +311,6 @@ describe("ConversationRepository", () => {
       })
       const ids = new Set(rows.map((r) => r.id))
       expect(ids.has(channelConv)).toBe(true)
-      // Anchored in a thread, but its root is a channel — must match.
       expect(ids.has(threadConv)).toBe(true)
     })
   })
@@ -462,8 +438,6 @@ describe("ConversationRepository", () => {
         summary: "Rolling summary from the extractor",
       })
 
-      // The user resolves the conversation (locking status); a later extraction
-      // pass may refine score/summary but must not reopen it.
       await withTransaction(pool, async (client) => {
         await ConversationRepository.update(client, testWorkspaceId, convId, {
           status: ConversationStatuses.RESOLVED,
@@ -528,7 +502,6 @@ describe("ConversationRepository", () => {
         return ConversationRepository.findById(client, testWorkspaceId, convId)
       })
 
-      // Small delay to ensure different timestamps
       await new Promise((r) => setTimeout(r, 10))
 
       const updated = await withTransaction(pool, async (client) => {
@@ -583,7 +556,6 @@ describe("ConversationRepository", () => {
         return ConversationRepository.findByIds(client, testWorkspaceId, [ownConvId, otherConvId])
       })
 
-      // Only the own-workspace conv comes back even though both IDs were requested.
       expect(ownResult.map((c) => c.id)).toEqual([ownConvId])
     })
   })
@@ -671,7 +643,6 @@ describe("ConversationRepository", () => {
       expect(byId.get(idleActive)?.status).toBe(ConversationStatuses.STALLED)
       expect(byId.get(longIdleActive)?.status).toBe(ConversationStatuses.RESOLVED)
       expect(byId.get(longIdleStalled)?.status).toBe(ConversationStatuses.RESOLVED)
-      // Live and recently-stalled rows are not transitioned.
       expect(byId.has(liveActive)).toBe(false)
       expect(byId.has(recentStalled)).toBe(false)
 

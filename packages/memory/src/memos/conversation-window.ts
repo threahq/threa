@@ -1,11 +1,8 @@
 import type { RecordMessage as Message } from "@threahq/record"
 
 export interface ConversationWindow {
-  /** Oldest first. */
   messages: Message[]
-  /** Newest activity this window read; carried forward unchanged when nothing new was read. */
   readThrough: Date | null
-  /** False when unread messages remain past this window, so another pass must follow. */
   complete: boolean
 }
 
@@ -16,15 +13,6 @@ const size = (message: Message): number => message.contentMarkdown.length
 const byCreation = (a: Message, b: Message): number =>
   a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id)
 
-/**
- * The part of a conversation one memo pass reads. A conversation that fits
- * `maxChars` is read whole. A longer one reads what was posted or edited after
- * `readThrough`, oldest first, then tops up with the newest earlier messages
- * as context. Unread messages that don't fit are left for the next pass.
- *
- * Activity is compared at millisecond precision, the precision the driver
- * returns, so a cut never falls between messages sharing a millisecond.
- */
 export function selectConversationWindow(
   messages: Message[],
   readThrough: Date | null,

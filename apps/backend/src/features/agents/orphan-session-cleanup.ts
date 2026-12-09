@@ -19,18 +19,6 @@ export interface OrphanSessionCleanup {
 
 const ORPHAN_ERROR = "Session orphaned (stale heartbeat)"
 
-/**
- * Mark one RUNNING session FAILED and emit the failure lifecycle (stream event +
- * outbox + session-room socket), mirroring the in-process failure path. Returns
- * whether we won the RUNNING→FAILED transition (false if it terminated under us).
- * Shared by orphan cleanup and the enclave session callbacks, which can't rely
- * on cleanup as a backstop: cleanup only scans RUNNING sessions, so a session
- * marked FAILED here must emit its own lifecycle.
- *
- * `onFailed` runs inside the same transaction, only after the transition is
- * won — for bookkeeping that must flip atomically with the session (INV-7),
- * e.g. the enclave claim's terminal-fail.
- */
 export async function failSessionWithLifecycleInTransaction(
   tx: Querier,
   session: { id: string; workspaceId: string; streamId: string; personaId: string },
@@ -85,9 +73,6 @@ export async function failSessionWithLifecycle(
   const { id: sessionId, workspaceId, streamId } = session
   const stream = await StreamRepository.findById(pool, workspaceId, streamId)
 
-  // Mark FAILED + write the lifecycle event in one transaction (INV-7), and only
-  // when we actually win the RUNNING→FAILED transition — so a session that
-  // completed concurrently isn't clobbered and we don't double-emit a failure.
   const won = await withTransaction(pool, (tx) =>
     failSessionWithLifecycleInTransaction(tx, session, stream, error, onFailed)
   )
@@ -104,21 +89,6 @@ export async function failSessionWithLifecycle(
   return won
 }
 
-/**
- * Periodically cleans up orphaned agent sessions.
- *
- * Sessions can become orphaned if:
- * - Server crashes during AI work
- * - completeSession() fails after work succeeded
- * - Process killed without graceful shutdown
- * - An enclave that owned an E2E turn restarts mid-session (its heartbeats stop)
- *
- * The cleanup marks these sessions as FAILED *and emits the failure lifecycle*
- * (an `agent_session:failed` stream event + outbox, plus a session-room socket
- * event) — exactly like the in-process failure path. Without that emission the
- * status flips in the DB but the UI never hears: the inline "Ariadne is working…"
- * indicator and an open trace dialog hang forever until a manual refresh.
- */
 export const ORPHAN_SESSION_STALE_THRESHOLD_SECONDS = 60
 
 export function createOrphanSessionCleanup(
@@ -127,12 +97,6 @@ export function createOrphanSessionCleanup(
   options: {
     intervalMs?: number
     staleThresholdSeconds?: number
-    /**
-     * Runs in the same transaction as each RUNNING→FAILED transition, only once
-     * it is won (INV-7). Wired to the subagent run CAS: a subagent whose runtime
-     * was orphaned must not leave a card claiming it is still waiting on the
-     * user.
-     */
     onSessionFailed?: (tx: Querier, session: { id: string; streamId: string; workspaceId: string }) => Promise<void>
   } = {}
 ): OrphanSessionCleanup {
@@ -176,7 +140,6 @@ export function createOrphanSessionCleanup(
       if (timer) return
       logger.info({ intervalMs, staleThresholdSeconds }, "Starting orphan session cleanup")
       timer = setInterval(cleanup, intervalMs)
-      // Run immediately on start to catch any orphans from previous crash
       cleanup()
     },
 

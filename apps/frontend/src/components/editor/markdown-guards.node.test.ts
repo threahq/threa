@@ -38,15 +38,11 @@ function stateWithParagraph(text: string): EditorState {
 
 describe("currentWordContainsBacktick", () => {
   it("returns true inside an unclosed backtick word", () => {
-    // Matches the user's reproducer `pull_request/{review.rs,review_comment.rs}`
-    // (with the closing backtick not yet typed).
     const state = stateWithParagraph("`pull_request/{review.rs,review_comment.rs}")
     expect(isInBacktickWord(state, state.doc.content.size - 1)).toBe(true)
   })
 
   it("returns false after whitespace breaks the backtick word", () => {
-    // `f _name_ — the cursor at the end sits in a new word that no longer
-    // contains a backtick.
     const state = stateWithParagraph("`f _name_")
     expect(isInBacktickWord(state, state.doc.content.size - 1)).toBe(false)
   })
@@ -56,12 +52,10 @@ describe("currentWordContainsBacktick", () => {
       schema.nodes.paragraph.create({}, [schema.text("`foo"), schema.nodes.hardBreak.create(), schema.text("_bar")]),
     ])
     const state = EditorState.create({ doc, schema })
-    // Cursor at end of "_bar".
     expect(isInBacktickWord(state, state.doc.content.size - 1)).toBe(false)
   })
 
   it("does not treat an atom node as whitespace", () => {
-    // `@ariadne_foo — the atom continues the backtick-owned word.
     const doc = schema.nodes.doc.create({}, [
       schema.nodes.paragraph.create({}, [
         schema.text("`"),
@@ -84,7 +78,6 @@ describe("getParentTextBefore", () => {
       ]),
     ])
     const state = EditorState.create({ doc, schema })
-    // Cursor at end of paragraph content.
     const $pos = state.doc.resolve(state.doc.content.size - 1)
     expect(getParentTextBefore($pos)).toBe("hi \ufffc there")
   })

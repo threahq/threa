@@ -33,7 +33,6 @@ describe("Slack OAuth install", () => {
   beforeEach(async () => {
     await app.db.pool.query(sql`TRUNCATE slack_oauth_states, slack_user_tokens, slack_installation, queue_messages`)
     routeSyntheticWorkspace(fakeSlack)
-    // /reference/methods/oauth.v2.access: a user-token-only install answers with `authed_user` and the team.
     fakeSlack.route("oauth.v2.access", () => ({
       ok: true,
       app_id: "A0SYNTH01",

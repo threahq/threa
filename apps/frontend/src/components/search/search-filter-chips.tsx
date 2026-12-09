@@ -8,14 +8,6 @@ interface SearchFilterChipsProps {
   onQueryChange: (query: string) => void
 }
 
-/**
- * Removable chips for the structured filters embedded in the query string
- * (`from:@user`, `in:#channel`, …). Removing a chip rewrites the query —
- * the query string stays the single source of truth.
- *
- * Renders as `display: contents` so each chip wraps as its own flex item in
- * the caller's row (which also holds the add-filter trigger).
- */
 export function SearchFilterChips({ query, parsedFilters, onQueryChange }: SearchFilterChipsProps) {
   if (parsedFilters.length === 0) return null
 

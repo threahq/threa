@@ -1,7 +1,6 @@
 import { streamLabel } from "@/lib/streams"
 import { useWorkspaceStream, type CachedStream } from "@/stores/workspace-store"
 
-/** The fields `streamLabel` reads, for a store subscription that re-renders only when the label can change. */
 export const pickStreamLabel = (row: CachedStream) => ({
   id: row.id,
   type: row.type,
@@ -11,10 +10,6 @@ export const pickStreamLabel = (row: CachedStream) => ({
   sealedNameCiphertext: row.sealedNameCiphertext,
 })
 
-/**
- * The doc's current title from the workspace store: `title` only when the doc has a real name,
- * `label` falling back to the cached title, then the store's "Untitled", then "Doc".
- */
 export function useLiveDocTitle(
   workspaceId: string | undefined,
   docId: string | undefined,

@@ -3,7 +3,6 @@ import type { PoolClient } from "pg"
 import { AuthorTypes, CompanionModes, SavedStatuses, StreamTypes, Visibilities } from "@threahq/types"
 import { SavedMessagesService } from "./service"
 import { SavedMessagesRepository } from "./repository"
-// Streams before messaging to avoid a latent circular-init in public-api/schemas.ts.
 import { StreamRepository } from "../streams"
 import * as streamsBarrel from "../streams"
 import { MessageRepository } from "../messaging"
@@ -22,8 +21,6 @@ const MESSAGE_ID = "msg_1"
 const STREAM_ID = "stream_1"
 const SAVED_ID = "saved_01"
 const NOW = new Date("2026-04-16T12:00:00.000Z")
-// `FUTURE` must be in the test runtime's real future so clampRemindAt doesn't
-// rewrite it to `Date.now()`; dates in 2099 comfortably outlive any clock.
 const FUTURE = new Date("2099-01-01T00:00:00.000Z")
 
 function fakeStream(overrides: Partial<Stream> = {}): Stream {
@@ -104,13 +101,10 @@ function fakeSaved(overrides: Partial<SavedMessage> = {}): SavedMessage {
 
 function setupService() {
   spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-  // Saving settles a provisional conversation assignment; nothing is settling in
-  // these fixtures, so the engagement hook short-circuits.
   spyOn(MessageConversationStateRepository, "settle").mockResolvedValue([])
   spyOn(streamsBarrel, "listAccessibleStreamIds").mockImplementation(
     async (_db, _ws, _userId, streamIds) => new Set(streamIds)
   )
-  // resolveSavedView is covered by its own tests; stub out here
   spyOn(viewModule, "resolveSavedView").mockImplementation(
     async (_db: any, _workspaceId: string, _userId: string, rows: SavedMessage[]) =>
       rows.map((r) => ({
@@ -187,7 +181,6 @@ describe("SavedMessagesService.save", () => {
     const service = setupService()
     spyOn(MessageRepository, "findById").mockResolvedValue(fakeMessage())
     spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream())
-    // Conversation belongs to a different root stream — a stale/foreign hint.
     spyOn(ConversationRepository, "findByIds").mockResolvedValue([{ id: "conv_1", streamId: "stream_other" } as any])
     let capturedConversationId: string | null = "unset"
     spyOn(SavedMessagesRepository, "upsert").mockImplementation(async (_db: any, params: any) => {
@@ -230,7 +223,6 @@ describe("SavedMessagesService.createStandalone", () => {
       remindAt: FUTURE,
     })
 
-    // The queue row id is pinned back onto the saved row inside the same tx
     expect(updateReminderSpy).toHaveBeenCalled()
     expect(updateReminderSpy.mock.calls[0]![4]).toMatchObject({ remindAt: FUTURE })
   })

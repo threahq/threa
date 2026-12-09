@@ -2,10 +2,6 @@ import { PoolClient } from "pg"
 import { sql } from "../../db"
 
 export const StreamPersonaParticipantRepository = {
-  /**
-   * Record that a persona has participated in a stream.
-   * Idempotent - uses INSERT ON CONFLICT DO NOTHING.
-   */
   async recordParticipation(
     client: PoolClient,
     workspaceId: string,

@@ -3,12 +3,6 @@ import type { AgentEpisodeSummarizeJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import { EpisodeSummaryService } from "./episode-summary-service"
 
-/**
- * Worker handler for `agent.episode_summarize` (roadmap 3.1). Delegates to the
- * service's idempotent `summarize`; the worker holds no DB connection between
- * calls (INV-41). A redelivered job for an already-summarized session no-ops via
- * the `setEpisodeSummary` CAS.
- */
 export function createEpisodeSummarizeWorker(deps: {
   episodeSummaryService: EpisodeSummaryService
 }): JobHandler<AgentEpisodeSummarizeJobData> {

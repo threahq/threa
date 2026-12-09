@@ -37,12 +37,6 @@ import {
   workspaceId,
 } from "../../src/lib/id"
 
-/**
- * Each statement below names a workspace-leading key in its ON CONFLICT
- * target. Postgres infers the arbiter at plan time, so a statement that runs
- * proves the target matches a real index; running it twice takes the conflict
- * path.
- */
 describe("workspace-leading ON CONFLICT arbiters", () => {
   let pool: Pool
 
@@ -147,7 +141,6 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
   const seedStream = (ws: string, ids: SharedIds) =>
     StreamRepository.insert(pool, { id: ids.stream, workspaceId: ws, type: StreamTypes.CHANNEL, createdBy: ids.member })
 
-  // Writer 1 is self-authored, so its row lands already read: an arbiter that updates A's row changes its read_at.
   const activity = (ws: string, ids: SharedIds, writer: 0 | 1, activityType: string) => ({
     workspaceId: ws,
     activityType,
@@ -497,7 +490,6 @@ describe("workspace-leading ON CONFLICT arbiters", () => {
     },
   ]
 
-  // Workspace B writes ids workspace A already holds: B's row lands beside A's, and A's row is unchanged.
   for (const { name, write, read, landsAs } of sharedKeyCases) {
     test(`should land workspace B's own row and leave workspace A's untouched when B writes ${name} for the same ids`, async () => {
       const wsA = workspaceId()

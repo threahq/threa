@@ -115,10 +115,6 @@ export const PdfProcessingJobRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Atomically increment pages_completed and return the updated job for
-   * fan-in coordination after each page completes.
-   */
   async incrementPagesCompleted(client: Querier, workspaceId: string, id: string): Promise<PdfProcessingJob | null> {
     const result = await client.query<PdfProcessingJobRow>(sql`
       UPDATE pdf_processing_jobs
@@ -129,7 +125,6 @@ export const PdfProcessingJobRepository = {
     return result.rows[0] ? mapRowToJob(result.rows[0]) : null
   },
 
-  /** Atomically increment pages_failed and return the updated job. */
   async incrementPagesFailed(client: Querier, workspaceId: string, id: string): Promise<PdfProcessingJob | null> {
     const result = await client.query<PdfProcessingJobRow>(sql`
       UPDATE pdf_processing_jobs

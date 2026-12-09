@@ -3,15 +3,8 @@ import { AgentToolNames, AuthorTypes } from "@threahq/types"
 import { extractUrls, getAppOrigins } from "../../link-previews"
 import type { Message } from "../../messaging"
 
-// A message that links more than two pages is usually a list to pick from, not
-// two pages to read before answering.
 const OPENED_LINKS = 2
 
-/**
- * `read_url` calls for the web links in a user's message, so the turn starts
- * with the pages it asks about. Links into the app are not web pages and stay
- * with the tools that read workspace content.
- */
 export function messageLinkCalls(
   message: Message | null,
   tools: AgentTool[]

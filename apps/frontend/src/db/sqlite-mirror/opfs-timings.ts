@@ -2,21 +2,13 @@ export interface OpfsTimings {
   handleCount: number
   handleMinMs: number
   handleMaxMs: number
-  /** From the first acquisition starting to the last settling. */
   handleSpanMs: number
-  /**
-   * Wall time per call kind. The kinds run one after another, except sync I/O
-   * between concurrent acquisitions, so `installMs` minus their sum is at most
-   * the time spent outside OPFS (retry backoff included).
-   */
   opfsRootMs: number
   opfsDirMs: number
   opfsFileMs: number
   opfsRemoveMs: number
   opfsListMs: number
-  /** While at least one handle acquisition was pending; acquisitions run concurrently. */
   opfsHandleMs: number
-  /** Synchronous reads, writes, flushes and truncates on acquired handles. */
   opfsSyncIoMs: number
 }
 
@@ -38,10 +30,6 @@ export interface OpfsApis {
 
 const SYNC_IO = ["read", "write", "flush", "truncate", "getSize", "close"] as const
 
-/**
- * Times every OPFS call made while `install` runs. The pool's install offers no
- * hook of its own, so the APIs are wrapped for its duration.
- */
 export async function timeOpfsCalls<T>(
   apis: OpfsApis,
   install: () => Promise<T>
@@ -117,7 +105,6 @@ function patchSync<K extends string>(owner: { [P in K]: SyncMethod }, key: K, sp
   }
 }
 
-/** Listing a directory is one `next()` per entry; each is timed. */
 function patchListing(owner: OpfsApis["directory"], spans: Spans): () => void {
   const original = owner[Symbol.asyncIterator]
   owner[Symbol.asyncIterator] = function (this: unknown) {
@@ -152,7 +139,6 @@ function covered(spans: Spans): number {
 }
 
 function summarizeHandles(spans: Spans) {
-  // A pool already installed in this worker resolves without acquiring any.
   if (spans.length === 0) return { handleCount: 0, handleMinMs: 0, handleMaxMs: 0, handleSpanMs: 0 }
   const firstStart = Math.min(...spans.map((span) => span.startedAt))
   const lastEnd = Math.max(...spans.map((span) => span.endedAt))

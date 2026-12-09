@@ -15,7 +15,6 @@ describe("QueueRepository", () => {
   })
 
   beforeEach(async () => {
-    // Clean up test data between tests
     await pool.query("DELETE FROM queue_messages WHERE workspace_id LIKE 'ws_test%'")
     await pool.query("DELETE FROM queue_tokens WHERE workspace_id LIKE 'ws_test%'")
   })
@@ -49,7 +48,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert two messages
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -68,7 +66,6 @@ describe("QueueRepository", () => {
           insertedAt: now,
         })
 
-        // Claim next (should get first one)
         const claimed = await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -86,13 +83,12 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert message scheduled for future
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
           workspaceId: "ws_test",
           payload: { order: 1 },
-          processAfter: new Date(now.getTime() + 60000), // 1 minute future
+          processAfter: new Date(now.getTime() + 60000),
           insertedAt: now,
         })
 
@@ -113,7 +109,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert and claim a message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -134,7 +129,6 @@ describe("QueueRepository", () => {
 
         expect(firstClaim).not.toBeNull()
 
-        // Try to claim again (should skip claimed message)
         const secondClaim = await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -152,7 +146,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -162,17 +155,15 @@ describe("QueueRepository", () => {
           insertedAt: now,
         })
 
-        // Claim with expired claimedUntil
         await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
           claimedBy: "worker_1",
           claimedAt: now,
-          claimedUntil: new Date(now.getTime() - 1000), // Already expired
+          claimedUntil: new Date(now.getTime() - 1000),
           now,
         })
 
-        // Should be able to reclaim
         const reclaimed = await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -192,7 +183,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert and claim message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -211,7 +201,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Renew claim
         const renewed = await renewClaim(client, {
           messageId: "queue_test1",
           claimedBy: "worker_test",
@@ -220,7 +209,6 @@ describe("QueueRepository", () => {
 
         expect(renewed).toBe(true)
 
-        // Verify claim was extended
         const message = await QueueRepository.getById(client, "queue_test1")
         expect(message!.claimedUntil).toEqual(new Date(now.getTime() + 20000))
       })
@@ -272,7 +260,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert and claim message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -291,7 +278,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Try to complete with different worker
         await expect(
           QueueRepository.complete(client, {
             messageId: "queue_test1",
@@ -366,10 +352,6 @@ describe("QueueRepository", () => {
         insertedAt: new Date(),
       })
 
-    // A wake is stamped by the database clock to the microsecond and a claim
-    // reads this process's clock to the millisecond, so a claim in the wake's
-    // own millisecond would find it in the future. Each claim reads a clock a
-    // second further on.
     let claims = 0
     const claim = async (claimedBy: string, leaseMs = 10_000, now = new Date(Date.now() + ++claims * 1_000)) => {
       const claimed = await QueueRepository.batchClaimMessages(pool, {
@@ -424,7 +406,6 @@ describe("QueueRepository", () => {
         const now = new Date()
         const retryAfter = new Date(now.getTime() + 5000)
 
-        // Insert and claim message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -443,7 +424,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Fail
         await QueueRepository.fail(client, {
           messageId: "queue_test1",
           claimedBy: "worker_test",
@@ -452,7 +432,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Verify failure recorded
         const message = await QueueRepository.getById(client, "queue_test1")
         expect(message).toMatchObject({
           failedCount: 1,
@@ -470,7 +449,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert and claim message
         await QueueRepository.insert(client, {
           id: "queue_test1",
           queueName: "test.queue",
@@ -489,7 +467,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Move to DLQ
         await QueueRepository.failDlq(client, {
           messageId: "queue_test1",
           claimedBy: "worker_test",
@@ -497,7 +474,6 @@ describe("QueueRepository", () => {
           dlqAt: now,
         })
 
-        // Verify DLQ
         const message = await QueueRepository.getById(client, "queue_test1")
         expect(message!.dlqAt).toEqual(now)
         expect(message!.lastError).toBe("fatal error")
@@ -512,7 +488,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert 5 messages
         for (let i = 1; i <= 5; i++) {
           await QueueRepository.insert(client, {
             id: `queue_test${i}`,
@@ -524,7 +499,6 @@ describe("QueueRepository", () => {
           })
         }
 
-        // Batch claim 3 messages
         const claimed = await QueueRepository.batchClaimMessages(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -535,14 +509,12 @@ describe("QueueRepository", () => {
           limit: 3,
         })
 
-        // Don't assert specific order since parallel processing makes order non-deterministic
         expect(claimed.length).toBe(3)
         expect(claimed.every((m) => m.claimedBy === "worker_test")).toBe(true)
         expect(claimed.every((m) => m.claimedCount === 1)).toBe(true)
 
-        // Verify the claimed messages are distinct
         const claimedIds = claimed.map((m) => m.id)
-        expect(new Set(claimedIds).size).toBe(3) // No duplicates
+        expect(new Set(claimedIds).size).toBe(3)
       })
     })
   })
@@ -552,7 +524,6 @@ describe("QueueRepository", () => {
       await withTestTransaction(pool, async (client) => {
         const now = new Date()
 
-        // Insert 2 messages
         for (let i = 1; i <= 2; i++) {
           await QueueRepository.insert(client, {
             id: `queue_test${i}`,
@@ -564,7 +535,6 @@ describe("QueueRepository", () => {
           })
         }
 
-        // Worker 1 claims first message
         await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -574,7 +544,6 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Worker 2 claims second message
         await claimNext(client, {
           queueName: "test.queue",
           workspaceId: "ws_test",
@@ -584,14 +553,13 @@ describe("QueueRepository", () => {
           now,
         })
 
-        // Worker 1 tries to renew both (should only renew their own)
         const renewed = await QueueRepository.batchRenewClaims(client, {
           messageIds: ["queue_test1", "queue_test2"],
           claimedBy: "worker_1",
           claimedUntil: new Date(now.getTime() + 20000),
         })
 
-        expect(renewed).toBe(1) // Only renewed their own message
+        expect(renewed).toBe(1)
       })
     })
   })

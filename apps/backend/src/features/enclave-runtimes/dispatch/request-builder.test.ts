@@ -71,18 +71,15 @@ describe("buildEnclaveSessionAssignment", () => {
       sessionId: "session_test",
       callbackToken: "cbtok_test",
       workspaceId: "ws_1",
-      model: "anthropic/claude-sonnet-4.6", // openrouter: prefix stripped
-      // The full system prompt is assembled upstream (buildEnclaveSystemPrompt)
-      // and passed through here verbatim as persona.systemPrompt.
+      model: "anthropic/claude-sonnet-4.6",
       system: "You are Ariadne.",
       temperature: 0.7,
       reply: { keyGeneration: 1, senderId: "persona_ariadne" },
       prompt: { ciphertext: Buffer.from("cipher:hello").toString("base64") },
       wraps: [{ keyGeneration: 1, wrapEnc: "enc_eik_live_1", wrapCt: "ct_eik_live_1" }],
-      // Clear trigger metadata for the enclave's "Triggered by" CONTEXT step.
       trigger: { messageId: "msg_trigger", authorName: "Kris", authorType: "user" },
     })
-    expect(assignment).not.toHaveProperty("maxTokens") // null → omitted
+    expect(assignment).not.toHaveProperty("maxTokens")
   })
 
   it("ships opaque revision-fenced naming without plaintext title metadata", () => {
@@ -110,8 +107,6 @@ describe("buildEnclaveSessionAssignment", () => {
   })
 
   it("returns null when the claiming EIK has no wrap for the current generation", () => {
-    // The claim predicate normally filters this out; the build re-checks the
-    // revoke/rotation race. Only an older-generation wrap exists.
     expect(buildEnclaveSessionAssignment(inputs({ wraps: [wrap("eik_live", 0)] }))).toBeNull()
   })
 
@@ -121,20 +116,16 @@ describe("buildEnclaveSessionAssignment", () => {
   })
 
   it("requires the claiming EIK to open the trigger generation too (rotated-key case)", () => {
-    // Stream rotated to gen 1 after the user turn (sealed under gen 0) was stored.
     const trigger = msg("msg_trigger", "user", "hello", 0)
 
-    // EIK wrapped only at the current gen (1) can seal the reply but can't open
-    // the gen-0 prompt → unservable.
     expect(buildEnclaveSessionAssignment(inputs({ trigger, wraps: [wrap("eik_live", 1)] }))).toBeNull()
 
-    // EIK wrapped at both generations → the assignment ships both wraps.
     const assignment = buildEnclaveSessionAssignment(
       inputs({ trigger, wraps: [wrap("eik_live", 0), wrap("eik_live", 1)] })
     )
     expect(assignment).not.toBeNull()
     expect(assignment!.wraps.map((w) => w.keyGeneration).sort()).toEqual([0, 1])
-    expect(assignment!.reply.keyGeneration).toBe(1) // reply still seals under current
+    expect(assignment!.reply.keyGeneration).toBe(1)
   })
 
   it("maps prior messages to roles and drops non-E2E rows", () => {
@@ -144,7 +135,7 @@ describe("buildEnclaveSessionAssignment", () => {
         priorMessages: [msg("msg_a", "user", "q"), msg("msg_b", "persona", "a"), plaintext],
       })
     )
-    expect(assignment!.history.map((h) => h.role)).toEqual(["user", "assistant"]) // plaintext dropped
+    expect(assignment!.history.map((h) => h.role)).toEqual(["user", "assistant"])
   })
 
   it("carries the stream's tool-privacy policy onto the assignment", () => {

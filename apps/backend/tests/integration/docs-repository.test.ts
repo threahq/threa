@@ -1,8 +1,3 @@
-/**
- * DocRepository against the real schema (INV-68): head lock and advance, the
- * update log and snapshots as bytes, and section replacement as a set.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { DocRepository } from "../../src/features/docs"

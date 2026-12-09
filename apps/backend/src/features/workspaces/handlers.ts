@@ -45,7 +45,6 @@ import {
 
 const createWorkspaceSchema = z.object({
   name: workspaceNameSchema,
-  // Seeds the workspace's billing timezone from the creator's device.
   timezone: z.string().refine(isValidIanaTimezone, { message: "must be a valid IANA timezone identifier" }).optional(),
 })
 
@@ -96,7 +95,6 @@ interface Dependencies {
   callService?: import("../calls").CallService
   pool: import("pg").Pool
   analytics: { posthogToken: string; posthogHost: string } | null
-  /** This backend's region; null in single-region dev. */
   region: string | null
 }
 
@@ -127,7 +125,6 @@ export function createWorkspaceHandlers({
 
   return {
     async list(req: Request, res: Response) {
-      // Pre-workspace route: uses WorkOS identity (no workspace user context yet)
       const workosUserId = req.workosUserId!
       const workspaces = await workspaceService.getWorkspacesByWorkosUserId(workosUserId)
       res.json({ workspaces })
@@ -168,13 +165,11 @@ export function createWorkspaceHandlers({
       if (!workspaceId || !file) {
         return res.status(404).end()
       }
-      // The backoffice draws workspace icons from its own origin.
       res.set("Cross-Origin-Resource-Policy", "cross-origin")
       await serveImmutableWebp(res, () => avatarService.streamWorkspaceIconFile({ workspaceId, file }))
     },
 
     async create(req: Request, res: Response) {
-      // Pre-workspace route: uses WorkOS identity (no workspace user context yet)
       const workosUserId = req.workosUserId!
       const authUser = req.authUser
 
@@ -208,12 +203,6 @@ export function createWorkspaceHandlers({
       const startedAt = Date.now()
       setAuditSubjects(res, [{ type: "workspace", id: workspaceId }])
 
-      // Read the sync-log head BEFORE the snapshot queries below: every
-      // projection then observes a DB state at or after this read, so the
-      // snapshot reflects everything `<= syncHead` (read-before-stamp). The
-      // client seeds its sync cursor here on first connect, making the connect
-      // bootstrap the single authority for `<= head` — catch-up starts at head
-      // instead of a stale cursor that would collapse into a second bootstrap.
       const syncHead = await readBootstrapSyncHead(pool, workspaceId)
 
       const [
@@ -253,13 +242,7 @@ export function createWorkspaceHandlers({
         streamService.listDmPeers(workspaceId, userId),
         labelService.listForActor(workspaceId, userId),
         labelAssignmentService.listForViewer(workspaceId, { type: LabelActorTypes.USER, id: userId }),
-        // Which agent tool categories the workspace has tooling for — drives the
-        // scratchpad tool-policy picker (including the at-creation control, which
-        // has no stream bootstrap yet).
         workspaceIntegrationService.getAvailableToolCategories(workspaceId),
-        // Archived roots are pruned from `streams`; the client persists these
-        // slim rows so archival survives reloads (drafts filters, saved/activity
-        // name resolution).
         streamService.listArchivedStreams(workspaceId, userId),
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
@@ -270,11 +253,6 @@ export function createWorkspaceHandlers({
         return res.status(404).json({ error: "Workspace not found" })
       }
 
-      // Resolve DM display names — viewer-dependent, so computed at bootstrap time
-      // Archived DMs are excluded from dmPeers (listDmPeersForMember filters
-      // archived), so the client can't resolve their names peer-side; bake the
-      // viewer-dependent name onto the archived rows too so saved/activity
-      // labels survive a reload.
       const [resolvedStreams, resolvedArchivedStreams] = await Promise.all([
         streamService.resolveDmDisplayNames(workspaceId, streams, users, userId),
         streamService.resolveDmDisplayNames(workspaceId, archivedStreams, users, userId),
@@ -286,15 +264,9 @@ export function createWorkspaceHandlers({
         userId
       )
 
-      // Read frontier per member stream. stream_read_state is the sole source:
-      // every member stream resolves, and a stream with no row is never-read
-      // (NULL watermark). Unread counts, watermark sequences, and the overlay
-      // derivation below all source from this.
       const membershipStreamIds = streamMemberships.map((m) => m.streamId)
       const effectiveReadState = await streamService.getEffectiveReadState(workspaceId, userId, membershipStreamIds)
 
-      // Inbox arrival order: candidates are held streams plus every member
-      // stream (the arrival lookup itself drops streams with nothing unread).
       const inboxArrivalCandidateIds = [...new Set([...membershipStreamIds, ...inboxHeldStreamIds])]
       const [unreadCountsMap, activityCounts, unreadActivities, inboxArrivedAtDates, mutedStreamIds] =
         await Promise.all([
@@ -322,11 +294,6 @@ export function createWorkspaceHandlers({
         messageCounts[streamId] = counts.totalCount
       }
 
-      // Sparse read overlay: the per-stream
-      // set of individually-read messages above each watermark. `unreadCounts`
-      // above is already net of the overlay; the client also needs the raw ids
-      // (to render row read state) and each watermark's sequence (to place the
-      // read frontier against the overlay).
       const watermarkEventIds = new Set<string>()
       for (const effective of effectiveReadState.values()) {
         if (effective.lastReadEventId) watermarkEventIds.add(effective.lastReadEventId)
@@ -339,9 +306,6 @@ export function createWorkspaceHandlers({
       for (const [streamId, ids] of readOverlayMap) {
         if (ids.length > 0) readMessageIds[streamId] = ids
       }
-      // The read frontier per member stream. EVERY member stream gets an entry: a
-      // null lastReadEventId is an authoritative explicit frontier (position before
-      // the first message), which clients must distinguish from an absent entry.
       const streamReadState: Record<string, StreamReadFrontier> = {}
       for (const m of streamMemberships) {
         const effective = effectiveReadState.get(m.streamId)
@@ -365,20 +329,12 @@ export function createWorkspaceHandlers({
         }
       }
 
-      // Running agent sessions → sidebar activity seed. Access-filter to the
-      // viewer's sidebar roots (INV-62: `resolvedStreams` is already the viewer's
-      // accessible stream set, so a session whose root isn't in it is invisible
-      // and dropped). Resolve the persona/bot display name from the lists already
-      // fetched above.
       const accessibleRootIds = new Set(resolvedStreams.map((s) => s.id))
       const agentNameById = new Map<string, string>()
       for (const persona of personas) agentNameById.set(persona.id, persona.name)
       for (const bot of bots) agentNameById.set(bot.id, bot.name)
       const activeAgentSessions = projectActiveAgentSessions(runningSessions, accessibleRootIds, agentNameById)
 
-      // Live calls in the viewer's accessible streams → sidebar call-dot seed
-      // (roadmap 1.4). Access-filtered by the same accessible-stream set as the
-      // agent-session seed (INV-62). Absent when calls are unconfigured.
       const activeCalls = callService
         ? await callService.listWorkspaceActiveCalls({
             workspaceId,
@@ -388,11 +344,6 @@ export function createWorkspaceHandlers({
 
       const commands = commandAvailabilityService.listWorkspaceCommands()
 
-      // The WorkOS JWT carries `permissions` once authz rollout is active.
-      // Distinguish "claim absent" (older tokens / OAuth callback path) from
-      // "claim present but empty" — only the former triggers the role-derived
-      // fallback. An empty array means WorkOS deliberately granted nothing,
-      // and falling back would silently escalate privilege.
       const userRole = req.user!.role
       const rawPermissions = req.authUser!.permissions
       const viewerPermissions: WorkspacePermissionSlug[] =
@@ -587,7 +538,6 @@ async function serveImmutableWebp(res: Response, open: () => Promise<Readable | 
       if (!res.headersSent) {
         res.status(500).end()
       } else {
-        // Aborting keeps a truncated body from reading as a complete, immutably cached file.
         res.destroy()
       }
     })

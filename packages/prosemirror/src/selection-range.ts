@@ -1,36 +1,14 @@
-/**
- * Mapping a rendered text selection back to a position range in the document
- * it was rendered from.
- *
- * The browser hands us a string, not positions: marks split one word across
- * several text nodes, mentions and other atoms render a label that exists
- * nowhere in the JSON, and the timeline renderer is free to add whitespace.
- * So we project the document to a word sequence that remembers where every
- * character lives, tokenize the selection the same way, and match the two as a
- * word sequence. Matching is deliberately forgiving at the edges (a selection
- * may start mid-word and end mid-word) and around atoms (their label is
- * consumed as up to a handful of unmatched words).
- */
-
 import type { ContentRange, JSONContent } from "@threahq/types"
 
 import { LEAF_NODE_TYPES, nodeSize } from "./positions"
 
 export interface SelectionRangeInput {
-  /** The selected text as the DOM reports it. */
   text: string
-  /** The rendered text before the selection, used to choose between repeated matches. */
   prefixText?: string
 }
 
-/** Longest run of selected words an atom's rendered label may account for. */
 const MAX_ATOM_LABEL_WORDS = 5
 
-/**
- * The position range covering `text` inside `doc`, or `null` when the selection
- * can't be located (the caller then falls back to referencing the whole
- * message). Pure and deterministic.
- */
 export function resolveSelectionRange(doc: JSONContent, input: SelectionRangeInput): ContentRange | null {
   const selected = toWords(input.text)
   if (selected.length === 0) return null
@@ -106,7 +84,6 @@ export function resolveSelectionRange(doc: JSONContent, input: SelectionRangeInp
         bestDistance = distance
       }
     }
-    // An atom renders as one label the prefix text counts as a word too.
     wordsBefore++
   }
   return best
@@ -115,7 +92,6 @@ export function resolveSelectionRange(doc: JSONContent, input: SelectionRangeInp
 interface WordToken {
   kind: "word"
   text: string
-  /** Document position of each character in `text`. */
   positions: number[]
 }
 
@@ -172,9 +148,6 @@ function project(doc: JSONContent): ProjectionToken[] {
   return tokens
 }
 
-// Non-breaking and zero-width characters are invisible word separators in the
-// rendered text; folding them to a space keeps projection and selection aligned
-// without shifting any character's position.
 const SPACE_LIKE = /[\s\u200B\u200C\u200D]/
 
 function normalizeChar(ch: string): string {

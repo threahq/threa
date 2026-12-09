@@ -94,7 +94,6 @@ describe("SidebarQuickJumpProvider", () => {
     holdModifier()
     reveal()
 
-    // A message lands mid-hold and re-sorts the list.
     const reordered = ["stream_b", "stream_a"]
     rerender(
       <MemoryRouter initialEntries={["/w/ws_1/s/stream_start"]}>

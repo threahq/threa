@@ -146,28 +146,23 @@ describe("buildSealedTurnContext", () => {
   })
 
   it("requires the claiming BIK to open the trigger generation too (rotated-key case)", () => {
-    // Stream rotated to gen 1 after the user turn (sealed under gen 0) was stored.
     const trigger = msg("msg_trigger", "usr_kris", "hello", 0)
 
-    // BIK wrapped only at the current gen (1) can seal the reply but can't open
-    // the gen-0 prompt → unservable.
     expect(buildSealedTurnContext(inputs({ trigger, wraps: [botWrap("bik_live", 1)] }))).toBeNull()
 
-    // BIK wrapped at both generations → the context ships both wraps.
     const ctx = buildSealedTurnContext(inputs({ trigger, wraps: [botWrap("bik_live", 0), botWrap("bik_live", 1)] }))
     expect(ctx).not.toBeNull()
     expect(ctx!.wraps.map((w) => w.keyGeneration).sort()).toEqual([0, 1])
-    expect(ctx!.reply.keyGeneration).toBe(1) // reply still seals under current
+    expect(ctx!.reply.keyGeneration).toBe(1)
   })
 
   it("maps prior messages to roles by author and drops non-E2E rows", () => {
     const plaintext = { id: "msg_plain", authorId: "usr_kris", ciphertext: null, envelope: null } as unknown as Message
     const ctx = buildSealedTurnContext(
       inputs({
-        // The bot's own prior replies (authorId === replySenderId) are "assistant".
         priorMessages: [msg("msg_a", "usr_kris", "q"), msg("msg_b", "bot_pi", "a"), plaintext],
       })
     )
-    expect(ctx!.history.map((h) => h.role)).toEqual(["user", "assistant"]) // plaintext dropped
+    expect(ctx!.history.map((h) => h.role)).toEqual(["user", "assistant"])
   })
 })

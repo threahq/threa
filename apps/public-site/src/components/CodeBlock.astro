@@ -1,12 +1,4 @@
 ---
-/*
- * A code sample whose {{baseUrl}} / {{workspaceId}} / {{apiKey}} tokens are
- * live-substituted with the reader's own credentials (see scripts/playground.ts).
- * Each token renders as a chip with an explain-on-hover tooltip. If `run` is
- * provided, a Run button fires the call against the reader's base URL and
- * prints the response under the block. Copy confirms by swapping its icon to a
- * check; both icons are in the markup so the swap never moves anything.
- */
 import { highlightCode, type CodeLang } from "../lib/highlight"
 
 interface RunConfig {
@@ -23,8 +15,6 @@ interface Props {
 }
 const { code, lang = "bash", label, run } = Astro.props
 
-// Build-time Shiki pass: colored token spans with the {{var}} chips spliced
-// in. The chips are filled by the playground runtime at load, same as before.
 const html = await highlightCode(code, lang)
 ---
 

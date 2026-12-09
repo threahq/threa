@@ -1,12 +1,3 @@
-/**
- * E2E tests for file attachments.
- *
- * Tests the full flow: upload to MinIO, store metadata, attach to messages.
- * Requires MinIO to be running (started by dev script or docker-compose).
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/attachments.test.ts
- */
-
 import { describe, test, expect } from "bun:test"
 import {
   TestClient,
@@ -66,7 +57,6 @@ describe("File Attachments E2E", () => {
       const workspace = await createWorkspace(client, `Upload Img WS ${testRunId}`)
       await createScratchpad(client, workspace.id)
 
-      // Create a minimal PNG (1x1 transparent pixel)
       const pngData = Buffer.from([
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00,
         0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00,
@@ -92,7 +82,6 @@ describe("File Attachments E2E", () => {
 
       const workspace = await createWorkspace(client1, `Upload Member WS ${testRunId}`)
 
-      // client2 is not a member of the workspace
       const { status, data } = await client2.uploadFile<{ error: string }>(
         `/api/workspaces/${workspace.id}/attachments`,
         {
@@ -124,7 +113,6 @@ describe("File Attachments E2E", () => {
 
       expect(url).toMatch(/^http/)
       expect(url).toContain(attachment.id)
-      // URL should be a presigned S3/MinIO URL
       expect(url).toMatch(/X-Amz-Signature|signature/)
     })
 
@@ -143,7 +131,6 @@ describe("File Attachments E2E", () => {
 
       const url = await getAttachmentDownloadUrl(client, workspace.id, attachment.id)
 
-      // Actually fetch from MinIO
       const response = await fetch(url)
       expect(response.ok).toBe(true)
 
@@ -156,11 +143,9 @@ describe("File Attachments E2E", () => {
       await loginAs(client, testEmail("content-range"), "Content Range Test")
       const workspace = await createWorkspace(client, `Content Range WS ${testRunId}`)
 
-      // Repetitive and past the compression middleware's 1KB threshold.
       const content = "synthetic stored bytes ".repeat(200)
       const upload = (filename: string) =>
         uploadAttachment(client, workspace.id, { content, filename, mimeType: "application/octet-stream" })
-      // What the edge router sends the origin for a media element's request.
       const requestRange = async (attachmentId: string) => {
         const response = await client.request<string>(
           "GET",
@@ -199,7 +184,6 @@ describe("File Attachments E2E", () => {
       const workspace = await createWorkspace(client, `Attach WS ${testRunId}`)
       const stream = await createScratchpad(client, workspace.id)
 
-      // Upload first
       const attachment = await uploadAttachment(client, workspace.id, {
         content: "File attached to message",
         filename: "attached.txt",
@@ -208,7 +192,6 @@ describe("File Attachments E2E", () => {
 
       expect(attachment.messageId).toBeNull()
 
-      // Send message with attachment
       const message = await sendMessageWithAttachments(client, workspace.id, stream.id, "Here is the file", [
         attachment.id,
       ])
@@ -249,7 +232,6 @@ describe("File Attachments E2E", () => {
       const workspace = await createWorkspace(client, `No Attach WS ${testRunId}`)
       const stream = await createScratchpad(client, workspace.id)
 
-      // Regular message without attachments still works
       const message = await sendMessage(client, workspace.id, stream.id, "No files here")
 
       expect(message.id).toMatch(/^msg_/)
@@ -272,7 +254,6 @@ describe("File Attachments E2E", () => {
 
       await deleteAttachment(client, workspace.id, attachment.id)
 
-      // Should no longer be accessible
       const { status } = await client.get(`/api/workspaces/${workspace.id}/attachments/${attachment.id}/url`)
       expect(status).toBe(404)
     })
@@ -289,10 +270,8 @@ describe("File Attachments E2E", () => {
         mimeType: "text/plain",
       })
 
-      // Attach to message
       await sendMessageWithAttachments(client, workspace.id, stream.id, "Keeping this file", [attachment.id])
 
-      // Try to delete
       const { status, data } = await client.delete<{ error: string }>(
         `/api/workspaces/${workspace.id}/attachments/${attachment.id}`
       )
@@ -330,7 +309,6 @@ describe("File Attachments E2E", () => {
       const workspace = await createWorkspace(client, `Full Flow WS ${testRunId}`)
       const stream = await createScratchpad(client, workspace.id)
 
-      // 1. Upload file
       const content = `Full flow test content ${testRunId}`
       const attachment = await uploadAttachment(client, workspace.id, {
         content,
@@ -342,14 +320,12 @@ describe("File Attachments E2E", () => {
       expect(attachment.streamId).toBeNull()
       expect(attachment.messageId).toBeNull()
 
-      // 2. Attach to message
       const message = await sendMessageWithAttachments(client, workspace.id, stream.id, "Check out this file!", [
         attachment.id,
       ])
 
       expect(message.id).toMatch(/^msg_/)
 
-      // 3. Get download URL and verify content
       const url = await getAttachmentDownloadUrl(client, workspace.id, attachment.id)
       const response = await fetch(url)
       const downloaded = await response.text()
@@ -359,26 +335,14 @@ describe("File Attachments E2E", () => {
   })
 
   describe("Workspace-Scoped Upload", () => {
-    /**
-     * Attachments are uploaded to workspace-level, not to specific streams.
-     * The stream is assigned when the attachment is linked to a message.
-     *
-     * This enables:
-     * 1. Uploads in draft mode (before stream exists)
-     * 2. Unified upload flow for all stream types
-     * 3. Simpler authorization model (workspace usership for upload)
-     */
     test("workspace user can upload file without specifying stream", async () => {
-      // Setup: Create workspace and channel with owner
       const ownerClient = new TestClient()
       await loginAs(ownerClient, testEmail("tl-owner"), "TL Owner")
       const workspace = await createWorkspace(ownerClient, `TopLevel WS ${testRunId}`)
       const channel = await createChannel(ownerClient, workspace.id, `tl-channel-${testRunId}`, "private")
 
-      // Owner sends a message (future thread root)
       await sendMessage(ownerClient, workspace.id, channel.id, "Discussion starter")
 
-      // Add two more users to workspace and channel
       const member1Client = new TestClient()
       const member2Client = new TestClient()
       await loginAs(member1Client, testEmail("tl-member1"), "TL Member 1")
@@ -389,7 +353,6 @@ describe("File Attachments E2E", () => {
       expect((await addStreamMember(ownerClient, workspace.id, channel.id, member1.id)).status).toBe(201)
       expect((await addStreamMember(ownerClient, workspace.id, channel.id, member2.id)).status).toBe(201)
 
-      // Member1 uploads file to workspace (no stream specified)
       const attachment = await uploadAttachment(member1Client, workspace.id, {
         content: "File from member1",
         filename: "member1-file.txt",
@@ -402,7 +365,6 @@ describe("File Attachments E2E", () => {
         filename: "member1-file.txt",
       })
 
-      // Member1 can attach the file to a message in the channel
       const message = await sendMessageWithAttachments(member1Client, workspace.id, channel.id, "Here is my file", [
         attachment.id,
       ])
@@ -411,13 +373,11 @@ describe("File Attachments E2E", () => {
     })
 
     test("member2 can access file uploaded by member1 after it is attached to shared channel", async () => {
-      // Setup: Create workspace and channel
       const ownerClient = new TestClient()
       await loginAs(ownerClient, testEmail("share-owner"), "Share Owner")
       const workspace = await createWorkspace(ownerClient, `Share WS ${testRunId}`)
       const channel = await createChannel(ownerClient, workspace.id, `share-channel-${testRunId}`, "private")
 
-      // Add member1 and member2
       const member1Client = new TestClient()
       const member2Client = new TestClient()
       await loginAs(member1Client, testEmail("share-member1"), "Share Member 1")
@@ -428,7 +388,6 @@ describe("File Attachments E2E", () => {
       expect((await addStreamMember(ownerClient, workspace.id, channel.id, member1.id)).status).toBe(201)
       expect((await addStreamMember(ownerClient, workspace.id, channel.id, member2.id)).status).toBe(201)
 
-      // Member1 uploads to workspace and attaches to channel message
       const content = `Shared content ${testRunId}`
       const attachment = await uploadAttachment(member1Client, workspace.id, {
         content,
@@ -437,7 +396,6 @@ describe("File Attachments E2E", () => {
       })
       await sendMessageWithAttachments(member1Client, workspace.id, channel.id, "Sharing this", [attachment.id])
 
-      // Member2 can get download URL and access the file (now attached to channel they're a member of)
       const url = await getAttachmentDownloadUrl(member2Client, workspace.id, attachment.id)
       const response = await fetch(url)
       expect(response.ok).toBe(true)
@@ -477,7 +435,6 @@ describe("File Attachments E2E", () => {
       })
       expect(upload.url).toContain(`/attachments/${attachment.id}/content`)
 
-      // No bytes yet — the sharing gate must reject the download.
       const blocked = await client.get(`/api/workspaces/${workspace.id}/attachments/${attachment.id}/url`)
       expect(blocked.status).toBe(403)
 
@@ -494,13 +451,11 @@ describe("File Attachments E2E", () => {
 
       const { attachment } = await reserveAttachment(client, workspace.id, reserveInput)
 
-      // Send BEFORE the bytes exist — the whole point of the reservation.
       const message = await sendMessageWithAttachments(client, workspace.id, stream.id, "file incoming", [
         attachment.id,
       ])
       expect(message.id).toMatch(/^msg_/)
 
-      // The event payload carries the pending state for viewers.
       const preSettle = await getBootstrap(client, workspace.id, stream.id)
       const pendingEvent = preSettle.events.find(
         (e: any) => e.eventType === "message_created" && (e.payload as any).messageId === message.id
@@ -516,8 +471,6 @@ describe("File Attachments E2E", () => {
       const { status } = await uploadReservedContent(client, workspace.id, attachment.id, reservedFile)
       expect(status).toBe(201)
 
-      // Bootstrap enrichment overlays the settled state — the pending markers
-      // are gone without any socket event having been observed.
       const postSettle = await getBootstrap(client, workspace.id, stream.id)
       const settledEvent = postSettle.events.find(
         (e: any) => e.eventType === "message_created" && (e.payload as any).messageId === message.id
@@ -583,7 +536,6 @@ describe("File Attachments E2E", () => {
       const first = await uploadReservedContent(client, workspace.id, attachment.id, reservedFile)
       expect(first.status).toBe(201)
 
-      // Settled: the tracking row is gone, so a byte-swap attempt 404s.
       const second = await uploadReservedContent(client, workspace.id, attachment.id, reservedFile)
       expect(second.status).toBe(404)
     })
@@ -599,7 +551,6 @@ describe("File Attachments E2E", () => {
       })
       expect(truncated.status).toBe(400)
 
-      // Retry from `failed` with the full bytes succeeds.
       const retry = await uploadReservedContent(client, workspace.id, attachment.id, reservedFile)
       expect(retry.status).toBe(201)
 
@@ -619,7 +570,6 @@ describe("File Attachments E2E", () => {
       const reportStatus = await reportAttachmentUploadFailure(client, workspace.id, attachment.id, "network died")
       expect(reportStatus).toBe(204)
 
-      // Viewers see the failure on a fresh bootstrap.
       const failedBootstrap = await getBootstrap(client, workspace.id, stream.id)
       const failedEvent = failedBootstrap.events.find(
         (e: any) => e.eventType === "message_created" && (e.payload as any).messageId === message.id
@@ -651,10 +601,6 @@ describe("File Attachments E2E", () => {
     test("streams a multipart-sized file (>5MB) through the reservation path", async () => {
       const { client, workspace } = await setup("reserve-large")
 
-      // Above lib-storage's 5MB part threshold multer-s3 switches to S3
-      // multipart upload and reports file.size = 0 (no `total` in progress
-      // events for streams) — the regression that failed every large mobile
-      // photo. Size validation must read the stored object, not multer.
       const big = Buffer.alloc(6 * 1024 * 1024 + 123)
       for (let i = 0; i < big.length; i += 4096) big[i] = i % 251
 

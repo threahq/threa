@@ -49,21 +49,12 @@ export interface Attachment {
   storagePath: string
   processingStatus: ProcessingStatus
   safetyStatus: AttachmentSafetyStatus
-  /**
-   * True when the S3 bytes are client-side ciphertext (E2E scratchpad). The
-   * server never holds the key or the real filename/mime — those ride in the
-   * SSK-sealed message payload. Gates scan + processor skip.
-   */
   e2eOnly: boolean
-  /** S3 key of the resized WebP thumbnail (images only; null until the worker runs) */
   thumbnailStoragePath: string | null
-  /** Orientation-corrected intrinsic pixel dimensions (images only; null otherwise) */
   width: number | null
   height: number | null
-  /** S3 key of the AAC .m4a (audio only; null for passthrough codecs and until the worker runs) */
   normalizedAudioStoragePath: string | null
   durationMs: number | null
-  /** Base64 of 200 peak bytes, loudest bucket = 255 (audio only) */
   waveform: string | null
   createdAt: Date
 }
@@ -159,14 +150,8 @@ const SELECT_FIELDS = `
   created_at
 `
 
-/** An `attachmentReference` node with id `$id` anywhere inside a doc section's `content_json`. */
 const DOC_ATTACHMENT_NODE_PATH = '$.** ? (@.type == "attachmentReference" && @.attrs.id == $id)'
 
-/**
- * Attachment `a` came from the other side of a shared channel whose share has
- * ended: its uploader is a copy from another workspace, and the channel no
- * longer holds an active connection to that workspace.
- */
 const fromEndedShareSql = composeSql`EXISTS (
   SELECT 1
   FROM streams es_s
@@ -192,7 +177,6 @@ export const AttachmentRepository = {
     return result.rows[0] ? mapRowToAttachment(result.rows[0]) : null
   },
 
-  /** The ids among `ids` that came from the other side of a share that has ended. */
   async listFromEndedShare(client: Querier, workspaceId: string, ids: string[]): Promise<Set<string>> {
     if (ids.length === 0) return new Set()
     const result = await client.query<{ id: string }>(composeSql`
@@ -210,10 +194,6 @@ export const AttachmentRepository = {
     return result.rows.map(mapRowToAttachment)
   },
 
-  /**
-   * The ids among `ids` that a reader of `streamIds` can open: uploaded to one
-   * of those streams, or referenced inline from a message in one of them.
-   */
   async listReachableFromStreams(
     client: Querier,
     workspaceId: string,
@@ -330,11 +310,6 @@ export const AttachmentRepository = {
     return mapRowToAttachment(result.rows[0])
   },
 
-  /**
-   * Insert rows already bound to a message, in one statement. No ON CONFLICT:
-   * a duplicate id fails the transaction rather than overwrite an attachment
-   * the workspace already owns.
-   */
   async insertCopies(client: Querier, workspaceId: string, rows: InsertAttachmentCopyParams[]): Promise<Attachment[]> {
     if (rows.length === 0) return []
     const result = await client.query<AttachmentRow>(sql`
@@ -378,12 +353,6 @@ export const AttachmentRepository = {
     streamId: string
   ): Promise<number> {
     if (attachmentIds.length === 0) return 0
-    // Link bindable attachments: shareable (scanned-clean / E2E ciphertext)
-    // plus the author's own still-settling reservations — the service layer
-    // enforces the uploader==author rule for pending ones before calling this.
-    // Reads the shared allowlist so this race-safe filter (INV-20) and the
-    // service-layer gate can't drift (INV-33). A row already bound to another
-    // stream (a doc's inline image) is never claimed by a message elsewhere.
     const result = await client.query(sql`
       UPDATE attachments
       SET message_id = ${messageId}, stream_id = ${streamId}
@@ -394,12 +363,6 @@ export const AttachmentRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * Bind free-floating uploads to a stream without a message (a doc referencing
-   * inline images). Only the uploader's own unbound, bindable, non-E2E rows move,
-   * so a reference to someone else's upload never claims it. The predicate sits
-   * in the UPDATE so a concurrent claimer loses cleanly (INV-20).
-   */
   async attachToStream(
     client: Querier,
     workspaceId: string,
@@ -425,15 +388,6 @@ export const AttachmentRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Delete the row ONLY while it is still free-floating (bound to neither a
-   * message nor a stream), returning its storage path when it ran so the caller
-   * can drop the S3 object — and `null` when it did not, because a concurrent
-   * `attachToMessage` or `attachToStream` claimed it between the caller's checks
-   * (INV-20: the predicate is in the DELETE, not a check-then-act re-fetch). A
-   * `null` return means the file now has real message or stream provenance and
-   * its bytes must be left intact.
-   */
   async deleteIfUnbound(client: Querier, workspaceId: string, id: string): Promise<string | null> {
     const result = await client.query<{ storage_path: string }>(sql`
       DELETE FROM attachments
@@ -443,25 +397,12 @@ export const AttachmentRepository = {
     return result.rows[0]?.storage_path ?? null
   },
 
-  /**
-   * Cascade an attachment delete to its persona context-attachment binding
-   * (agents domain). No FKs (INV-1), so the attachments deleter owns the cascade;
-   * without it a hard-deleted persona file leaves a dangling `persona_attachments`
-   * row that silently eats a persona's attachment-cap slot forever. The
-   * cross-feature table name is deliberate — attachments must not import agents
-   * code — and stays scoped to this single chokepoint.
-   */
   async deletePersonaBindings(client: Querier, workspaceId: string, id: string): Promise<void> {
     await client.query(
       sql`DELETE FROM persona_attachments WHERE workspace_id = ${workspaceId} AND attachment_id = ${id}`
     )
   },
 
-  /**
-   * Batch-delete rows that never bound to a message (abandoned-reservation
-   * sweep). The `message_id IS NULL` guard makes a race with a concurrent
-   * send lose cleanly: a just-bound row is skipped, not deleted.
-   */
   async deleteUnattachedByIds(client: Querier, workspaceId: string, ids: string[]): Promise<number> {
     if (ids.length === 0) return 0
     const result = await client.query(sql`
@@ -470,10 +411,6 @@ export const AttachmentRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * @param onlyIfStatus - guards an atomic transition: only update if current status matches
-   * @param onlyIfStatusIn - guards a retry: only update if current status is in this array
-   */
   async updateProcessingStatus(
     client: Querier,
     workspaceId: string,
@@ -507,11 +444,6 @@ export const AttachmentRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Record the generated image thumbnail path and orientation-corrected
-   * intrinsic dimensions. Idempotent — a re-run overwrites in place, so a
-   * retried thumbnail job is safe.
-   */
   async updateImageVariant(
     client: Querier,
     workspaceId: string,
@@ -579,10 +511,6 @@ export const AttachmentRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Quarantine specific attachments still stuck in `pending_scan` (the
-   * upload sweep's scan-window cleanup). Returns the refs actually flipped.
-   */
   async quarantineStuckPendingScans(
     client: Querier,
     refs: { workspaceId: string; attachmentId: string }[]
@@ -602,12 +530,6 @@ export const AttachmentRepository = {
   },
 
   async quarantineStalePendingScans(client: Querier, options: { olderThan: Date; limit: number }): Promise<string[]> {
-    // Reserved background uploads are excluded (their `created_at` is the
-    // reservation time, possibly hours before bytes arrive — this age check
-    // assumes the synchronous upload path's created≈scan-entry). While an
-    // `attachment_uploads` row exists, the upload staleness sweep owns the
-    // row's lifecycle; its scan-window cleanup quarantines a genuinely stuck
-    // pending_scan when it removes the orphaned tracking row.
     const result = await client.query<{ id: string }>(sql`
       -- threa:cross-workspace attachments -- the stale-scan sweep covers every workspace
       WITH stale AS (
@@ -641,7 +563,6 @@ export const AttachmentRepository = {
     opts: {
       workspaceId: string
       streamIds: string[]
-      /** Omitted = recent-first browse (no text filter). */
       query?: string
       contentTypes?: ExtractionContentType[]
       safetyStatuses?: AttachmentSafetyStatus[]
@@ -656,7 +577,6 @@ export const AttachmentRepository = {
     const searchPattern = `%${query ?? ""}%`
     const hasSafetyStatusFilter = Boolean(safetyStatuses?.length)
 
-    // Use separate queries to avoid nested sql template issues
     if (contentTypes?.length) {
       const result = await client.query<AttachmentWithExtractionRow>(composeSql`
         SELECT
@@ -718,30 +638,6 @@ export const AttachmentRepository = {
     return result.rows.map(mapRowToAttachmentWithExtraction)
   },
 
-  /**
-   * Explorer search. One round trip combining:
-   *   - readable-stream gating for `userId` via the canonical
-   *     `streamAccessPredicateSql` (the single thread → root access
-   *     definition shared with `listAccessibleStreamIds` / `checkStreamAccess`)
-   *   - thread-descendant expansion when `streamIds` is supplied (callers
-   *     pass channel/DM ids and the repo finds files in those streams *and*
-   *     their threads via `root_stream_id`)
-   *   - filename/extract FTS against the combined `attachments.search_vector`
-   *     and `attachment_extractions.search_vector`, with the query parsed
-   *     under every text-search config (`tsqueryAcrossConfigsSql`) because an
-   *     extraction is stemmed with the config for its own language
-   *   - exact substring match (ILIKE) when `exact = true`
-   *   - filename-only substring match via `nameSubstring`
-   *   - mime-category filter resolved through `mimePrefixesForCategory`
-   *   - keyset cursor on `(created_at DESC, id DESC)`
-   *
-   * A file is listed once it belongs to a message, or to a doc whose current
-   * body still embeds it: binding a file to a doc is never undone, so the
-   * doc's projected sections, not the binding, say whether it is still there.
-   *
-   * Returns `limit + 1` rows when more pages are available; the caller
-   * trims the trailing row and uses it to mint the next cursor.
-   */
   async search(client: Querier, opts: AttachmentSearchParams): Promise<AttachmentSearchRow[]> {
     const {
       workspaceId,
@@ -864,22 +760,14 @@ export const AttachmentRepository = {
 
 export interface AttachmentSearchParams {
   workspaceId: string
-  /** Identity of the caller, used to apply readable-stream gating. */
   userId: string
-  /**
-   * Optional channel/DM/scratchpad ids to narrow to. Threads are included
-   * automatically when their root is in this list.
-   * `undefined` = workspace-wide (still gated by readable-stream access).
-   */
   streamIds?: string[]
   categories?: AttachmentCategory[]
   uploadedBy?: string
   before?: Date
   after?: Date
-  /** Free-text query — FTS by default, ILIKE when `exact` is true. */
   queryText?: string
   exact?: boolean
-  /** Filename-only substring match (used by the `name:"..."` chip). */
   nameSubstring?: string
   cursor?: AttachmentSearchCursor
   limit: number
@@ -898,7 +786,6 @@ export interface AttachmentSearchRow extends Attachment {
   uploaderSlug: string | null
   uploaderName: string | null
   referenceCount: number
-  /** The first block of the doc embedding a doc-bound file; null for a message's file. */
   docBlockId: string | null
 }
 

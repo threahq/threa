@@ -166,7 +166,6 @@ describe("MobileCallDrawer — mode rendering", () => {
     expect(screen.getByLabelText("Mute")).toBeInTheDocument()
     expect(screen.getByLabelText("Turn camera on")).toBeInTheDocument()
     expect(screen.getByLabelText("Leave call")).toBeInTheDocument()
-    // Full control extras are not in the compact bar.
     expect(screen.queryByLabelText("Connection diagnostics")).toBeNull()
   })
 
@@ -177,8 +176,6 @@ describe("MobileCallDrawer — mode rendering", () => {
       participant({ userId: "usr_self" }),
       participant({ userId: "usr_peer", endpointId: "callep_peer" }),
     ])
-    // A live call always has a mic; the device menu keeps mic/speaker on mobile
-    // (per-camera selection is hidden there — flip is the only camera control).
     act(() =>
       setCallDevices(
         makeDevices({
@@ -250,10 +247,6 @@ describe("MobileCallDrawer — iOS lock notice", () => {
       setMode(m)
       expect(screen.getByTestId("call-ios-lock-notice")).toBeInTheDocument()
     }
-    // `min` and `compact` are fixed-height dark pills — 72px in compact, all of it
-    // taken by the control row. A banner there clips the controls it sits above.
-    // `CallDock` therefore opens an iOS call at `standard`, so the mode the user
-    // lands on is one that shows this (see the dock's own test).
     for (const m of ["min", "compact"] as CallSurfaceMode[]) {
       setMode(m)
       expect(screen.queryByTestId("call-ios-lock-notice")).toBeNull()
@@ -273,8 +266,6 @@ describe("MobileCallDrawer — global", () => {
 })
 
 describe("MobileCallDrawer — drag settles (no wedge)", () => {
-  // jsdom has neither setPointerCapture nor a real layout; stub both so the drag
-  // handlers run. The drawer measures its own height on pointerdown.
   function primeDrag(startHeightPx: number) {
     const drawer = screen.getByTestId("mobile-call-drawer")
     drawer.getBoundingClientRect = () =>
@@ -302,9 +293,6 @@ describe("MobileCallDrawer — drag settles (no wedge)", () => {
     ])
     setMode("standard")
     const handle = primeDrag(248)
-    // Drag down ~120px → height ~368 (> the 334 standard↔full midpoint) → content
-    // crosses into fullscreen mid-drag. Before the fix the handle unmounted here
-    // and pointerup could never fire (drawer wedged).
     fireEvent.pointerDown(handle, { clientY: 300, pointerId: 1 })
     fireEvent.pointerMove(handle, { clientY: 420, pointerId: 1 })
     expect(screen.getByTestId("mobile-call-drawer")).toHaveAttribute("data-mode", "full")
@@ -319,12 +307,8 @@ describe("MobileCallDrawer — drag settles (no wedge)", () => {
     setMode("compact")
     const handle = primeDrag(80)
     fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 })
-    fireEvent.pointerMove(handle, { clientY: 300, pointerId: 1 }) // dragged down toward standard/full
+    fireEvent.pointerMove(handle, { clientY: 300, pointerId: 1 })
     fireEvent.pointerCancel(handle, { clientY: 300, pointerId: 1 })
-    // The cancel must settle (onPointerUp ran): surfaceMode moved off the starting
-    // "compact" to the dragged-toward region. Exact detent depends on the (near-
-    // instant jsdom) velocity/flick, so assert it settled, not the precise mode.
-    // Before the fix, pointercancel was unhandled → surfaceMode stayed "compact".
     expect(["standard", "full"]).toContain(getCallState().surfaceMode)
   })
 })

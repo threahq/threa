@@ -67,7 +67,6 @@ const BUILD_ID = typeof __APP_BUILD_ID__ === "string" ? __APP_BUILD_ID__ : BUILD
 const PRECACHE_CACHE_NAME = `workbox-precache-${BUILD_ID}`
 const PRECACHE_LOCK = "threa-precache"
 
-/** Extend NotificationOptions with properties supported by browsers but missing from TS lib types. */
 interface ExtendedNotificationOptions extends NotificationOptions {
   renotify?: boolean
   vibrate?: number[]
@@ -76,7 +75,6 @@ interface ExtendedNotificationOptions extends NotificationOptions {
 
 const THREA_VIBRATION_PATTERN = [30, 10, 100]
 
-/** Same-origin images whose URL changes whenever their content does, so they are served cache-first. */
 const IMMUTABLE_IMAGE_CACHES = [
   {
     cacheName: "threa-avatars-v1",
@@ -86,23 +84,15 @@ const IMMUTABLE_IMAGE_CACHES = [
   {
     cacheName: "threa-custom-emoji-v1",
     pathPattern: /^\/api\/workspaces\/[^/]+\/emojis\/custom\/[^/]+$/,
-    // Room for a full workspace's set plus a second workspace's, so a full set is never evicted.
     maxEntries: CUSTOM_EMOJI_MAX_PER_WORKSPACE * 2,
   },
   {
     cacheName: "threa-workspace-icons-v1",
     pathPattern: /^\/api\/workspaces\/[^/]+\/icon\/[^/]+$/,
-    // Two tiles per joined workspace and one per partner workspace.
     maxEntries: 200,
   },
 ]
 
-/**
- * Per-artifact precache controller. Each build gets its own cache bucket so an
- * old tab keeps its complete precache untouched while a new build installs into
- * a fresh bucket. Integrity from the manifest is honored on every precache
- * request; a failed fetch or cache write aborts the install.
- */
 const precacheController = new PrecacheController({
   cacheName: PRECACHE_CACHE_NAME,
   fallbackToNetwork: true,
@@ -118,11 +108,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      // Remove only entries no longer in this worker's manifest. The cache
-      // bucket itself is build-scoped, so there is no old build precache here
-      // to wipe. Keep the first-install/push clients.claim behavior.
       await precacheController.activate(event)
-      // Builds that cached SQLite storage's worker and wasm on first use kept them here; the precache holds them now.
       await caches.delete("threa-sqlite-v1")
       await pruneUnownedBootstrapSnapshots(await caches.open(PUSH_BOOTSTRAP_CACHE))
       await self.clients.claim()
@@ -130,7 +116,6 @@ self.addEventListener("activate", (event) => {
   )
 })
 
-// Serve precached assets (JS/CSS/fonts/etc.) and the app shell for navigations.
 registerRoute(new PrecacheRoute(precacheController))
 registerRoute(
   new NavigationRoute(
@@ -146,13 +131,6 @@ registerRoute(
 
 const ASSET_PATH_RE = /^\/assets\/[^/]+-[\w-]+\.(?:m?js|css|woff2?|png|svg|ico|webp)$/
 
-/**
- * Fallback for a same-origin, content-hashed /assets/ URL that is not in this
- * build's manifest — e.g. an old tab lazy-importing its own chunk after a
- * newer worker's clients.claim() reclaimed it. The PrecacheRoute above only
- * matches this build's manifest, so it falls through to here. Only immutable
- * hashed subresources may cross build boundaries; never the HTML shell.
- */
 registerRoute(
   ({ request, url }) =>
     request.method === "GET" && url.origin === self.location.origin && ASSET_PATH_RE.test(url.pathname),
@@ -280,16 +258,7 @@ self.addEventListener("message", (event) => {
   }
 })
 
-/**
- * Conservative GC: only delete prior-generation precaches after proving that
- * every same-origin window client is on a known generation. A client that does
- * not reply is treated as unknown/sleeping and aborts deletion. We re-query the
- * client set immediately before deleting to close navigation/opening races.
- */
 async function runConservativeGc(): Promise<void> {
-  // Serialize install/cleanup with a Web Lock when available. If locks are not
-  // supported we conservatively defer and log a diagnostic rather than risk
-  // racing a reinstall with cleanup.
   if (!self.navigator.locks) {
     console.warn("[SW] Web Locks unsupported; deferring precache GC")
     return
@@ -328,22 +297,16 @@ async function gcWithKnownClients(): Promise<void> {
     sameOriginClients.map((client) => queryBuild(client, SW_MSG_QUERY_BUILD, SW_MSG_BUILD_REPLY))
   )
   for (const reply of replies) {
-    if (!reply) return // Unknown/sleeping/nonreply client: abort.
+    if (!reply) return
     knownBuildIds.add(reply)
   }
 
-  // Re-scan before deleting to close races with a tab that opened or navigated
-  // mid-scan. Compare full client id sets, not just counts.
   const clientsAgain = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
   const sameOriginAgain = clientsAgain.filter((client) => new URL(client.url).origin === self.location.origin)
   const ids = sameOriginClients.map((client) => client.id).sort()
   const idsAgain = sameOriginAgain.map((client) => client.id).sort()
   if (ids.length !== idsAgain.length || !ids.every((id, i) => id === idsAgain[i])) return
 
-  // Re-check for a new generation that started installing/waiting during the
-  // client survey above (which awaits up to 1500ms per client). Without this,
-  // an incoming install or a rollback reusing a previously-known buildId could
-  // have its cache deleted out from under it.
   if (self.registration.active !== active || self.registration.installing || self.registration.waiting !== waiting)
     return
 
@@ -353,8 +316,6 @@ async function gcWithKnownClients(): Promise<void> {
     return candidateBuildId !== BUILD_ID && !knownBuildIds.has(candidateBuildId)
   })
 
-  // Preserve all non-precache user caches (push bootstrap, share target,
-  // pending sync, avatars, presence).
   await Promise.all(deletable.map((name) => caches.delete(name)))
 }
 
@@ -388,8 +349,6 @@ function queryBuild(target: Client | ServiceWorker, requestType: string, replyTy
 const TRIM_DELAY_MS = 1000
 const pendingTrims = new Map<string, Promise<void>>()
 
-// One trim per burst of writes: listing a cache of thousands after each of a workspace's images would keep the
-// worker busy for longer than the images take to arrive.
 function trimCacheSoon(cache: Cache, cacheName: string, maxEntries: number): Promise<void> {
   let trim = pendingTrims.get(cacheName)
   if (!trim) {
@@ -461,9 +420,6 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       try {
         const formData = await event.request.formData()
-        // The stash belongs to whichever account this worker's cookie actually
-        // authenticates as. Without that name the share is stored with no
-        // content at all rather than left for whoever opens /share next.
         const owner = await resolveCredentialOwner()
         await stashShareTarget({
           title: formData.get("title") as string | null,
@@ -472,9 +428,7 @@ self.addEventListener("fetch", (event) => {
           files: formData.getAll("files") as File[],
           owner,
         })
-      } catch {
-        // Best-effort stash.
-      }
+      } catch {}
 
       return Response.redirect("/share", 303)
     })()
@@ -493,7 +447,6 @@ self.addEventListener("fetch", (event) => {
   )
 })
 
-/** Structured push payload — display text is formatted here, not on the backend (INV-46). */
 interface PushData {
   workspaceId?: string
   workosUserId?: string
@@ -510,7 +463,6 @@ interface PushData {
   pushQuickReaction?: string
   emoji?: string
   messages?: Array<{ authorName?: string; contentPreview?: string; emoji?: string }>
-  /** Newest message of a grouped card; `messageId` stays the oldest for the deep link. */
   latestMessageId?: string
   action?: "session_expired"
   kind?: "test" | "saved_reminder" | "rewrap_needed" | "call_ring" | "call_ring_cancel" | "missed_call"
@@ -528,7 +480,6 @@ self.addEventListener("push", (event) => {
   let data: PushData
   let capability: unknown
   try {
-    // The capability rides beside `data`, never in it: notification data is readable by every page of this origin.
     const payload = event.data.json() as { data?: PushData; receipt?: unknown }
     data = payload.data ?? {}
     capability = payload.receipt
@@ -688,10 +639,6 @@ self.addEventListener("push", (event) => {
           const title = formatTitle(messages, data.streamName, data.activityType)
           const body = formatBody(messages)
 
-          // A grouped banner deep-links to the oldest message it covers so a tap
-          // lands where reading resumes instead of past everything unread.
-          // The avatar route is unauthenticated (S3 keys carry unguessable ULIDs),
-          // so the OS can fetch the icon without a session.
           const options: ExtendedNotificationOptions = {
             body,
             icon: data.authorAvatarUrl ?? "/threa-logo-192.png",
@@ -718,7 +665,6 @@ self.addEventListener("push", (event) => {
               {
                 workspaceId: data.workspaceId,
                 streamId: data.streamId ?? null,
-                // A doc mention's messageId is a block, which has no events around it.
                 messageId: data.activityType === ActivityTypes.DOC_MENTION ? null : (data.messageId ?? null),
                 workosUserId: data.workosUserId ?? null,
               },
@@ -728,19 +674,12 @@ self.addEventListener("push", (event) => {
         }
       )
       .catch((error: unknown) => {
-        // Anything that stopped the card before it was created; a no-op once a stage settled.
         receipt?.settle(PUSH_RECEIPT_STAGES.CREATION_FAILED)
         throw error
       })
   )
 })
 
-/**
- * App-icon badge = messages behind the cards still in the shade, so it clears
- * exactly when the last card does. Browsers without the Badging API skip
- * silently. The E2E build skips too: Playwright's chrome-headless-shell has the
- * API but crashes the renderer on any worker-side call (full Chromium is fine).
- */
 async function syncAppBadge(): Promise<void> {
   if (typeof __E2E_BUILD__ === "boolean" && __E2E_BUILD__) return
   if (!("setAppBadge" in self.navigator)) return
@@ -751,12 +690,6 @@ async function syncAppBadge(): Promise<void> {
 
 type NotificationActionOutcome = { ok: true } | { ok: false; reason: string }
 
-/**
- * Run an action button's API call from the worker. A failure (no ids to act
- * on, the server refusing it, no network) carries its reason to the caller,
- * which opens the app at the deep link with that reason in the URL so the tap
- * never silently does nothing and the user can see why.
- */
 async function performNotificationAction(action: string, data: PushData): Promise<NotificationActionOutcome> {
   const plan = planNotificationAction(action, data)
   if (!plan) {
@@ -808,7 +741,6 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data as PushData | undefined
   const notification = event.notification as Notification & { actions?: ReadonlyArray<{ action: string }> }
   const action = resolveClickedAction(event.action, notification.actions, self.navigator.userAgent)
-  // Synchronous, before any await: the card must go away on the tap itself.
   event.notification.close()
 
   event.waitUntil(
@@ -862,9 +794,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
             subscription: newSub.toJSON(),
           })
         }
-      } catch {
-        // Swallow — the hook will re-subscribe on next app load.
-      }
+      } catch {}
     })()
   )
 })

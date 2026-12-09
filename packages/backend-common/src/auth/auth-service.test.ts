@@ -13,7 +13,6 @@ interface FakeSession {
   refresh: () => Promise<unknown>
 }
 
-/** Service whose loadSealedSession returns the given fake session (no WorkOS network). */
 function makeService(session: FakeSession): { service: WorkosAuthService; refreshCalls: () => number } {
   const service = new WorkosAuthService(CONFIG)
   let refreshCalls = 0

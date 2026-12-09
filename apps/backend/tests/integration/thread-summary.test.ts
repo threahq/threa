@@ -1,18 +1,3 @@
-/**
- * Thread Summary Integration Tests
- *
- * Covers the two queries that back ThreadCard:
- * - `findThreadSummaries(parentStreamId)` — batch lookup for a whole bootstrap
- * - `findThreadSummaryByParentMessage(parentStreamId, anchorId)` — single-parent
- *   lookup used by the real-time reply-count path (parentStreamId correlates the
- *   anchor index)
- *
- * Verifies the plan's requirements: 0 / 1 / N replies, ≥4 participants capped at
- * 3, deterministic participant ordering by first-reply sequence, raw markdown
- * on the wire (INV-60 stripping happens client-side), and deleted replies are
- * excluded.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTestTransaction, addTestMember, setupTestDatabase, testMessageContent } from "./setup"
@@ -89,10 +74,6 @@ describe("Thread Summary", () => {
       principal: { kind: "user", userId: ownerId },
     })
 
-    // Create replyUserCount distinct user IDs. We don't need actual User
-    // records — the thread-summary query only selects author_id strings from
-    // the messages table, and `eventService.createMessage` skips actor-type
-    // resolution when `authorType` is passed explicitly.
     const userIds: string[] = []
     for (let i = 0; i < replyUserCount; i++) {
       userIds.push(userId())
@@ -150,7 +131,6 @@ describe("Thread Summary", () => {
         f.channelId,
         f.parentMessageId
       )
-      // Same call twice → identical ordering.
       expect(first!.participants).toEqual(second!.participants)
     })
   })
@@ -276,11 +256,6 @@ describe("Thread Summary", () => {
   })
 
   describe("drift parity between batch and single-parent queries", () => {
-    // The two entry points share a row shape (`ThreadSummaryRow`) and a mapper
-    // (`threadSummaryFromRow`), but their SQL bodies are independent. These
-    // tests run both against the same data and assert identical output — if a
-    // future change (new column, different predicate, different ORDER BY)
-    // silently diverges, the parity check fails.
     async function pairCompare(fixture: ThreadFixture) {
       const batchMap = await StreamRepository.findThreadSummaries(pool, fixture.wsId, fixture.channelId)
       const single = await StreamRepository.findThreadSummaryByParentMessage(
@@ -289,9 +264,6 @@ describe("Thread Summary", () => {
         fixture.channelId,
         fixture.parentMessageId
       )
-      // Normalize "no summary" on both sides so `.toEqual()` can compare them
-      // uniformly: batch returns `undefined` from `Map.get`, single returns
-      // `null`. Both represent the same semantic "no thread summary".
       return { batch: batchMap.get(fixture.parentMessageId) ?? null, single }
     }
 

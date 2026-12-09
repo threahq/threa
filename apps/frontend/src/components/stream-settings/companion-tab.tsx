@@ -37,13 +37,9 @@ import { briefSharedWith } from "./agent-context"
 interface CompanionTabProps {
   workspaceId: string
   stream: Stream
-  /** The scratchpad's current tool policy (from the bootstrap envelope). */
   allowedToolCategories: ToolPrivacyPolicy
-  /** Tool categories the workspace has configured, so the picker hides unconnected integrations. */
   configuredToolCategories?: ToolPrivacyCategory[]
-  /** True only when the viewer can manage this stream's tool policy (scratchpad owner). */
   canManageToolPolicy: boolean
-  /** A thread's root, whose brief the thread edits. */
   rootStream?: Stream | null
 }
 
@@ -58,36 +54,21 @@ export function CompanionTab({
   const { mutateAsync: updateCompanionMode, isPending } = useUpdateCompanionMode(workspaceId, stream.id)
   const externalAgent = useActiveBotPresence(workspaceId, stream.id)
 
-  // On encrypted scratchpads Ariadne runs in the enclave (never the plaintext
-  // companion path), so the toggle is a real control here too: Companion =
-  // she replies via the enclave, Quiet = silent encrypted storage.
   const isE2e = stream.e2eEnabled === true
   const canManageChannels = useCanManageChannels(workspaceId)
   const channelLocked = stream.type === StreamTypes.CHANNEL && !canManageChannels
-  // A thread whose root is not cached yet locks too: the backend gates the brief on the root's type.
   const briefRootType = stream.type === StreamTypes.THREAD ? (rootStream?.type ?? StreamTypes.CHANNEL) : stream.type
   const briefLocked = briefRootType === StreamTypes.CHANNEL && !canManageChannels
   const disabled = isPending || channelLocked
 
-  // Bootstrap-backed store read (no fetch) — instant on open, offline-capable.
-  // The picker itself stays hidden on encrypted scratchpads (enclave is
-  // Ariadne-only).
   const personas = useCompanionRoster(workspaceId)
   const { effectiveDefault, workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
   const noun = streamFallbackLabel(stream.type, "noun")
   const isScratchpad = stream.type === StreamTypes.SCRATCHPAD
-  // Personal instructions reach scratchpads and the threads under them.
   const followsInstructions =
     isScratchpad || (stream.type === StreamTypes.THREAD && rootStream?.type === StreamTypes.SCRATCHPAD)
 
-  // A created scratchpad is pinned to one persona; a legacy NULL pointer
-  // displays (and dispatches as) the built-in default. Only an explicit pick
-  // changes the agent — defaults apply at create, never retroactively.
   const { selectedPersonaId, companionName } = resolveCompanionSelection(personas, stream.companionPersonaId)
-  // Until the store hydrates ([] before the bootstrap/IDB seed lands), the real
-  // default is unknown — say "Your agent" rather than flash a name that may
-  // be wrong. E2E scratchpads genuinely always run Ariadne, so the resolved name
-  // is correct there regardless.
   const rosterReady = isE2e || personas.length > 0
 
   const update = async (params: Parameters<typeof updateCompanionMode>[0], failureMessage: string) => {
@@ -179,8 +160,6 @@ export function CompanionTab({
 
       {hasContext && (
         <SettingsSection section="stream-context">
-          {/* Briefs are server-stored plaintext the enclave prompt never injects, so
-              they are unsupported on encrypted streams (roadmap §4.1 deviation). */}
           {!isE2e && (
             <BriefSection
               workspaceId={workspaceId}
@@ -212,14 +191,8 @@ export function CompanionTab({
   )
 }
 
-/**
- * What shapes replies, minus what this page shows as controls: the agent, the
- * brief and your instructions. It sits right under the agent picker, so the
- * picked agent's model and instructions read as part of that choice.
- */
 const SHOWN_AS_CONTROLS = ["agent", "brief", "instructions"] as const
 
-/** New scratchpads pin the default at create; this one keeps its agent when the default changes. */
 function DefaultCompanionLine({ name }: { name: string | undefined }) {
   const href = useSettingHref("default-companion")
   return (
@@ -230,7 +203,6 @@ function DefaultCompanionLine({ name }: { name: string | undefined }) {
   )
 }
 
-/** The account setting that also shapes replies here, shown where it applies and linked to where it is set. */
 function InstructionsRow() {
   const preferences = usePreferencesOptional()?.preferences
   const href = useSettingHref("ai-instructions")

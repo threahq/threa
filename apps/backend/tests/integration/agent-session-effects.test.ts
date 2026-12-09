@@ -98,13 +98,6 @@ describe("session lifecycle payloads carry the turn's effects", () => {
   })
 })
 
-/**
- * The crash path. A turn's steps commit as it runs, but if the process dies
- * before the completion phase, the in-process emitter never fires and the
- * orphan sweeper writes the terminal event instead. A settings write has no
- * bespoke timeline card to fall back on, so effects missing here means the
- * write is permanently invisible in the conversation.
- */
 describe("an orphaned session's terminal event carries its effects", () => {
   let pool: Pool
 

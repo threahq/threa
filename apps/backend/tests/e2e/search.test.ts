@@ -1,9 +1,3 @@
-/**
- * E2E tests for search functionality.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/search.test.ts
- */
-
 import { describe, test, expect } from "bun:test"
 import {
   TestClient,
@@ -32,7 +26,6 @@ describe("Search E2E Tests", () => {
       const workspace = await createWorkspace(client, `Search WS ${testRunId}`)
       const scratchpad = await createScratchpad(client, workspace.id, "off")
 
-      // Send messages with distinct content
       const uniqueWord = `unicorn${testRunId}`
       await sendMessage(client, workspace.id, scratchpad.id, `I saw a ${uniqueWord} yesterday`)
       await sendMessage(client, workspace.id, scratchpad.id, "Regular message without the word")
@@ -46,7 +39,6 @@ describe("Search E2E Tests", () => {
 
   describe("Permission Filtering", () => {
     test("should only return messages from accessible streams", async () => {
-      // User A creates workspace and channel
       const clientA = new TestClient()
       await loginAs(clientA, testEmail("userA"), "User A")
       const workspace = await createWorkspace(clientA, `Perm WS ${testRunId}`)
@@ -55,22 +47,18 @@ describe("Search E2E Tests", () => {
       const keyword = `secret${testRunId}`
       await sendMessage(clientA, workspace.id, privateChannel.id, `A ${keyword} message`)
 
-      // User B joins workspace but NOT the private channel
       const clientB = new TestClient()
       await loginAs(clientB, testEmail("userB"), "User B")
       await joinWorkspace(clientB, workspace.id)
 
-      // User B searches - should not find User A's message in private channel
       const resultsB = await search(clientB, workspace.id, { query: keyword })
       expect(resultsB.length).toBe(0)
 
-      // User A searches - should find their own message
       const resultsA = await search(clientA, workspace.id, { query: keyword })
       expect(resultsA.length).toBe(1)
     })
 
     test("should return messages from public channels without membership", async () => {
-      // User A creates workspace with public channel
       const clientA = new TestClient()
       await loginAs(clientA, testEmail("pubA"), "Pub User A")
       const workspace = await createWorkspace(clientA, `PubChan WS ${testRunId}`)
@@ -79,12 +67,10 @@ describe("Search E2E Tests", () => {
       const keyword = `public${testRunId}`
       await sendMessage(clientA, workspace.id, publicChannel.id, `A ${keyword} announcement`)
 
-      // User B joins workspace (but not the channel specifically)
       const clientB = new TestClient()
       await loginAs(clientB, testEmail("pubB"), "Pub User B")
       await joinWorkspace(clientB, workspace.id)
 
-      // User B should find the message since channel is public
       const resultsB = await search(clientB, workspace.id, { query: keyword })
       expect(resultsB.length).toBe(1)
     })
@@ -163,10 +149,8 @@ describe("Search E2E Tests", () => {
       const keyword = `wyvern${testRunId}`
       await sendMessage(client, workspace.id, scratchpad.id, `Message in ${keyword}`)
 
-      // Archive the stream
       await archiveStream(client, workspace.id, scratchpad.id)
 
-      // Default search (no status filter) should NOT find the message
       const results = await search(client, workspace.id, { query: keyword })
 
       expect(results.length).toBe(0)
@@ -178,10 +162,8 @@ describe("Search E2E Tests", () => {
       const workspace = await createWorkspace(client, `ArchMsg WS ${testRunId}`)
       const scratchpad = await createScratchpad(client, workspace.id, "off")
 
-      // Archive the stream
       await archiveStream(client, workspace.id, scratchpad.id)
 
-      // Attempt to send a message - should get 403
       const { status, data } = await client.post(`/api/workspaces/${workspace.id}/messages`, {
         streamId: scratchpad.id,
         content: "This should fail",
@@ -192,20 +174,17 @@ describe("Search E2E Tests", () => {
     })
 
     test("should reject unarchive by non-creator with 403", async () => {
-      // Creator creates and archives a public channel
       const creator = new TestClient()
       await loginAs(creator, testEmail("archcreator"), "Archive Creator")
       const workspace = await createWorkspace(creator, `ArchCreator WS ${testRunId}`)
       const channel = await createChannel(creator, workspace.id, `archtest-${testRunId}`, "public")
       await archiveStream(creator, workspace.id, channel.id)
 
-      // Different user joins the workspace and the channel
       const other = new TestClient()
       await loginAs(other, testEmail("archother"), "Archive Other")
       await joinWorkspace(other, workspace.id)
       await joinStream(other, workspace.id, channel.id)
 
-      // Other user attempts to unarchive - should get 403 (not the creator)
       const { status, data } = await other.post(`/api/workspaces/${workspace.id}/streams/${channel.id}/unarchive`)
 
       expect(status).toBe(403)

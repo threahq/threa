@@ -27,11 +27,6 @@ function upsertThread(
   }
 }
 
-/**
- * The doc's section threads with their live reply counts. The doc room `useDocSync` joins carries both the
- * threads' creation and their reply counts, so the list is read once that join is acked and again on every
- * later ack (INV-53): an event the room carried before the join is only in the next read.
- */
 export function useDocBlockThreads(workspaceId: string, docId: string, joinCount: number): DocBlockThreads {
   const queryClient = useQueryClient()
   const socket = useSocket()
@@ -47,10 +42,8 @@ export function useDocBlockThreads(workspaceId: string, docId: string, joinCount
     const eventSource = syncEngine?.getLiveEventSource() ?? socket
     if (!eventSource) return
     const key = docKeys.threads(workspaceId, docId)
-    // Before the first answer, or while an older one is in flight, a patch would be dropped or overwritten: read again.
     const apply = (blockId: string, patch: (existing: DocBlockThread | undefined) => DocBlockThread) => {
       if (queryClient.getQueryData(key) === undefined || queryClient.isFetching({ queryKey: key }) > 0) {
-        // A first read in flight is joined, not replaced, by an invalidate alone.
         void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.invalidateQueries({ queryKey: key }))
         return
       }

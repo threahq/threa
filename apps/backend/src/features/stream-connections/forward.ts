@@ -20,7 +20,6 @@ import { StreamConnectionRepository, type ConnectionRef } from "./repository"
 
 const BINDABLE_STATUSES = new Set<AttachmentSafetyStatus>(BINDABLE_ATTACHMENT_SAFETY_STATUSES)
 
-/** A pull that loses a cursor race writes nothing, so it is tried again against the winner's work. */
 const PULL_ATTEMPTS = 3
 
 interface Dependencies {
@@ -30,20 +29,12 @@ interface Dependencies {
   featureFlagService: FeatureFlagService
 }
 
-/** The partner user writing, and the partner's copy of the host stream they write into. */
 interface ForwardCaller {
   workspaceId: string
   userId: string
   stream: Stream
 }
 
-/**
- * Sends a partner user's write in a shared channel's copy to the host, which
- * owns the channel, then pulls the stream so the result lands in the copy
- * through the one path every copy change takes. Nothing is written locally
- * here; a write the host didn't take leaves the copy as it was. The bridge call
- * holds no database connection (INV-41).
- */
 export class StreamConnectionForwardService {
   private readonly pool: Pool
   private readonly bridgeClient: BridgeClient
@@ -57,10 +48,6 @@ export class StreamConnectionForwardService {
     this.featureFlagService = deps.featureFlagService
   }
 
-  /**
-   * A send that failed to confirm is safe to retry: once the pull brought it back the copy answers it, and before
-   * that the host dedupes it by its client message id. The sent files stay unbound here until that pull binds them.
-   */
   async sendMessage(
     params: ForwardCaller & { clientMessageId: string; contentJson: JSONContent; attachmentIds: string[] }
   ): Promise<Message> {
@@ -132,9 +119,7 @@ export class StreamConnectionForwardService {
     return this.settle(ref, params.stream.id, params.messageId)
   }
 
-  /** The active connection the copy belongs to, as seen from this partner, and the user writing. */
   private async open({ workspaceId, userId, stream }: ForwardCaller) {
-    // A pull is skipped while Connect is off, so a write let through here would reach the host and never come back.
     const flag = await this.featureFlagService.getWorkspaceFlag(workspaceId, "streamConnections")
     if (flag !== "on") throw writeRefused("Shared channels are off for this workspace")
     const connections = await StreamConnectionRepository.listLiveForStream(
@@ -157,7 +142,6 @@ export class StreamConnectionForwardService {
     }
   }
 
-  /** This workspace's own users the content mentions: the host has no profile for them until it is told. */
   private async mentionedOwnUsers(workspaceId: string, contentJson: JSONContent): Promise<BridgeWriteUser[]> {
     const ids = collectMentionActorRefs(contentJson).flatMap((ref) => (ref.actorType === "user" ? [ref.actorId] : []))
     const users = await UserRepository.findByIds(this.pool, workspaceId, ids)
@@ -166,7 +150,6 @@ export class StreamConnectionForwardService {
       .map((user) => ({ id: user.id, name: user.name, slug: user.slug }))
   }
 
-  /** An edit keeps the message's own files and adds none: a file reaches the host only with the send that brings it. */
   private async assertOwnFiles(workspaceId: string, messageId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     const rows = await AttachmentRepository.findByIds(this.pool, workspaceId, ids)
@@ -175,7 +158,6 @@ export class StreamConnectionForwardService {
     }
   }
 
-  /** A send carries only files its author uploaded and hasn't sent yet: the host copies each one, and nothing else is the author's to give it. */
   private async newUploads(workspaceId: string, userId: string, ids: string[]): Promise<BridgeWriteAttachment[]> {
     const rows = await AttachmentRepository.findByIds(this.pool, workspaceId, ids)
     const sendable = rows.filter(
@@ -195,7 +177,6 @@ export class StreamConnectionForwardService {
     }))
   }
 
-  /** The copy of a message the host now holds. Absent means the pull could not bring it in, which a retry can. */
   private async settle(ref: ConnectionRef, streamId: string, messageId: string): Promise<Message> {
     await this.catchUp(ref, streamId)
     const message = await MessageRepository.findById(this.pool, ref.workspaceId, messageId)

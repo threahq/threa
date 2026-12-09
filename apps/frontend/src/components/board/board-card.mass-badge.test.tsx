@@ -71,7 +71,6 @@ function messageEvent(id: string, seconds: number, content: string): CachedEvent
   }
 }
 
-/** Reply bodies by id; a test overrides them to drive the minutes estimate. */
 let replyBody = (index: number) => `Reply ${index + 1}.`
 
 function post(): CachedBoardPost {
@@ -149,7 +148,6 @@ function mount() {
   return render(tree())
 }
 
-/** The badge's reserved header slot — present whether or not it holds a pill. */
 function badgeSlot(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-mass-badge-slot]")
   expect(el, "the header should always carry the badge slot").toBeTruthy()
@@ -244,7 +242,6 @@ beforeEach(async () => {
   })
 })
 
-/** Seed the rail after the per-test bodies are chosen. */
 async function seedRail() {
   await db.events.bulkPut([
     messageEvent("m_open", 0, "Opening the index migration."),
@@ -256,8 +253,6 @@ afterEach(() => vi.restoreAllMocks())
 
 describe("BoardCard mass badge", () => {
   it("counts the unread rows only, whatever their length", async () => {
-    // The read rows are far longer than the unread ones, so a badge measuring
-    // the whole card would report something other than a count of two.
     replyBody = (index) => (index >= 3 ? "u".repeat(1200) : "r".repeat(4000))
     await seedRail()
     unreadIds = new Set(["r4", "r5"])
@@ -268,8 +263,6 @@ describe("BoardCard mass badge", () => {
   })
 
   it("counts unread hidden behind the head row, where the divider draws nothing", async () => {
-    // Two ledger lines + the full tail: r1/r2 collapse into the head row's mass,
-    // so the divider can't render — the badge is the only signal for that mass.
     ledgerRowsPref = 2
     await seedRail()
     unreadIds = new Set(REPLY_IDS)

@@ -49,13 +49,11 @@ export function ThreaLogo({ size = "md", className, color = "auto" }: ThreaLogoP
       aria-label="Threa logo"
       role="img"
     >
-      {/* Vesica piscis - the needle's eye */}
       <path
         d="M 50 24 C 64 30, 72 42, 72 50 C 72 58, 64 70, 50 76 C 36 70, 28 58, 28 50 C 28 42, 36 30, 50 24 Z"
         strokeWidth={weights.vesica}
         fill="none"
       />
-      {/* Thread - the S-curve passing through */}
       <path
         d="M 50 14 C 47 26, 46 38, 50 50 C 54 62, 53 74, 50 86"
         strokeWidth={weights.thread}

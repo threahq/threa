@@ -17,11 +17,6 @@ interface PendingItem {
   failedAttempts: number
 }
 
-/**
- * Runs the pipeline to rest: outbox listeners caught up, pipeline queues empty, then a memo batch run by hand for
- * every stream with pending items, skipping the batch check's quiet and cap gates, repeated while a round moves an
- * item. Throws, naming the items, when a round leaves pending items it could not move.
- */
 export function createDrain(deps: {
   pool: Pool
   listenerIds: string[]
@@ -30,7 +25,6 @@ export function createDrain(deps: {
 }): (options?: { timeoutMs?: number }) => Promise<void> {
   const { pool, listenerIds, queueNames, memoService } = deps
 
-  // One statement reads one snapshot, so work handed from the outbox to the queue is always visible on one side.
   const isIdle = async (): Promise<boolean> => {
     const result = await pool.query<{ busy: boolean }>(sql`
       -- threa:cross-workspace q -- drain waits for the whole pipeline, every workspace's jobs

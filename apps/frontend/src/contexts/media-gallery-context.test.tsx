@@ -40,8 +40,6 @@ describe("MediaGalleryProvider", () => {
     await user.click(screen.getByText("open-a"))
     expect(screen.getByTestId("search").textContent).toBe("?media=a")
 
-    // If open had replaced instead of pushed there would be nothing to pop
-    // and the param would survive the close; reaching "" proves the pop.
     await user.click(screen.getByText("close"))
     expect(screen.getByTestId("search").textContent).toBe("")
   })
@@ -54,23 +52,18 @@ describe("MediaGalleryProvider", () => {
     await user.click(screen.getByText("open-b"))
     expect(screen.getByTestId("search").textContent).toBe("?media=b")
 
-    // Only the open pushed an entry; item navigation replaced it, so a single
-    // back step lands before the gallery, not on the previously viewed image.
     await user.click(screen.getByText("close"))
     expect(screen.getByTestId("search").textContent).toBe("")
   })
 
   it("strips the param in place for deep-linked opens without popping history", async () => {
     const user = userEvent.setup()
-    // Prior entry is a distinct path: a buggy navigate(-1) would land there.
     renderHarness(["/w/other", "/w/ws_1?media=a"], 1)
 
     expect(screen.getByTestId("path").textContent).toBe("/w/ws_1")
     expect(screen.getByTestId("search").textContent).toBe("?media=a")
 
     await user.click(screen.getByText("close"))
-    // Stayed on the current entry with the param removed instead of popping
-    // back to /w/other (which would also risk escaping the app).
     expect(screen.getByTestId("path").textContent).toBe("/w/ws_1")
     expect(screen.getByTestId("search").textContent).toBe("")
   })

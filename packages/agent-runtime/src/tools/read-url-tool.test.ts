@@ -8,7 +8,6 @@ describe("read-url-tool", () => {
   let dnsResolve6Spy: ReturnType<typeof spyOn>
 
   beforeEach(() => {
-    // Mock DNS to return public IPs by default (both IPv4 and IPv6)
     dnsResolve4Spy = spyOn(dns, "resolve4").mockResolvedValue(["93.184.216.34"])
     dnsResolve6Spy = spyOn(dns, "resolve6").mockRejectedValue(new Error("No AAAA records"))
   })
@@ -55,14 +54,11 @@ describe("read-url-tool", () => {
   })
 
   describe("image handling", () => {
-    // A 1x1 PNG — content is irrelevant, we only assert it round-trips as base64.
     const pngBytes = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMCAQDeY7HoAAAAAElFTkSuQmCC",
       "base64"
     )
 
-    // Exact-length copy so the mocked arrayBuffer() carries only the PNG bytes
-    // (Buffer.from on small inputs can sit in a shared pool).
     const pngArrayBuffer = pngBytes.buffer.slice(pngBytes.byteOffset, pngBytes.byteOffset + pngBytes.byteLength)
 
     const imageResponse = (contentType = "image/png", extraHeaders: Record<string, string> = {}) =>
@@ -100,8 +96,6 @@ describe("read-url-tool", () => {
     })
 
     it("refuses an image whose actual bytes exceed the cap when content-length is absent", async () => {
-      // 5 MB + 1 byte; MAX_IMAGE_BYTES is 5 MB. No content-length header, so the
-      // second (post-download) size guard is the one that must fire.
       const oversized = new ArrayBuffer(5 * 1024 * 1024 + 1)
       globalThis.fetch = mock(() =>
         Promise.resolve({
@@ -120,8 +114,6 @@ describe("read-url-tool", () => {
     })
 
     it("omits obviously-internal image URLs from the list", async () => {
-      // A page embedding a metadata-endpoint <img> must not surface that URL into
-      // model context, even though read_url would later block the fetch itself.
       const html = `<html><head><title>Gallery</title></head><body>
         <img src="http://169.254.169.254/latest/meta-data/">
         <img src="https://cdn.example.com/ok.png">
@@ -188,7 +180,6 @@ describe("read-url-tool", () => {
       expect(parsed.byteSize).toBeGreaterThan(50000)
       expect(parsed.shape.data.items).toContain("array[2000]")
       expect(parsed.hint).toContain("select")
-      // preview keeps a few real items, not the whole array
       expect(parsed.preview.data.items.length).toBeLessThan(10)
       expect(parsed.preview.data.items[0]).toEqual({ id: "item_0", name: "Name 0", score: 0 })
     })

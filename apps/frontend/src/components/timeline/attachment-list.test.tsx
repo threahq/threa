@@ -88,7 +88,6 @@ describe("AttachmentList", () => {
       const attachment = createAttachment({ mimeType: "application/zip", filename: "bundle.zip" })
       render(<AttachmentList attachments={[attachment]} workspaceId={workspaceId} />, renderOpts)
 
-      // Set up download mocks after render to avoid interfering with React
       const originalCreateElement = document.createElement.bind(document)
       const clickSpy = vi.fn()
       vi.spyOn(document, "createElement").mockImplementation((tagName: string) => {
@@ -176,7 +175,6 @@ describe("AttachmentList", () => {
       await waitFor(() => {
         expect(screen.getByRole("dialog")).toBeInTheDocument()
       })
-      // Counter is "<index+1> / <total>" — clicking the third image must land on 3.
       expect(screen.getByText("3 / 3")).toBeInTheDocument()
     })
   })
@@ -212,7 +210,6 @@ describe("AttachmentList", () => {
       render(<AttachmentList attachments={[attachment]} workspaceId={workspaceId} />, renderOpts)
 
       expect(screen.getByText("Uploading…")).toBeInTheDocument()
-      // Its bytes may not exist yet — no image element must be attempted.
       expect(screen.queryByAltText("photo.png")).not.toBeInTheDocument()
     })
 
@@ -224,7 +221,6 @@ describe("AttachmentList", () => {
       vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
       const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 503, body: null })
 
-      // A real local job whose network retry budget ran out.
       vi.useFakeTimers()
       const job = startUpload(workspaceId, new File(["bytes"], "local.bin", { type: "application/octet-stream" }))
       await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))

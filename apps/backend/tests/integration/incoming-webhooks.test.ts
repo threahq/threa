@@ -273,7 +273,6 @@ describe("IncomingWebhookService", () => {
       code: "NOT_FOUND",
     })
 
-    // The rejected moves rolled back: the hook is untouched.
     expect((await service.listByBot(ws, bot)).find((h) => h.id === row.id)).toMatchObject({
       name: "Editable",
       streamId: channel,

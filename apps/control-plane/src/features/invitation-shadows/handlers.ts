@@ -128,7 +128,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json({ ok: true })
     },
 
-    /** Public/unauthenticated: resolve a /join token to workspace metadata */
     async lookup(req: Request, res: Response) {
       const parsed = lookupSchema.safeParse(req.query)
       if (!parsed.success) {
@@ -138,7 +137,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json(result)
     },
 
-    /** Public/unauthenticated: claim a /join link by submitting an email */
     async claim(req: Request, res: Response) {
       const parsed = claimSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -148,7 +146,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json(result)
     },
 
-    /** Internal: regional notifies CP that a link was claimed; CP triggers WorkOS invite */
     async notifyClaim(req: Request, res: Response) {
       const parsed = notifyClaimSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -187,7 +184,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json({ ok: true })
     },
 
-    /** User-facing: accept a pending invitation */
     async accept(req: Request, res: Response) {
       if (!req.authUser) {
         throw new HttpError("Not authenticated", { status: 401, code: "NOT_AUTHENTICATED" })

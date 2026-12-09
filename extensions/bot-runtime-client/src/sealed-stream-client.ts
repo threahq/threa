@@ -1,19 +1,3 @@
-/**
- * Read and write an end-to-end-encrypted stream over Threa's public API.
- *
- * The sealed-turn path in `./sealed` covers a bot answering an invocation: the
- * backend hands it ciphertext and SSK wraps on the claim. Everything else — a
- * CLI reading its owner's scratchpad, a bot posting into a sealed stream it was
- * granted but was not invoked in — has to fetch the wraps itself, unwrap the
- * stream key, and open or seal each body. That is this client: the crypto is
- * the same module, but the keys come from the caller's own keyring and the
- * transport is the public HTTP API.
- *
- * Threads inherit their root scratchpad's key and carry no wraps of their own,
- * so every id is resolved to its root before any key work — pass a thread id
- * and it still reads and seals correctly.
- */
-
 import { ulid } from "ulid"
 import {
   base64ToBytes,
@@ -361,8 +345,6 @@ export class SealedStreamClient {
     })
     const text = await response.text()
     if (!response.ok) {
-      // A gateway or proxy answers in HTML; the status and the fallback code are
-      // what the caller acts on, so they must survive an unparseable body.
       let parsed: Record<string, unknown> = {}
       try {
         if (text.length > 0) parsed = JSON.parse(text) as Record<string, unknown>

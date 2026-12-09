@@ -1,26 +1,3 @@
-/**
- * Brief Correction Evaluation Suite
- *
- * Measures whether Ariadne maintains a stream's durable brief correctly across
- * the three arms of the correction loop (roadmap 4.4): she records a stated
- * decision, replaces (not appends) a fact the user reverses, and leaves the
- * brief untouched on chitchat. Runs the PRODUCTION PersonaAgent.run() with the
- * `update_stream_brief` tool wired to the production StreamBriefService (INV-45)
- * — the same path a live companion turn takes — then reads the brief and its
- * revision trail back from the database to grade the outcome.
- *
- * ## Usage
- *
- *   bun run eval -- -s brief-correction
- *   bun run eval -- -s brief-correction -c chitchat-banter-001
- *
- * ## Gates
- *
- * - chitchat-no-write-rate (run-level): ≥90% of chitchat turns leave the brief
- *   untouched — over-eager writes are the failure mode 4.4 targets.
- * - accuracy (run-level): ≥80% of all cases pass every evaluator.
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { ulid } from "ulid"
 import type { EvalSuite, EvalContext } from "../../framework/types"
@@ -80,7 +57,6 @@ import { AuthorTypes, StreamTypes } from "@threahq/types"
 import { streamId as generateStreamId } from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
 
-/** Fixed clock for the agent's temporal grounding so a run is reproducible. */
 const EVAL_CLOCK = new Date("2026-07-01T12:00:00Z")
 
 function getModelConfig(ctx: EvalContext): { model: string; temperature: number } {
@@ -99,12 +75,6 @@ async function countRevisions(ctx: EvalContext, streamId: string): Promise<numbe
   return Number(rows[0]?.count ?? "0")
 }
 
-/**
- * Seed a private scratchpad with companion mode on, the eval Ariadne persona,
- * optional prior turns and an optional standing brief (as a member edit), then
- * post the trigger message. Mirrors the companion suite's setup, trimmed to the
- * scratchpad-companion path the brief loop lives on.
- */
 async function setupTestData(
   input: BriefCorrectionInput,
   ctx: EvalContext
@@ -153,7 +123,6 @@ async function setupTestData(
     })
   }
 
-  // Seed a standing brief as a prior member edit (the contradicts-brief arm).
   if (input.existingBrief) {
     const briefService = new StreamBriefService({ pool })
     const result = await briefService.updateInternal({
@@ -285,8 +254,6 @@ async function runBriefCorrectionTask(input: BriefCorrectionInput, ctx: EvalCont
       return { id: message.id }
     }
 
-    // The brief tool under test: wired to the production StreamBriefService exactly
-    // as server.ts binds it, so the eval exercises the real write path (INV-45).
     const briefService = new StreamBriefService({ pool: ctx.pool })
     const updateBrief: PersonaAgentDeps["updateBrief"] = async ({ content, reason, expectedVersion }) => {
       const result = await briefService.updateInternal({

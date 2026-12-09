@@ -10,9 +10,7 @@ import type {
 export interface ParseResult {
   format: TextFormat
   sections: TextSection[]
-  /** Format-specific structure (null for plain text). */
   structure: MarkdownStructure | JsonStructure | CsvStructure | CodeStructure | null
-  /** Preview content for summarization (first N lines). */
   previewContent: string
   totalLines: number
 }

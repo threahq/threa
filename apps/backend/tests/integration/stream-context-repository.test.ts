@@ -1,16 +1,3 @@
-/**
- * `StreamContextRepository`'s write statements, against a real schema.
- *
- * The conflict target here is an EXPRESSION index —
- * `(workspace_id, stream_id, category, ref_id, COALESCE(source_message_id, ''))`.
- * Postgres matches `ON CONFLICT` against it by re-deriving the expression, so a
- * clause that drifts from the index does not degrade: it raises "no unique or
- * exclusion constraint matching the ON CONFLICT specification" on the first
- * insert. A fake Querier returns a canned rowCount for the same statement and
- * reports the write as fine, which is how a renamed column and a nonexistent
- * one each reached production from a green suite.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"

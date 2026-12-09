@@ -10,23 +10,6 @@ export const boardViewKeys = {
   list: (workspaceId: string) => ["board-views", workspaceId] as const,
 }
 
-/**
- * The viewer's saved board lenses. Low-frequency
- * per-viewer config, so it rides React-Query with cache invalidation (the
- * sidebar_configs house style), not the IDB sync engine. `refetchOnReconnect`
- * closes the multi-device gap (INV-53).
- *
- * Seeds from the workspace bootstrap payload (`boardViews`), which carries the
- * saved lenses so the picker paints populated instead of flashing empty for the
- * on-mount fetch. `initialData` only primes an empty cache entry, so a save/
- * update/delete invalidation still refetches; an older bootstrap snapshot lacking
- * the field falls through to the fetch. `initialDataUpdatedAt` inherits the
- * bootstrap's actual fetch time (not the seeded query's mount time), so the 60s
- * `staleTime` counts from when the data was really fetched — otherwise a board
- * opened long after login would read fresh-at-mount and `refetchOnReconnect`
- * (which only fires when stale) couldn't close the multi-device gap (INV-53).
- * Mirrors `useStreamContextBag`.
- */
 export function useBoardViews(workspaceId: string) {
   const boardViews = useBoardViewService()
   const queryClient = useQueryClient()
@@ -41,21 +24,9 @@ export function useBoardViews(workspaceId: string) {
 }
 
 export interface BoardHome {
-  /** The RESOLVED saved view the viewer homes on — `null` when the home is a plain
-   *  lens, the id no longer resolves, or the list is still loading. Drives the pin
-   *  fill and the settings radio. */
   view: BoardView | null
 }
 
-/**
- * The viewer's board home — the resolved saved view. One resolver for every
- * surface that needs it (the saved-views pin, the lens menu, the settings radio)
- * so they can't drift. `usePreferencesOptional` so it's safe in surfaces mounted
- * without the provider (e.g. the saved-views menu in isolation). The entry-alias
- * redirect in `board.tsx` deliberately keeps its own raw `boardDefaultViewId` +
- * list access — it must tell "still loading" from "unset" to gate the redirect,
- * a distinction the resolved `view` collapses to `null`.
- */
 export function useBoardHome(workspaceId: string): BoardHome {
   const preferences = usePreferencesOptional()?.preferences ?? null
   const { data: views } = useBoardViews(workspaceId)
@@ -64,10 +35,6 @@ export function useBoardHome(workspaceId: string): BoardHome {
   return { view }
 }
 
-/**
- * Save the board's current filter state as a named view. Success is silent — the
- * picker gains the new entry (INV-63); only failures toast.
- */
 export function useSaveBoardView(workspaceId: string) {
   const boardViews = useBoardViewService()
   const queryClient = useQueryClient()

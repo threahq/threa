@@ -47,8 +47,6 @@ function buildMirror(overrides: Partial<WorkspaceUserPermissions> = {}): Workspa
 }
 
 describe("WorkspaceAuthzService.applyMembershipChange", () => {
-  // Run the transaction callback inline against a stub client so the upsert,
-  // user read, and outbox insert exercise the real control flow without a DB.
   const withTransactionSpy = spyOn(db, "withTransaction").mockImplementation(async (_db, cb) => cb({} as never))
 
   afterEach(() => {
@@ -64,8 +62,6 @@ describe("WorkspaceAuthzService.applyMembershipChange", () => {
   }
 
   test("emits workspace_user:updated carrying the freshly derived role on change", async () => {
-    // The mirror upsert applied (returns a row); the user read reflects the new
-    // role the read path derives from that mirror.
     const upsertSpy = spyOn(WorkspaceUserPermissionsRepository, "upsert").mockResolvedValue(buildMirror())
     const userSpy = spyOn(UserRepository, "findByWorkosUserIdInWorkspace").mockResolvedValue(
       buildUser({ role: WORKSPACE_ROLE_SLUGS.MEMBER })

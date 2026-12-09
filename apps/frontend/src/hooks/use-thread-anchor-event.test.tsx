@@ -66,7 +66,6 @@ describe("useThreadAnchorEvent", () => {
 
     await waitFor(() => expect(result.current.event).toBe(anchor))
     expect(getEventsAround).toHaveBeenCalledWith("ws_1", "stream_parent", "event_anchor", 2)
-    // The hook returns the event only; the slot map is persisted, not returned.
     expect(result.current).toEqual({ event: anchor })
     await waitFor(async () =>
       expect(await readSlotMap("stream_parent")).toEqual({ [sharedMessageSlotKey("msg_shared")]: slot })

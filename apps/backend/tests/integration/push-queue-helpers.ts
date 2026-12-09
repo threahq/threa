@@ -13,7 +13,6 @@ export interface PushJobRow {
   deadLettered: boolean
 }
 
-/** Every push job for the workspace, oldest first. */
 export async function listPushJobs(pool: Pool, workspaceId: string): Promise<PushJobRow[]> {
   const result = await pool.query<{
     id: string
@@ -38,12 +37,6 @@ export async function listPushJobs(pool: Pool, workspaceId: string): Promise<Pus
   }))
 }
 
-/**
- * Claim one open job the way the queue manager does: a fresh worker id, the
- * claim count moved on, a claim that lasts `claimMs` (long by default: the
- * manager keeps renewing a live run's claim, however slow its reads). Null
- * while another claim is live or the job finished.
- */
 export async function claimPushJob(pool: Pool, jobId: string, claimMs = 60 * 60_000): Promise<QueueClaim | null> {
   const claimedBy = workerId()
   const result = await pool.query<{ claimed_count: number }>(
@@ -60,17 +53,11 @@ export async function claimPushJob(pool: Pool, jobId: string, claimMs = 60 * 60_
   return row ? { messageId: jobId, claimedBy, claimedCount: row.claimed_count } : null
 }
 
-/** Run a `push.deliver` job's handler under `claim`, as the queue manager dispatches it. */
 export function runPushDeliverUnder(service: PushService, job: PushJobRow, claim: QueueClaim): Promise<void> {
   const handler = createPushDeliverWorker({ pushService: service })
   return handler({ id: job.id, name: job.queueName, data: job.payload as unknown as PushDeliverJobData, claim })
 }
 
-/**
- * Run one push job the way the queue manager does: claim it, run the handler,
- * then complete the message if it returned. A throw records the failure (the
- * claim is released and the job is due again) and is rethrown.
- */
 export async function runPushJob(pool: Pool, service: PushService, job: PushJobRow): Promise<void> {
   if (job.queueName !== JobQueues.PUSH_DELIVER) {
     await service.deliverSessionExpired(job.payload as unknown as PushSessionExpiredJobData)
@@ -94,7 +81,6 @@ export async function runPushJob(pool: Pool, service: PushService, job: PushJobR
   await QueueRepository.complete(pool, { messageId: job.id, claimedBy: claim.claimedBy, completedAt: new Date() })
 }
 
-/** Drain every due, open push job for the workspace (including jobs the drained ones enqueue that are already due). */
 export async function drainDuePushJobs(pool: Pool, service: PushService, workspaceId: string): Promise<void> {
   for (let round = 0; round < 20; round++) {
     const due = (await listPushJobs(pool, workspaceId)).filter(
@@ -106,7 +92,6 @@ export async function drainDuePushJobs(pool: Pool, service: PushService, workspa
   throw new Error("push jobs kept re-enqueueing due work")
 }
 
-/** Time-travel a delivery: its scheduled retry and any queue claim lapse, and its open jobs become due. */
 export async function makeDeliveryDue(pool: Pool, deliveryId: string): Promise<void> {
   await pool.query(
     `UPDATE push_deliveries SET

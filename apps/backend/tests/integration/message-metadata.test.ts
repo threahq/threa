@@ -79,7 +79,6 @@ describe("Message metadata", () => {
       metadata: { "github.pr.id": prId, "github.event": "opened", source: "github" },
     })
 
-    // Only partially matches (wrong event) — must be excluded.
     await service.createMessage({
       workspaceId: testWorkspaceId,
       streamId: testStreamId,
@@ -102,7 +101,6 @@ describe("Message metadata", () => {
     const service = new EventService(pool)
     const prId = `scope-${Date.now()}`
 
-    // Message in otherStreamId — caller only has access to testStreamId.
     await service.createMessage({
       workspaceId: testWorkspaceId,
       streamId: otherStreamId,
@@ -114,7 +112,7 @@ describe("Message metadata", () => {
 
     const hits = await MessageRepository.findByMetadata(pool, {
       workspaceId: testWorkspaceId,
-      streamIds: [testStreamId], // otherStreamId NOT included
+      streamIds: [testStreamId],
       filter: { "github.pr.id": prId },
     })
 

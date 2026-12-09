@@ -9,20 +9,6 @@ const DescribeMemoSchema = z.object({
   memoId: z.string().describe("The ID of the memo to describe (e.g. memo_xyz from a workspace_research result)"),
 })
 
-/**
- * Look up a memo by id and return its abstract + key points + the
- * resolved source-message ids (with stream/author info) so the agent can
- * forward or quote those messages with `shared-message:` / `quote:` pointer
- * URLs.
- *
- * Access scope: gated by `accessibleStreamIds` inside `MemoExplorerService.getById`,
- * which rejects memos whose source stream is outside the turn's reach and
- * filters per-source-message access; user-scoped memos resolve only for
- * `memoViewerUserId`; agent memos also need `memoAudience` to read their recorded
- * provenance. Outputs only ids the caller could have obtained directly
- * via `search_messages`, so emitting them as pointer URLs does not widen the
- * access surface.
- */
 export function createDescribeMemoTool(deps: WorkspaceToolDeps) {
   const { workspaceId, accessibleStreamIds, memoViewerUserId, memoAudience, memoExplorer } = deps
 
@@ -102,9 +88,6 @@ Returns the source messages with their \`messageId\`, \`streamId\`, and \`author
           }),
         }
       } catch (error) {
-        // Log the full exception for operator triage; return a stable, generic
-        // message to the model so DB / service internals can't leak through
-        // the tool output (which is also persisted on the trace).
         logger.error({ error, memoId: input.memoId }, "describe_memo failed")
         return {
           output: JSON.stringify({

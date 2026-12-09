@@ -12,12 +12,6 @@ interface Dependencies {
   pool: Pool
 }
 
-/**
- * Apply WorkOS membership events to the local mirror and emit outbox events
- * for regional fan-out (INV-6, INV-7). The mirror upsert and the outbox insert
- * commit together — if the upsert is rejected by the timestamp guard, no
- * fan-out event is emitted.
- */
 export class WorkosAuthzService {
   private pool: Pool
 

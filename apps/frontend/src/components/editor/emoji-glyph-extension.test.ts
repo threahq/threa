@@ -33,7 +33,6 @@ const large = (target: Editor) =>
   Array.from(target.view.dom.querySelectorAll(`[class="${EMOJI_GLYPH_CLASS}"]`), (span) => span.textContent)
 
 describe("EmojiGlyphExtension", () => {
-  // Painted emoji split a large run into one span per emoji; the size this describes does not depend on the art.
   beforeEach(() => {
     setEmojiSheetStatusForTests("failed")
   })

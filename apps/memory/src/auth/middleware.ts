@@ -12,10 +12,6 @@ declare global {
 
 const BEARER = "Bearer "
 
-/**
- * A personal key admits `user` routes, an integration key `integration` routes. A route's `:workspaceId`, when it
- * has one, must be the key's workspace.
- */
 export function createRequirePrincipal(keys: KeyService) {
   return function requirePrincipal(kind: Principal["kind"]): RequestHandler {
     return async (req: Request, _res: Response, next: NextFunction) => {

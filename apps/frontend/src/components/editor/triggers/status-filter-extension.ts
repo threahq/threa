@@ -1,9 +1,3 @@
-/**
- * TipTap extension for `status:` filter trigger in search mode.
- * Shows stream status options (active, archived) when user types `status:`.
- *
- * Inserts plain text like "status:active " or "status:archived ".
- */
 import { Extension } from "@tiptap/core"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"
@@ -36,12 +30,6 @@ export interface StatusFilterOptions {
   }
 }
 
-/**
- * Custom match function for `status:` trigger.
- * Detects when user types `status:` followed by optional characters.
- *
- * Uses TipTap's Trigger interface which provides $position for cursor context.
- */
 function findStatusFilterMatch(config: {
   char: string
   allowSpaces: boolean
@@ -53,16 +41,13 @@ function findStatusFilterMatch(config: {
 
   const textBefore = getParentTextBefore($position)
 
-  // Match `status:` at word boundary (start of text or after whitespace)
-  // Also match after `?` since search mode uses `?` prefix
   const match = textBefore.match(/(?:^|\s|\?)(status:)(\S*)$/)
   if (!match) return null
 
   const fullMatch = match[0]
-  const triggerPart = match[1] // "status:"
-  const query = match[2] || "" // characters after "status:"
+  const triggerPart = match[1]
+  const query = match[2] || ""
 
-  // Calculate positions relative to document
   const matchStart = $position.pos - fullMatch.length + (fullMatch.startsWith(" ") ? 1 : 0)
 
   return {
@@ -96,7 +81,6 @@ export const StatusFilterExtension = Extension.create<StatusFilterOptions>({
         pluginKey: StatusFilterPluginKey,
         char: "status:",
         allowSpaces: false,
-        // Custom matching function for multi-character trigger
         findSuggestionMatch: findStatusFilterMatch,
         ...this.options.suggestion,
         command: ({ editor, range, props }) => {

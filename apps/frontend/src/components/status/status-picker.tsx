@@ -64,14 +64,10 @@ function customDurationState(duration: StatusPreset["defaultDuration"]): { amoun
 
 function customStatusDuration(amount: number, unit: CustomDurationUnit): StatusPreset["defaultDuration"] {
   const minutes = unit === "hours" ? amount * 60 : amount
-  // Reject anything that can't produce a valid expiry (overflow/non-finite),
-  // mirroring the customDurationToDate guard the set-status path already uses —
-  // otherwise a huge hours value persists an unusable preset duration.
   if (!Number.isFinite(minutes) || minutes <= 0 || !customDurationToDate(amount, unit)) return null
   return { kind: "duration", minutes }
 }
 
-/** Human label for a preset's default duration, shown beside it in the list. */
 function presetDurationLabel(preset: StatusPreset): string {
   const option = STATUS_DURATION_OPTIONS.find((o) => durationsEqual(o.duration, preset.defaultDuration))
   if (option) return option.label
@@ -83,19 +79,11 @@ function presetDurationLabel(preset: StatusPreset): string {
   return "Don't clear"
 }
 
-// "Don't clear" reads best at the top of the menu (matches Slack); the rest
-// keep their declaration order.
 const ORDERED_DURATION_OPTIONS = [
   ...STATUS_DURATION_OPTIONS.filter((o) => o.id === "never"),
   ...STATUS_DURATION_OPTIONS.filter((o) => o.id !== "never"),
 ]
 
-/**
- * Set, change, or clear the current user's cosmetic status. Reuses the reaction
- * emoji picker for the glyph and the scheduling duration presets for expiry, so
- * it matches the rest of the app. Custom presets the user saves here are stored
- * on their preferences and shown additively alongside the workspace defaults.
- */
 export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerProps) {
   const { user: authUser } = useAuth()
   const users = useWorkspaceUsers(workspaceId)
@@ -112,12 +100,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   const setStatus = useSetStatus(workspaceId)
   const clearStatus = useClearStatus(workspaceId)
 
-  // `emoji` is a shortcode (no colons), matching storage.
   const [emoji, setEmoji] = useState<string | null>(null)
   const [text, setText] = useState("")
   const [durationId, setDurationId] = useState<string>("never")
-  // Whether the user has explicitly chosen a clear-time. Once they have, picking
-  // a different preset must NOT override their choice — only the emoji/text change.
   const [durationTouched, setDurationTouched] = useState(false)
   const [customDate, setCustomDate] = useState("")
   const [customTime, setCustomTime] = useState("")
@@ -126,7 +111,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   const [customDurationSeedKey, setCustomDurationSeedKey] = useState(0)
   const [pausesNotifications, setPausesNotifications] = useState(false)
 
-  // Seed the editor from the user's current status each time the dialog opens.
   useEffect(() => {
     if (!open) return
     setEmoji(currentUser?.statusEmoji ?? null)
@@ -140,12 +124,8 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
     setCustomDate(toDateInputValue(tomorrow))
     setCustomTime(toTimeInputValue(tomorrow))
-    // Re-seed only when the dialog opens; depending on `currentUser` would
-    // clobber the draft mid-edit when a socket update lands. `currentUser` is
-    // read at open time, which is the intended snapshot.
   }, [open])
 
-  /** Manual clear-time change — locks the choice against later preset picks. */
   const handleDurationChange = (id: string) => {
     setDurationId(id)
     setDurationTouched(true)
@@ -159,8 +139,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
     setEmoji(preset.emoji)
     setText(preset.text ?? "")
     setPausesNotifications(presetPausesNotifications(preset))
-    // Respect a clear-time the user explicitly chose; otherwise adopt the
-    // preset's default duration.
     if (!durationTouched) {
       setDurationId(statusDurationOptionId(preset.defaultDuration))
       const { amount, unit } = customDurationState(preset.defaultDuration)
@@ -171,9 +149,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   }
 
   const handleEmojiSelect = (picked: string) => {
-    // The picker emits a unicode glyph; store the shortcode to match the rest
-    // of the codebase (personas/bots/labels/reactions). Fall back to clearing
-    // if the glyph isn't in the workspace set (shouldn't happen).
     setEmoji(toShortcode(picked))
   }
 
@@ -197,8 +172,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
 
   const handleSet = async () => {
     if (!contentful) return
-    // A "Custom" choice with an unparseable date/time must not silently fall
-    // back to an indefinite status — abort and prompt for a valid time.
     if (durationId === CUSTOM_DURATION_OPTION_ID && resolveExpiry() === null) {
       toast.error("Pick a custom duration")
       return
@@ -243,16 +216,12 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
       id: workspaceStatusPresetId(),
       emoji,
       text: text.trim() || null,
-      // Custom absolute times don't translate to a reusable preset duration, so
-      // a preset saved from a custom time is indefinite.
       defaultDuration,
       pausesNotifications,
     }
     try {
       await prefs.updatePreference("statusPresets", [...userPresets, preset])
-    } catch {
-      // updatePreference surfaces its own toast on failure.
-    }
+    } catch {}
   }
 
   const handleRemovePreset = async (id: string) => {
@@ -262,9 +231,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
         "statusPresets",
         userPresets.filter((p) => p.id !== id)
       )
-    } catch {
-      // updatePreference surfaces its own toast on failure.
-    }
+    } catch {}
   }
 
   return (
@@ -276,8 +243,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
             Choose an emoji and text to show beside your name.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
-        {/* pt-1.5 keeps the input's focus ring from being clipped by the body's
-            own overflow-y-auto top edge. */}
         <ResponsiveDialogBody className="space-y-4 pb-6 pt-1.5">
           <div className="flex items-center gap-2">
             <ReactionEmojiPicker
@@ -345,8 +310,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                         type="button"
                         aria-label={`Remove ${preset.text ?? "status"} preset`}
                         onClick={() => handleRemovePreset(preset.id)}
-                        // Always visible — this dialog is a drawer on mobile where
-                        // there is no hover to reveal it.
                         className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -446,12 +409,6 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
   )
 }
 
-/**
- * Read the workspace's configured status presets from the bootstrap cache via
- * the cache-only observer pattern (mirrors `useWorkspaceDefaultWorkSchedule`).
- * Undefined until the bootstrap lands; `mergeStatusPresets` falls back to the
- * system presets in that gap.
- */
 function useWorkspacePresets(workspaceId: string): StatusPreset[] | undefined {
   const data = useCachedWorkspaceBootstrap(
     workspaceId,

@@ -73,24 +73,10 @@ function mapRow(row: AgentFollowUpRow): AgentFollowUp {
 }
 
 export const AgentFollowUpRepository = {
-  /**
-   * Take a transaction-scoped advisory lock keyed on (workspace, stream) so the
-   * count-guarded insert below runs serially per stream. The caller holds this
-   * for the whole create transaction; it releases on commit/rollback.
-   */
   async acquireStreamCapLock(db: Querier, workspaceId: string, streamId: string): Promise<void> {
     await advisoryXactLock(db, "follow_up_stream_cap", workspaceId, streamId)
   },
 
-  /**
-   * Insert a pending follow-up only while the stream is below its pending cap.
-   * The `WHERE (SELECT count …) < limit` guard keeps the cap a single statement
-   * (INV-20), and `acquireStreamCapLock` serializes concurrent creates for the
-   * stream so the count is exact rather than a lost-update race.
-   *
-   * Returns the inserted row, or `null` when the cap is already met (no row
-   * written).
-   */
   async insertIfUnderCap(db: Querier, params: InsertAgentFollowUpParams, limit: number): Promise<AgentFollowUp | null> {
     const result = await db.query<AgentFollowUpRow>(sql`
       INSERT INTO agent_follow_ups (
@@ -118,7 +104,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Read a single follow-up by id, workspace-scoped (INV-8). */
   async findById(db: Querier, workspaceId: string, id: string): Promise<AgentFollowUp | null> {
     const result = await db.query<AgentFollowUpRow>(sql`
       SELECT ${sql.raw(COLUMNS)} FROM agent_follow_ups
@@ -127,11 +112,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * List a stream's pending follow-ups, soonest first (INV-8 workspace-scoped).
-   * Backs the agent's `list_follow_ups` tool: only pending rows are actionable
-   * (a fired/cancelled one can't be cancelled or rescheduled).
-   */
   async listPending(db: Querier, workspaceId: string, streamId: string): Promise<AgentFollowUp[]> {
     const result = await db.query<AgentFollowUpRow>(sql`
       SELECT ${sql.raw(COLUMNS)} FROM agent_follow_ups
@@ -143,7 +123,6 @@ export const AgentFollowUpRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Count pending follow-ups for a stream (INV-8 workspace-scoped). */
   async countPending(db: Querier, workspaceId: string, streamId: string): Promise<number> {
     const result = await db.query<{ count: string }>(sql`
       SELECT count(*)::int AS count FROM agent_follow_ups
@@ -163,18 +142,6 @@ export const AgentFollowUpRepository = {
     `)
   },
 
-  /**
-   * CAS `pending → fired`. The status guard makes firing exactly-once: a stale
-   * queue tick that lost the cancel race, or a duplicate delivery, finds the
-   * row no longer pending and gets `null`.
-   *
-   * The `scheduled_for <= NOW()` guard is load-bearing for reschedule: it is a
-   * no-op on the normal path (the fire job's `processAfter` equals
-   * `scheduled_for`, so the queue never delivers before it), but if a
-   * reschedule-to-later races an already-leased old fire job, that stale tick
-   * finds the row's new time still in the future and no-ops instead of firing
-   * early. The freshly enqueued job fires it at the new time.
-   */
   async markFired(db: Querier, workspaceId: string, id: string): Promise<AgentFollowUp | null> {
     const result = await db.query<AgentFollowUpRow>(sql`
       UPDATE agent_follow_ups SET
@@ -190,10 +157,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `pending → cancelled`. Returns `null` when the row already fired (or was
-   * cancelled) — the cancel lost the race and the caller reports it.
-   */
   async markCancelled(db: Querier, workspaceId: string, id: string): Promise<AgentFollowUp | null> {
     const result = await db.query<AgentFollowUpRow>(sql`
       UPDATE agent_follow_ups SET
@@ -208,11 +171,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `pending → cancelled`, additionally scoped to `streamId` — the
-   * agent-admin `cancel_follow_up` path, so a turn in one stream can only cancel
-   * its own stream's follow-ups. Same exactly-once semantics as `markCancelled`.
-   */
   async markCancelledInStream(
     db: Querier,
     workspaceId: string,
@@ -233,16 +191,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS-update a pending follow-up's note and/or scheduled time, stream-scoped
-   * (the agent-admin `update_follow_up` path). `COALESCE` applies each field in
-   * the same statement that guards `status = pending`, so a `null` arg leaves the
-   * column as-is and two concurrent updates that change *different* fields don't
-   * clobber each other from a stale read (INV-20 — no service-side read-then-set).
-   * `status_changed_at` is left untouched (the status doesn't change). Returns the
-   * updated row (with the current `queue_message_id`), or `null` when the row is
-   * no longer pending (lost the race to fire/cancel) or isn't in this stream.
-   */
   async updatePending(
     db: Querier,
     params: { workspaceId: string; streamId: string; id: string; note: string | null; scheduledFor: Date | null }
@@ -261,7 +209,6 @@ export const AgentFollowUpRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** CAS to `failed` from pending/fired when the fire path errors terminally. */
   async markFailed(db: Querier, workspaceId: string, id: string, reason: string): Promise<AgentFollowUp | null> {
     const result = await db.query<AgentFollowUpRow>(sql`
       UPDATE agent_follow_ups SET

@@ -3,7 +3,6 @@ import { loginAndCreateWorkspaceViaApi } from "./helpers"
 
 const JUMBO_SWITCH_ID = "setting-jumbo-emoji-control"
 
-/** Records the jumbo emoji switch's aria-checked on every frame it is painted. */
 function recordSwitchFrames(switchId: string) {
   const w = window as unknown as { __switchFrames: string[] }
   w.__switchFrames = []
@@ -42,8 +41,6 @@ test.describe("Settings first paint", () => {
     await page.reload()
     expect(await paintedValues(page)).toEqual(["false"])
 
-    // The dev server has no service worker to serve the shell offline, so the shell
-    // loads and every data request fails: IndexedDB is the only source of preferences.
     await page.route(
       (url) => /^\/(api|socket\.io)\//.test(url.pathname),
       (route) => route.abort("internetdisconnected")

@@ -50,8 +50,6 @@ function setup(overrides?: {
     (overrides?.user === undefined ? { id: "usr_1" } : overrides.user) as never
   )
 
-  // The renew path re-checks host-stream access (S2); grant it by default so the
-  // renew tests exercise the lease fence, and let a test null it to prove revocation.
   const checkCallAccess = spyOn(accessModule, "checkCallAccess").mockResolvedValue(
     (overrides?.callAccess === undefined ? { call: { id: "call_1" } } : overrides.callAccess) as never
   )
@@ -207,7 +205,6 @@ describe("registerCallGateway call:join", () => {
       mock(() => {})
     )
 
-    // The prior call's rooms are left so its roster fan-out no longer reaches this socket.
     expect(socket.left.has("call:call_1")).toBe(true)
     expect(socket.left.has("call:call_1:ep:callep_1")).toBe(true)
     expect(socket.joined.has("call:call_2")).toBe(true)
@@ -248,7 +245,6 @@ describe("registerCallGateway call:join", () => {
       mock(() => {})
     )
 
-    // The old endpoint is torn down in the domain (not left live until lease reap).
     expect(leaveCall).toHaveBeenCalledWith(
       expect.objectContaining({ callId: "call_1", endpointId: "callep_1", userId: "usr_1" })
     )
@@ -369,7 +365,6 @@ describe("registerCallGateway call:lease:renew", () => {
     const ack = mock(() => {})
     await socket.trigger("call:lease:renew", {}, ack)
     expect(ack).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: "CALL_LEASE_SUPERSEDED" }))
-    // A superseded socket must stop receiving roster fan-out (S2).
     expect(socket.left.has("call:call_1")).toBe(true)
     expect(socket.left.has("call:call_1:ep:callep_1")).toBe(true)
   })
@@ -381,7 +376,6 @@ describe("registerCallGateway call:lease:renew", () => {
       JOIN,
       mock(() => {})
     )
-    // The user was kicked from the host stream after joining — access now null.
     checkCallAccess.mockResolvedValue(null as never)
 
     const ack = mock(() => {})

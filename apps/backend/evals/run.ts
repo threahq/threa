@@ -1,13 +1,4 @@
 #!/usr/bin/env bun
-/**
- * CLI entry point for running AI evaluations.
- *
- * Usage:
- *   bun run evals/run.ts                         # Run all suites except benchmarks
- *   bun run evals/run.ts -s companion             # Run specific suite
- *   bun run evals/run.ts -s companion -c case-001  # Run specific case
- *   bun run evals/run.ts -m openrouter:openai/gpt-5.4-nano  # Override model
- */
 
 import { parseArgs } from "util"
 import { runSuites, runFromConfigFile } from "./framework/runner"
@@ -50,7 +41,6 @@ const defaultSuites = [
   memoLiveCaptureSuite,
 ]
 
-// Benchmarks need an external dataset checkout and are long, costly runs, so they run only when named with -s.
 const allSuites = [...defaultSuites, groupMemBenchSuite, groupMemBenchNoMemorySuite, groupMemBenchRecallSuite]
 
 function printHelp(): void {
@@ -157,7 +147,6 @@ async function main(): Promise<void> {
     process.exit(0)
   }
 
-  // Check for required environment variable
   if (!process.env.OPENROUTER_API_KEY) {
     console.error("Error: OPENROUTER_API_KEY environment variable is required")
     console.error("Set it in your .env file or environment")
@@ -170,7 +159,6 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  // Build runner options
   const options: RunnerOptions = {
     suite: values.suite,
     cases: values.case?.split(",").map((c) => c.trim()),
@@ -187,7 +175,6 @@ async function main(): Promise<void> {
     verbose: values.verbose,
   }
 
-  // Validate temperature
   if (options.temperature !== undefined && (options.temperature < 0 || options.temperature > 1)) {
     console.error("Error: Temperature must be between 0.0 and 1.0")
     process.exit(1)
@@ -203,13 +190,11 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  // Validate config file path
   if (values.config && !isConfigFilePath(values.config)) {
     console.error("Error: Config file must have .yaml or .yml extension")
     process.exit(1)
   }
 
-  // Validate suite name (only when not using config file)
   if (!values.config && options.suite && !allSuites.some((s) => s.name === options.suite)) {
     console.error(`Error: Unknown suite "${options.suite}"`)
     console.error(`Available suites: ${allSuites.map((s) => s.name).join(", ")}`)
@@ -220,7 +205,6 @@ async function main(): Promise<void> {
   console.log("║              AI Evaluation Framework                      ║")
   console.log("╚══════════════════════════════════════════════════════════╝")
 
-  // Rescore mode: replay evaluators over a previous run's stored generations.
   if (values.rescore) {
     console.log(`\nRescoring stored generations from: ${values.rescore}`)
     const results = await rescoreReport(values.rescore, allSuites as any, {
@@ -235,7 +219,6 @@ async function main(): Promise<void> {
     process.exit(hasCaseRateFailures(results as any, minPassRate) ? 1 : 0)
   }
 
-  // Config file mode: run from YAML config
   if (values.config) {
     console.log(`\nRunning from config file: ${values.config}`)
     try {
@@ -262,10 +245,6 @@ async function main(): Promise<void> {
 
       const minPassRate = options.minPassRate ?? 1
       const voicePolishDecision = decideVoicePolishComparison(results as any)
-      // In a model-comparison config, disqualified challengers are expected input to
-      // the selection rule — they must not independently fail the whole command.
-      // Keep the generic per-case threshold on the selected production permutation
-      // and every non-voice suite; the structured decision owns the other candidates.
       const hasFailures = hasCaseRateFailures(results, minPassRate, voicePolishDecision?.selectedModel ?? undefined)
       const comparisonFailure = voicePolishDecision?.exitAllowed === false
       process.exit(hasFailures || comparisonFailure ? 1 : 0)
@@ -276,7 +255,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // Standard mode: run with CLI flags
   if (options.suite) {
     console.log(`\nRunning suite: ${options.suite}`)
   } else {
@@ -297,8 +275,6 @@ async function main(): Promise<void> {
   }
 
   try {
-    // Safe cast: runSuites accepts EvalSuite<unknown, unknown, unknown>[] but TypeScript
-    // can't unify different generic instantiations. Each suite is processed independently.
     const results = await runSuites((options.suite ? allSuites : defaultSuites) as any, options)
 
     if (options.jsonOutput) {
@@ -306,8 +282,6 @@ async function main(): Promise<void> {
       console.log(`\nResults written to ${options.jsonOutput}`)
     }
 
-    // A case passes when its pass rate over the repeat runs clears the
-    // threshold (default 1 = every run, matching single-run behavior).
     const minPassRate = options.minPassRate ?? 1
     const hasFailures = hasCaseRateFailures(results, minPassRate)
     const qualificationFailure = results.some(
@@ -338,8 +312,6 @@ export function hasCaseRateFailures(
           permutation.permutation.model === selectedVoicePolishModel &&
           permutation.permutation.promptVariant !== "without-previous"
       )
-      // Config files emit one suite result per candidate; non-selected results
-      // have no matching permutation here and are intentionally skipped.
       if (permutations.length === 0) return false
     }
     return permutations.some((permutation: any) =>
@@ -353,9 +325,7 @@ interface CaseAggregate {
   caseName: string
   passes: number
   total: number
-  /** Per-run wall-clock for this case, one entry per run, in run order. */
   durationsMs: number[]
-  /** Failing evaluator details from the most recent failing run, for the JSON report. */
   lastFailure?: { name: string; details?: string }[]
 }
 
@@ -416,14 +386,7 @@ export function toJsonReport(results: Array<any>) {
           trajectories: p.cases
             .filter((item: any) => item.caseId === c.caseId)
             .map((item: any) => item.output?.trajectory ?? null),
-          // The raw generations, kept so scoring can be replayed without
-          // paying to generate again. Changing an evaluator or a judge is a
-          // scoring change; re-running the models for it costs real money and
-          // answers a question the stored text already answers.
           expectedOutput: p.cases.find((item: any) => item.caseId === c.caseId)?.expectedOutput ?? null,
-          // `?? null` here would hand rescoring a placeholder it cannot tell
-          // apart from a real generation. A case that errored has no output, so
-          // it is omitted rather than nulled.
           outputs: p.cases
             .filter((item: any) => item.caseId === c.caseId)
             .map((item: any) => item.output)

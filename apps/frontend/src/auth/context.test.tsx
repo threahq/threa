@@ -38,7 +38,6 @@ describe("AuthProvider logout", () => {
       value: { href: "" } as Location,
     })
 
-    // The mount effect calls /api/auth/me; keep it from throwing.
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({ status: 401, ok: false, json: async () => ({}) }) as unknown as Response)
@@ -61,9 +60,6 @@ describe("AuthProvider logout", () => {
 
   it("redirects to the logout endpoint even when navigator.serviceWorker.ready never resolves", async () => {
     const suspend = vi.spyOn(diagnosticsModule, "suspendConnectivityDiagnostics")
-    // Reproduces the desktop dev failure: an injectManifest module SW stranded
-    // in "installing" means navigator.serviceWorker.ready never settles. The
-    // push-cleanup step must not be able to block the logout redirect.
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: { ready: new Promise<never>(() => {}) },
@@ -98,8 +94,6 @@ describe("AuthProvider add-account return", () => {
       value: { pathname: "/workspaces", search: "?accountAdded=1", hash: "", href: "" } as unknown as Location,
     })
     vi.spyOn(window.history, "replaceState").mockImplementation(() => {})
-    // This browser was signed in as the *previous* account right up to the
-    // redirect, so both its pointer and its cached identity are still here.
     localStorage.setItem("threa-active-account", "workos_prev")
     localStorage.setItem(
       "threa-account-identity:workos_prev",
@@ -132,9 +126,6 @@ describe("AuthProvider add-account return", () => {
       </AuthProvider>
     )
 
-    // The add changed the session cookie out of band: publishing the stored
-    // pointer here would mount the previous account's identity and storage
-    // scope under the added account's credential.
     expect(screen.getByTestId("active")).toHaveTextContent("unresolved")
     expect(screen.getByTestId("identity")).toHaveTextContent("unresolved")
 
@@ -177,8 +168,6 @@ describe("AuthProvider account assertion", () => {
   })
 
   it("should adopt the account the server names when a refused request reveals this tab is behind", async () => {
-    // This tab resolved as A. While it was suspended another tab switched the
-    // browser to B, so its next request is refused and it must catch up.
     const identities = [
       { id: "workos_a", email: "a@example.com", name: "Account A" },
       { id: "workos_b", email: "b@example.com", name: "Account B" },
@@ -211,8 +200,6 @@ describe("AuthProvider account assertion", () => {
   })
 
   it("should not let a stale retry publish over an account activated during the wait", async () => {
-    // Two switches in quick succession. The first expectation's retry must not
-    // outlive it and resolve on behalf of the second.
     const answers: Record<string, { id: string; email: string; name: string }> = {
       first: { id: "workos_a", email: "a@example.com", name: "Account A" },
       second: { id: "workos_d", email: "d@example.com", name: "Account D" },
@@ -242,8 +229,6 @@ describe("AuthProvider account assertion", () => {
     })
 
     await waitFor(() => expect(screen.getByTestId("identity")).toHaveTextContent("Account D"))
-    // Long enough for the first expectation's retries to have fired had they
-    // survived it — the second switch owns the account now.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1600))
     })

@@ -1,13 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, expectApiOk } from "./helpers"
 
-/**
- * Expand opens a stream's draft as a pane of its own, `compose:<streamId>` in
- * `?panel=`, floating at first. It is the stream's own composer shown there, so
- * the draft carries over both ways; the inline composer becomes a bar until the
- * pane closes, sends, or "Write here" brings the draft back.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 async function post(page: Page, workspaceId: string, streamId: string, content: string): Promise<string> {
@@ -55,20 +48,16 @@ test("should carry the draft into a floating pane and back, and close it on send
 
   await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
   await expect(floatingPane(page)).toHaveAttribute("data-panel-tab", compose)
-  // Opened floating, it takes no cell until it is put back: no ghost, and the stream keeps its width.
   await expect(page.getByTestId("pane-focus-ghost")).toHaveCount(0)
   expect(await mainPane(page).boundingBox()).toEqual(streamBefore)
   await expect(paneEditor(page, streamId)).toHaveText("a long thought")
   await expect(paneEditor(page, streamId)).toBeFocused()
   await expect(tabPane(page, compose).getByRole("navigation", { name: "Panel tabs" })).toHaveCount(0)
-  // The caret lands at the end of the draft.
   await page.keyboard.type(", continued")
   await expect(paneEditor(page, streamId)).toHaveText("a long thought, continued")
-  // The inline composer gives way to one line of the draft, leading to it.
   await expect(tetherTo(page)).toContainText("a long thought, continued")
   await expect(mainPane(page).getByRole("textbox")).toHaveCount(0)
 
-  // Escape leaves the editor first, then sends the draft back inline.
   await page.keyboard.press("Escape")
   await expect(paneEditor(page, streamId)).not.toBeFocused()
   expect(panelParam(page)).toBe(`${compose}**`)
@@ -77,7 +66,6 @@ test("should carry the draft into a floating pane and back, and close it on send
   await expect(floatingPane(page)).toHaveCount(0)
   await expect(mainComposer(page)).toHaveText("a long thought, continued")
 
-  // Restore to layout puts the pane back right of the stream.
   await expandLink(page).click()
   await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
   await tabPane(page, compose).getByRole("button", { name: "Restore to layout" }).click()
@@ -90,20 +78,17 @@ test("should carry the draft into a floating pane and back, and close it on send
     })
     .toBe(true)
 
-  // Write here closes the pane and brings the draft back inline.
   await mainPane(page).getByRole("button", { name: "Write here" }).click()
   await expect.poll(() => panelParam(page)).toBeNull()
   await expect(mainComposer(page)).toHaveText("a long thought, continued")
   await expect(mainComposer(page)).toBeFocused()
 
-  // A click outside the floating draft sends it back inline too.
   await expandLink(page).click()
   await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
   await page.getByTestId("pane-focus-scrim").click({ position: { x: 5, y: 5 } })
   await expect.poll(() => panelParam(page)).toBeNull()
   await expect(mainComposer(page)).toHaveText("a long thought, continued")
 
-  // Sending from the pane clears the draft and closes the pane.
   await expandLink(page).click()
   await expect.poll(() => panelParam(page)).toBe(`${compose}**`)
   await paneEditor(page, streamId).click()
@@ -125,7 +110,6 @@ test("should keep a docked draft pane across a reload and toggle it with Alt+Ent
   await tabPane(page, compose).getByRole("button", { name: "Restore to layout" }).click()
   await expect.poll(() => panelParam(page)).toBe(compose)
 
-  // The pane's id names no stream the server knows, so nothing fetches it as one.
   const strayFetches: string[] = []
   page.on("request", (request) => {
     if (/\/api\/.*compose(:|%3A)/i.test(request.url())) strayFetches.push(request.url())

@@ -5,11 +5,6 @@ import { HttpError, parseCookies } from "@threahq/backend-common"
 import { INSTALLED_PAGE, LINK_NOT_FOUND_PAGE, NOT_ELIGIBLE_PAGE, sendPage, SIGN_IN_FAILED_PAGE } from "./pages"
 import { OAUTH_STATE_TTL_SECONDS, type InstallOutcome, type SlackOAuthService } from "./service"
 
-/**
- * Binds the install to the browser that started it. `__Host-` requires Secure, which a plain-http localhost origin
- * cannot set, so the prefix follows the public origin's scheme. Lax, because it must ride the top-level redirect back
- * from Slack.
- */
 export function oauthStateCookie(publicUrl: string): { name: string; options: CookieOptions } {
   const secure = new URL(publicUrl).protocol === "https:"
   return {
@@ -52,7 +47,6 @@ export function createOAuthHandlers(deps: { oauth: SlackOAuthService; publicUrl:
     const { state, authorizeUrl } = await deps.oauth.begin(linkToken)
     res.cookie(cookie.name, state, { ...cookie.options, maxAge: OAUTH_STATE_TTL_SECONDS * 1000 })
     res.setHeader("Cache-Control", "no-store")
-    // The request URL may carry memory's link token; Slack's page must not see it as the referrer.
     res.setHeader("Referrer-Policy", "no-referrer")
     res.redirect(302, authorizeUrl)
   }
@@ -62,7 +56,6 @@ export function createOAuthHandlers(deps: { oauth: SlackOAuthService; publicUrl:
       await begin(res, null)
     },
 
-    /** `/slack/install` for `memory connect`: memory's link token rides the state row through Slack, never a URL. */
     async connect(req: Request, res: Response) {
       const query = connectSchema.safeParse(req.query)
       if (!query.success) {

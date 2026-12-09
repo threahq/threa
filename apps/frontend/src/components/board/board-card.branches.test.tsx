@@ -178,8 +178,6 @@ beforeEach(async () => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // BoardCard hosts the inline branch composer, whose queue hook needs the
-  // pending-messages provider — stub the hook so the harness stays lean.
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage: vi.fn().mockResolvedValue({ clientId: "client_1" }),
     currentUserId: "usr_me",
@@ -243,28 +241,19 @@ describe("BoardCard branches", () => {
     await db.conversations.bulkPut([parent, child])
 
     mount(parent)
-    // Default collapsed: one row naming the branch, with its outcome lead — the
-    // branch's own bodies are not in the document.
     const row = await screen.findByRole("button", { name: "GPU budget, 2 messages" })
     expect(screen.queryByText("Child branch first message.")).toBeNull()
     const collapsedWrapperClass = row.closest("[data-ledger-branch-row]")!.className
     await userEvent.click(row)
 
-    // Expanded: the child's messages render nested INSIDE the parent card (one
-    // card, Reddit-style), indented under the header's left rail, and the header
-    // links to the child's panel.
     const nested = await screen.findByText("Child branch first message.")
     expect(await screen.findByText("Child branch second message.")).toBeTruthy()
     expect(nested.closest(".border-l-2")).not.toBeNull()
     const header = screen.getByText("GPU budget").closest("a")
     expect(header?.getAttribute("href")).toContain("panel=conv:conv_child")
-    // The two states share one wrapper box, so toggling never shifts the branch's
-    // leading edge (INV-21) — a stray `ml-3` on either side moves the ↳ 0.75rem.
     expect(header!.parentElement!.parentElement!.className).toBe(collapsedWrapperClass)
-    // The branch tail offers the inline Reply affordance (no navigation).
     expect(screen.getByRole("button", { name: "Reply…" })).toBeTruthy()
 
-    // Minimize returns to the collapsed row.
     await userEvent.click(screen.getByRole("button", { name: "Collapse GPU budget" }))
     expect(await screen.findByRole("button", { name: "GPU budget, 2 messages" })).toBeTruthy()
     expect(screen.queryByText("Child branch first message.")).toBeNull()
@@ -309,10 +298,8 @@ describe("BoardCard branches", () => {
     const row = await screen.findByRole("button", { name: "GPU budget, 6 messages" })
     expect(row.textContent).toContain("6")
     await waitFor(() => expect(row.textContent).toContain("We went with the 5090s."))
-    // No branch body is in the document while collapsed.
     for (const id of branchIds) expect(screen.queryByText(`Body ${id}.`)).toBeNull()
 
-    // Expanding keeps the overflow link into the child's panel intact.
     await userEvent.click(row)
     const overflow = await screen.findByText("4 more replies")
     expect(overflow.closest("a")?.getAttribute("href")).toContain("panel=conv:conv_child")
@@ -379,8 +366,6 @@ describe("BoardCard branches", () => {
     } as never)
 
     const { container } = mount(parent)
-    // A is collapsed, so C is not in the document at all — its draft is invisible
-    // unless A's one remaining row speaks for the whole subtree.
     await screen.findByRole("button", { name: /^GPU budget, 1 message/ })
     expect(screen.queryByText("Grandchild C message.")).toBeNull()
     await waitFor(() => expect(container.querySelector("[data-branch-draft-chip]")).not.toBeNull())
@@ -450,8 +435,6 @@ describe("BoardCard branches", () => {
     const { container } = mount(post)
     await screen.findByText("Moved into the thread.")
     expect(await screen.findByText(/continued in/)).toBeTruthy()
-    // Soft renders flat: no indent wrapper (the spanning left rail). A ledger row
-    // carries its own `border-l-2` rail, so the assertion names the indent classes.
     expect(container.querySelector(".ml-3.border-l-2, .ml-6.border-l-2")).toBeNull()
   })
 })

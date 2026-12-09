@@ -9,9 +9,6 @@ export type { AttachmentUpload } from "./upload-repository"
 export { createAttachmentUploadSweepWorker } from "./upload-sweep-worker"
 export { LARGE_UPLOAD_MAX_SIZE_BYTES, maxReservableSizeBytes } from "./multipart"
 
-// Fallback access helper — `getDownloadUrl` and create-message validation
-// both walk share-grant + inline-reference after their stream-access fast
-// path fails. See `access.ts`.
 export { isAttachmentReadableViaShareOrReference, unboundAttachmentBlockedForCaller } from "./access"
 
 export { toAttachmentSummary, fetchUploadStatuses, hydrateAttachmentSummaries } from "./summary"

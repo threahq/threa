@@ -61,14 +61,12 @@ function renderSection(stream: Stream | undefined, invite: InviteFn, isUnlocked 
 
 async function openAndSelectBot(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Add bot" }))
-  // cmdk renders the filtered items inside the popover; the bot row is selectable.
   await user.click(await screen.findByText("Helper"))
 }
 
 describe("StreamBotsSection bot grant consent", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    // cmdk calls scrollIntoView on the active item; jsdom doesn't implement it.
     Element.prototype.scrollIntoView = vi.fn()
     vi.spyOn(botsApi, "listStreamBots").mockResolvedValue([])
     vi.spyOn(botsApi, "grantStreamAccess").mockResolvedValue(undefined)
@@ -93,7 +91,6 @@ describe("StreamBotsSection bot grant consent", () => {
 
     await openAndSelectBot(user)
 
-    // The grant is gated behind the consent dialog — nothing committed yet.
     expect(await screen.findByText(/read every message in this end-to-end encrypted scratchpad/i)).toBeInTheDocument()
     expect(botsApi.grantStreamAccess).not.toHaveBeenCalled()
     expect(invite).not.toHaveBeenCalled()
@@ -108,7 +105,6 @@ describe("StreamBotsSection bot grant consent", () => {
     const invite = vi.fn()
     renderSection(makeStream({ e2eEnabled: true, e2eActors: [] }), invite, false)
 
-    // The add affordance is disabled and an unlock hint is shown — no key-blind grant.
     expect(screen.getByRole("button", { name: "Add bot" })).toBeDisabled()
     expect(screen.getByText(/unlock this scratchpad.s encryption to add a bot/i)).toBeInTheDocument()
     expect(invite).not.toHaveBeenCalled()

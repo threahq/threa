@@ -20,22 +20,16 @@ import { useHostComposerHandoff } from "@/hooks/use-host-composer-handoff"
 import { commandDoc } from "@/lib/commands"
 
 interface CommandEventProps {
-  /** All events for this command, grouped by commandId */
   events: StreamEvent[]
   workspaceId: string
 }
 
 type CommandStatus = "running" | "completed" | "failed"
 
-/**
- * Renders grouped command events as a collapsible lifecycle timeline.
- * Command events are author-only — filtering happens in EventItem.
- */
 export function CommandEvent({ events, workspaceId }: CommandEventProps) {
   const [isOpen, setIsOpen] = useState(false)
   const { formatTime } = useFormattedDate()
 
-  // Find the dispatched event (always first) and terminal event (completed/failed)
   const dispatchedEvent = events.find((e) => e.eventType === "command_dispatched")
   const completedEvent = events.find((e) => e.eventType === "command_completed")
   const failedEvent = events.find((e) => e.eventType === "command_failed")
@@ -230,15 +224,12 @@ function TimelineEntry({ event, formatTime }: { event: StreamEvent; formatTime: 
   }
 }
 
-// Args are command markdown — a picked mention arrives as a pointer link
-// (`[@bot](bot:bot_x)`, INV-64) that must strip to `@bot` for display (INV-60).
 function truncateArgs(args: string, maxLength = 50): string {
   const inline = stripMarkdownToInline(args)
   if (inline.length <= maxLength) return inline
   return inline.slice(0, maxLength) + "..."
 }
 
-// The header keeps one line; the expanded entry renders the whole text.
 function oneLine(text: string, maxLength = 120): string {
   const firstLine = stripMarkdownToInline(text.split("\n")[0] ?? "").trim()
   return firstLine.length <= maxLength ? firstLine : firstLine.slice(0, maxLength) + "..."

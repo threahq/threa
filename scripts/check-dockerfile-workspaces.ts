@@ -1,19 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Lint: every Bun monorepo workspace `package.json` must be COPY-ed into
- * each Dockerfile that runs `bun install --frozen-lockfile`. If a new
- * workspace lands without a corresponding COPY line, the next Railway
- * build dies inside the container with:
- *
- *   error: lockfile had changes, but lockfile is frozen
- *
- * because bun sees a workspace in the lockfile that doesn't exist on
- * disk in the build context, tries to mutate the lockfile to drop it,
- * and fails on `--frozen-lockfile`. See PR #338 for the incident.
- *
- * Run via `bun scripts/check-dockerfile-workspaces.ts` (also wired into
- * the root `lint` script and the CI lint job).
- */
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
@@ -42,7 +27,6 @@ async function findDockerfilesNeedingChecks(): Promise<string[]> {
   return result.sort()
 }
 
-// Matches `COPY apps/backend/package.json apps/backend/` style lines.
 function extractCopiedWorkspaces(dockerfileContent: string): Set<string> {
   const result = new Set<string>()
   for (const line of dockerfileContent.split("\n")) {

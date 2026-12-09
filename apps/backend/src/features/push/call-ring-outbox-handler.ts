@@ -8,9 +8,6 @@ import type {
 import { logger } from "../../lib/logger"
 import type { PushService } from "./service"
 
-// A ring must not wait behind the debounce/batch window that the activity push
-// handler uses — a delayed ring is a missed call. Zero debounce fires the send
-// on the next tick, and a small batch keeps ring + cancel in delivery order.
 const HANDLER_CONFIG: DebouncedOutboxHandlerConfig = {
   batchSize: 20,
   debounceMs: 0,
@@ -22,13 +19,6 @@ interface CallRingPushHandlerDeps {
   pushService: PushService
 }
 
-/**
- * Delivers the incoming-call ring push (`call:invitation_created`) and its
- * cancellation (`call:invitation_settled`, every outcome). Kept off the shared
- * `push-notifications` handler so its immediate dispatch doesn't share a cursor
- * with the batched activity/reminder pushes. Infrastructure-only (INV-34):
- * preference gating and stale-subscription eviction live in PushService.
- */
 export class CallRingPushHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly pushService: PushService
 

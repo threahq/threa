@@ -6,10 +6,6 @@ import { AgentSessionRepository } from "../../src/features/agents"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-/**
- * A bot invocation's session shares its id, and claim renewal is the runtime's
- * liveness signal: a stale heartbeat under a live lease is not an orphan.
- */
 describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
   let pool: Pool
   const ws = workspaceId()

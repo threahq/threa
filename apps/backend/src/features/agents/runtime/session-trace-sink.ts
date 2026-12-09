@@ -9,12 +9,6 @@ import type { AgentStepType, AgentToolEffect, ToolVerificationStatus } from "@th
 import type { ActiveStep, SessionTrace } from "../trace-emitter"
 import { logger } from "../../../lib/logger"
 
-/**
- * The in-process companion's plaintext sink for the shared `TraceProjector`:
- * steps land via `SessionTrace` (DB persistence + session/stream socket rooms).
- * The event → step state machine itself lives in the projector — this class is
- * persistence and delivery only.
- */
 export class SessionTraceStepSink implements TraceStepSink<ActiveStep> {
   constructor(private readonly trace: SessionTrace) {}
 
@@ -33,8 +27,6 @@ export class SessionTraceStepSink implements TraceStepSink<ActiveStep> {
   }
 
   async complete(step: ActiveStep, final: TraceStepFinalize): Promise<void> {
-    // final.stepType is wire framing for sinks that frame the finalize as its
-    // own message — here the persisted row keeps the type it was opened with.
     await step.complete({
       content: final.content,
       sources: final.sources,
@@ -59,22 +51,14 @@ export class SessionTraceStepSink implements TraceStepSink<ActiveStep> {
     toolCallId: string
     toolName: string
   }): Promise<void> {
-    // Ephemeral substep update for live clients (no DB write on its own).
     this.trace.emitSubstep({ stepType: params.stepType, substep: params.text })
 
-    // Persisted substep log update — write the running snapshot to the step's
-    // content so a refresh sees the phases collected so far. Fire-and-forget
-    // because we don't want to block the event loop on a DB round-trip, and
-    // the worst case on failure is the live socket path still works. A write
-    // that lands after the step finalized no-ops (`updateSubsteps` writes with
-    // requireRunning), so it can never clobber the final content.
     void params.step.updateSubsteps(params.snapshot).catch((err) => {
       logger.warn({ err, toolCallId: params.toolCallId, toolName: params.toolName }, "Failed to persist substep update")
     })
   }
 }
 
-/** The companion's trace projector: the shared state machine over the plaintext sink. */
 export function createSessionTraceProjector(trace: SessionTrace): TraceProjector<ActiveStep> {
   return new TraceProjector(new SessionTraceStepSink(trace))
 }

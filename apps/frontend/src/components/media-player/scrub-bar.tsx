@@ -41,7 +41,6 @@ function DecoderFrame({
 }) {
   const preview = useFramePreview(src, aspect)
 
-  // Held back during a drag; on release the bubble previews where the pointer rests.
   useEffect(() => {
     if (hoverTime !== null && !scrubbing) preview.request(hoverTime)
   }, [hoverTime, scrubbing, preview.request])

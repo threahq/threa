@@ -37,14 +37,12 @@ import { truncateCodePoints } from "../../lib/truncate"
 
 const ARIADNE_PUSH_ICON_URL = "/ariadne-192.png"
 
-/** activity:read batches at most this many ids per event (mark-all is unbounded). */
 const ACTIVITY_READ_EVENT_CHUNK = 500
 
 interface ActivityServiceDeps {
   pool: Pool
 }
 
-/** Activity types whose delivery belongs to push; saved reminders push through `saved_reminder:fired`. */
 const PUSHABLE_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   ActivityTypes.MENTION,
   ActivityTypes.MESSAGE,
@@ -53,34 +51,28 @@ const PUSHABLE_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   ActivityTypes.DOC_MENTION,
 ])
 
-/** Message-anchored types whose content and unread state come from the message. */
 const MESSAGE_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   ActivityTypes.MENTION,
   ActivityTypes.MESSAGE,
   ActivityTypes.REACTION,
 ])
 
-/** Types a stream read watermark can clear; a reaction arrives after its message, so only `read_at` clears it. */
 const WATERMARK_READ_ACTIVITY_TYPES: ReadonlySet<string> = new Set([ActivityTypes.MENTION, ActivityTypes.MESSAGE])
 
 export type ActivityPushInvalidReason = "gone" | "not_pushable" | "read" | "sealed" | "access_lost" | "moved"
 
-/** Current content and display context for one activity's push, derived fresh from its sources. */
 export interface ActivityPushSource {
   activityId: string
   activityType: string
   streamId: string | null
   messageId: string | null
-  /** Current message markdown; null when the type has no message or the message is end-to-end encrypted. */
   contentMarkdown: string | null
   encrypted: boolean
-  /** The stream's root is end-to-end encrypted under the current policy, whatever the activity type. */
   e2eRooted: boolean
   streamName: string | null
   authorName: string | null
   authorAvatarUrl?: string
   emoji: string | null
-  /** Missed-call mode (audio/video) carried from the row. */
   mode: string | null
 }
 
@@ -101,24 +93,16 @@ export class ActivityService {
     messageId: string
     actorId: string
     actorType: string
-    /** For the activity row's content preview; mention detection reads contentJson. */
     contentMarkdown: string
     contentJson: JSONContent | null
   }): Promise<Activity[]> {
     const { workspaceId, streamId, messageId, actorId, actorType, contentMarkdown, contentJson } = params
 
-    // Mentions resolve by the authoritative actor id on each mention node
-    // (INV-64): `collectMentionActorRefs` reads `attrs.id`, whose prefix is the
-    // actor kind — user ids notify directly (no slug lookup), broadcast
-    // sentinels expand to their member sets. Null contentJson (events predating
-    // it) means "no structural mentions".
     const refs = contentJson ? collectMentionActorRefs(contentJson) : []
     if (refs.length === 0) return []
 
     const mentionedUserIds = refs.filter((r) => r.actorType === "user").map((r) => r.actorId)
     const broadcastIds = refs.filter((r) => r.actorType === "broadcast").map((r) => r.actorId)
-    // Persona/bot refs are dispatched to their agent/bot runtimes elsewhere;
-    // they don't produce activity-feed rows here.
     if (mentionedUserIds.length === 0 && broadcastIds.length === 0) return []
 
     return withClient(this.pool, async (client) => {
@@ -129,16 +113,11 @@ export class ActivityService {
         ? await StreamRepository.findById(client, stream.workspaceId, stream.rootStreamId)
         : null
 
-      // Threads inherit their root stream's type for @channel/@here eligibility.
       const effectiveType = rootStream?.type ?? stream.type
 
       const userIds = new Set<string>()
       const candidateIds = mentionedUserIds.filter((id) => id !== actorId)
       if (candidateIds.length > 0) {
-        // The mention id rides in from contentJson, so confirm it's a real
-        // workspace user (INV-8) before it can mint an activity row. A public
-        // stream's filterByAccess grants read to everyone, so without this a
-        // stale or forged `usr_…` id would notify a non-workspace user.
         const candidateUsers = await UserRepository.findByIds(client, workspaceId, candidateIds, {
           viewer: peopleViewerForActor(actorType, actorId),
           purpose: PeoplePurposes.TARGETABLE,
@@ -197,11 +176,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Create a self-activity row for the actor's own message, if the actor is a
-   * workspace user. Self rows are inserted already read so the user sees their
-   * own activity in the feed without inflating unread counts or triggering push.
-   */
   async processSelfMessageActivity(params: {
     workspaceId: string
     streamId: string
@@ -212,7 +186,6 @@ export class ActivityService {
   }): Promise<Activity | null> {
     const { workspaceId, streamId, messageId, actorId, actorType, contentMarkdown } = params
 
-    // Only user actors see their own activity — bots and personas don't have an Activity UI.
     if (actorType !== AuthorTypes.USER) return null
 
     return withClient(this.pool, async (client) => {
@@ -242,14 +215,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Resolve broadcast mention sentinel ids (@channel, @here) to target user IDs.
-   *
-   * @channel — notifies all members of the root channel (or the channel itself if not in a thread).
-   *            Only valid in channel-tree streams.
-   * @here    — notifies direct members of the current stream.
-   *            Valid in channel-tree and DM-tree streams.
-   */
   private async resolveBroadcastTargets(
     client: PoolClient,
     workspaceId: string,
@@ -272,7 +237,6 @@ export class ActivityService {
       if (id === MENTION_BROADCAST_CHANNEL) {
         if (effectiveType !== StreamTypes.CHANNEL) continue
 
-        // Walk up from a thread to the root channel; @channel targets its members.
         const channelId = rootStream?.id ?? stream.id
         const members = await getMembers(channelId)
         for (const m of members) targetIds.add(m.memberId)
@@ -311,8 +275,6 @@ export class ActivityService {
         : directMembers
       if (streamMembers.length === 0) return []
 
-      // Thread notification semantics inherit from the effective root, just as
-      // access does (INV-62). DMs and scratchpads notify all non-muted members.
       const effectiveType = rootStream?.type ?? stream.type
       const isDirectStream = effectiveType === StreamTypes.DM || effectiveType === StreamTypes.SCRATCHPAD
 
@@ -356,13 +318,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Build a thread's notification audience from effective-root membership while
-   * retaining any explicit child-stream override. A direct thread membership
-   * cannot grant access without root access (INV-62), so it never adds a candidate
-   * on its own. Candidates without a child row carry a null level so the shared
-   * resolver performs its normal ancestor cascade.
-   */
   private async resolveInheritedNotificationCandidates(
     client: PoolClient,
     workspaceId: string,
@@ -384,19 +339,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Of `userIds`, which have already read past this message in the stream? Their
-   * activity rows are born read (see {@link ActivityRepository.insertBatch}) so a
-   * notification for a message the recipient has already read never lands as
-   * unread — closing the race where the read-time clear runs before the async
-   * activity row exists. Returns an empty set when the message has no event row
-   * yet (nothing to compare against), leaving every recipient unread.
-   *
-   * Read truth is the effective frontier (read cutover): a `stream_read_state`
-   * row wins when present — membership-agnostic, so access-without-membership
-   * viewers (INV-62) are covered — and the membership column fills absent rows.
-   * The recipient universe stays the caller's access-filtered set.
-   */
   private async resolveAlreadyReadRecipients(
     client: PoolClient,
     workspaceId: string,
@@ -410,17 +352,6 @@ export class ActivityService {
     return usersReadThroughEffective(client, workspaceId, streamId, userIds, messageEvent.sequence)
   }
 
-  /**
-   * Create a "reaction" activity for the author of the reacted-to message.
-   * Semantics mirror Slack/Discord: reactions notify the original author only,
-   * not every stream watcher. Notifications respect the author's per-stream
-   * notification level (ACTIVITY/EVERYTHING for channels, non-MUTED for direct).
-   *
-   * Also creates a self-row for the reactor so they can see their own reactions
-   * in the Me feed.
-   *
-   * Returns both rows so the outbox handler can publish activity:created events.
-   */
   async processReactionAdded(params: {
     workspaceId: string
     streamId: string
@@ -454,9 +385,6 @@ export class ActivityService {
 
       const activities: Activity[] = []
 
-      // 1. Notify the message author — only for workspace users, and only if
-      // they're not the reactor. Resolve via their actual stream membership so
-      // explicit per-stream levels and ancestor inheritance are honored.
       if (message.authorType === AuthorTypes.USER && message.authorId && message.authorId !== actorId) {
         // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: the author's notification level lives on their membership row
         const directAuthorMember = await StreamMemberRepository.findByStreamAndMember(
@@ -507,10 +435,6 @@ export class ActivityService {
         }
       }
 
-      // 2. Self-row for the reactor (for the Me feed). Only workspace users have
-      // a Me feed — personas/bots react without one, so skip the self-row for
-      // non-user reactors (the author notification above still fires so the
-      // human whose message was reacted to sees it).
       if (actorType === AuthorTypes.USER) {
         const selfRows = await ActivityRepository.insertBatch(client, {
           workspaceId,
@@ -531,11 +455,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Remove the reaction activity rows that `processReactionAdded` created for
-   * this exact (message, actor, emoji) triple. Other reactions from the same
-   * actor on the same message are left intact.
-   */
   async processReactionRemoved(params: {
     workspaceId: string
     messageId: string
@@ -545,29 +464,12 @@ export class ActivityService {
     return ActivityRepository.deleteReactionForEmoji(this.pool, params)
   }
 
-  /**
-   * Create an activity row when a saved-message reminder fires. The payload
-   * already carries a resolved `SavedMessageView` so we can build the context
-   * without additional DB lookups.
-   *
-   * Each save-then-remind lifecycle must produce its own feed row — saving,
-   * firing, dismissing, re-saving, and re-firing the same message should not
-   * silently upsert the older row. The dedup index explicitly excludes
-   * `saved_reminder` (see migration 20260417200220) so the repository emits a
-   * plain INSERT and every fire mints a distinct row. Single-delivery per
-   * savedId is enforced at the service boundary via `reminder_sent_at IS NULL`.
-   *
-   * The savedId is stashed in `context` so the feed can link back to the
-   * specific saved row if we ever want to.
-   */
   async processSavedReminderFired(params: {
     workspaceId: string
     userId: string
     savedId: string
-    /** Null for standalone (message-less) saved items. */
     streamId: string | null
     messageId: string | null
-    /** Conversation the message was saved from; deep-links the feed row into the panel. */
     conversationId: string | null
     contentPreview: string | null
     streamName: string | null
@@ -591,10 +493,6 @@ export class ActivityService {
     return row ? [row] : []
   }
 
-  /**
-   * Batch-check which user IDs have access to a stream: readers without a membership row
-   * (`usersReadingWithoutMembership`) plus, for the rest, one batch membership query.
-   */
   private async filterByAccess(
     client: PoolClient,
     workspaceId: string,
@@ -613,11 +511,6 @@ export class ActivityService {
     return new Set([...open, ...members])
   }
 
-  /**
-   * Display name plus the served avatar path (64px webp) for an activity's actor.
-   * The avatar rides the activity context so the push payload can use it as the
-   * notification icon without a second lookup at delivery time.
-   */
   private async resolveAuthor(
     client: PoolClient,
     workspaceId: string,
@@ -635,8 +528,6 @@ export class ActivityService {
       }
       case AuthorTypes.PERSONA: {
         const persona = await PersonaRepository.findById(client, workspaceId, actorId)
-        // Ariadne ships without an uploaded avatar; the app draws her SVG, the OS
-        // notification needs a real image, so the hosted PNG stands in.
         const uploaded = getPersonaAvatarUrl(workspaceId, persona?.avatarUrl, 64)
         return {
           authorName: persona?.name ?? null,
@@ -650,12 +541,6 @@ export class ActivityService {
     }
   }
 
-  /**
-   * Create a member_added activity for a user who was added to a stream.
-   * Behaves like a mention in the activity feed but does not trigger push.
-   * Skipped for bot additions: bots don't consume the activity feed, so a
-   * row keyed to a bot ID would be dead data.
-   */
   async processMemberAdded(params: {
     workspaceId: string
     streamId: string
@@ -673,7 +558,6 @@ export class ActivityService {
       logger.warn({ eventId: event.id }, "processMemberAdded: missing addedBy, skipping")
       return []
     }
-    // Events written before the adder's type was recorded were all user-added.
     const addedByType = payload.addedByType === AuthorTypes.BOT ? AuthorTypes.BOT : AuthorTypes.USER
 
     return withClient(this.pool, async (client) => {
@@ -701,16 +585,10 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Revalidate one activity for a (possibly delayed) push attempt, with content
-   * rebuilt from current rows rather than the insert-time context snapshot. A
-   * message move carries the activity row with it, hence `plannedStreamId`.
-   */
   async resolvePushSource(params: {
     workspaceId: string
     userId: string
     activityId: string
-    /** The activity's stream when the push was planned (`activity:created` payload). */
     plannedStreamId: string | null
   }): Promise<ActivityPushResolution> {
     const { workspaceId, userId, activityId, plannedStreamId } = params
@@ -754,7 +632,6 @@ export class ActivityService {
         contentMarkdown = encrypted ? null : message.contentMarkdown
       }
 
-      // A doc mention's `messageId` is the block that holds the mention.
       if (stream && activity.messageId && activity.activityType === ActivityTypes.DOC_MENTION) {
         const section = await DocRepository.findSection(client, workspaceId, stream.id, activity.messageId)
         if (!section) return invalid("gone")
@@ -810,8 +687,6 @@ export class ActivityService {
     await withTransaction(this.pool, async (client) => {
       const cleared = await ActivityRepository.markAsRead(client, workspaceId, userId, activityId)
       if (!cleared) return
-      // Per-row read: streamIds stays empty — dismissing a stream-wide push
-      // banner here could hide sibling unread rows it still represents.
       await this.emitActivityRead(client, workspaceId, userId, [cleared], false)
     })
   }
@@ -834,12 +709,6 @@ export class ActivityService {
     await this.emitActivityRead(client, workspaceId, userId, cleared, true)
   }
 
-  /**
-   * Mark activity read for a batch of streams inside the caller's transaction —
-   * `clearInbox`'s companion to `markStreamActivityAsRead` (INV-35): a cleared/advanced stream can carry
-   * an unread mention that a bare read-frontier advance never touches, so the
-   * badge would otherwise resurrect on the next bootstrap.
-   */
   async markStreamsAsReadInTransaction(
     client: PoolClient,
     userId: string,
@@ -862,14 +731,6 @@ export class ActivityService {
     })
   }
 
-  /**
-   * Emit activity:read for the flipped rows, chunked so a mark-all (unbounded
-   * server state) can't produce an oversized socket/sync-log payload. Same
-   * transaction as the UPDATE (INV-4/7): the event exists iff the rows flipped.
-   * `includeStreamIds` populates the distinct non-null streams (stream/all
-   * scope — drives push-banner dismissal on other devices); per-row reads pass
-   * false so their banners stay.
-   */
   private async emitActivityRead(
     client: PoolClient,
     workspaceId: string,
@@ -877,9 +738,6 @@ export class ActivityService {
     cleared: ClearedActivity[],
     includeStreamIds: boolean
   ): Promise<void> {
-    // One insertMany for every chunk: a single statement instead of a round
-    // trip per chunk, shortening the transaction that holds the read's row
-    // locks (matters for an unbounded mark-all).
     const entries: Array<{ eventType: "activity:read"; payload: ActivityReadOutboxPayload }> = []
     for (let i = 0; i < cleared.length; i += ACTIVITY_READ_EVENT_CHUNK) {
       const chunk = cleared.slice(i, i + ACTIVITY_READ_EVENT_CHUNK)
@@ -906,7 +764,6 @@ function resolveStreamName(stream: Stream): string | null {
 }
 
 function resolvePushStreamName(activityType: string, stream: Stream): string | null {
-  // Missed calls keep the label the calls feature writes: display name, else the bare slug.
   if (activityType === ActivityTypes.MISSED_CALL) return stream.displayName ?? stream.slug ?? null
   return resolveStreamName(stream)
 }

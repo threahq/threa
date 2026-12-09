@@ -35,7 +35,6 @@ describe("sectionVisibleItems", () => {
       moreOpen: false,
       isActive: (id) => id === "s11",
     })
-    // First 10 by index, plus the active row past the cap — order preserved.
     expect(visible.map((i) => i.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s11"])
     expect(hiddenCount).toBe(1)
   })
@@ -186,7 +185,6 @@ describe("SectionHeader view options", () => {
     await userEvent.keyboard("{Escape}")
 
     expect(screen.queryByRole("menu", { name: "Channels view options" })).not.toBeInTheDocument()
-    // Opening swaps the bare trigger for the Radix-wrapped one, so query the opener afresh.
     expect(screen.getByRole("button", { name: "Channels view options" })).toHaveFocus()
   })
 })

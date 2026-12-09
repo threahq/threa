@@ -99,10 +99,8 @@ describe("InAppLinkPreviewCard", () => {
 
     await waitFor(() => expect(screen.getByText("Add rate limiting to the webhook")).toBeInTheDocument())
     expect(screen.getByText("Kris's MacBook / Claude Code")).toBeInTheDocument()
-    // Status pill carries the shared in-flight color (delegationStatusPillClass).
     expect(screen.getByText("Running")).toHaveClass("text-amber-600")
     expect(screen.getByText("#eng")).toBeInTheDocument()
-    // Whole card links straight to the card's timeline row, not the redirect route.
     expect(screen.getByRole("link")).toHaveAttribute("href", "/w/ws_123/s/stream_src?m=evt_created")
   })
 
@@ -141,7 +139,6 @@ describe("InAppLinkPreviewCard", () => {
       </QueryClientProvider>
     )
 
-    // Content is present on first paint (no waitFor) and the resolve endpoint is never hit.
     expect(screen.getByText("Baked Author")).toBeInTheDocument()
     expect(screen.getByText("Baked snippet")).toBeInTheDocument()
     expect(mockResolveInAppLink).not.toHaveBeenCalled()

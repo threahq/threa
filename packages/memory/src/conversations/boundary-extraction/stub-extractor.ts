@@ -2,14 +2,6 @@ import type { BoundaryExtractor, ExtractionContext, ExtractionResult, SplitConte
 import { assertNoHeldConnection, logger } from "@threahq/backend-common"
 import { StreamTypes } from "@threahq/types"
 
-/**
- * Stub boundary extractor for CI/test environments where the LLM API is not available.
- *
- * - Threads with an existing conversation: join it as primary.
- * - Everything else: create a new conversation.
- *
- * Does not emit reassignments (no LLM judgement available).
- */
 export class StubBoundaryExtractor implements BoundaryExtractor {
   async extract(context: ExtractionContext): Promise<ExtractionResult> {
     assertNoHeldConnection("stub:boundary-extraction.extract")
@@ -32,11 +24,6 @@ export class StubBoundaryExtractor implements BoundaryExtractor {
     }
   }
 
-  /**
-   * Deterministic stand-in for the batch split: halve a conversation of ≥4
-   * messages into two groups, otherwise leave it whole (one group). No language
-   * judgement — just enough structure for the propose/apply flow to be tested.
-   */
   async splitConversation(context: SplitContext): Promise<SplitProposal> {
     assertNoHeldConnection("stub:boundary-extraction.splitConversation")
     logger.debug({ conversationId: context.conversationId }, "Using stub boundary extractor for split")

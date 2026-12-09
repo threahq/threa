@@ -18,8 +18,6 @@ const makeDoc = (text: string): JSONContent => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 })
 
-// A real 32-byte SSK so the seal/open below run actual AES-256-GCM (only the
-// key resolution + session lookup are stubbed — the crypto itself is genuine).
 const ssk = crypto.getRandomValues(new Uint8Array(32))
 
 const unlockedSession = {
@@ -54,7 +52,6 @@ describe("seal-draft", () => {
     expect(sealed.e2eVersion).toBe(2)
     expect(sealed.contentMarkdown).toBe("hello e2e world")
 
-    // Decrypt via the same primitive the shared decrypt-cache uses on read.
     const opened = await tryDecryptMessagePayload(
       { contentMarkdown: "", ciphertext: sealed.ciphertext, envelope: sealed.envelope, e2eVersion: sealed.e2eVersion },
       decryptOpts({

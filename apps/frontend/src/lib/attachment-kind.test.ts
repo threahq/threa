@@ -30,7 +30,6 @@ describe("isTextPreviewableAttachment", () => {
     expect(isTextPreviewableAttachment({ mimeType: "text/csv", filename: "rows.csv" })).toBe(true)
     expect(isTextPreviewableAttachment({ mimeType: "application/json", filename: "data.json" })).toBe(true)
     expect(isTextPreviewableAttachment({ mimeType: "application/x-yaml", filename: "config.yaml" })).toBe(true)
-    // Charset parameters are ignored.
     expect(isTextPreviewableAttachment({ mimeType: "text/plain; charset=utf-8", filename: "log" })).toBe(true)
   })
 

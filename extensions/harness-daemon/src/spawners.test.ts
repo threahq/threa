@@ -45,7 +45,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** A test that silently wrote the developer's real ~/.threa/harnessd would be worse than red. */
 function guardDir(): void {
   if (!mcpConfigDir().startsWith(root)) throw new Error(`MCP dir override did not take: ${mcpConfigDir()}`)
 }
@@ -60,7 +59,6 @@ test("a named model and thinking level reach each runtime's own launch flags", (
     "--thinking",
     "high",
   ])
-  // Threa's canonical `thinking` is Claude Code's `--effort`.
   expect(
     claudeLaunchArgs({ claudeBin: "claude", name: "a", channel: "c", choice: { model: "opus", thinking: "high" } })
   ).toEqual([
@@ -134,9 +132,6 @@ test("Pi remote linking retries a command lost during startup and stops after th
 })
 
 test("parking a Pi session renames only that session's transcripts", () => {
-  // The Threa link in threa-remote.json is keyed by the session id, so the id
-  // has to survive: renaming the transcript makes `pi --session-id` recreate an
-  // empty one under the same id instead of resuming the old conversation.
   const sessionsDir = join(root, "pi-sessions")
   const projectDir = join(sessionsDir, "a-project")
   mkdirSync(projectDir, { recursive: true })
@@ -158,8 +153,6 @@ function errnoError(code: string): Error {
 }
 
 test("a park that cannot read or rename fails loudly instead of acking a fresh start", () => {
-  // `pi --session-id <id>` resumes whatever transcript is still on disk, so a
-  // swallowed failure hands the user back the conversation they just cleared.
   const sessionsDir = join(root, "pi-unreadable")
   const projectDir = join(sessionsDir, "a-project")
   mkdirSync(projectDir, { recursive: true })

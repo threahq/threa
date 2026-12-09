@@ -1,30 +1,12 @@
-/**
- * Pure helpers for inspecting JSON fetched by read_url.
- *
- * Large JSON responses are useless to a model when truncated mid-structure, so
- * instead of slicing the serialized string we expose three views:
- *  - describeShape: a recursive schema skeleton (keys -> types, array element
- *    shape + length) so the model can see the structure at a glance.
- *  - structuralPreview: a sampled copy of the data (first N array items, capped
- *    keys, truncated strings) that stays valid JSON with representative values.
- *  - applySelect: a minimal jq-like path resolver so the model can re-fetch and
- *    drill into a specific subtree.
- */
-
-// Shape skeleton: objects stay nested, arrays/primitives collapse to a string
-// descriptor (e.g. "array[42] of {id:string, name:string}", "number").
 const SHAPE_MAX_DEPTH = 6
 const SHAPE_MAX_KEYS = 50
 const INLINE_MAX_DEPTH = 2
 const INLINE_MAX_KEYS = 8
 
-// Structural preview: how much real data to keep.
 const PREVIEW_MAX_DEPTH = 6
 const PREVIEW_ARRAY_SAMPLE = 3
 const PREVIEW_OBJECT_KEYS = 30
 const PREVIEW_STRING_MAX = 200
-// Cap key *length* too, not just key count — pathologically long property names
-// would otherwise be copied verbatim and defeat the large-payload size guard.
 const SUMMARY_KEY_MAX = 120
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -41,7 +23,6 @@ export function typeName(value: unknown): string {
   return typeof value
 }
 
-/** One-line compact descriptor of a value's structure. */
 function inlineShape(value: unknown, depth = 0): string {
   if (Array.isArray(value)) {
     if (value.length === 0) return "array[0]"
@@ -59,10 +40,6 @@ function inlineShape(value: unknown, depth = 0): string {
   return typeName(value)
 }
 
-/**
- * Recursive schema skeleton. Top-level objects stay nested so keys are easy to
- * scan; arrays and primitives collapse to a one-line descriptor string.
- */
 export function describeShape(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) {
     if (value.length === 0) return "array[0]"
@@ -80,11 +57,6 @@ export function describeShape(value: unknown, depth = 0): unknown {
   return typeName(value)
 }
 
-/**
- * A sampled copy of the data that stays valid JSON: keeps the first few array
- * items, caps object keys, and truncates long strings. Conveys real example
- * values without serializing the whole payload.
- */
 export function structuralPreview(value: unknown, depth = 0): unknown {
   if (typeof value === "string") {
     if (value.length > PREVIEW_STRING_MAX) {
@@ -127,12 +99,10 @@ function parseBracket(inner: string): PathSegment | { error: string } {
   const trimmed = inner.trim()
   if (trimmed === "*") return { kind: "wild" }
 
-  // Quoted key: ["weird key"] or ['weird key']
   if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
     return { kind: "key", key: trimmed.slice(1, -1) }
   }
 
-  // Slice: a:b, :b, a:, :
   if (trimmed.includes(":")) {
     const [rawStart, rawEnd, extra] = trimmed.split(":")
     if (extra !== undefined) return { error: `Invalid slice '[${inner}]'` }
@@ -149,12 +119,10 @@ function parseBracket(inner: string): PathSegment | { error: string } {
     return { kind: "slice", start, end }
   }
 
-  // Integer index (allows negative)
   if (/^-?\d+$/.test(trimmed)) {
     return { kind: "index", index: Number(trimmed) }
   }
 
-  // Bare unquoted key inside brackets
   if (trimmed.length > 0) return { kind: "key", key: trimmed }
 
   return { error: `Empty bracket '[]'` }
@@ -165,7 +133,7 @@ function parsePath(input: string): { segments: PathSegment[] } | { error: string
   const segments: PathSegment[] = []
   let i = 0
 
-  if (s[i] === "$") i++ // tolerate JSONPath-style root
+  if (s[i] === "$") i++
 
   while (i < s.length) {
     const c = s[i]
@@ -189,7 +157,6 @@ function parsePath(input: string): { segments: PathSegment[] } | { error: string
       continue
     }
 
-    // Leading bare key, e.g. "data.items"
     if (segments.length === 0 && KEY_CHARS.test(c!)) {
       const start = i
       while (i < s.length && KEY_CHARS.test(s[i]!)) i++
@@ -259,10 +226,6 @@ function resolve(value: unknown, segments: PathSegment[], pathSoFar: string): { 
           error: `Cannot use [*] at '${pathSoFar || "(root)"}': value is ${typeName(value)}, not an array or object`,
         }
       }
-      // Map the rest of the path over each element. Tolerate per-element
-      // failures (heterogeneous arrays with optional fields are common) by
-      // null-filling them, but if nothing matched, surface the error so the
-      // model gets feedback on a wholesale-wrong path rather than all-null.
       const out: unknown[] = []
       let firstError: { error: string } | null = null
       let matched = 0
@@ -282,11 +245,6 @@ function resolve(value: unknown, segments: PathSegment[], pathSoFar: string): { 
   }
 }
 
-/**
- * Apply a minimal jq-like path to a JSON value. Supports `.key`, `["quoted key"]`,
- * `[index]` (negative allowed), `[start:end]` slices, and `[*]` wildcards.
- * Returns the selected value or an actionable error.
- */
 export function applySelect(value: unknown, select: string): { value: unknown } | { error: string } {
   const parsed = parsePath(select)
   if ("error" in parsed) return parsed

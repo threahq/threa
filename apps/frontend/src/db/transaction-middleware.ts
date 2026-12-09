@@ -3,13 +3,6 @@ import { defaultFeatureFlagValue } from "@threahq/types"
 import { NO_CAPTURE, getPerfCapture, type PerfCaptureLike } from "@/lib/perf/capture"
 import { isSqliteMarksStore } from "./sqlite-mirror/marks"
 
-/**
- * Stores holding what exists nowhere but this device: unsent messages,
- * operations and doc edits, drafts, queued uploads, device keys, and the
- * cache-ownership claim. A write touching any of them keeps strict durability.
- * Everything else is a server-refillable cache or cosmetic UI state (composer
- * target, collapse toggles), so its writes may confirm before the disk flush.
- */
 const DEVICE_ONLY_STORES: ReadonlySet<string> = new Set([
   "pendingMessages",
   "pendingOperations",
@@ -23,25 +16,18 @@ const DEVICE_ONLY_STORES: ReadonlySet<string> = new Set([
 
 let relaxedDurability = defaultFeatureFlagValue("idbRelaxedDurability") === "on"
 
-/** Apply the `idbRelaxedDurability` flag; read per transaction, so it takes effect on the next write. */
 export function setIdbRelaxedDurability(enabled: boolean): void {
   relaxedDurability = enabled
 }
 
 const READ_ONLY_STORES = "threaReadOnlyStores"
 type ReadOnlyZone = { env?: unknown; [READ_ONLY_STORES]?: ReadonlySet<string> }
-// Dexie's zone is the only per-transaction context that reaches the DBCore transaction call.
 const dexieZones = Dexie.Promise as unknown as {
   PSD: ReadOnlyZone
   newPSD: <T>(fn: () => T, props: ReadOnlyZone) => T
 }
 
-/**
- * Opens the transaction `open` starts declaring `stores` only read in it: they
- * don't count toward its durability, and a write to one of them throws.
- */
 export function readingOnly<T>(stores: readonly string[], open: () => Promise<T>): Promise<T> {
-  // Keeping the caller's `env` stops Dexie swapping the global Promise inside the zone, which commits SQLite-mirrored transactions early.
   return dexieZones.newPSD(open, { env: dexieZones.PSD.env, [READ_ONLY_STORES]: new Set(stores) })
 }
 
@@ -61,14 +47,12 @@ interface ObservedTransaction {
   lastSettledAt: number | null
 }
 
-// Shorter transactions are the healthy majority; recording them would evict the stalls from the capture ring.
 const MIN_RECORDED_MS = 30
 
 function storeMask(storeOrder: readonly string[], stores: readonly string[]): number {
   let mask = 0
   for (const store of stores) {
     const bit = storeOrder.indexOf(store)
-    // Past 52 bits a double can't hold the mask exactly.
     if (bit >= 0 && bit < 53) mask += 2 ** bit
   }
   return mask
@@ -137,12 +121,6 @@ function trackRequests(
   }
 }
 
-/**
- * Sets per-transaction durability and, while a perf capture is armed, records
- * slow transactions: lifetime, a write's commit after its last request (the
- * disk flush), a read's wait for its first result, and a bitmask of its stores
- * (bit = index in the schema's store names, sorted, marks stores left out).
- */
 export const transactionMiddleware: Middleware<DBCore> = {
   stack: "dbcore",
   name: "threaTransactions",

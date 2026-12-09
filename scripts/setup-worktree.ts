@@ -56,7 +56,6 @@ function getMainWorktree(worktrees: WorktreeInfo[]): WorktreeInfo | undefined {
   const mainBranch = worktrees.find((w) => w.branch.endsWith("/main") || w.branch.endsWith("/master"))
   if (mainBranch) return mainBranch
 
-  // Worktrees are conventionally named <project>.<branch>; the main has no dot in its dir name.
   const mainByNaming = worktrees.find((w) => {
     const dirName = path.basename(w.path)
     return !dirName.includes(".")
@@ -68,7 +67,6 @@ function getMainWorktree(worktrees: WorktreeInfo[]): WorktreeInfo | undefined {
 
 function deriveDatabaseName(dirPath: string): string {
   const dirName = path.basename(dirPath)
-  // Sanitize to a valid postgres identifier.
   const sanitized = dirName
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "_")
@@ -79,22 +77,18 @@ function deriveDatabaseName(dirPath: string): string {
 }
 
 function updateDatabaseUrl(envContent: string, newDbName: string): string {
-  // Format: postgresql://user:pass@host:port/dbname
   return envContent.replace(/(DATABASE_URL=postgresql:\/\/[^/]+\/)([^?\n]+)/, `$1${newDbName}`)
 }
 
 function extractDatabaseName(envContent: string): string | null {
-  // Format: postgresql://user:pass@host:port/dbname
   const match = envContent.match(/DATABASE_URL=postgresql:\/\/[^/]+\/([^?\n]+)/)
   return match ? match[1] : null
 }
 
 async function findPostgresContainer(): Promise<string | null> {
-  // Find running threa-postgres container specifically (not other postgres containers)
   const result = await $`docker ps --format '{{.Names}}' --filter 'name=threa-postgres'`.quiet().nothrow()
   const containers = result.stdout.toString().trim().split("\n").filter(Boolean)
 
-  // Exclude test containers (e.g. threa-postgres-test-1) which also match the filter
   const mainContainers = containers.filter((name) => !name.includes("test"))
 
   return mainContainers[0] || null
@@ -110,7 +104,6 @@ async function createDatabaseIfNotExists(dbName: string): Promise<boolean> {
 
   console.log(`Using postgres container: ${container}`)
 
-  // Connect to postgres (not a specific database) to create the new database
   const checkResult =
     await $`docker exec ${container} psql -U threa -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${dbName}'"`
       .quiet()
@@ -131,9 +124,6 @@ async function cloneDatabase(container: string, sourceDb: string, targetDb: stri
   console.log(`Cloning database '${sourceDb}' to '${targetDb}'...`)
   const lockWaitTimeout = "10s"
 
-  // Use pg_dump --clean --if-exists so the clone works whether the target DB
-  // is empty or already has schema from a previous run / migration.
-  // Fail fast on lock contention to avoid an apparent "hang" with no output.
   const result =
     await $`docker exec ${container} bash -o pipefail -c "pg_dump -U threa --clean --if-exists --lock-wait-timeout=${lockWaitTimeout} ${sourceDb} | PGOPTIONS='-c lock_timeout=${lockWaitTimeout}' psql -U threa ${targetDb}"`
       .quiet()
@@ -152,16 +142,11 @@ async function cloneDatabase(container: string, sourceDb: string, targetDb: stri
     throw new Error(`Database clone failed: ${stderr.trim() || `exit code ${result.exitCode}`}`)
   }
 
-  // Sync sequences with actual data (pg_dump doesn't update sequence counters)
   console.log("Syncing sequences...")
   await $`docker exec ${container} psql -U threa ${targetDb} -c "SELECT setval('outbox_id_seq', COALESCE((SELECT MAX(id) FROM outbox), 0) + 1, false)"`
     .quiet()
     .nothrow()
 
-  // Reset outbox listener cursors to match actual outbox state.
-  // The retention worker may have deleted events before the clone, leaving
-  // cursors ahead of the sequence. Without this, new events get IDs below
-  // the stale cursors and are permanently skipped by every listener.
   console.log("Resetting outbox listener cursors...")
   await $`docker exec ${container} psql -U threa ${targetDb} -c "UPDATE outbox_listeners SET last_processed_id = COALESCE((SELECT MAX(id) FROM outbox), 0)"`
     .quiet()
@@ -298,14 +283,12 @@ async function main() {
   fs.writeFileSync(targetEnvPath, envContent)
   console.log(`Created ${targetEnvPath}`)
 
-  // Extract the actual target DB name from the written .env (source of truth for CP derivation)
   const targetDbName = extractDatabaseName(envContent)
   if (!targetDbName) {
     console.error("Could not extract database name from written backend .env")
     process.exit(1)
   }
 
-  // CP database is always {backend_db_name}_cp — same derivation as dev.ts
   const cpSourceEnvPath = path.join(mainWorktree.path, "apps/control-plane/.env")
   const cpTargetEnvPath = path.join(cwd, "apps/control-plane/.env")
   const cpDbUrl = `postgresql://threa:threa@localhost:5454/${targetDbName}_cp`
@@ -348,7 +331,6 @@ async function main() {
       console.log(`Set FORCE_DB_CLONE=1 to force clone into existing database`)
     }
 
-    // Create and clone control-plane database ({backend_db}_cp, same as dev.ts)
     const cpDbName = `${targetDbName}_cp`
     const sourceCpDbName = `${sourceDbName}_cp`
     const cpCreated = await createDatabaseIfNotExists(cpDbName)

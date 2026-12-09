@@ -54,7 +54,6 @@ interface FilterOption {
   icon?: React.ReactNode
 }
 
-/** `/w/:workspaceId/docs`: every doc the viewer can read, last edited first, filtered from the URL (INV-59). */
 export function DocsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   if (!workspaceId) return null
@@ -67,11 +66,9 @@ function DocsPageInner({ workspaceId }: { workspaceId: string }) {
   const filters = useMemo(() => readDocListFilters(searchParams), [searchParams])
   const { archived } = filters
   const cachedStreams = useWorkspaceStreams(workspaceId)
-  // Archived docs and their archived hosts are missing from the workspace cache.
   const archivedStreams = useArchivedStreams(workspaceId, { enabled: archived })
   const users = useWorkspaceUsers(workspaceId)
   const dmPeers = useWorkspaceDmPeers(workspaceId)
-  // A cached DM's displayName can be the raw row's null; its name is the peer's.
   const streams = useMemo(
     () =>
       [...cachedStreams, ...(archived ? (archivedStreams.data ?? []) : [])].map((stream) =>
@@ -274,7 +271,6 @@ function HostGlyph({ host }: { host: DocListStream }) {
   return <Icon className="h-3.5 w-3.5 text-muted-foreground" />
 }
 
-/** A filter's menu: a link per option, so picking one is a navigation to the filtered URL (INV-40). */
 function FilterMenu({
   name,
   anyLabel,

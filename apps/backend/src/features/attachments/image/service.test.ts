@@ -74,7 +74,6 @@ describe("ImageThumbnailService.generateThumbnail", () => {
     const [key, body, contentType] = storage.putObject.mock.calls[0]
     expect(key).toBe("ws_1/attach_1/thumbnail.webp")
     expect(contentType).toBe("image/webp")
-    // Resized down to the 640px longest-edge cap, encoded as webp.
     const meta = await sharp(body).metadata()
     expect(meta.format).toBe("webp")
     expect(Math.max(meta.width ?? 0, meta.height ?? 0)).toBeLessThanOrEqual(640)
@@ -111,7 +110,6 @@ describe("ImageThumbnailService.generateThumbnail", () => {
   }
 
   it("keeps an animated GIF animated, resizing it to a webp thumbnail", async () => {
-    // 6 frames at 100ms = 10fps, already under the 15fps cap → every frame kept.
     const gif = await buildAnimatedGif(6, 100)
 
     spyOn(AttachmentRepository, "findById").mockResolvedValue(

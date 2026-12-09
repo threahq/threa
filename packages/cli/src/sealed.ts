@@ -1,15 +1,3 @@
-/**
- * Reading and writing an end-to-end-encrypted stream from the CLI.
- *
- * The heavy lifting is the SDK's `SealedStreamClient`: it fetches the stream's
- * key wraps, unwraps the stream key under a private key the caller holds, and
- * opens or seals each body. This module supplies that client with the key this
- * machine holds for the caller — a person's own, filed by `threa e2e unlock`,
- * or the one a bot's runtime keeps under its configured scope — and keeps it
- * out of the way until a sealed stream actually turns up, so a plaintext
- * workspace never touches a key store.
- */
-
 import {
   SealedStreamClient,
   type OpenedSealedBody,
@@ -50,9 +38,6 @@ export function sealedStreams(params: {
     const accounts = await resolveSealedKeyAccounts({ client: params.client, config: params.config })
     const imported = new Map<string, Promise<SealedKeyIdentity>>()
 
-    // The key store is read, never minted into: a key this process created
-    // would address no wrap the workspace ever made, so a missing one is a
-    // setup error to report rather than a key to invent.
     function identityFor(streamId: string): Promise<SealedKeyIdentity> {
       const account = accounts.accountFor(streamId)
       let identity = imported.get(account)
@@ -96,9 +81,6 @@ export function sealedStreams(params: {
   return {
     async open(streamId, body) {
       const { client, identityFor } = await sealed()
-      // Ask for the key first: the client reports anything it cannot open as an
-      // unreadable row, which is right for one revoked generation and wrong for
-      // "no key here at all" — that is the whole page, and the caller is told.
       await identityFor(streamId)
       return client.openSealedBody(streamId, body)
     },

@@ -1,13 +1,9 @@
 export interface ProxyConfig {
   port: number
   databaseUrl: string
-  /** Shared secret required in the `X-Proxy-Secret` header on /query requests. */
   proxySecret: string
-  /** Per-statement timeout in ms enforced via `SET LOCAL statement_timeout`. */
   statementTimeoutMs: number
-  /** Hard upper bound on rows returned by /query (post-LIMIT wrap). */
   maxRows: number
-  /** Per-IP rate limit: max requests per `rateLimitWindowMs`. */
   rateLimitMax: number
   rateLimitWindowMs: number
   fastShutdown: boolean

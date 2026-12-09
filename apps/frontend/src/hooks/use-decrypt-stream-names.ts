@@ -5,18 +5,6 @@ import { useWorkspaceStreamsRaw } from "@/stores/workspace-store"
 import { requestStreamName, streamNameCacheKey } from "@/lib/crypto/stream-name-cache"
 import { resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 
-/**
- * Background decryptor for E2E stream names. Mounted once per workspace, it walks
- * the cached streams and — once the session is unlocked — kicks off a decrypt for
- * every sealed name into the memory-only `stream-name-cache`. The store-read
- * overlay (`useWorkspaceStreams`) then reflects the decrypted name everywhere a
- * label is resolved, with the plaintext held only in memory.
- *
- * The trigger is separate from the read so decrypts fire from one place (here +
- * the open-stream header) rather than from each render of each list row.
- * `requestStreamName` is idempotent per `(stream, ciphertext)`, so the effect
- * re-running as names land is cheap (a `Map.has` per stream).
- */
 export function useDecryptStreamNames(workspaceId: string): void {
   const userId = useWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
@@ -26,8 +14,6 @@ export function useDecryptStreamNames(workspaceId: string): void {
   const keyId = session.keyId
   const privateKey = session.privateKey
 
-  // Only sealed E2E streams matter; deriving the targets keeps the decrypt loop
-  // off non-E2E streams and the churny sidebar-preview fields.
   const targets = useMemo(
     () =>
       streams

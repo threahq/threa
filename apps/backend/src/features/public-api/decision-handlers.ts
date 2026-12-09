@@ -7,13 +7,6 @@ interface DecisionPublicApiDeps {
   decisionService: DecisionService
 }
 
-/**
- * Public API for decision requests (Hermes): the runtime's escape hatch when it
- * hits a call only its human can make. Bot keys only — a decision is opened by
- * something that is running on the stream, and a user key has no session to
- * block. Reads and cancels are scoped to the bot that opened the card, so one
- * workspace bot cannot withdraw another's question.
- */
 export function createDecisionPublicApi({ decisionService }: DecisionPublicApiDeps) {
   function requireBotId(req: Request): string {
     const botId = req.botApiKey?.botId

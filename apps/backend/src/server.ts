@@ -350,8 +350,6 @@ export async function startServer(): Promise<ServerInstance> {
   collectDefaultMetrics()
   logger.info("Prometheus metrics collection initialized")
 
-  // Separated pools: main (services/workers/HTTP), listen (LISTEN connections),
-  // realtime (broadcast + push, reserved capacity).
   const pools = createDatabasePools(config.databaseUrl, config.databasePools)
   const pool = pools.main
   const queryCounter = config.isProduction ? undefined : new QueryCounter()
@@ -362,29 +360,15 @@ export async function startServer(): Promise<ServerInstance> {
     {
       logIntervalMs: 30000,
       warnThreshold: 80,
-      disableLogging: true, // use Grafana for monitoring instead of periodic logs
+      disableLogging: true,
     }
   )
   poolMonitor.start()
 
   await runMigrations(pool)
 
-  // Pre-warm before workers start: 15+ workers connecting at once can overwhelm
-  // an empty pool and cause phantom connections. Env-configurable (clamped to
-  // the pool max so a misconfig can't wedge boot) so shared-DB PR deploys, which
-  // see no real startup herd, warm just a couple instead of grabbing 15 at once
-  // and colliding on the shared server's connection cap.
   const { warmCount } = config.databasePools
   logger.info({ warmCount }, "Pre-warming connection pool...")
-  // Best-effort: pre-warming is a cold-start optimization, never a boot gate. On
-  // a shared-DB PR deploy the server can be at its connection cap, and warmPool
-  // holds `warmCount` connections at once — the first demand for multiple slots,
-  // so it's where a saturated server first bites. Letting it throw here escapes
-  // the top-level `await startServer()` as an unhandledRejection and the process
-  // exits before it ever binds a port; the supervisor restarts it and every
-  // restart re-storms connect(), so the pool never drains and the backend
-  // crash-loops without serving. Boot regardless; the pool fills lazily and a
-  // healthy, listening instance lets the storm subside.
   try {
     await warmPool(pools.main, warmCount)
     logger.info("Connection pool pre-warmed")
@@ -416,8 +400,6 @@ export async function startServer(): Promise<ServerInstance> {
     openrouter: { apiKey: config.ai.openRouterApiKey },
     anthropic: config.ai.anthropicApiKey ? { apiKey: config.ai.anthropicApiKey } : undefined,
     subq: config.ai.subqApiKey ? { apiKey: config.ai.subqApiKey } : undefined,
-    // The enclave reports its own usage straight to `costService`, so wrapping
-    // here is what keeps enclave AI calls out of PostHog.
     costRecorder: new AnalyticsCostRecorder(costService, analyticsReporter, modelRegistry),
     spendGate,
     beforeCall: (functionId) => assertNoHeldConnection(`ai:${functionId}`, analyticsReporter),
@@ -442,8 +424,6 @@ export async function startServer(): Promise<ServerInstance> {
   const sidebarConfigService = new SidebarConfigService(pool)
   const userE2eKeysService = new UserE2eKeysService(pool)
 
-  // One breaker for the whole process: a decisions-endpoint outage is the same
-  // outage for every caller, so it is recorded once and read by all of them.
   const decisionsAvailability = new DecisionsAvailability()
 
   const embeddingService = config.useStubAI ? new StubEmbeddingService() : new EmbeddingService({ ai })
@@ -492,13 +472,6 @@ export async function startServer(): Promise<ServerInstance> {
   })
   const searchQueryLogService = new SearchQueryLogService(pool)
 
-  // Tiered concurrency budgets: each tier has its own in-flight cap so slow
-  // heavy work (PDF/image/memo) cannot monopolize the pool and starve
-  // interactive work (persona agent responses, commands). Worst case ~45
-  // concurrent handlers (15 tokens × 3 msgs/token), bounded per tier; main pool
-  // is 30, so realtime handlers on `pools.realtime` stay isolated. Fairness
-  // defaults to `none` because region sharding already isolates tenants, so a
-  // single workspace may use a tier's full budget.
   const jobQueue = new QueueManager<JobDataMap>({
     pool,
     queueRepository: QueueRepository,
@@ -587,18 +560,8 @@ export async function startServer(): Promise<ServerInstance> {
     content: string
     sources?: { title: string; url: string }[]
     sessionId?: string
-    /** Idempotency key forwarded to `event-service.createMessage` so retried writes dedup via ON CONFLICT. */
     clientMessageId?: string
-    /**
-     * Pre-computed `AgentAccessSpec` reach for persona-authored messages.
-     * Authorizes inline-attachment / share-pointer gates via set membership
-     * — personas have no `stream_members` rows, so the user-path membership
-     * check always denies. The scope is invocation-bounded by design (a
-     * public channel only sees public streams, etc.); passing the invoking
-     * user's full access here would be a privilege escalation.
-     */
     accessibleStreamIds?: string[]
-    /** Declared conversation for an agent reply (roadmap 3.3); forwarded to event-service's synchronous assigner. */
     conversation?: ConversationDirective
   }) => {
     const content = await buildAgentMessageContent({ pool, ...params })
@@ -630,7 +593,6 @@ export async function startServer(): Promise<ServerInstance> {
     messageId: string
     actorId: string
     content: string
-    /** Same semantics as `createMessage.accessibleStreamIds`. */
     accessibleStreamIds?: string[]
   }) => {
     const content = await buildAgentMessageContent({ pool, ...params })
@@ -740,15 +702,10 @@ export async function startServer(): Promise<ServerInstance> {
   const botChannelService = new BotChannelService({ pool })
   const docAgentService = new DocAgentService({ pool, docService, streamService, botChannelService })
   const delegationService = new DelegationService({ pool })
-  // Declared here rather than beside the other socket registries because the
-  // subagent cancel path routes an abort through it (below).
   const sessionAbortRegistry = new SessionAbortRegistry()
   const subagentService = new SubagentService({
     pool,
     streamService,
-    // Same routing as the Stop button (`socket.ts` `agent_session:research:abort`):
-    // ownership is read off the session row, because an enclave-owned turn has
-    // no inbound cancel route and consumes the flag on its next heartbeat.
     stopThreadSession: async ({ workspaceId, threadStreamId }) => {
       const session = await AgentSessionRepository.findLatestByStream(pool, workspaceId, threadStreamId)
       if (
@@ -772,7 +729,6 @@ export async function startServer(): Promise<ServerInstance> {
   const draftsService = new DraftsService({ pool })
   const onboardingService = new OnboardingService({ pool, streamService })
   const labelService = new LabelService({ pool })
-  // Push queue workers share the main pool so fan-out cannot starve realtime broadcast queries.
   const pushTelemetry = new PushTelemetry({ reporter: analyticsReporter })
   const pushService = new PushService({
     pool,
@@ -824,9 +780,6 @@ export async function startServer(): Promise<ServerInstance> {
         return outside
       },
       isNotificationPaused: async (workspaceId, userId) => {
-        // Single query (INV-30): the mapped user already masks an expired status
-        // and an elapsed pause, so the shared resolver decides with delivery-time
-        // `now` — one definition shared with the frontend badge (INV-35).
         const user = await UserRepository.findById(pool, workspaceId, userId)
         if (!user) return false
         return (
@@ -847,13 +800,11 @@ export async function startServer(): Promise<ServerInstance> {
         return stream?.type ?? null
       },
       getWorkosUserId: async (workspaceId, userId) => {
-        // Single query (INV-30): pass the pool directly, no withClient.
         const user = await UserRepository.findById(pool, workspaceId, userId)
         return user?.workosUserId ?? null
       },
       resolveActivityPush: (params) => activityService.resolvePushSource(params),
       resolveFiredReminder: (params) => savedMessagesService.resolveFiredReminder(params),
-      // Constructed further down; only called by the push.deliver worker once the queue runs.
       isRewrapOutstanding: (params) => enclaveClaimService.isRewrapOutstanding(params),
       findAnalyticsConsentGrant: (db, workspaceId, userId) =>
         userPreferencesService.findAnalyticsConsentGrant(db, workspaceId, userId),
@@ -868,23 +819,14 @@ export async function startServer(): Promise<ServerInstance> {
   commandRegistry.register(new RepliesCommand({ pool }))
   commandRegistry.register(new ThreadCommand())
 
-  // WorkOS validates API keys in production, stub in dev.
   const apiKeyService = config.useStubAuth ? new StubApiKeyService() : new WorkosApiKeyService(config.workos)
-  // Constructed after botChannelService: applying a label to a stream reuses the
-  // actor's own access model, so the assignment service resolves bot reachability
-  // through channel grants (users resolve through stream membership).
   const labelAssignmentService = new LabelAssignmentService({ pool, labelService, botChannelService })
   const labelMessageService = new LabelMessageService({ pool, botChannelService })
   const decisionService = new DecisionService({ pool, botChannelService })
 
-  // User-scoped API keys are managed by Threa, not WorkOS.
   const userApiKeyService = new UserApiKeyServiceImpl(pool)
   const sandboxSessionTokenService = new SandboxSessionTokenService({ pool })
 
-  // Voice dictation — session lifecycle service + the realtime STT factory.
-  // The factory only registers a provider strategy when its key is present
-  // (empty string disables that provider); fail loudly later if a session is
-  // opened with a model whose provider isn't configured (INV-11).
   const voiceTranscriptionService = new VoiceTranscriptionService({
     pool,
     userPreferencesService,
@@ -898,11 +840,6 @@ export async function startServer(): Promise<ServerInstance> {
     modelRegistry,
   })
 
-  // Calls media plane — the CF Realtime SFU adapter (constructed only when the
-  // app id + secret pair is configured; absent ⇒ calls surfaces answer 503
-  // CALLS_UNAVAILABLE) and the transaction-owning CallService that proxies to it
-  // CF-call-first, DB-write-second (INV-41). One instance shared by the HTTP
-  // proxy routes, the /calls gateway, and the lease sweeper (INV-13).
   const cloudflareRealtime: RealtimeMediaApi | null = config.cloudflareRealtime.enabled
     ? new CloudflareRealtimeApi(config.cloudflareRealtime)
     : null
@@ -925,32 +862,14 @@ export async function startServer(): Promise<ServerInstance> {
   const botApiKeyService = new BotApiKeyService(pool)
   const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService })
 
-  // Enclave runtime registry — register/heartbeat/revoke of enclave instance
-  // keys (EIKs) plus the live-key read for SSK wrapping. Global (no
-  // workspace_id) per INV-8's infra exception.
   const enclaveRuntimesService = new EnclaveRuntimesService(pool)
 
-  // Serves the enclave's claim polls (§2.7 pull transport): hands a live EIK
-  // the oldest claimable E2E turn it can decrypt, building the sealed
-  // assignment at claim time. Routes mount only when the enclave credential
-  // is configured.
   const enclaveClaimService = new EnclaveClaimService({ pool, storage, userPreferencesService, spendGate })
 
-  // Wake-up nudge for the claim long-poll (§2.7): holds one LISTEN connection
-  // on `pools.listen` and fans each "invocation available" NOTIFY out to the
-  // parked claim polls, so turn-start latency collapses from the idle poll
-  // interval to ~immediate. Gated on the enclave credential, matching the claim
-  // routes; null when the feature is off (claim then answers immediately).
   const enclaveClaimNudge = config.enclaveInternalApiKey ? new EnclaveClaimNudge({ listenPool: pools.listen }) : null
 
-  // Bot runtime service — owns the outbox-emitting writes that drive the `/bot`
-  // namespace. One instance shared between HTTP routes (claim/complete/fail)
-  // and the WebSocket namespace handler (presence + bootstrap).
   const botRuntimeService = new BotRuntimeService({ pool, streamService, labelAssignmentService })
 
-  // Workspace authz mirror service — shared by routes (middleware + handlers,
-  // public API auth) and feature services that need to gate on workspace
-  // permissions outside the request middleware chain.
   const workspaceAuthzService = new WorkspaceAuthzService({ pool })
 
   const workspaceIntegrationService = new WorkspaceIntegrationService({
@@ -984,10 +903,6 @@ export async function startServer(): Promise<ServerInstance> {
     queryCounter,
   })
   const server = createServer(app)
-  // Node closes idle keep-alive connections after 5s by default; a client that
-  // pools connections (Bun's fetch, an upstream proxy) and reuses one after a
-  // longer pause gets ECONNRESET on the next request. 65s outlasts common
-  // proxy idle timeouts (Cloudflare, ALB) and the pauses in the e2e suites.
   server.keepAliveTimeout = 65_000
   server.headersTimeout = 66_000
   const io = new SocketIOServer(server, {
@@ -999,14 +914,8 @@ export async function startServer(): Promise<ServerInstance> {
   })
   io.adapter(createAdapter(pools.realtime))
 
-  // Transport-agnostic bot-runtime background writes (presence/renew/steps).
-  // One instance shared by the HTTP routes and the `/bot` WebSocket namespace
-  // so both transports persist through the identical path (INV-13).
   const botRuntimeWriteOps = createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
 
-  // Constructed here (not at the worker registration below) so the HTTP routes can
-  // reach it for the on-demand conversation-split endpoints; the boundary-extract
-  // worker reuses the same instance (INV-13).
   const boundaryExtractor = config.useStubBoundaryExtraction
     ? new StubBoundaryExtractor()
     : createBoundaryExtractor({ ai, configResolver, aiResidency, decisionsAvailability })
@@ -1115,10 +1024,6 @@ export async function startServer(): Promise<ServerInstance> {
 
   const userSocketRegistry = new UserSocketRegistry()
   const botSocketRegistry = new BotSocketRegistry({
-    // When the last socket for an instance disconnects, wait 30 s for a
-    // reconnect (Wi-Fi blip, laptop lid). If nothing comes back, mark the
-    // row offline so `target_instance_id`-pinned invocations stop being
-    // routed to a dead runtime.
     graceMs: 30_000,
     onInstanceOffline: async (key, disconnectedAt) => {
       try {
@@ -1129,9 +1034,6 @@ export async function startServer(): Promise<ServerInstance> {
     },
   })
 
-  // Bot runtime namespace — runtimes authenticate with a `threa_bk_*` key and
-  // get invocation pushes over WebSocket so they no longer poll the HTTP
-  // claim endpoint every second.
   attachBotNamespace({
     io,
     botRuntimeService,
@@ -1155,8 +1057,6 @@ export async function startServer(): Promise<ServerInstance> {
     subscribeCoalesceMs: config.accessLog.subscribeCoalesceMs ?? DEFAULT_SUBSCRIBE_COALESCE_MS,
   })
 
-  // Dedicated voice relay on its own namespace so audio frames don't share the
-  // main namespace's room fan-out.
   const polishTranscript = createPolishTranscript({ ai })
   const decideBoundaryScope = createDecideVoiceBoundaryScope({ ai })
   registerVoiceGateway(io, {
@@ -1170,9 +1070,6 @@ export async function startServer(): Promise<ServerInstance> {
     decideBoundaryScope,
   })
 
-  // Dedicated /calls control namespace (mirrors the /voice gateway shape). Media
-  // negotiation rides the HTTPS CF proxy, not this socket; this carries only
-  // small control events (join/leave/state/lease renew) and the roster fan-out.
   registerCallGateway(io, {
     authService,
     sessionCookies,
@@ -1183,8 +1080,6 @@ export async function startServer(): Promise<ServerInstance> {
 
   const serverId = serverInstanceId()
 
-  // Memo (GAM) processing — batched extraction, heavy LLM work. Constructed
-  // before PersonaAgent so the companion's save_memo callback can bind to it.
   const memoService = config.useStubAI
     ? new StubMemoService()
     : createMemoService({
@@ -1208,9 +1103,6 @@ export async function startServer(): Promise<ServerInstance> {
       : new PeopleResolver({ ai, residency: aiResidency, availability: decisionsAvailability }),
   })
 
-  // General researcher: bounded multi-surface research (workspace + web +
-  // integrations) driving the persona's primitive tools. Stateless beyond ai +
-  // config; per-request tools/context arrive via PersonaAgent.
   const generalResearcher = new GeneralResearcher({ ai, configResolver })
 
   const traceEmitter = new TraceEmitter({ io, pool })
@@ -1226,8 +1118,6 @@ export async function startServer(): Promise<ServerInstance> {
     temperature: EPISODE_SUMMARY_TEMPERATURE,
     maxTokens: EPISODE_SUMMARY_MAX_TOKENS,
   })
-  // Reflective session capture reuses the memo pipeline (classify + memorize +
-  // write) via memoService — a second caller, not a second pipeline (roadmap 6.3).
   const reflectiveCaptureService = new ReflectiveCaptureService({ pool, memoService })
 
   let sandboxRunner: SandboxRunner | null = null
@@ -1385,8 +1275,6 @@ export async function startServer(): Promise<ServerInstance> {
       brief,
       contextRefs,
     }) => {
-      // Refs the invoking user can't read never reach the row (the #1118
-      // access ruling); the drops ride back so the model can correct them.
       const { accepted, dropped } = await validateDelegationContextRefs({
         pool,
         workspaceId,
@@ -1473,21 +1361,7 @@ export async function startServer(): Promise<ServerInstance> {
         : { ok: false }
     },
   })
-  // Tier assignments (see QueueManager `tiers` config above):
-  //  - INTERACTIVE: user-facing work that must drain quickly (agent responses,
-  //    slash commands). Highest priority, biggest per-queue share.
-  //  - LIGHT: fast background jobs without blocking LLM/IO (naming, embeddings,
-  //    link previews, avatar processing).
-  //  - HEAVY: slow IO- or CPU-bound jobs (document / image / memo processing).
-  //    Capped low so they can't monopolize pool connections.
-  //
-  // Fairness defaults to `none` — region sharding already isolates tenants,
-  // so a single workspace burst can use the full tier budget.
   const personaAgentWorker = createPersonaAgentWorker({ agent: personaAgent, serverId, pool, jobQueue })
-  // A kickoff that exhausts its retries never wakes the subagent, so the run
-  // must not sit `active` until the 7-day sweep claiming someone is waiting on
-  // the user. Only kickoff jobs carry `subagentRunId`; every other persona job
-  // no-ops here.
   const personaAgentOnDLQ: OnDLQHook<PersonaAgentJobData> = async (querier, job) => {
     if (!job.data.subagentRunId) return
     await subagentService.failByThreadStreamInTransaction(querier, {
@@ -1503,10 +1377,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Context-bag pre-compute worker — warms the shared summary cache and
-  // persists the initial render snapshot for newly-created bag-attached
-  // scratchpads so the first real user turn hits the cache. Posts no
-  // messages and runs without a persona or session.
   const contextBagPrecomputeWorker = createContextBagPrecomputeWorker({ pool, ai })
   jobQueue.registerHandler(JobQueues.CONTEXT_BAG_PRECOMPUTE, contextBagPrecomputeWorker, {
     tier: QueueTiers.INTERACTIVE,
@@ -1536,8 +1406,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Attachment summary embeddings — same tier as message embeddings (LIGHT,
-  // single network call to the embedding provider, no heavy local work).
   const attachmentEmbeddingWorker = createAttachmentEmbeddingWorker({ pool, embeddingService })
   jobQueue.registerHandler(JobQueues.ATTACHMENT_EMBED, attachmentEmbeddingWorker, {
     tier: QueueTiers.LIGHT,
@@ -1560,17 +1428,12 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Cron-driven fade for conversations the extractor's window can no longer
-  // see (active → stalled → resolved on idle). No AI involved.
   const stalenessSweepWorker = createStalenessSweepWorker({ pool })
   jobQueue.registerHandler(JobQueues.CONVERSATION_STALENESS_SWEEP, stalenessSweepWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
 
-  // Safety net for reserved background uploads whose client died without
-  // reporting failure: stale rows flip to failed/abandoned and never-bound
-  // zombies are deleted. Pure SQL + S3 deletes, no AI.
   const attachmentUploadSweepWorker = createAttachmentUploadSweepWorker({ attachmentService })
   jobQueue.registerHandler(JobQueues.ATTACHMENT_UPLOAD_SWEEP, attachmentUploadSweepWorker, {
     tier: QueueTiers.LIGHT,
@@ -1612,9 +1475,6 @@ export async function startServer(): Promise<ServerInstance> {
 
   const memoBatchCheckWorker = createMemoBatchCheckWorker({ pool, memoService, jobQueue })
   const memoBatchProcessWorker = createMemoBatchProcessWorker({ pool, memoService, jobQueue })
-  // memo.batch-check is a lightweight cron-driven dispatcher; the actual heavy
-  // work is memo.batch-process. Keep fairness=workspace on batch-process so
-  // one noisy workspace's memo backlog doesn't monopolize the heavy tier.
   jobQueue.registerHandler(JobQueues.MEMO_BATCH_CHECK, memoBatchCheckWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
@@ -1624,7 +1484,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.WORKSPACE,
   })
 
-  // Command execution worker — user-triggered, must feel snappy
   const commandWorker = createCommandWorker({ pool, commandRegistry })
   jobQueue.registerHandler(JobQueues.COMMAND_EXECUTE, commandWorker, {
     tier: QueueTiers.INTERACTIVE,
@@ -1641,11 +1500,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Image thumbnail worker — independent of captioning so a caption failure
-  // never costs the thumbnail. Pure sharp + S3 work with no AI dependency, so
-  // it is not gated behind useStubAI. No onDLQ: thumbnail failure is non-fatal
-  // (the raw image still serves via the ?variant=thumbnail fallback) and must
-  // not touch processing_status, which the extraction pipeline owns.
   const imageThumbnailService = new ImageThumbnailService({ pool, storage })
   const imageThumbnailWorker = createImageThumbnailWorker({ imageThumbnailService })
   jobQueue.registerHandler(JobQueues.IMAGE_THUMBNAIL, imageThumbnailWorker, {
@@ -1743,7 +1597,6 @@ export async function startServer(): Promise<ServerInstance> {
     maxRetries: 3,
   })
 
-  // Avatar processing worker — fast image resize, not LLM-bound
   const avatarProcessingService = new AvatarProcessingService(pool, avatarService)
   const avatarProcessWorker = createAvatarProcessWorker({ avatarProcessingService })
   const avatarProcessOnDLQ = createAvatarProcessOnDLQ()
@@ -1753,8 +1606,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Emoji pack import. Listing is a few requests per import. Staging downloads and converts images of up
-  // to 50 MB, so it runs heavy with one token per workspace, and its worker caps a process at three at once.
   jobQueue.registerHandler(JobQueues.EMOJI_IMPORT_READ, createEmojiImportReadWorker({ emojiImportService }), {
     hooks: { onDLQ: createEmojiImportReadOnDLQ() },
     tier: QueueTiers.LIGHT,
@@ -1770,7 +1621,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Link preview worker — fast HTTP fetch, not LLM-bound
   const linkPreviewWorker = createLinkPreviewWorker({
     linkPreviewService,
     linkFaviconService,
@@ -1781,8 +1631,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // GitHub webhook worker — resolves workspaces by installation, force-refreshes
-  // matching link previews via GitHub fetch (fast HTTP, not LLM-bound)
   const githubWebhookWorker = createGithubWebhookWorker({
     pool,
     linkPreviewService,
@@ -1794,8 +1642,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Trailing GitHub preview refresh — coalesces a webhook storm's dropped
-  // (debounced) refresh into one refresh once the debounce window clears
   const githubPreviewRefreshWorker = createGithubPreviewRefreshWorker({
     linkPreviewService,
     workspaceIntegrationService,
@@ -1806,8 +1652,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Viewport-nudged preview refresh — conditional (ETag-gated) GitHub fetch,
-  // best-effort with no retry chain (the visible card re-nudges)
   const linkPreviewVisibleRefreshWorker = createLinkPreviewVisibleRefreshWorker({
     linkPreviewService,
     workspaceIntegrationService,
@@ -1822,16 +1666,12 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Saved message reminder worker — delegates to service, no long I/O
   const savedReminderWorker = createSavedReminderWorker({ savedMessagesService })
   jobQueue.registerHandler(JobQueues.SAVED_REMINDER_FIRE, savedReminderWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
 
-  // Registered only where push can send; planned jobs otherwise wait for a
-  // replica that can. maxRetries covers infrastructure failures only. Job ids
-  // name deliveries and registrations, so their logs stay private.
   if (pushService.isEnabled()) {
     jobQueue.registerHandler(JobQueues.PUSH_DELIVER, createPushDeliverWorker({ pushService }), {
       hooks: { onDLQ: createPushDeliverOnDLQ({ pushService }) },
@@ -1847,15 +1687,12 @@ export async function startServer(): Promise<ServerInstance> {
     })
   }
 
-  // Scheduled message send worker — fires due messages via EventService.createMessage
   const scheduledMessageSendWorker = createScheduledMessageSendWorker({ scheduledMessagesService })
   jobQueue.registerHandler(JobQueues.SCHEDULED_MESSAGE_SEND, scheduledMessageSendWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
 
-  // Generic backfill framework. Register definitions BEFORE the workers can run
-  // so a redelivered plan/chunk job can always resolve its definition by name.
   registerThreaBackfills({
     embeddingService,
     streams: memoryHost.streams,
@@ -1875,11 +1712,6 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Agent follow-up fire worker — CASes a due follow-up `pending → fired` and
-  // enqueues the persona turn (roadmap 1.1). A fire job that never commits the
-  // CAS (e.g. repeated enqueue failures) leaves the row `pending` and retries;
-  // once it exhausts retries the DLQ hook marks it `failed` so it stops looking
-  // schedulable.
   const agentFollowUpFireWorker = createAgentFollowUpFireWorker({ agentFollowUpService })
   const agentFollowUpOnDLQ: OnDLQHook<AgentFollowUpFireJobData> = async (querier, job, error) => {
     await AgentFollowUpRepository.markFailed(querier, job.data.workspaceId, job.data.followUpId, error.message)
@@ -1890,20 +1722,12 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  // Episode-summary worker — condenses a completed companion session into its
-  // `episode_summary` for later "Previous sessions" context (roadmap 3.1). Cheap
-  // background LLM work, so it rides the light tier; a redelivered job no-ops via
-  // the `setEpisodeSummary` CAS.
   const episodeSummarizeWorker = createEpisodeSummarizeWorker({ episodeSummaryService })
   jobQueue.registerHandler(JobQueues.AGENT_EPISODE_SUMMARIZE, episodeSummarizeWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })
 
-  // Reflective-capture worker — distils a research-heavy completed session into
-  // ≤2 agent-authored memos so research work products don't evaporate with the
-  // turn (roadmap 6.3). Light tier; a redelivered job no-ops via the
-  // `reflective_captured_at` CAS.
   const reflectiveCaptureWorker = createReflectiveCaptureWorker({ reflectiveCaptureService })
   jobQueue.registerHandler(JobQueues.AGENT_REFLECTIVE_CAPTURE, reflectiveCaptureWorker, {
     tier: QueueTiers.LIGHT,
@@ -1915,25 +1739,14 @@ export async function startServer(): Promise<ServerInstance> {
   scheduleManager.start()
   cleanupWorker.start()
   agentSessionMetrics.start()
-  // Reaps lapsed endpoint leases (→ left/empty_grace), expires stale rings, ends
-  // graced calls, and closes the CF sessions of reaped endpoints — every 15s
-  // (the lease-reap heartbeat vs the 45s TTL). In-process interval per instance
-  // (matching the sweepers above) so every instance reaps; each stage is
-  // idempotent CAS, so concurrent instance sweeps don't double-act.
   callSweeper.start()
 
-  // payload workspaceId "system" = system-wide check; schedule workspaceId null = global schedule.
-  // The staleness sweep (status fade) is pure SQL (no AI), but stays off in stub/test stacks so
-  // long-running e2e fixtures never fade mid-test.
   if (!config.useStubAI) {
     for (const { queue, intervalSeconds } of memoryCronSchedules) {
       await jobQueue.schedule(queue, intervalSeconds, { workspaceId: "system" }, null)
     }
   }
-  // Stale-upload thresholds are hours/days, so this can't interfere with
-  // test fixtures — safe to run everywhere.
   await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: "system" }, null)
-  // Only imports older than a day are swept, so no test fixture is young enough to be touched.
   await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: "system" }, null)
   if (bridgeClient) {
     await jobQueue.schedule(
@@ -1944,27 +1757,14 @@ export async function startServer(): Promise<ServerInstance> {
     )
   }
 
-  // Outbox dispatcher - single LISTEN connection fans out to all handlers
   const outboxDispatcher = new OutboxDispatcher({
     listenPool: pools.listen,
     fallbackPollMs: config.outbox.fallbackPollMs,
   })
 
-  // Real-time delivery handlers (broadcast, push) use a dedicated `pools.realtime`
-  // for outbox fetch/cursor work so a saturated main pool (AI workers, file
-  // processing, embeddings) can never starve socket.io broadcasts. Push planning
-  // and delivery run through PushService on the main pool. All other outbox handlers
-  // use the main pool — they enqueue jobs and can tolerate back-pressure.
-  // `io.of("/bot")` is idempotent — `attachBotNamespace` already created
-  // this namespace above; we resolve it once and hand it to the broadcaster
-  // so bot-event dispatch doesn't repeat the lookup per event.
   const botNamespace = io.of("/bot")
   const broadcastHandler = new BroadcastHandler(pools.realtime, io, botNamespace)
   const companionHandler = new CompanionHandler(pool, jobQueue)
-  // Mirrors CompanionHandler for E2E streams: enqueue a claimable enclave
-  // invocation per user turn when the enclave actor is invited (§2.7 pull
-  // transport — the enclave polls for these). Gated on the enclave credential,
-  // matching the claim/callback routes.
   const enclaveDispatchHandler = config.enclaveInternalApiKey ? new EnclaveDispatchHandler(pool) : null
   const contextBagPrecomputeHandler = new ContextBagPrecomputeHandler(pool, jobQueue)
   const dynamicNamingHandler = new DynamicNamingOutboxHandler(pool, dynamicNamingScheduler, dynamicNamingService)
@@ -1995,10 +1795,6 @@ export async function startServer(): Promise<ServerInstance> {
     controlPlaneClient && config.region
       ? new InvitationShadowSyncHandler(pool, controlPlaneClient, config.region)
       : null
-  // Registered whenever a region is set (matching the service's event-emit gate),
-  // so every `github_route:*` event has a consumer. The service emits those events
-  // on region alone, so a null control-plane client leaves the handler a no-op that
-  // silently swallows emitted events — warn so the misconfiguration is visible.
   if (config.region && !controlPlaneClient) {
     logger.warn(
       "Region is set but no control-plane client is configured (missing controlPlaneUrl/internalApiKey) — GitHub route-sync events will be swallowed and installations won't register webhook routes"
@@ -2044,7 +1840,6 @@ export async function startServer(): Promise<ServerInstance> {
     outboxDispatcher.register(handler)
   }
 
-  // Outbox retention lifecycle - purge rows safe for all active listeners
   const outboxRetentionWorker = new OutboxRetentionWorker(pool, {
     listenerIds: outboxHandlers.map((handler) => handler.listenerId),
     ...config.outbox.retention,
@@ -2052,8 +1847,6 @@ export async function startServer(): Promise<ServerInstance> {
 
   const queueRetentionWorker = new QueueRetentionWorker(pool, config.queue.retention)
 
-  // Keeps access_log's monthly partitions provisioned ahead and drops expired
-  // ones (13-month retention). Idempotent, so it runs on every pod.
   const accessLogPartitionWorker = new PartitionMaintenanceWorker(pool, {
     parentTable: "access_log",
     retainMonths: config.accessLog.retainMonths,
@@ -2061,17 +1854,13 @@ export async function startServer(): Promise<ServerInstance> {
     intervalMs: config.accessLog.partitionIntervalMs,
   })
 
-  // Start single LISTEN connection that notifies all handlers
   await outboxDispatcher.start()
   outboxRetentionWorker.start()
   queueRetentionWorker.start()
   accessLogPartitionWorker.start()
 
-  // Wake-up nudge LISTEN for the enclave claim long-poll (§2.7).
   await enclaveClaimNudge?.start()
 
-  // Correctness net for the sync-log spine: rescues client-routed outbox
-  // events the dispatcher missed (gap skip, crash) into sync_log + a late emit
   const syncLogReconciliationWorker = new SyncLogReconciliationWorker(
     { pool, io },
     {
@@ -2081,14 +1870,9 @@ export async function startServer(): Promise<ServerInstance> {
   )
   await syncLogReconciliationWorker.start()
 
-  // Broadcasts each workspace's sync-log head to its room so active-mode
-  // clients detect dropped emits between reconnect/resume triggers
   const syncHeartbeatWorker = new SyncHeartbeatWorker({ pool, io }, { intervalMs: config.syncLog.heartbeatIntervalMs })
   syncHeartbeatWorker.start()
 
-  // Bounds sync_log growth: prunes entries past the retention horizon (keeping
-  // a per-workspace recent floor) and advances the retention watermark that
-  // catch-up reads to signal a full bootstrap for cursors below it
   const syncLogRetentionWorker = new SyncLogRetentionWorker(
     { pool },
     {
@@ -2099,7 +1883,6 @@ export async function startServer(): Promise<ServerInstance> {
   )
   syncLogRetentionWorker.start()
 
-  // Bounds performance_captures: diagnostic uploads leave after 14 days.
   const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker(
     { pool },
     { retentionMs: config.perfCaptureRetentionMs }
@@ -2110,8 +1893,6 @@ export async function startServer(): Promise<ServerInstance> {
   queueDepthSampler.start()
 
   const orphanSessionCleanup = createOrphanSessionCleanup(pools.main, io, {
-    // An orphaned turn inside a subagent thread settles that run in the same
-    // transaction — otherwise the card sits on "waiting for you" forever.
     onSessionFailed: (tx, session) =>
       subagentService
         .failByThreadStreamInTransaction(tx, {
@@ -2135,9 +1916,6 @@ export async function startServer(): Promise<ServerInstance> {
   pushSessionCleanup.start()
   pushTelemetry.start()
 
-  // Safety net for voice sessions the in-process max-duration timer never
-  // finalized (crash/restart, or an HTTP-created session whose socket never
-  // connected): sweep them to `expired` so they don't linger active.
   const voiceSessionSweeper = createVoiceSessionSweeper(voiceTranscriptionService)
   voiceSessionSweeper.start()
 
@@ -2153,7 +1931,6 @@ export async function startServer(): Promise<ServerInstance> {
       logger.info("Fast shutdown mode - skipping graceful shutdown")
       server.close()
       io.close()
-      // Skip pool cleanup; process exit terminates connections
       return
     }
 
@@ -2182,7 +1959,6 @@ export async function startServer(): Promise<ServerInstance> {
     await jobQueue.stop()
     logger.info("Closing socket.io...")
 
-    // Timeout since io.close() can hang with the postgres adapter
     await Promise.race([
       new Promise<void>((resolve) => io.close(() => resolve())),
       new Promise<void>((resolve) =>
@@ -2203,8 +1979,6 @@ export async function startServer(): Promise<ServerInstance> {
     await analyticsReporter.shutdown()
     await logShipper?.shutdown()
     logger.info("Closing database pools...")
-    // Final responses/disconnects fire-and-forget audit rows; bounded drain so
-    // they don't lose the race against pool.end().
     await accessLogService.drain()
     await pools.listen.end()
     await pools.realtime.end()

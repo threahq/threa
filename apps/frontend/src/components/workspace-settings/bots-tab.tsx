@@ -30,7 +30,6 @@ type BotScope = "shared" | "personal"
 
 interface BotsTabProps {
   workspaceId: string
-  /** Workspace bots live on the workspace's Bots page, personal ones on the viewer's API keys & bots page. */
   scope: BotScope
 }
 
@@ -73,7 +72,6 @@ function BotList({
 }: {
   workspaceId: string
   scope: BotScope
-  /** The search string that opens a bot's detail. */
   botSearch: (botId: string) => string
   onSelectBot: (id: string) => void
 }) {
@@ -99,7 +97,6 @@ function BotList({
     refetchOnMount: "always",
   })
 
-  // Personal bots come from the bootstrap-synced IDB cache filtered by type.
   const personalBots = allCachedBots.filter((b) => b.type === "personal" && !b.archivedAt)
 
   const [creating, setCreating] = useState(false)

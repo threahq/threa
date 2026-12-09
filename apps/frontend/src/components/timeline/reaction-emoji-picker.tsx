@@ -38,19 +38,12 @@ const MAX_MOBILE_COLUMNS = 8
 interface ReactionEmojiPickerProps {
   workspaceId: string
   onSelect: (emoji: string) => void
-  /** Custom trigger element — defaults to SmilePlus icon button */
   trigger?: React.ReactElement
-  /** Additional class for the trigger wrapper */
   triggerClassName?: string
-  /** Shortcodes the current user has already reacted with — highlighted */
   activeShortcodes?: Set<string>
-  /** All shortcodes that have any reaction on this message (mine + others') */
   allReactionShortcodes?: Set<string>
-  /** Controlled open state — when provided, the picker is externally controlled (no trigger rendered) */
   open?: boolean
-  /** Controlled open change handler */
   onOpenChange?: (open: boolean) => void
-  /** Leave workspace custom emoji out, for values that must be a unicode character. */
   builtInOnly?: boolean
 }
 
@@ -95,7 +88,6 @@ const EmojiButton = memo(function EmojiButton({
   )
 })
 
-/** Shared emoji grid content used by both Popover (desktop) and Drawer (mobile) */
 function EmojiGridContent({
   emojis,
   emojiWeights,
@@ -125,7 +117,6 @@ function EmojiGridContent({
   searchInputRef: React.RefObject<HTMLInputElement | null>
   open: boolean
   isMobile: boolean
-  /** The workspace an "Add emoji" link adds to; null leaves the link out. */
   addEmojiFor: string | null
 }) {
   const [columns, setColumns] = useState(isMobile ? MAX_MOBILE_COLUMNS : DESKTOP_GRID_COLUMNS)
@@ -256,7 +247,6 @@ function EmojiGridContent({
             setSelectedIndex(newIndex)
             ensureVisible(newIndex, true)
           } else {
-            // Jump from recent into the all section.
             if (all.length > 0) {
               const newIndex = geometry.recentCount + Math.min(coord.col, all.length - 1)
               setSelectedIndex(newIndex)
@@ -384,7 +374,6 @@ function EmojiGridContent({
 
         {recent.length > 0 && all.length > 0 && <div className="border-t mx-4" />}
 
-        {/* Emoji grid — stable container keeps ResizeObserver alive across empty/non-empty transitions */}
         <div ref={mobileContainerRef} style={{ height: "min(55dvh, 360px)" }}>
           {total === 0 && (
             <div className="flex items-center justify-center h-full text-sm text-muted-foreground px-4">
@@ -493,9 +482,6 @@ function EmojiGridContent({
         </div>
       )}
       {total > 0 && all.length > 0 && (
-        // Basis is the full grid, and the popover's available-height cap makes
-        // this the only shrinkable child — so a short window shortens the grid
-        // instead of pushing the popover off screen.
         <div style={{ flex: "0 1 auto", flexBasis: EMOJI_LIST_MAX_HEIGHT, minHeight: EMOJI_LIST_MIN_HEIGHT }}>
           <Virtuoso
             ref={virtuosoRef}
@@ -579,17 +565,11 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
     () => (builtInOnly ? workspaceEmojis.filter((e) => e.type !== "custom") : workspaceEmojis),
     [builtInOnly, workspaceEmojis]
   )
-  // The live input mode drives the surface: an active mouse gets the popover, an
-  // active finger gets the drawer (so a mouse on a touch-capable desktop still
-  // gets the popover). Grid geometry follows the surface (not raw viewport
-  // width) so the drawer always renders finger-sized rows and the popover always
-  // renders the dense desktop grid.
   const useDrawer = useInputMode() === "touch"
 
   const handleSelect = useCallback(
     (item: EmojiEntry) => {
       onSelect(item.emoji)
-      // In the drawer (touch), keep it open when toggling off an active reaction
       if (useDrawer && activeShortcodes.has(item.shortcode)) {
         return
       }

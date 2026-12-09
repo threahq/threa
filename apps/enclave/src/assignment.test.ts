@@ -15,9 +15,6 @@ const BASE: EnclaveSessionAssignment = {
   reply: { keyGeneration: 0, senderId: "persona_ariadne" },
 }
 
-// Every optional field here MUST be declared in the schema — Zod strips
-// undeclared keys, and a silently dropped field is exactly how the first
-// attachment slice shipped broken. These tests pin the retention.
 describe("sessionAssignmentSchema", () => {
   it("keeps callbackToken through parsing (a stripped token would break every session callback)", () => {
     const parsed = sessionAssignmentSchema.parse(BASE)
@@ -69,8 +66,6 @@ describe("sessionAssignmentSchema field retention", () => {
 })
 
 describe("sessionAssignmentSchema system prompt bounds", () => {
-  // Capping each half independently would double the bound the single `system`
-  // field used to enforce — the split must not loosen the input limit.
   it("rejects halves that individually fit but jointly exceed the cap", () => {
     const result = sessionAssignmentSchema.safeParse({
       ...BASE,

@@ -1,11 +1,3 @@
-/**
- * Lightweight passphrase scoring for the setup modal. Not a substitute for a
- * real strength estimator like zxcvbn — this is a directional signal so users
- * can see whether their passphrase clears the "obviously weak" bar. The KDF
- * cost (Argon2id) is what actually protects the bundle; this just nudges
- * users toward something they won't regret.
- */
-
 export type PassphraseScoreLevel = 0 | 1 | 2 | 3 | 4
 
 export interface PassphraseScore {
@@ -32,8 +24,6 @@ export function scorePassphrase(passphrase: string): PassphraseScore {
     (/\d/.test(passphrase) ? 1 : 0) +
     (/[^A-Za-z0-9]/.test(passphrase) ? 1 : 0)
 
-  // Length buckets, then nudge up for character-class diversity. The cap at
-  // 4 keeps the visual scale stable even for very long passphrases.
   let level: PassphraseScoreLevel = 0
   if (length >= 10) level = 1
   if (length >= 14) level = 2

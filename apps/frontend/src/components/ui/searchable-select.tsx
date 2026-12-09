@@ -12,42 +12,26 @@ interface SearchableSelectProps<T> {
   items: T[]
   value: T | null
   onChange: (item: T) => void
-  /** Stable unique id for the item — used as React key and cmdk value. */
   getKey: (item: T) => string
-  /** Search keywords matched by the cmdk fuzzy filter (e.g. [name, `@${slug}`]). */
   getKeywords: (item: T) => string[]
-  /** Row rendered inside the popover list. */
   renderItem: (item: T, isSelected: boolean) => ReactNode
-  /** Trigger label when a value is selected. Defaults to renderItem with selected=true. */
   renderSelected?: (item: T) => ReactNode
-  /** Trigger label when no value is selected. */
   placeholder?: string
   searchPlaceholder?: string
   emptyMessage?: string
-  /** Optional icon left of the trigger label. */
   triggerIcon?: LucideIcon
-  /**
-   * When no value is selected, append a subtle "· N available" hint to the trigger
-   * so users can see how many options exist before opening.
-   */
   showAvailableCount?: boolean
   availableLabel?: (n: number) => string
   disabled?: boolean
   className?: string
   contentClassName?: string
   align?: "start" | "center" | "end"
-  /** Extra rows rendered above the items list (e.g. a "device timezone" suggestion). */
   prefixContent?: (helpers: { close: () => void }) => ReactNode
-  /** Test id forwarded to the trigger. */
   "data-testid"?: string
-  /** Replaces the default full-width trigger button; must forward ref and props (it is rendered `asChild`). */
   trigger?: ReactElement
-  /** Where focus goes when the list closes; call `event.preventDefault()` to move it off the trigger. */
   onCloseAutoFocus?: (event: Event) => void
-  /** Forwarded to the trigger, so it's named by a visible label rather than only by its value. */
   "aria-labelledby"?: string
   "aria-describedby"?: string
-  /** Forwarded to the trigger. */
   id?: string
 }
 
@@ -77,23 +61,17 @@ export function SearchableSelect<T>({
   "aria-describedby": ariaDescribedBy,
   id,
 }: SearchableSelectProps<T>) {
-  // Drawer-vs-popover presentation keys off the active input mode, so a mouse on
-  // a touchscreen laptop gets the popover and only a finger gets the drawer.
   const isTouch = useInputMode() === "touch"
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
-  // cmdk owns the listbox's id; read it once the list mounts, for the trigger's aria-controls.
   const [listboxId, setListboxId] = useState<string | undefined>()
   const listboxRef = useCallback((node: HTMLDivElement | null) => setListboxId(node?.id || undefined), [])
   const popoverSearchRef = useRef<HTMLInputElement>(null)
 
-  // Reset filter input each time the popover/drawer closes so the next open shows the full list.
   useEffect(() => {
     if (!open) setSearch("")
   }, [open])
 
-  // Radix focuses the search only when the list mounts. Reopening during the exit animation
-  // reuses the still-mounted list, which would leave focus on the trigger.
   useEffect(() => {
     if (open) popoverSearchRef.current?.focus()
   }, [open])
@@ -161,11 +139,6 @@ export function SearchableSelect<T>({
   )
 
   if (isTouch) {
-    // Drawer (vaul) on touch devices. The drawer itself is content-driven (no fixed
-    // height) so a 4-row list gives a 4-row drawer instead of an empty 85dvh
-    // sheet. The CommandList caps at 70dvh, which lets the keyboard shrink
-    // available space without pushing rows off-screen — vaul is configured
-    // with repositionInputs={false}, so dvh is the single source of truth.
     return (
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
@@ -201,12 +174,6 @@ export function SearchableSelect<T>({
             value={search}
             onValueChange={setSearch}
           />
-          {/*
-           * Override cmdk's default 300px ceiling so the list shows more rows on
-           * tall viewports and stays inside the screen on short ones. overscroll-
-           * contain prevents body scroll-chaining once the user reaches the
-           * top/bottom of the list.
-           */}
           <CommandList ref={listboxRef} className="max-h-[min(60vh,360px)] overscroll-contain">
             {commandList}
           </CommandList>

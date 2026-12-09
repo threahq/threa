@@ -17,7 +17,6 @@ function makeReqRes(query: Record<string, string>, role: string = "member") {
   return { req, res, send }
 }
 
-/** The handler serializes once and sends the string, so decode it to assert shape. */
 function sentBody(send: ReturnType<typeof mock<(body: string) => void>>): unknown {
   return JSON.parse(send.mock.calls[0][0] as string)
 }

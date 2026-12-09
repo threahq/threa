@@ -16,7 +16,6 @@ import {
 import type { RegionConfig } from "../config"
 
 const REGIONAL_REQUEST_TIMEOUT_MS = 15_000
-// Below the backend's 10s budget for the accept call that waits on this lookup.
 const CHANNEL_LOOKUP_TIMEOUT_MS = 5_000
 
 export class RegionalClient {
@@ -102,11 +101,6 @@ export class RegionalClient {
     return res.json()
   }
 
-  /**
-   * Push a membership upsert to the regional `workspace_user_permissions`
-   * mirror used by the API-key clamp path. Body matches the regional
-   * `POST /internal/authz/memberships` discriminated-union schema.
-   */
   async syncWorkspaceMembership(
     region: string,
     data: {
@@ -132,11 +126,6 @@ export class RegionalClient {
     )
   }
 
-  /**
-   * Push a membership removal to the regional `workspace_user_permissions`
-   * mirror. Body matches the regional `POST /internal/authz/memberships`
-   * discriminated-union schema (`kind: "remove"`).
-   */
   async removeWorkspaceMembership(
     region: string,
     data: { workspaceId: string; workosUserId: string; eventCreatedAt: Date }
@@ -154,10 +143,6 @@ export class RegionalClient {
     )
   }
 
-  /**
-   * Shared transport for fire-and-forget internal POSTs (no response body
-   * needed). Callers differ only in path, body, and the log label.
-   */
   private async postInternal(
     region: string,
     path: string,
@@ -167,7 +152,6 @@ export class RegionalClient {
     await this.requestInternal(region, path, { method: "POST", body: JSON.stringify(body) }, logContext)
   }
 
-  /** Headers, timeout, error normalization, and HTTP plumbing live here once. */
   private async requestInternal(
     region: string,
     path: string,
@@ -200,12 +184,6 @@ export class RegionalClient {
     return res
   }
 
-  /**
-   * Push one subject's raw feature-flag overrides to the regional backend. The
-   * region stores each layer separately and resolves at read. Full-snapshot
-   * semantics keep the call idempotent and replay-safe — the region replaces
-   * that subject's rows wholesale.
-   */
   async syncFeatureFlags(
     region: string,
     data: { workspaceId: string; subjectType: FeatureFlagScope; subjectId: string; overrides: Record<string, string> }
@@ -213,7 +191,6 @@ export class RegionalClient {
     await this.postInternal(region, "/internal/feature-flags", data, "Regional feature flag sync")
   }
 
-  /** Push the operator's AI spend controls for one workspace. Full snapshot, so replays are idempotent. */
   async syncAISpendControls(
     region: string,
     data: { workspaceId: string; operatorCeilingUsd: number; operatorAiDisabled: boolean }
@@ -221,30 +198,22 @@ export class RegionalClient {
     await this.postInternal(region, "/internal/ai-spend-controls", data, "Regional AI spend controls sync")
   }
 
-  /** Push a workspace's tier. Full snapshot, so replays are idempotent. */
   async syncWorkspaceTier(region: string, data: { workspaceId: string; tier: WorkspaceTier }): Promise<void> {
     await this.postInternal(region, "/internal/workspace-tier", data, "Regional workspace tier sync")
   }
 
-  /** Create an org's unclaimed workspace if absent and add the people it lacks. Idempotent, so replays are safe. */
   async ensureOrgWorkspace(region: string, data: OrgWorkspaceEnsureRequest): Promise<void> {
     await this.postInternal(region, "/internal/org-workspaces", data, "Regional org workspace ensure")
   }
 
-  /** Bind a claimer to their regional user; replays converge on the same state. */
   async claimOrgWorkspace(region: string, data: OrgWorkspaceClaimRequest): Promise<void> {
     await this.postInternal(region, "/internal/org-workspaces/claim", data, "Regional org workspace claim")
   }
 
-  /** Push a stream connection's current state. The region projects whichever sides it holds. */
   async syncStreamConnection(region: string, snapshot: StreamConnectionSnapshot): Promise<void> {
     await this.postInternal(region, "/internal/stream-connections", snapshot, "Regional stream connection sync")
   }
 
-  /**
-   * The host channel's current name, and whether it is still an active,
-   * unencrypted channel with sharing on that the link's creator may still share.
-   */
   async describeStreamConnectionChannel(
     region: string,
     params: { workspaceId: string; streamId: string; invitedBy: string }
@@ -260,11 +229,6 @@ export class RegionalClient {
     return streamConnectionChannelSchema.parse(await res.json())
   }
 
-  /**
-   * Push one workspace user's platform-admin grant to the regional
-   * `platform_admin_access` mirror. Snapshot semantics keep the call
-   * idempotent and replay-safe — a grant upserts the row, a revoke deletes it.
-   */
   async syncPlatformAdminAccess(
     region: string,
     data: { workspaceId: string; workosUserId: string; isPlatformAdmin: boolean }
@@ -272,12 +236,6 @@ export class RegionalClient {
     await this.postInternal(region, "/internal/platform-admin", data, "Regional platform-admin sync")
   }
 
-  /**
-   * Forward one verified GitHub webhook delivery to a region's internal
-   * ingestion endpoint. The webhook is an invalidation signal — the region
-   * derives canonical URLs from `payload` and force-refreshes matching link
-   * previews. Idempotency at the region keys on `deliveryGuid`.
-   */
   async dispatchGithubWebhook(
     region: string,
     data: {
@@ -292,11 +250,6 @@ export class RegionalClient {
     await this.postInternal(region, "/internal/github/webhook-events", data, "GitHub webhook dispatch")
   }
 
-  /**
-   * Forward a link-invitation claim from CP to the regional backend that owns
-   * the row. Regional performs the atomic claim (INV-20). On 4xx, surfaces the
-   * upstream error code so CP can map it to an HTTP status without parsing.
-   */
   async claimInvitationLink(
     region: string,
     data: { token: string; email: string }
@@ -328,7 +281,6 @@ export class RegionalClient {
   }
 }
 
-/** The region didn't answer or failed on its side, so the same request may succeed later. */
 export class RegionUnavailableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
@@ -345,7 +297,6 @@ export class RegionalInvitationError extends Error {
     this.name = "RegionalInvitationError"
   }
 
-  /** Try to parse the upstream `code` from the JSON body. */
   upstreamCode(): string | null {
     try {
       const parsed = JSON.parse(this.body) as { code?: string }

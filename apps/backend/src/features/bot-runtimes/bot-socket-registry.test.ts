@@ -76,7 +76,6 @@ describe("BotSocketRegistry", () => {
     const b = fakeSocket()
     reg.register(key, a.socket)
     reg.unregister(key, a.socket)
-    // Reconnect before the timer fires.
     reg.register(key, b.socket)
     await new Promise((r) => setTimeout(r, 60))
     expect(onInstanceOffline).not.toHaveBeenCalled()

@@ -117,17 +117,12 @@ import { publishThreadUpdated } from "./thread-updated"
 
 const DM_UNIQUENESS_KEY_PREFIX = "dm"
 
-/** Who can read without a membership row: `guest_public` every workspace user, `public` those who can browse, `private` nobody. */
 const VISIBILITY_WIDTH: Record<Visibility, number> = {
   [Visibilities.PRIVATE]: 0,
   [Visibilities.PUBLIC]: 1,
   [Visibilities.GUEST_PUBLIC]: 2,
 }
 
-/**
- * `uniqueness_key` of a user's "Meet Ariadne" scratchpad. One per user per
- * workspace; its existence is the checklist item's done signal.
- */
 export function onboardingStreamUniquenessKey(userId: string): string {
   return `onboarding:meet-ariadne:${userId}`
 }
@@ -140,51 +135,20 @@ const createScratchpadParamsSchema = z.object({
   companionMode: companionModeSchema.optional(),
   companionPersonaId: z.string().optional(),
   memoryMode: memoryModeSchema.optional(),
-  // System-purpose marker for non-user-facing scratchpads (e.g. a persona-editor
-  // test workbench). Omitted for ordinary scratchpads.
   purpose: streamPurposeSchema.optional(),
-  /** Client draft id the scratchpad is promoted from; keys the idempotent create. */
   draftId: z.string().optional(),
-  /** Explicit idempotency key for server-minted scratchpads; mutually exclusive with `draftId`. */
   uniquenessKey: z.string().optional(),
-  /** Marks the user's Meet Ariadne scratchpad on `stream:created`, so the creator's other devices tick the checklist. */
   onboarding: z.literal(true).optional(),
 })
 
-/**
- * E2E activation bundle for stream creation. Carries the owner's UIK key id;
- * the flag row is written in the create transaction so a plaintext consumer
- * can never race a window where the stream exists but its E2E flag does not
- * (INV-E1). The generation-0 SSK wrap is stored in a follow-up call
- * (`storeOwnerKeyWrap`) because its AAD binds to the server-minted stream id,
- * which the client only learns from the create response.
- */
 export interface E2eCreateParams {
   ownerKeyId: string
 }
 
 export type CreateScratchpadParams = z.infer<typeof createScratchpadParamsSchema> & {
-  /** Optional context-bag to attach to the new scratchpad. */
   contextBag?: ContextBag
-  /**
-   * Optional E2E activation. When present, the scratchpad row is inserted
-   * into `e2e_streams` (and the owner SSK wrap into `stream_e2e_key_wraps`)
-   * in the same transaction. The stream starts with no invited actors — only
-   * the owner can decrypt.
-   */
   e2e?: E2eCreateParams
-  /**
-   * Optional tool-privacy policy set at creation. `undefined` leaves the
-   * scratchpad unrestricted (no row); a `ToolPrivacyPolicy` is written to
-   * `stream_policies` in the same transaction.
-   */
   allowedToolCategories?: ToolPrivacyPolicy
-  /**
-   * Who to attribute a `description_set` timeline row to when the scratchpad is
-   * created with a `description`. Set by callers that want the description to
-   * show as a system event at creation (e.g. a bot harness leaving a handover
-   * note). Omitted = store the description but emit no event.
-   */
   descriptionActor?: { id: string; type: AuthorType }
 }
 
@@ -204,45 +168,21 @@ export interface MarkUnreadResult {
   readState: StreamReadFrontier
 }
 
-/**
- * A mark-as-read outcome. `readState` is null exactly when the read was a
- * no-op (the event id resolved to no row in this stream): nothing was written,
- * no `stream:read` was emitted, and the caller must not reconcile from it.
- */
 export interface MarkAsReadResult {
   membership: StreamMember | null
   readState: StreamReadFrontier | null
   lastReadOrdinal: number | null
   readMessageIds: string[] | null
-  /** Post-write `inbox_held`, server-authoritative. Null exactly when `readState` is. */
   inboxHeld: boolean | null
 }
 
 const createThreadParamsSchema = z.object({
   workspaceId: z.string(),
   parentStreamId: z.string(),
-  /** Canonical anchor id (`msg_…` message / `event_…` card) the thread hangs under. */
   parentAnchorId: z.string(),
   createdBy: z.string(),
-  /**
-   * Bots are never stream_members (their access resolves via the root grant),
-   * so a bot-created thread skips the creator membership insert. Omitted =
-   * "user".
-   */
   createdByType: z.enum(["user", "bot"]).optional(),
-  /**
-   * Explicit title for the thread. Omitted = unnamed, which is right for a
-   * thread a reader opens from its anchor. A coding-session thread has no
-   * anchor to read and never receives a user message, so dynamic naming can
-   * never reach it — the caller's own name is the only one it will ever have.
-   */
   displayName: z.string().trim().min(1).max(STREAM_DISPLAY_NAME_MAX_LENGTH).optional(),
-  /**
-   * Caller-supplied stream id, for a create that must name the thread before it
-   * exists — a subagent's `subagent:created` card carries `threadStreamId` in
-   * its payload, and the thread anchors on that same card, so one of the two
-   * ids has to be minted first. Omitted = generated here.
-   */
   id: z
     .string()
     .regex(/^stream_[0-9A-HJKMNP-TV-Z]{26}$/)
@@ -254,9 +194,7 @@ export type CreateThreadParams = z.infer<typeof createThreadParamsSchema>
 const createAsideParamsSchema = z.object({
   workspaceId: z.string(),
   parentStreamId: z.string(),
-  /** Optional anchor (`msg_…` / `event_…`) in the host stream; composer/palette asides carry none. */
   parentAnchorId: z.string().optional(),
-  /** Set when opened from a conversation surface (board card / panel); stamped on the anchor row. */
   conversationId: z.string().optional(),
   displayName: z.string().optional(),
   companionPersonaId: z.string().optional(),
@@ -265,9 +203,7 @@ const createAsideParamsSchema = z.object({
 
 export interface CreateDocParams {
   workspaceId: string
-  /** The host; omitted, the doc sits at the top level with its own members and visibility. */
   parentStreamId?: string
-  /** Top-level docs only: a nested doc takes its root's. Defaults to private. */
   visibility?: Visibility
   principal: StreamWritePrincipal
   displayName?: string
@@ -276,13 +212,10 @@ export interface CreateDocParams {
 export interface MoveDocParams {
   workspaceId: string
   docId: string
-  /** The host the caller saw, null for the top level; omitted, the current host is taken as seen. */
   fromStreamId?: string | null
-  /** The new host; null lifts the doc to the top level, where it takes `visibility` and the mover joins. */
   toStreamId: string | null
   visibility?: Visibility
   principal: StreamWritePrincipal
-  /** Resolved by the caller's auth path; a bot principal is never an admin. */
   isWorkspaceAdmin: boolean
 }
 
@@ -302,7 +235,6 @@ const createStreamParamsSchema = z.object({
   companionPersonaId: z.string().optional(),
   memoryMode: memoryModeSchema.optional(),
   parentStreamId: z.string().optional(),
-  /** Canonical thread anchor (`msg_…` / `event_…`). */
   parentAnchorId: z.string().optional(),
   conversationId: z.string().optional(),
   memberIds: z.array(z.string()).optional(),
@@ -348,7 +280,6 @@ interface ResolveWritableMessageStreamParams {
   target: MessageTargetInput
 }
 
-/** Where a user's message write lands: in this workspace's own stream, or through the host of a shared channel's copy. */
 export type MessageWriteTarget = { kind: "local" | "copy"; stream: Stream }
 
 function normalizeDmUserPair(userOneId: string, userTwoId: string): { userAId: string; userBId: string } {
@@ -360,7 +291,6 @@ function buildDmUniquenessKey(userOneId: string, userTwoId: string): string {
   return `${DM_UNIQUENESS_KEY_PREFIX}:${userAId}:${userBId}`
 }
 
-/** The companion a thread under `root` carries: a scratchpad's or aside's own setting, otherwise off. */
 function threadCompanionFrom(
   root: Pick<Stream, "type" | "companionMode" | "companionPersonaId"> | null
 ): Pick<Stream, "companionMode" | "companionPersonaId"> {
@@ -370,10 +300,6 @@ function threadCompanionFrom(
   return { companionMode: CompanionModes.OFF, companionPersonaId: null }
 }
 
-/**
- * Refuses a host that cannot carry a doc. The doc body is projected server-side as plaintext, so no E2E host;
- * a locked row carries no E2E join, so the check reads `e2e_streams`.
- */
 async function assertCanHostDocs(db: Querier, workspaceId: string, host: Pick<Stream, "id" | "type">): Promise<void> {
   if (!STREAM_TYPE_CAPABILITIES[host.type].hostsDocs) {
     throw new HttpError("Docs cannot live on this stream type", {
@@ -391,7 +317,6 @@ async function assertCanHostDocs(db: Querier, workspaceId: string, host: Pick<St
 
 const TOP_LEVEL_DOC_DEFAULT_VISIBILITY = Visibilities.PRIVATE
 
-/** A top-level doc is a channel-like root, so only a person owns one; the caller still checks they may manage channels. */
 function topLevelDocOwnerId(principal: StreamWritePrincipal): string {
   if (principal.kind !== "user") {
     throw new HttpError("Only a person can own a top-level doc", {
@@ -433,12 +358,6 @@ async function lockLifecycleStreams(
   return facts
 }
 
-/**
- * Archive and unarchive are allowed to the stream's creator and to the creator
- * of its access root: the root owner runs the space, so a thread a bot or
- * another member opened there is theirs to close as well. A bot closes only
- * the streams it opened itself.
- */
 function assertCanArchive(target: Stream, root: Stream, principal: StreamWritePrincipal): void {
   const actorId = principalActorId(principal)
   if (target.createdBy === actorId || (principal.kind === "user" && root.createdBy === actorId)) return
@@ -494,7 +413,6 @@ export class StreamService {
     await withTransaction(this.pool, (client) => assertStreamWritable(client, { workspaceId, streamId, principal }))
   }
 
-  /** Like {@link validateStreamAccess} but returns null instead of throwing. */
   async tryAccess(streamId: string, workspaceId: string, userId: string): Promise<Stream | null> {
     return this.checkAccess(streamId, workspaceId, userId)
   }
@@ -537,10 +455,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * List streams with last message preview for sidebar display.
-   * Ordered by most recent activity (last message or stream creation).
-   */
   async listWithPreviews(
     workspaceId: string,
     userId: string,
@@ -553,18 +467,10 @@ export class StreamService {
     })
   }
 
-  /**
-   * Archived root streams visible to the viewer — slim `Stream` rows for the
-   * bootstrap `archivedStreams` index. Single query, so pass `pool` (INV-30).
-   */
   async listArchivedStreams(workspaceId: string, userId: string): Promise<Stream[]> {
     return StreamRepository.listArchivedStreams(this.pool, workspaceId, userId)
   }
 
-  /**
-   * The nearest archived ancestor of a stream, or null. Lets a client that
-   * opens a sealed stream cold say which ancestor sealed it.
-   */
   async findArchivedAncestor(
     workspaceId: string,
     streamId: string
@@ -572,11 +478,6 @@ export class StreamService {
     return StreamRepository.findNearestArchivedAncestor(this.pool, workspaceId, streamId)
   }
 
-  /**
-   * Resolve DM display names for bootstrap. DMs have null displayName in the DB
-   * because the name is viewer-dependent ("Max" vs "Sam" depending on who's looking).
-   * This populates displayName with formatted participant names for the viewing member.
-   */
   async resolveDmDisplayNames<T extends Pick<StreamWithPreview, "id" | "type" | "displayName">>(
     workspaceId: string,
     streams: T[],
@@ -647,7 +548,6 @@ export class StreamService {
     return stream
   }
 
-  /** A shared channel's copy resolves as `copy`: its participants write through the host, so the caller forwards. */
   async resolveMessageWriteTarget(params: ResolveWritableMessageStreamParams): Promise<MessageWriteTarget> {
     const { stream, state } = await this.resolveMessageStreamState(params)
     if (state.readOnlyReason === StreamReadOnlyReasons.SHARED_COPY) return { kind: "copy", stream }
@@ -675,7 +575,6 @@ export class StreamService {
           target: stream,
           ancestorArchived: false,
           participates: true,
-          // findOrCreateDm already refused a pair the guest DM policy closes.
           guestDmClosed: false,
         }),
       }
@@ -818,11 +717,6 @@ export class StreamService {
     return (await this.createOrFindScratchpadInTransaction(db, params)).stream
   }
 
-  /**
-   * Like {@link createScratchpadInTransaction}, but reports whether this call
-   * minted the stream, so a caller can tie side effects (a greeting job) to the
-   * one winning create. `created: false` only happens for keyed creates.
-   */
   async createOrFindScratchpadInTransaction(
     db: Querier,
     params: CreateScratchpadParams
@@ -831,10 +725,6 @@ export class StreamService {
 
     const normalizedDescription = normalizeStreamDescription({ description: params.description })
 
-    // A companion scratchpad is a chat with an AI persona. Extracting durable
-    // knowledge from those is opt-in, not default: the model's own turns aren't
-    // organizational decisions, so memory starts off and the owner can turn it
-    // on. Plain scratchpads keep auto.
     const hasCompanion =
       (params.companionMode !== undefined && params.companionMode !== CompanionModes.OFF) ||
       Boolean(params.companionPersonaId)
@@ -864,10 +754,6 @@ export class StreamService {
       ? draftStreamUniquenessKey(params.createdBy, params.draftId)
       : params.uniquenessKey
 
-    // A keyed create (a promotion from a client draft, a once-per-user
-    // onboarding scratchpad) is idempotent: a retried or concurrently duplicated
-    // create finds the scratchpad the first one minted instead of minting
-    // another. Same primitive as DM find-or-create.
     const { stream, created } = uniquenessKey
       ? await StreamRepository.insertOrFindByUniquenessKey(db, { ...insertParams, uniquenessKey })
       : { stream: await StreamRepository.insert(db, insertParams), created: true }
@@ -881,9 +767,6 @@ export class StreamService {
 
     await StreamMemberRepository.insert(db, params.workspaceId, id, params.createdBy)
 
-    // Attach optional context bag in the same transaction as the stream +
-    // outbox event so the pre-compute handler (which fires on stream:created)
-    // always sees a fully-wired bag by the time it processes the event. INV-7.
     if (params.contextBag) {
       await ContextBagRepository.insert(db, {
         workspaceId: params.workspaceId,
@@ -894,12 +777,6 @@ export class StreamService {
       })
     }
 
-    // INV-E1: the E2E flag must be visible the instant the stream is, or
-    // a plaintext writer could squeeze a message in between the stream
-    // insert and the flag insert. Same transaction guarantees there is no
-    // such window. We annotate the returned stream so the create handler
-    // can hand the encryption metadata back to the client without a
-    // second round-trip.
     if (params.e2e) {
       await E2eStreamsRepository.markStreamE2e(db, {
         streamId: stream.id,
@@ -912,9 +789,6 @@ export class StreamService {
       stream.e2eActors = []
     }
 
-    // Persist an at-creation tool policy in the same transaction, so the
-    // very first turn already respects it. `undefined` = unrestricted (no
-    // row); a policy (incl. `[]`) is written via the shared upsert.
     if (params.allowedToolCategories !== undefined) {
       await StreamPoliciesRepository.setToolPolicy(db, params.workspaceId, stream.id, params.allowedToolCategories)
     }
@@ -926,9 +800,6 @@ export class StreamService {
       ...(params.onboarding && { onboarding: true }),
     })
 
-    // Announce a description set at creation as a timeline row (after
-    // stream:created so it lands once the stream exists in caches). Only when an
-    // actor is attributed — a description with no actor stays silent.
     if (stream.description && params.descriptionActor) {
       await this.emitDescriptionSet(db, stream, params.descriptionActor.id, params.descriptionActor.type)
     }
@@ -936,15 +807,6 @@ export class StreamService {
     return { stream, created }
   }
 
-  /**
-   * An aside: a private, creator-only, companion-backed root stream anchored to
-   * a spot in a host stream. `parentStreamId`/`parentAnchorId` are contextual
-   * pointers only — never access-bearing (INV-62): access resolves through the
-   * aside's own creator membership, which is what lets a private aside sit
-   * inside a public channel. Not idempotent per anchor by design; until the
-   * untyped anchor index is dropped in the stack's final layer, the database
-   * still rejects a second stream (of any type) on the same anchor.
-   */
   async createAside(params: CreateAsideParams): Promise<Stream> {
     return withTransaction(this.pool, async (client) => {
       const parent = await checkStreamAccess(client, params.parentStreamId, params.workspaceId, params.createdBy)
@@ -957,9 +819,6 @@ export class StreamService {
         })
       }
 
-      // An aside's viewport snapshot and context bag are plaintext; an E2E host
-      // has no server-readable content to snapshot, so refuse loudly (INV-11)
-      // rather than create a snapshot-less aside silently.
       if (parent.e2eEnabled === true) {
         throw new HttpError("Asides cannot be opened on an end-to-end encrypted stream", {
           status: 400,
@@ -977,8 +836,6 @@ export class StreamService {
       const anchorId = params.parentAnchorId
       if (anchorId !== undefined) {
         if (anchorId.startsWith("msg_")) {
-          // Locked like the thread path: a concurrent move would re-parent the
-          // message between an unlocked read and the insert (INV-20).
           const anchorMessage = await MessageRepository.findByIdForUpdate(client, params.workspaceId, anchorId)
           if (!anchorMessage || anchorMessage.streamId !== params.parentStreamId) {
             throw new MessageNotFoundError()
@@ -994,9 +851,6 @@ export class StreamService {
       }
 
       if (params.conversationId !== undefined) {
-        // After the host access check (a non-member learns nothing about the
-        // conversation), workspace-scoped: the conversation's own stream is the
-        // authoritative host (INV-62).
         const [conversation] = await ConversationRepository.findByIds(client, params.workspaceId, [
           params.conversationId,
         ])
@@ -1018,8 +872,6 @@ export class StreamService {
         visibility: Visibilities.PRIVATE,
         companionMode: CompanionModes.ON,
         companionPersonaId: params.companionPersonaId,
-        // Pinned off: the raw insert defaults 'auto', and an aside is a private
-        // thinking surface — never passively extracted.
         memoryMode: MemoryModes.OFF,
         parentStreamId: params.parentStreamId,
         parentAnchorId: anchorId,
@@ -1053,11 +905,6 @@ export class StreamService {
         stream,
       })
 
-      // The creator-only anchor row in the host stream, same transaction as the
-      // aside (INV-4). Author-scoped: the repo viewer filter and the outbox
-      // routing both key off the actor, so no other member ever receives it.
-      // Inserted after `stream:created` so the creator's client has the aside
-      // row (title) before the anchor row that joins against it.
       const anchorEvent = await StreamEventRepository.insert(client, {
         id: eventId(),
         workspaceId: params.workspaceId,
@@ -1082,10 +929,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * A hosted doc lives under its host like a thread: `root_stream_id` is the host's root, so access and write
-   * authority resolve through it unchanged (INV-62). Without a host it is its own root ({@link createTopLevelDoc}).
-   */
   async createDoc(params: CreateDocParams): Promise<Stream> {
     const { principal, parentStreamId } = params
     if (!parentStreamId) return this.createTopLevelDoc(params)
@@ -1152,7 +995,6 @@ export class StreamService {
     })
   }
 
-  /** A top-level doc is its own root, like a channel: the creator joins, and others join to edit. */
   private async createTopLevelDoc(params: CreateDocParams): Promise<Stream> {
     const { workspaceId } = params
     const ownerId = topLevelDocOwnerId(params.principal)
@@ -1174,19 +1016,11 @@ export class StreamService {
     })
   }
 
-  /**
-   * Re-hosts a doc and its section threads under `toStreamId`, or lifts them to the top level with the doc
-   * as their root; they take the new root's access (INV-62). Only the doc's creator or a workspace admin may
-   * move it, and they must write the doc and post in the target; a move to or from the top level also needs
-   * a person who may manage channels. `fromStreamId` pins the host the caller saw. A share grant stays, since
-   * it rides its message.
-   */
   async moveDoc(params: MoveDocParams): Promise<Stream> {
     const { workspaceId, docId, toStreamId, principal } = params
     if (toStreamId === null) topLevelDocOwnerId(principal)
     else if (params.visibility !== undefined) throw docVisibilityInheritedError()
     return withTransaction(this.pool, async (client) => {
-      // The subtree's rows join the ordered lock so the re-root below takes no lock out of order.
       const seen = await StreamRepository.findById(client, workspaceId, docId)
       const seenSubtreeIds =
         seen?.type === StreamTypes.DOC
@@ -1197,12 +1031,10 @@ export class StreamService {
         streamIds: toStreamId ? [docId, toStreamId] : [docId],
         alsoLockIds: seenSubtreeIds,
         principal,
-        // Hosting types post messages freely; the doc itself takes Yjs writes, never messages.
         typeReadOnly: "none",
       })
       const findAuthority = (id: string) => authorities.find(({ target }) => target.id === id)
       const docAuthority = findAuthority(docId)
-      // Null is the top level; undefined is a target the principal cannot reach.
       const hostAuthority = toStreamId === null ? null : findAuthority(toStreamId)
       if (docAuthority?.target.type !== StreamTypes.DOC || hostAuthority === undefined) {
         throw new StreamNotFoundError()
@@ -1242,8 +1074,6 @@ export class StreamService {
         visibility: params.visibility ?? TOP_LEVEL_DOC_DEFAULT_VISIBILITY,
       }
 
-      // A thread committed under the doc after the unlocked read: lock it now, after the ordered set. A
-      // cycle that opens is a deadlock, which withTransaction retries.
       const seenIds = new Set(seenSubtreeIds)
       const refreshedSubtreeIds = await StreamRepository.listDocSubtreeIds(client, workspaceId, docId, oldRootId)
       const lateIds = refreshedSubtreeIds.filter((id) => !seenIds.has(id))
@@ -1294,8 +1124,6 @@ export class StreamService {
         await StreamContextRepository.deleteHostedDoc(client, workspaceId, oldHostId, docId)
         await appendMoved(oldHostId)
       } else {
-        // Nested, the doc reads through its host's root; its own members and bot grants would outlive the
-        // access they once granted.
         await this.vacateDocAccess(client, doc)
       }
       if (newHost) {
@@ -1311,8 +1139,6 @@ export class StreamService {
         ])
       } else {
         await this.addToStream(client, moved, mover, mover)
-        // The open audience learns of the doc as it learns of a stream turning open; the old host's
-        // `doc:moved` row stays with that host's readers.
         if (isOpenVisibility(moved.visibility)) {
           await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: docId, stream: moved })
         }
@@ -1322,7 +1148,6 @@ export class StreamService {
     })
   }
 
-  /** Removes a doc's own members and bot grants, each departure emitted as a removal from the stream is. */
   private async vacateDocAccess(client: Querier, doc: Stream): Promise<void> {
     const members = await StreamMemberRepository.list(client, doc.workspaceId, { streamId: doc.id })
     for (const member of members) await this.removeFromStream(client, doc, member.memberId)
@@ -1330,10 +1155,6 @@ export class StreamService {
     for (const botId of botIds) await this.revokeBotGrant(client, doc, botId)
   }
 
-  /**
-   * Who a move of `docId` under `toStreamId`, or to the top level when null, takes read access from and gives
-   * it to; the caller must read the doc and the target.
-   */
   async previewDocMove(params: {
     workspaceId: string
     docId: string
@@ -1352,7 +1173,6 @@ export class StreamService {
     )
     const doc = readable.has(docId) ? await StreamRepository.findById(this.pool, workspaceId, docId) : null
     if (doc?.type !== StreamTypes.DOC || (!lifting && !readable.has(toStreamId))) throw new StreamNotFoundError()
-    // Mirrors moveDoc: staying put changes nothing, and a visibility there is refused.
     if (doc.parentStreamId === toStreamId) {
       if (params.visibility === undefined) return { losing: 0, gaining: 0 }
       throw docAlreadyTopLevelError()
@@ -1405,14 +1225,12 @@ export class StreamService {
 
       const additionalMemberIds = (params.memberIds ?? []).filter((mid) => mid !== params.createdBy)
       if (additionalMemberIds.length > 0) {
-        // Validate members belong to this workspace (INV-20: batch lookup)
         const members = await UserRepository.findByIds(client, params.workspaceId, additionalMemberIds, {
           viewer: { kind: "user", userId: params.createdBy },
           purpose: PeoplePurposes.TARGETABLE,
         })
         const validMemberIds = members.filter((m) => m.workspaceId === params.workspaceId).map((m) => m.id)
 
-        // INV-11: warn on invalid member IDs rather than silently dropping
         const invalidCount = additionalMemberIds.length - validMemberIds.length
         if (invalidCount > 0) {
           logger.warn(
@@ -1423,7 +1241,6 @@ export class StreamService {
         }
 
         if (validMemberIds.length > 0) {
-          // INV-56: batch insert members, events, and outbox entries
           await StreamMemberRepository.insertMany(client, params.workspaceId, stream.id, validMemberIds)
 
           const eventParams = validMemberIds.map((memberId) => ({
@@ -1451,7 +1268,6 @@ export class StreamService {
             }))
           )
 
-          // Born-read the creation events so initial members don't see them as unread.
           const lastEvent = events[events.length - 1]
           await ReadStateRepository.setForUsers(client, params.workspaceId, stream.id, validMemberIds, lastEvent.id)
         }
@@ -1491,21 +1307,12 @@ export class StreamService {
     return withTransaction(this.pool, (client) => this.createThreadOn(client, params))
   }
 
-  /**
-   * Same as {@link createThread} but runs inside a caller-owned transaction.
-   * Use when the thread must be atomic with other writes (e.g. a delegation
-   * completion posting its anchor + threaded result + status CAS as one unit).
-   */
   async createThreadOn(client: Querier, params: CreateThreadParams): Promise<Stream> {
     const parentStream = await StreamRepository.findById(client, params.workspaceId, params.parentStreamId)
     if (!parentStream) {
       throw new StreamNotFoundError()
     }
 
-    // Prefix-route the anchor to prove it exists on this stream (INV-2: the ULID
-    // prefix is the discriminator, exactly like `?m=` deep-link routing). The
-    // anchor actor becomes a thread member so it surfaces the discussion. Only
-    // this step branches per kind; everything downstream is anchor-agnostic.
     const anchorId = params.parentAnchorId
     let anchorActorId: string | null = null
     let anchorActorType: AuthorType | null = null
@@ -1515,13 +1322,6 @@ export class StreamService {
       anchorId.startsWith(prefix)
     )
     if (anchorPrefix === "msg_") {
-      // Lock the anchor message: a concurrent message move re-parents
-      // the message (UPDATE messages.stream_id) after an unlocked read would have
-      // validated `streamId === parentStreamId`, letting this insert a thread under
-      // the stale parent — a distinct row from any thread under the new parent (the
-      // unique index is scoped per parent_stream_id), so no conflict catches it
-      // (INV-20). The lock serializes the validate-then-insert against the move.
-      // Event anchors don't move (cards are never re-parented), so no lock there.
       const parentMessage = await MessageRepository.findByIdForUpdate(client, params.workspaceId, anchorId)
       if (!parentMessage || parentMessage.streamId !== params.parentStreamId) {
         throw new MessageNotFoundError()
@@ -1534,9 +1334,6 @@ export class StreamService {
       if (!anchorEvent || anchorEvent.streamId !== params.parentStreamId) {
         throw new HttpError("Thread anchor event not found", { status: 404, code: "ANCHOR_NOT_FOUND" })
       }
-      // Message rows must anchor by their canonical msg_ id — an event-id anchor
-      // would break on messages:moved (the event row is tombstoned, the msg_ id
-      // survives).
       if (
         anchorEvent.eventType === "message_created" ||
         !THREAD_ANCHORABLE_EVENT_TYPES.includes(anchorEvent.eventType)
@@ -1560,11 +1357,8 @@ export class StreamService {
       throw new HttpError("Unrecognized thread anchor id", { status: 400, code: "ANCHOR_INVALID" })
     }
 
-    // Root is either the parent's root (if parent is a thread) or the parent itself
     const rootStreamId = parentStream.rootStreamId ?? parentStream.id
 
-    // The schema is type-only (never parsed), so a supplied id is validated
-    // here before it reaches `streams.id`.
     if (!createThreadParamsSchema.shape.id.safeParse(params.id).success) {
       throw new HttpError("Supplied thread id must be a stream_-prefixed ULID", {
         status: 400,
@@ -1573,17 +1367,12 @@ export class StreamService {
     }
     const id = params.id ?? streamId()
 
-    // Inherit visibility from the root stream — threads in public channels
-    // are public, threads in private DMs/scratchpads stay private.
     const rootStream =
       rootStreamId === parentStream.id
         ? parentStream
         : await StreamRepository.findById(client, params.workspaceId, rootStreamId)
     const inheritedVisibility = rootStream?.visibility ?? Visibilities.PRIVATE
     const inheritedCompanion = threadCompanionFrom(rootStream)
-    // Threads carry no memory setting of their own — the memo gate resolves to
-    // the root (INV-62) — but copy the root's value onto the thread row at
-    // creation so the persisted row matches its effective behavior.
     const inheritedMemoryMode = rootStream?.memoryMode ?? MemoryModes.AUTO
 
     const { stream, created } = await StreamRepository.insertThreadOrFind(client, {
@@ -1601,26 +1390,9 @@ export class StreamService {
       createdBy: params.createdBy,
     })
 
-    // INV-E1: a thread under an E2E scratchpad must itself be E2E, or its
-    // replies would be stored server-readable plaintext (the encryption
-    // guarantee silently breaks one reply deep). The thread shares the root's
-    // SSK: mark it E2E (so `e2eEnabled` is true the instant the thread is, and
-    // the composer/sink/dispatch all treat it like the root) and copy the
-    // actors (so the enclave-actor dispatch gate fires for the thread).
-    //
-    // The key-WRAPS are deliberately NOT copied. A wrap is HPKE-sealed bound by
-    // AAD to its `(streamId, generation, recipientKeyId)` slot (buildWrapAad),
-    // so a wrap copied onto the thread's id can't be unwrapped under the thread
-    // id — and it would also go stale on the next root key-roll. Instead, every
-    // reader resolves the thread's SSK against the ROOT's wraps (frontend
-    // decrypt + seal pass the root; the enclave worker fetches the root's
-    // wraps). The thread therefore needs no wraps of its own.
-    // Only on first creation: a found-existing thread already carries it.
     if (created && rootStream?.e2eEnabled === true) {
       const rootE2e = await E2eStreamsRepository.getByStreamId(client, params.workspaceId, rootStreamId)
       if (!rootE2e) {
-        // The stream row says e2eEnabled but the e2e_streams row is gone:
-        // refuse rather than create a plaintext thread under a sealed root.
         throw new Error(`E2E root ${rootStreamId} has no e2e_streams row; cannot seal thread ${stream.id}`)
       }
       await E2eStreamsRepository.markStreamE2e(client, {
@@ -1635,8 +1407,6 @@ export class StreamService {
         fromStreamId: rootStreamId,
         toStreamId: stream.id,
       })
-      // Re-read so the returned/broadcast stream carries e2eEnabled + actors
-      // in the canonical shape (StreamRepository LEFT JOINs e2e_streams).
       const sealed = await StreamRepository.findById(client, stream.workspaceId, stream.id)
       if (sealed) Object.assign(stream, sealed)
     }
@@ -1648,19 +1418,10 @@ export class StreamService {
       }
     }
 
-    // Add the anchor actor (message author / event user-actor) as member and
-    // emit stream:member_added so they discover the thread in real-time (the
-    // stream:created event only surfaces private streams for the creator, not
-    // for other members).
     if (anchorActorType === "user" && anchorActorId !== null && anchorActorId !== params.createdBy) {
       await this.addToStream(client, stream, anchorActorId, params.createdBy, params.createdByType ?? "user")
     }
 
-    // "In this stream" landmark on the PARENT stream: a thread is an artifact of
-    // whatever it hangs under, so it sits at that anchor's created_at. Both
-    // anchor kinds project; an event-anchored thread carries no source message,
-    // so the row's jump target is the thread itself. Sealed streams are never
-    // indexed.
     const threadAnchor = anchorMessage ?? anchorEventRow
     if (created && threadAnchor && parentStream.e2eEnabled !== true) {
       await StreamContextRepository.insertMany(client, [
@@ -1731,14 +1492,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Set or clear a scratchpad's tool-privacy policy. A single write on the
-   * `stream_policies` tracking table, so `pool` is passed directly (INV-30) and
-   * there is no outbox event: enforcement reads the policy fresh at the next
-   * turn's claim/dispatch (`negotiateCapabilities`), so a change takes effect on
-   * the next agent turn without a broadcast. Returns the policy as stored, for
-   * the caller's optimistic cache.
-   */
   async setStreamToolPolicy(
     workspaceId: string,
     streamId: string,
@@ -1765,11 +1518,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * The stream's tool-privacy policy (or `null` for no restriction). Single read
-   * on the tracking table, so `pool` is passed directly (INV-30). Keeps the
-   * bootstrap handler thin — data access stays behind the service (INV-5/INV-34).
-   */
   async getStreamToolPolicy(
     workspaceId: string,
     stream: Pick<Stream, "id" | "type" | "rootStreamId">
@@ -1812,17 +1560,6 @@ export class StreamService {
     return this.setArchived(client, workspaceId, streamId, principal, false)
   }
 
-  /**
-   * Flip a stream's archived flag, append the lifecycle event, and queue the
-   * outbox notice, all in the caller's transaction.
-   *
-   * `threadStreamIds` carries every descendant whose effective state flips with
-   * this row: a thread viewer only joins the thread's room, so without those
-   * ids it would never learn an ancestor was archived and the composer would
-   * stay live until a refresh. Descendants inherit access from the same root
-   * (INV-62), so their rooms reach the same audience. The event row ships in
-   * the payload too, so clients append it as a first-class timeline row.
-   */
   private async setArchived(
     client: Querier,
     workspaceId: string,
@@ -1832,12 +1569,9 @@ export class StreamService {
   ): Promise<Stream | null> {
     const { target, root } = await lockLifecycleStreams(client, workspaceId, streamId)
     await lockPrincipalAccess(client, workspaceId, root, principal)
-    // A copy archives when its host does, through the pull.
     if (target.originWorkspaceId) throw createStreamReadOnlyError(StreamReadOnlyReasons.SHARED_COPY)
     await assertPrincipalMayManageChannel(client, workspaceId, target, principal)
     assertCanArchive(target, root, principal)
-    // Idempotent once authority is proven: a repeat flip would bump archived_at
-    // and append a second lifecycle event, so retries would litter the timeline.
     if ((target.archivedAt !== null) === archived) return target
     const stream = await StreamRepository.update(client, workspaceId, streamId, {
       archivedAt: archived ? new Date() : null,
@@ -1863,22 +1597,11 @@ export class StreamService {
     return stream
   }
 
-  /**
-   * A thread's card in the parent timeline carries the thread's `archivedAt`
-   * through its summary, so an archive flip re-publishes that summary to the
-   * parent room. Summary only: the reply count did not change (INV-20).
-   */
   private async refreshThreadCard(client: Querier, stream: Stream): Promise<void> {
     if (stream.type !== StreamTypes.THREAD) return
     await publishThreadUpdated(client, stream, { includeReplyCount: false })
   }
 
-  /**
-   * Append a `description_set` broadcast timeline event (+ outbox) in the
-   * caller's transaction for a stream whose description was just set. The
-   * markdown snapshot rides the payload so the row renders without a fetch
-   * (INV-61). Shared by the update path and the create-with-description path.
-   */
   private async emitDescriptionSet(
     client: Querier,
     stream: Stream,
@@ -1906,28 +1629,12 @@ export class StreamService {
     data: {
       displayName?: string | null
       slug?: string
-      /** Markdown description (external/wire). Derived to `descriptionJson`. */
       description?: string
-      /** Rich-text description (ProseMirror), canonical internal input. */
       descriptionJson?: JSONContent
-      /**
-       * Who is changing the description. When set and the description actually
-       * changes, a `description_set` timeline event is appended in the same
-       * transaction (mirrors member_added). Omit for description-less updates or
-       * callers that shouldn't produce a timeline row.
-       */
       actorId?: string
       actorType?: AuthorType
       visibility?: Visibility
       memoryMode?: MemoryMode
-      /**
-       * Sealed (encrypted) display name for an E2E stream — stored on
-       * `e2e_streams`, not `streams`. The server holds opaque bytes it can't
-       * read. `{ciphertext, envelope}` SETS it (an E2E rename); `null` CLEARS it
-       * (revert to a plaintext name); `undefined` leaves it untouched. Setting a
-       * sealed name is sealed-only: the plaintext `display_name` is scrubbed to
-       * null so the server never holds the cleartext name at rest.
-       */
       sealedName?: { ciphertext: string; envelope: unknown } | null
     },
     authority: { workspaceId: string; principal: StreamWritePrincipal }
@@ -1940,21 +1647,9 @@ export class StreamService {
       streamData.description = normalizedDescription.description
       streamData.descriptionJson = normalizedDescription.descriptionJson
     }
-    // Append a timeline row only when an actor deliberately changes the
-    // description — not for renames/archives that ride the same method.
     const wantsDescriptionEvent = normalizedDescription !== undefined && actorId != null
     if (sealedName) {
-      // Setting a sealed name is a sealed-only E2E rename: the authoritative name
-      // lives in the ciphertext, so scrub the plaintext `display_name` to null —
-      // the server must never hold the cleartext name at rest (INV-E1). Enforced
-      // here, not trusted from the client, so a stale/leaky plaintext can't ride
-      // along. Trade-off: server-side name search (ILIKE/similarity on
-      // display_name) can't see E2E streams — name search for them is
-      // client-side over decrypted names.
     } else if (sealedName === null && displayName == null) {
-      // Clearing a sealed name reverts to a plaintext label, so one must be
-      // provided — otherwise the stream loses its name entirely (no ciphertext,
-      // no cleartext).
       throw new HttpError("displayName is required when clearing a sealed name", {
         status: 400,
         code: "SEALED_NAME_REQUIRES_DISPLAY_NAME",
@@ -1972,12 +1667,9 @@ export class StreamService {
         if (target.type === StreamTypes.DOC && normalizedDescription !== undefined) {
           throw new HttpError("Docs have no description", { status: 400, code: "DOC_HAS_NO_DESCRIPTION" })
         }
-        // The handler checked placement unlocked; a nest committed since then makes the doc inherit it.
         if (target.type === StreamTypes.DOC && target.parentStreamId && streamData.visibility !== undefined) {
           throw docVisibilityInheritedError()
         }
-        // Snapshot the pre-update markdown so we only emit when it really changes
-        // (a no-op re-save shouldn't spam the timeline).
         let previousDescription: string | null = null
         if (wantsDescriptionEvent) {
           previousDescription =
@@ -2011,11 +1703,6 @@ export class StreamService {
           if (!stream) return null
         }
 
-        // The sealed name lives on a different table; set/clear it in the same
-        // transaction. `StreamRepository.update` returns only the plaintext
-        // columns, so always re-read the e2e-joined stream before emitting —
-        // otherwise an E2E `stream:updated` would ship a partial shape (missing
-        // e2eEnabled / actors / sealed name). INV-7.
         if (sealedName !== undefined) {
           const sealedUpdated = await E2eStreamsRepository.updateSealedName(
             client,
@@ -2023,10 +1710,6 @@ export class StreamService {
             streamId,
             sealedName
           )
-          // No e2e_streams row means this isn't an E2E stream. Setting a sealed
-          // name has already scrubbed `display_name` to null above, so a silent
-          // no-op here would strand the stream with no name at all — fail loudly
-          // instead (INV-11).
           if (!sealedUpdated) {
             throw new HttpError("Sealed name updates require an end-to-end encrypted stream", {
               status: 400,
@@ -2048,16 +1731,12 @@ export class StreamService {
           })
         }
 
-        // Timeline row for the description change (INV-61 broadcast event):
-        // "X set/cleared the description". Carries the markdown snapshot so the
-        // row renders the body without a fetch, like message_created.
         if (wantsDescriptionEvent && actorId != null && result.description !== previousDescription) {
           await this.emitDescriptionSet(client, result, actorId, actorType ?? "user")
         }
         return result
       })
     } catch (error) {
-      // DB unique constraint catches races the application check misses
       if (streamData.slug && isUniqueViolation(error, "streams_workspace_id_slug_key")) {
         throw new DuplicateSlugError(streamData.slug)
       }
@@ -2065,16 +1744,6 @@ export class StreamService {
     }
   }
 
-  /**
-   * Invite a non-human actor into an E2E stream, pinned to a concrete principal:
-   * a bot's `bot_id` (its key may rotate under that id, but the underlying bot
-   * can't be swapped), or the enclave singleton. Adds it to `e2e_stream_actors`
-   * and returns the key roll the owner must perform to wrap the SSK to the new
-   * recipient set (every live actor key). Owner-only: only the stream's E2E
-   * owner can change who can read it. Multiple bots can coexist; re-inviting the
-   * same actor (same kind + id) is a 409. No `e2eCapable` gate here — the invite
-   * path ships before the runtime can reply, so it's allowed while non-capable.
-   */
   async inviteActor(
     workspaceId: string,
     streamId: string,
@@ -2091,10 +1760,6 @@ export class StreamService {
         throw new HttpError("Only the stream owner can invite an actor", { status: 403, code: "NOT_STREAM_OWNER" })
       }
 
-      // Pin the actor to a concrete principal. The enclave is a singleton
-      // service (sentinel id); a bot must name a real, accessible bot_id so the
-      // SSK is wrapped to *that* bot — its key may rotate under the id, but the
-      // underlying bot can't be silently swapped.
       const pinnedActorId = await this.resolvePinnedActorId(client, workspaceId, kind, actorId)
 
       const added = await E2eStreamActorsRepository.add(client, workspaceId, streamId, kind, pinnedActorId, null)
@@ -2114,27 +1779,14 @@ export class StreamService {
         stream,
       })
 
-      // Tell the bot's runtimes they were granted this scratchpad. A runtime on
-      // a stream-scoped key policy has nothing to register until it hears this
-      // — the key it will be wrapped to does not exist at invite time, which is
-      // also why `keyRoll` can come back null below.
       if (kind === "bot") {
         await OutboxRepository.insert(client, "bot:e2e_grant", {
           workspaceId,
           botId: pinnedActorId,
-          // The E2E root, even when the invite named a thread: wraps live on
-          // the root, so a key the runtime mints for a thread id would be
-          // registered under a scope the roll never wraps to.
           streamId: stream.rootStreamId ?? stream.id,
         })
       }
 
-      // Hand the owner everything it needs to roll the SSK forward and wrap it
-      // to the new recipient set (every live actor key). The roll itself is a
-      // separate owner-authenticated POST — the client mints the SSK and we
-      // never see it. `null` when no live actor key exists yet (e.g. a bot with
-      // no running runtime): the actor is recorded and re-keyed once a key
-      // appears, so an invite never blocks on a cold actor.
       const recipients = await this.resolveActorRecipients(client, e2e)
       const keyRoll = recipients.length > 0 ? { nextGeneration: e2e.currentKeyGeneration + 1, recipients } : null
 
@@ -2142,14 +1794,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Take an actor back off an E2E stream. Removes its row from the root and
-   * every thread under it, drops the wraps only that actor's keys could open,
-   * and returns the roll the owner must perform for the remaining set. Two
-   * halves, both needed: the roll closes the future, the wrap delete closes the
-   * history an offline bot could still have fetched afterwards. Owner-only,
-   * like invite.
-   */
   async revokeActor(
     workspaceId: string,
     streamId: string,
@@ -2166,9 +1810,6 @@ export class StreamService {
         throw new HttpError("Only the stream owner can revoke an actor", { status: 403, code: "NOT_STREAM_OWNER" })
       }
 
-      // Revoke resolves the principal the same way invite pinned it, but an
-      // archived bot must stay revocable — so no existence check here, just the
-      // enclave sentinel and the required id.
       const pinnedActorId = kind === "enclave" ? E2E_ENCLAVE_ACTOR_ID : actorId
       if (!pinnedActorId) {
         throw new HttpError("A bot id is required to revoke a bot", { status: 400, code: "ACTOR_ID_REQUIRED" })
@@ -2205,16 +1846,10 @@ export class StreamService {
         await OutboxRepository.insert(client, "bot:e2e_revoke", {
           workspaceId,
           botId: pinnedActorId,
-          // The root, mirroring the grant: the key the runtime holds for this
-          // scratchpad is filed under the root id, so that is the one to drop.
           streamId: stream.rootStreamId ?? stream.id,
         })
       }
 
-      // Same shape as invite: the owner rolls to a fresh generation wrapped to
-      // whoever is left, so nothing sent after this point is readable by the
-      // revoked actor. `null` only when no live actor key remains — the owner
-      // still holds the stream and re-keys when one appears.
       const recipients = await this.resolveActorRecipients(client, e2e)
       const keyRoll = recipients.length > 0 ? { nextGeneration: e2e.currentKeyGeneration + 1, recipients } : null
 
@@ -2222,13 +1857,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Validate the principal an invite pins. The enclave is a singleton service,
-   * so its actor row always carries the fixed sentinel id regardless of what
-   * the client sent. A bot must name a real, non-archived bot in this
-   * workspace — the SSK gets wrapped to that bot's keys, so an unknown id would
-   * silently produce an un-decryptable actor.
-   */
   private async resolvePinnedActorId(
     db: Querier,
     workspaceId: string,
@@ -2246,22 +1874,10 @@ export class StreamService {
     return actorId
   }
 
-  /**
-   * Resolve every currently-live actor key a stream's SSK should be wrapped to
-   * — each invited bot's live BIKs (pinned by bot_id, so its key may rotate but
-   * the principal can't be swapped) and every live enclave EIK. The owner's own
-   * UIK is intentionally excluded: the rolling client adds itself from its
-   * unlocked session, and the server never needs the owner's public key.
-   * Returns base64 raw X25519 keys.
-   */
   private async resolveActorRecipients(db: Querier, e2e: E2eStream): Promise<E2eKeyRollRecipient[]> {
     const actors = await E2eStreamActorsRepository.listForStream(db, e2e.workspaceId, e2e.streamId)
     const recipients: E2eKeyRollRecipient[] = []
 
-    // A stream-scoped runtime key is scoped to the E2E ROOT. A thread carries
-    // its own actor rows but no wraps (a wrap is AAD-bound to the root's id),
-    // so reading eligibility under a thread id would drop the root-scoped key
-    // and the bot would be left out of the roll it is entitled to.
     let keyStreamId = e2e.streamId
     if (actors.some((actor) => actor.kind === "bot")) {
       const stream = await StreamRepository.findById(db, e2e.workspaceId, e2e.streamId)
@@ -2270,11 +1886,6 @@ export class StreamService {
 
     for (const actor of actors) {
       if (actor.kind === "enclave") {
-        // Wrap eligibility inherits the registration boundary (Phase 2.4c,
-        // E2EE-22): enclave_runtimes rows are only creatable through the
-        // /internal/enclave-runtimes routes, gated by the dedicated enclave
-        // credential — so "every live EIK" means every key registered by an
-        // enclave-credential holder, not by any internal-key holder.
         const eiks = await EnclaveRuntimesRepository.listLive(db, ENCLAVE_RUNTIME_STALENESS_MS)
         for (const eik of eiks) {
           recipients.push({
@@ -2286,9 +1897,6 @@ export class StreamService {
         continue
       }
 
-      // kind === "bot": the actor row pins the concrete bot_id, so wrap to the
-      // keys that bot's live instances hold — no active-actor guess. A key
-      // scoped to another stream is not eligible here and gets no wrap.
       const keys = await RuntimeE2eKeysRepository.listLiveForBot(db, {
         workspaceId: e2e.workspaceId,
         botId: actor.actorId,
@@ -2307,24 +1915,8 @@ export class StreamService {
     return recipients
   }
 
-  /**
-   * Roll a stream's SSK forward one generation. The owner mints a fresh SSK
-   * client-side, wraps it to itself plus every actor recipient, and POSTs the
-   * batch here. We store it and bump `current_key_generation` in one
-   * transaction (INV-7) so a new send never seals under a generation that has
-   * no wraps. The server never sees the SSK — only the opaque HPKE wraps.
-   *
-   * Validation is the security boundary that matters for a roll: only the owner
-   * may roll (owner already holds the SSK, so the recipient set itself isn't a
-   * trust boundary — but the owner must not lock *itself* out), and the
-   * generation must be exactly `current + 1` so two device rolls can't collide
-   * (INV-20: the `bumpKeyGeneration` guard makes one win, rolling back the
-   * loser's wraps with the transaction).
-   */
   async rollStreamKey(workspaceId: string, streamId: string, userId: string, input: E2eKeyRollInput): Promise<void> {
     await withTransaction(this.pool, async (client) => {
-      // Serialize concurrent rolls for this stream so the read→insert→bump
-      // sequence is atomic against another device rolling the same generation.
       await advisoryXactLock(client, "e2e_key_roll", workspaceId, streamId)
 
       const e2e = await E2eStreamsRepository.getByStreamId(client, workspaceId, streamId)
@@ -2340,8 +1932,6 @@ export class StreamService {
           code: "E2E_STALE_GENERATION",
         })
       }
-      // The owner must wrap the new SSK to its own UIK, or it would seal future
-      // messages under a key no device of theirs can recover.
       const ownerWrapped = input.wraps.some(
         (w) => w.recipientKind === E2eKeyWrapRecipientKinds.USER && w.recipientKeyId === e2e.ownerUserKeyId
       )
@@ -2371,9 +1961,6 @@ export class StreamService {
         toGeneration: input.keyGeneration,
       })
       if (!bumped) {
-        // The guard failed under the lock — another roll already advanced the
-        // generation. Roll back our wraps with the transaction so we never
-        // leave half a generation behind.
         throw new HttpError("Key generation is stale; refetch before rolling", {
           status: 409,
           code: "E2E_STALE_GENERATION",
@@ -2382,15 +1969,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Fetch a stream's SSK wraps so a device can recover the per-stream key and
-   * decrypt history. Returns the generation new messages currently seal under
-   * plus every wrap row. The wraps are HPKE ciphertext (decryptable only with
-   * the matching private key), so it is safe to return the full set to any
-   * member; the caller selects the wrap matching its own key id + the
-   * message's generation. Membership is enforced by the handler before this
-   * call (`validateStreamAccess`).
-   */
   async listE2eKeyWraps(
     workspaceId: string,
     streamId: string
@@ -2406,10 +1984,6 @@ export class StreamService {
         throw new HttpError("Stream is not end-to-end encrypted", { status: 400, code: "STREAM_NOT_E2E" })
       }
       const wraps = await StreamE2eKeyWrapsRepository.listForStream(client, workspaceId, streamId)
-      // Live actor keys ride along so the owner's client can spot a stale
-      // recipient — a live key with no wrap at `currentKeyGeneration` (e.g.
-      // the enclave restarted with a fresh EIK) — and revive it via
-      // `reviveActorKeyWraps` without a second round-trip.
       const liveActorRecipients = await this.resolveActorRecipients(client, e2e)
       return {
         currentKeyGeneration: e2e.currentKeyGeneration,
@@ -2420,31 +1994,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Re-wrap already-granted SSK generations to invited actors' live keys that
-   * lost their wrap — the revive path for an actor whose key changed after
-   * the invite (an enclave restart mints a fresh EIK, orphaning every stream
-   * wrapped to the old one; until revived, enclave turns for the stream park
-   * in the queue). No fresh SSK and no generation bump: the actor already
-   * held these generations, so re-addressing the same keys to its new
-   * instance restores exactly the prior access — and keeps a parked turn
-   * decryptable, which a roll would strand.
-   *
-   * Owner-only, and the top-level generation must be exactly current (same
-   * advisory lock as `rollStreamKey` so a concurrent roll can't slip a
-   * stale-generation wrap in). Each wrap defaults to that generation; it may
-   * name an older one only for the enclave — a singleton actor, so any
-   * existing enclave wrap at that generation proves the actor held it. That
-   * is what un-strands a turn parked under a pre-roll generation, and what
-   * keeps old sealed history and turn digests readable after an enclave
-   * restart (E2EE-7). Bots stay current-generation-only: their wraps carry
-   * no per-bot identity, so an older generation can't be attributed to the
-   * specific bot that held it — and widening one bot's revive to another's
-   * history would breach the invite-time boundary `rekeyStream` documents.
-   * Every wrap must address a currently-live key of a currently-invited
-   * actor, matching the server-resolved kind — never a `user` wrap, so this
-   * can't become a side door for adding readers.
-   */
   async reviveActorKeyWraps(
     workspaceId: string,
     streamId: string,
@@ -2474,11 +2023,6 @@ export class StreamService {
       const live = await this.resolveActorRecipients(client, e2e)
       const liveByKeyId = new Map(live.map((r) => [r.recipientKeyId, r]))
 
-      // Generations the enclave actor already held, proven by an existing
-      // enclave wrap row at that generation (wraps are immutable, so a dead
-      // EIK's rows remain as the record). The repo scopes the read to enclave
-      // rows in SQL; fetched only when some wrap asks for an older generation —
-      // the common current-only heal skips it.
       const wantsOlderGeneration = input.wraps.some(
         (w) => (w.keyGeneration ?? input.keyGeneration) !== e2e.currentKeyGeneration
       )
@@ -2494,9 +2038,6 @@ export class StreamService {
         : new Set<number>()
 
       for (const wrap of input.wraps) {
-        // Kind is taken from the server-resolved live entry, never the
-        // client's label — a relabeled key id must not widen what the
-        // generation rule below allows.
         const liveRecipient = liveByKeyId.get(wrap.recipientKeyId)
         if (
           wrap.recipientKind === E2eKeyWrapRecipientKinds.USER ||
@@ -2522,9 +2063,6 @@ export class StreamService {
         }
       }
 
-      // Idempotent under retries/races: the slot has `ON CONFLICT DO NOTHING`,
-      // so a wrap that already exists (or a concurrent duplicate revive) is a
-      // no-op rather than a displacement.
       await StreamE2eKeyWrapsRepository.insertMany(
         client,
         input.wraps.map((w) => ({
@@ -2540,15 +2078,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Store the generation-0 SSK wrap the owner computed after learning the
-   * server-minted stream id (the wrap's AAD binds to that id). The slot is
-   * fully derived server-side from the E2E stream's owner key — the client
-   * only supplies the opaque HPKE bytes — so a caller can't address a wrap to
-   * a key they don't own. Idempotent: a retry that races the first write is a
-   * no-op (`ON CONFLICT DO NOTHING`), and a wrap that targets the wrong key
-   * id can never displace the real one.
-   */
   async storeOwnerKeyWrap(
     workspaceId: string,
     streamId: string,
@@ -2760,9 +2289,6 @@ export class StreamService {
       actorType: "user",
     })
 
-    // Born-read the member_added event (after inserting it) so it's not shown as
-    // unread. Monotonic advance: a re-added user keeps any surviving higher
-    // position — read state survives leave/rejoin (user-private truth).
     await ReadStateRepository.advance(client, stream.workspaceId, stream.id, memberId, evtId, { holdInInbox: false })
 
     await OutboxRepository.insert(client, "stream:member_added", {
@@ -2808,11 +2334,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Grant a bot access to a stream. Idempotent and race-safe: emits
-   * `member_added` only when a new grant was created. Threads are redirected
-   * to the effective root channel.
-   */
   async addBotToStream(
     targetStreamId: string,
     botId: string,
@@ -2825,11 +2346,6 @@ export class StreamService {
     )
   }
 
-  /**
-   * Same as {@link addBotToStream} but runs inside a caller-owned transaction.
-   * Use when the caller needs additional locks or checks (e.g. owner-membership
-   * verification for personal bots) atomic with the grant.
-   */
   async addBotToStreamOn(
     client: Querier,
     targetStreamId: string,
@@ -2865,10 +2381,6 @@ export class StreamService {
         throw new HttpError("Forbidden", { status: 403, code: "FORBIDDEN" })
       }
     }
-    // Unlike addMember, DMs are allowed: DM *contacts* are immutable
-    // (stream_members), but bot grants live in bot_channel_access and don't
-    // touch the peer pair — a bot must be addable so it can see and claim
-    // delegations created in the DM.
     await BotChannelAccessRepository.lockGrants(client, workspaceId, botId, [grantStream.id])
     const inserted = await BotChannelAccessRepository.grantAccess(client, {
       id: streamId(),
@@ -2889,9 +2401,6 @@ export class StreamService {
       actorType: "bot",
     })
 
-    // Personal bots are visibility-scoped, so other members of the stream may
-    // not hold this bot in their roster — the event carries its metadata so
-    // their clients can render the new participant without a re-bootstrap.
     await OutboxRepository.insert(client, "stream:member_added", {
       workspaceId: grantStream.workspaceId,
       streamId: grantStream.id,
@@ -2911,9 +2420,6 @@ export class StreamService {
     const deleted = await StreamMemberRepository.delete(client, stream.workspaceId, stream.id, memberId)
     if (!deleted) return null
 
-    // The overlay leaves with the membership: a rejoin born-reads the watermark
-    // at latest, and any surviving row would sit below it — violating the
-    // strictly-above invariant and double-subtracting in the unread count.
     await SparseReadRepository.deleteAllForStreams(client, stream.workspaceId, memberId, [stream.id])
 
     const event = await StreamEventRepository.insert(client, {
@@ -2948,8 +2454,6 @@ export class StreamService {
         })
       }
 
-      // Lock member rows and check count atomically to prevent racing removals
-      // from leaving a stream with zero members
       const memberCount = await StreamMemberRepository.countByStreamForUpdate(client, workspaceId, streamId)
       if (memberCount <= 1) {
         throw new HttpError("Cannot remove the only member", { status: 400, code: "LAST_MEMBER" })
@@ -2958,7 +2462,6 @@ export class StreamService {
       const event = await this.removeFromStream(client, stream, memberId)
 
       if (event) {
-        // Batch-remove from all descendant threads the member is in (single recursive CTE)
         const removedStreamIds = await StreamMemberRepository.deleteByMemberInDescendants(
           client,
           workspaceId,
@@ -2989,11 +2492,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Revoke a bot's access. Idempotent and race-safe: emits `member_left` only
-   * when a grant was actually deleted. Mirrors `addBotToStream` — threads are
-   * redirected to the root channel.
-   */
   async removeBotFromStream(targetStreamId: string, botId: string, workspaceId: string): Promise<void> {
     return withTransaction(this.pool, async (client) => {
       const { target, root: grantStream } = await lockLifecycleStreams(client, workspaceId, targetStreamId)
@@ -3006,7 +2504,6 @@ export class StreamService {
     })
   }
 
-  /** Emits `member_left` only when a grant was actually deleted. */
   private async revokeBotGrant(client: Querier, grantStream: Stream, botId: string): Promise<void> {
     const { workspaceId } = grantStream
     const deleted = await BotChannelAccessRepository.revokeAccess(client, workspaceId, botId, grantStream.id)
@@ -3046,7 +2543,6 @@ export class StreamService {
     return StreamMemberRepository.findByStreamsAndMember(this.pool, workspaceId, streamIds, memberId)
   }
 
-  /** The member's streams among `streamIds` whose effective level, own or inherited, is Muted. */
   async listMutedStreamIds(workspaceId: string, streamIds: string[], memberId: string): Promise<string[]> {
     const levels = await resolveNotificationLevelsForMember(this.pool, workspaceId, memberId, streamIds)
     return streamIds.filter((id) => levels.get(id) === NotificationLevels.MUTED)
@@ -3083,10 +2579,6 @@ export class StreamService {
         notificationLevel: level,
       })
       if (membership) {
-        // Mirror the mute/notify choice to the user's other sessions (and the
-        // sync log, so catch-up replays it) in the same transaction — otherwise
-        // the state stays stale cross-tab/device until reconnect. Author-scoped
-        // like stream:read; reaches only this user's rooms (INV-4/INV-7).
         await OutboxRepository.insert(client, "stream:notification_level_updated", {
           workspaceId,
           authorId: memberId,
@@ -3116,18 +2608,9 @@ export class StreamService {
     memberId: string,
     eventId: string
   ): Promise<MarkAsReadResult> {
-    // The read pointer must reference a real event in THIS stream. A client can
-    // briefly hold an optimistic event id (temp_…) as its frontier right after a
-    // send, before the server echo swaps it for the persisted id. Persisting an
-    // id with no stream_events row pins last_read_seq to 0 (the unread query's
-    // COALESCE(sequence, 0)), so every message — including the author's own —
-    // reports unread until the watermark is overwritten. Resolve first, no-op on
-    // a miss rather than corrupting the pointer.
     const position = await StreamEventRepository.getMessageOrdinalForEvent(client, workspaceId, streamId, eventId)
     if (!position) {
       logger.warn({ workspaceId, streamId, memberId, eventId }, "Ignored mark-as-read: event not found in stream")
-      // Explicit no-op: a null readState tells the caller nothing was written,
-      // so a 200 can never be mistaken for a committed frontier.
       return {
         membership: await StreamMemberRepository.findByStreamAndMember(client, workspaceId, streamId, memberId),
         readState: null,
@@ -3137,14 +2620,7 @@ export class StreamService {
       }
     }
 
-    // Read state is user-anchored, not membership-gated: the advance runs for
-    // every viewer with access (validated in the handler) whether or not a
-    // membership row exists. Membership is fetched read-only for participation
-    // only — it is never written on a read (membership ≠ access ≠ read state).
     const membership = await StreamMemberRepository.findByStreamAndMember(client, workspaceId, streamId, memberId)
-    // Source the payload from the post-write row: the store is monotonic, so a
-    // stale-device advance is rejected and the post-write frontier — not the raw
-    // event — is the read position this user's other sessions adopt.
     const inboxClearMode = await resolveInboxClearMode(client, workspaceId, memberId)
     const { state: postWrite } = await ReadStateRepository.advance(client, workspaceId, streamId, memberId, eventId, {
       holdInInbox: inboxClearMode !== "read",
@@ -3163,18 +2639,8 @@ export class StreamService {
         readPosition = resolved
       }
     }
-    // Overlay invariant: every overlay row sits strictly above the watermark.
-    // Advancing the watermark absorbs the run at/below it, so prune those rows
-    // in the same transaction at the effective (post-write) frontier; the
-    // remaining overlay is the absolute set the client keeps.
     await SparseReadRepository.pruneAtOrBelow(client, workspaceId, streamId, memberId, readPosition.sequence)
     const readMessageIds = await SparseReadRepository.listOverlayIds(client, workspaceId, streamId, memberId)
-    // Absolute read position (sync phase 2c): clients derive unread as
-    // latestOrdinal - lastReadOrdinal, so the event carries where this read
-    // lands in message-ordinal space. `inboxHeld` is the post-write value —
-    // server-authoritative, so every recipient (other tabs, the clearing
-    // tab's own optimistic hold) sets Inbox membership absolutely rather than
-    // guessing from the unread delta.
     await OutboxRepository.insert(client, "stream:read", {
       workspaceId,
       authorId: memberId,
@@ -3198,16 +2664,6 @@ export class StreamService {
     }
   }
 
-  /**
-   * Mark a message (and everything after it) unread — Slack's "mark as unread".
-   * The read pointer lands on the message immediately before the target, so the
-   * target becomes the first unread row. Emits `stream:read_set` (not
-   * `stream:read`) because this can move the pointer BACKWARD: clients apply the
-   * ordinal as a plain set rather than max-merging, letting unread rise.
-   *
-   * Mention/activity counts are left as-is — restoring the badges for the
-   * re-unread range is a deliberate follow-up.
-   */
   async markUnread(
     workspaceId: string,
     streamId: string,
@@ -3229,18 +2685,8 @@ export class StreamService {
         ? await StreamEventRepository.countMessagesThrough(client, workspaceId, streamId, previous.sequence)
         : 0
 
-      // The regress runs for every viewer with access (membership is fetched
-      // read-only for participation, never written — membership ≠ read state).
-      // Explicit unread is one of the sanctioned downward moves.
       const membership = await StreamMemberRepository.findByStreamAndMember(client, workspaceId, streamId, memberId)
       const postWrite = await ReadStateRepository.set(client, workspaceId, streamId, memberId, lastReadEventId)
-      // Mark-unread means "this message and everything after it is unread", so
-      // overlay rows at/above the target contradict the intent — drop them. The
-      // pointer lands just before the target, which can also ADVANCE it (target
-      // above the old watermark, e.g. after board reads left holes): overlay
-      // rows now at/below the new watermark must go too, or they double-subtract
-      // in the effective unread count. `previous` is the message immediately
-      // before the target, so together the two deletes clear the whole overlay.
       await SparseReadRepository.deleteAtOrAbove(client, workspaceId, streamId, memberId, messageEvent.sequence)
       if (previous) {
         await SparseReadRepository.pruneAtOrBelow(client, workspaceId, streamId, memberId, previous.sequence)
@@ -3266,12 +2712,6 @@ export class StreamService {
     })
   }
 
-  /**
-   * Advance every listed stream's read frontier to its latest event and emit
-   * `stream:read_all`, shared by `markAllAsRead` and `clearInbox` (INV-35).
-   * Never holds (`batchAdvance` has no hold path): a bulk read shouldn't park
-   * streams in the Inbox, and an explicit clear can't create a new hold.
-   */
   private async advanceStreamsToLatest(
     client: Querier,
     workspaceId: string,
@@ -3285,9 +2725,6 @@ export class StreamService {
 
     const latestEventIds = await StreamEventRepository.getLatestEventIdByStreamBatch(client, workspaceId, streamIds)
 
-    // Advance only streams whose read frontier sits below the latest event —
-    // read state is the sole source, so a stream already at its latest event
-    // (or with no new messages) is skipped and emits nothing.
     const readStates = await ReadStateRepository.getBatch(client, workspaceId, memberId, streamIds)
     const frontierByStream = new Map(readStates.map((readState) => [readState.streamId, readState.lastReadEventId]))
     const updatesToApply = new Map<string, string>()
@@ -3299,12 +2736,6 @@ export class StreamService {
 
     if (updatesToApply.size === 0) return { updatedStreamIds: [], frontiers: [] }
 
-    // The batch advance returns the authoritative post-write standalone row
-    // for EVERY attempted stream — including rows whose attempted advance the
-    // monotonic guard rejected in favor of a concurrent higher frontier
-    // (monotonic store; membership is never consulted). updatedStreamIds, the
-    // per-stream reads, and the frontier snapshot all derive from that
-    // complete set: one frontier per attempted valid stream, no gaps.
     const { states: advancedStates } = await ReadStateRepository.batchAdvance(
       client,
       workspaceId,
@@ -3316,14 +2747,7 @@ export class StreamService {
 
     if (updatedStreamIds.length === 0) return { updatedStreamIds: [], frontiers: [] }
 
-    // Read-all pins each frontier to its stream's latest event, so nothing
-    // can remain above the watermark — wipe every absorbed overlay row (the
-    // client clears each read stream's set on `stream:read_all`).
     await SparseReadRepository.deleteAllForStreams(client, workspaceId, memberId, updatedStreamIds)
-    // Canonical post-write frontier per updated stream: the standalone
-    // watermark + its resolved per-stream sequence + the absolute ordinal.
-    // Carried additively (one bounded event, not N) so clients advance the
-    // watermark itself, not just the counter.
     const watermarkEventIds = advancedStates
       .map((state) => state.lastReadEventId)
       .filter((id): id is string => id !== null)
@@ -3332,9 +2756,6 @@ export class StreamService {
       workspaceId,
       watermarkEventIds
     )
-    // Count through each stored frontier, not the stream's current total: a
-    // message committed after the latest-event lookup must not inflate the
-    // ordinal past the watermark (READ COMMITTED gives each query its own snapshot).
     const sequenceByStream = new Map<string, string>()
     for (const state of advancedStates) {
       const sequence = state.lastReadEventId ? sequencesByEventId.get(state.lastReadEventId) : undefined
@@ -3377,22 +2798,10 @@ export class StreamService {
 
       const streamIds = workspaceMemberships.map((m) => m.streamId)
 
-      // Bulk read never holds — parking every caught-up stream in the Inbox
-      // would defeat the point of "mark all as read".
       return this.advanceStreamsToLatest(client, workspaceId, memberId, streamIds)
     })
   }
 
-  /**
-   * Clear streams from the sidebar Inbox: catches each up to its latest event
-   * (never holding — an explicit clear can't create a new hold) and unpins
-   * `inbox_held`. Restricted to streams the caller can access (INV-62): never
-   * trusts client-supplied ids past `listAccessibleStreamIds`, never filters
-   * on raw `stream_members`. Locks the rows before sampling the latest events,
-   * so a concurrent read that holds past this clear's frontier commits after it
-   * and keeps its hold. Returns the accessible ids so the caller can clear their
-   * activity in the same transaction.
-   */
   async clearInboxInTransaction(
     client: Querier,
     workspaceId: string,
@@ -3410,15 +2819,12 @@ export class StreamService {
     return { accessibleStreamIds, clearedStreamIds, frontiers }
   }
 
-  /** Streams currently held in this user's sidebar Inbox (bootstrap seed). */
   async listInboxHeldStreamIds(workspaceId: string, userId: string): Promise<string[]> {
     const held = await ReadStateRepository.listInboxHeldStreamIds(this.pool, workspaceId, userId)
     if (held.length === 0) return []
-    // A hold outlives access (removeMember leaves stream_read_state), so re-check before seeding bootstrap.
     return [...(await listAccessibleStreamIds(this.pool, workspaceId, userId, held))]
   }
 
-  /** Inbox arrival timestamps for the given candidate streams (bootstrap seed). */
   async getInboxArrivedAt(
     workspaceId: string,
     userId: string,
@@ -3434,11 +2840,6 @@ export class StreamService {
     return StreamEventRepository.countUnreadByStreamBatch(this.pool, workspaceId, memberships)
   }
 
-  /**
-   * Read frontier for a bounded set of streams. `stream_read_state` is the sole
-   * source: every requested stream resolves, and a stream with no row is
-   * never-read (NULL watermark).
-   */
   async getEffectiveReadState(
     workspaceId: string,
     userId: string,
@@ -3447,12 +2848,6 @@ export class StreamService {
     return getEffectiveReadState(this.pool, workspaceId, userId, streamIds)
   }
 
-  /**
-   * Per-stream unread and total counts sourced from the viewer's read frontier. An absent
-   * read-state row reads as "never read" (frontier before the first message —
-   * everything unread), so access-without-membership viewers (INV-62) work with
-   * no special case.
-   */
   async getEffectiveUnreadSummary(
     workspaceId: string,
     streamId: string,
@@ -3465,12 +2860,10 @@ export class StreamService {
     return counts.get(streamId) ?? { unreadCount: 0, totalCount: 0 }
   }
 
-  /** The viewer's standalone read-state row on one stream (per-stream bootstrap frontier). */
   async getViewerReadState(workspaceId: string, streamId: string, userId: string): Promise<StreamReadState | null> {
     return ReadStateRepository.get(this.pool, workspaceId, streamId, userId)
   }
 
-  /** The member's sparse read overlay across `streamIds`, keyed by stream id (bootstrap). */
   async getReadOverlayForMember(
     workspaceId: string,
     memberId: string,
@@ -3479,16 +2872,10 @@ export class StreamService {
     return SparseReadRepository.listOverlayIdsForMember(this.pool, workspaceId, memberId, streamIds)
   }
 
-  /** Resolve watermark event ids to per-stream sequences (bootstrap `streamReadState.lastReadSequence`). */
   async getSequencesByEventIds(workspaceId: string, eventIds: string[]): Promise<Map<string, string>> {
     return StreamEventRepository.getSequencesByEventIds(this.pool, workspaceId, eventIds)
   }
 
-  /**
-   * {@link getThreadsWithReplyCounts} and {@link getThreadSummaries} for the timeline `viewerId`
-   * opens. A doc can be read through a grant by someone who cannot read its host, and its threads
-   * inherit the host's access, so a doc's threads are filtered to the ones the viewer reads.
-   */
   async getViewerThreads(
     workspaceId: string,
     stream: Stream,
@@ -3517,11 +2904,6 @@ export class StreamService {
     }
   }
 
-  /**
-   * Fetches threads and reply counts in a single query, keyed by anchor id
-   * (`msg_…` / `event_…`). Pass `anchorIds` to scope the scan to a bootstrap
-   * window.
-   */
   async getThreadsWithReplyCounts(
     workspaceId: string,
     streamId: string,
@@ -3530,19 +2912,6 @@ export class StreamService {
     return StreamRepository.findThreadsWithReplyCounts(this.pool, workspaceId, streamId, anchorIds)
   }
 
-  /**
-   * Get a map of anchorId -> ThreadSummary for every thread in a stream whose
-   * anchor has at least one non-deleted reply. See
-   * {@link StreamRepository.findThreadSummaries}.
-   *
-   * The single-parent counterpart (`findThreadSummaryByParentMessage`) is
-   * called directly from `event-service.ts` inside the reply-count-update
-   * transaction; wrapping it in a service method would force that caller to
-   * either break out of its existing `client` transaction or duplicate the
-   * pool accessor, so it stays as a repository call.
-   *
-   * Pass `anchorIds` to scope the scan to a specific bootstrap window.
-   */
   async getThreadSummaries(
     workspaceId: string,
     streamId: string,

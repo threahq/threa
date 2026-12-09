@@ -11,9 +11,6 @@ import type { ManagedAgent } from "./types"
 
 type SuspendedAgent = Pick<ManagedAgent, "name" | "runtimeSessionId">
 
-// Every dep is injected, but a defaulted one would silently read the developer's
-// real stores — which is how a green test can depend on what happens to be in
-// ~/.threa/harnessd. Point them at an empty directory so a leak fails loudly.
 const ISOLATED = ["THREA_HARNESSD_IDENTITIES_DIR", "THREA_HARNESS_LINKS_DIR", "THREA_HARNESSD_INVENTORY"] as const
 const saved = new Map<string, string | undefined>()
 
@@ -56,7 +53,6 @@ function pane(overrides: Partial<LocalTmuxPane> = {}): LocalTmuxPane {
     paneId: "%8",
     panePid: 4242,
     cwd: WORKTREE,
-    // A launch the resolver can tie back to the record's runtime session.
     startCommand:
       "env THREA_RUNTIME_SESSION_ID=ccs-abc claude --dangerously-load-development-channels server:threa-channel",
     ...overrides,
@@ -81,7 +77,6 @@ function makeDeps(overrides: Partial<ReapDeps> = {}): { deps: ReapDeps; recorded
     claudeProcessesIn: () => [],
     canonicalPath: (path) => path,
     scratchpadStatus: async () => "archived",
-    // Long enough ago that the owning runtime has had its full chance.
     archivedAt: async () => new Date(NOW - REAP_AFTER_MS - 60_000).toISOString(),
     pathExists: () => true,
     windDown: (cwd) => {
@@ -121,8 +116,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("leaves the owning runtime its full detection window plus grace", async () => {
-    // The runtime can take a socket-backstop poll to notice, then holds its own
-    // grace. Reaping inside that would steal an unarchive from a live runtime.
     const { deps, recorded } = makeDeps({
       archivedAt: async () => new Date(NOW - REAP_AFTER_MS + 60_000).toISOString(),
     })
@@ -143,7 +136,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("an unreadable scratchpad is never grounds to delete", async () => {
-    // 403/404 is indistinguishable from a missing API-key scope.
     for (const status of ["inaccessible", "unavailable"] as const) {
       const { deps, recorded } = makeDeps({ scratchpadStatus: async () => status })
 
@@ -166,10 +158,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("refuses a worktree now occupied by a session the record does not own", async () => {
-    // Worktree paths are stable per feature name and get reused. A record left
-    // behind by a crashed runtime names a directory a different, LIVE session
-    // now occupies; reaping on it would push and delete that session's work
-    // under the label "scratchpad archived", and kill its window.
     const { deps, recorded } = makeDeps({
       panes: () => [
         pane({
@@ -223,10 +211,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("refuses a worktree where a paneless Claude is still running", async () => {
-    // A Claude detached from tmux, or whose window was killed while it kept
-    // running, leaves no pane and is very much alive. Reaping on the pane scan
-    // alone would push a half-done tree and delete the directory out from
-    // under it.
     const { deps, recorded } = makeDeps({ panes: () => [], claudeProcessesIn: () => [9911] })
 
     const [outcome] = await reapArchivedWorktrees(deps)
@@ -297,7 +281,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("refuses when a second, paneless Claude shares the record's worktree", async () => {
-    // Killing the record's window does not stop the other one.
     const { deps, recorded } = makeDeps({ claudeProcessesIn: () => [4242, 5150] })
 
     const [outcome] = await reapArchivedWorktrees(deps)
@@ -308,8 +291,6 @@ describe("reapArchivedWorktrees", () => {
   })
 
   test("the window is closed before the wind-down removes the directory under it", async () => {
-    // The removal is synchronous now, and the pane's shell sits in the
-    // worktree — killing after would be removing it out from under a live shell.
     const order: string[] = []
     const { deps } = makeDeps({
       killWindow: () => void order.push("kill"),
@@ -322,8 +303,6 @@ describe("reapArchivedWorktrees", () => {
 
     await reapArchivedWorktrees(deps)
 
-    // `tmux kill-window` returns on signal delivery, not on exit. Removing the
-    // directory in that gap deletes the cwd of a Claude still flushing.
     expect(order).toEqual(["kill", "awaitExit", "windDown"])
   })
 
@@ -374,16 +353,11 @@ test("a wind-down that could not remove the directory keeps the identity record"
   const outcomes = await reapArchivedWorktrees(deps, false)
 
   expect(outcomes[0]?.status).toBe("reaped, worktree left")
-  // The directory is still there and the identity is still its own. Retiring it
-  // would let the next mint hand that live directory a second id.
   expect(recorded.retired).toEqual([])
   expect(recorded.forgotten).toEqual(["ccs-abc"])
 })
 
 test("an occupied worktree two link records disagree about is never reaped", async () => {
-  // recordHarnessLink supersedes by a RAW string compare while every reader
-  // canonicalizes, so a trailing slash leaves both records alive. The mint
-  // refuses on this state; so must the one pass that removes a directory.
   const { deps, recorded } = makeDeps({
     links: () => [link({ runtimeSessionId: "ccs-abc" }), link({ runtimeSessionId: "ccs-xyz" })],
   })
@@ -396,11 +370,6 @@ test("an occupied worktree two link records disagree about is never reaped", asy
 })
 
 test("disagreeing records on an EMPTY worktree are drained, and the directory is left alone", async () => {
-  // Empty means no PROCESS, not no owner: the other record may belong to a
-  // scratchpad that is still active and a worktree that is merely dormant, so
-  // pushing and force-removing it on THIS record's archived word destroys a live
-  // session's work. The record is still dropped — reapLink is the only thing
-  // that clears one — but nothing is destroyed while ownership is in doubt.
   const { deps, recorded } = makeDeps({
     links: () => [link({ runtimeSessionId: "ccs-abc" }), link({ runtimeSessionId: "ccs-xyz" })],
     panes: () => [],
@@ -415,9 +384,6 @@ test("disagreeing records on an EMPTY worktree are drained, and the directory is
 })
 
 test("a minted record naming the worktree a different session claims blocks the reap", async () => {
-  // The promotion that made this necessary: the minted rung outranks an
-  // ambiguous ledger, so a pane declaring nothing resolved to THIS record and
-  // the branch below killed a live, differently-identified session's window.
   const { deps, recorded } = makeDeps({
     identities: () => [
       {

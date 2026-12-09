@@ -28,9 +28,6 @@ const collapseOnMobile = vi.fn()
 const openStreamSettings = vi.fn()
 const registerOpenMenu = vi.fn(() => () => {})
 
-// Active input (useInputMode) and touch capability (useTouchCapable) are
-// independent — a touch-capable laptop is mouse-driven — so drive them from
-// separate fixture fields to cover the mixed-mode case.
 const touchState = {
   inputMode: "touch" as InputMode,
   touchCapable: true,
@@ -102,9 +99,6 @@ describe("StreamItem", () => {
       getActorAvatar: () => null,
     } as unknown as ReturnType<typeof hooksModule.useActors>)
 
-    // Active-input presentation (context-menu suppression, select-none) keys off
-    // useInputMode; the long-press gesture keys off useTouchCapable. Drive both
-    // from the same fixture flag so a touch fixture gets both behaviors.
     vi.spyOn(inputModeModule, "useInputMode").mockImplementation(() => touchState.inputMode)
     vi.spyOn(touchCapableModule, "useTouchCapable").mockImplementation(() => touchState.touchCapable)
 
@@ -441,8 +435,6 @@ describe("StreamItem — board mode", () => {
         statsForStream: () => ({ topics: 14 }),
       })
     )
-    // ?in= overrides the board mute server-side, so the row must read as on the
-    // board: stats line instead of the muted status, no dim.
     expect(screen.queryByText("Muted on the board")).not.toBeInTheDocument()
     expect(screen.getByText("14 topics")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /general/i })).not.toHaveClass("opacity-50")

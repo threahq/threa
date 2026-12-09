@@ -1,13 +1,5 @@
 import type { ReviveOutcome } from "./commands"
 
-/**
- * Why the woken session still is not running, or undefined when the turn has a
- * runtime to answer it. A wake that ends anywhere but "started"/"already
- * running" leaves the invocation pending with nobody claiming it, which is the
- * silence this reports. "skipped unavailable" is excluded: Threa being
- * unreachable is already retried with backoff, and the notice could not be
- * posted anyway.
- */
 export function wakeFailureDetail(outcome: ReviveOutcome | undefined): string | undefined {
   if (!outcome) return "the row was not evaluated for revival"
   if (outcome.status === "started" || outcome.status === "already running") return undefined

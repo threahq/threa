@@ -99,22 +99,11 @@ function isTestEntrypoint(entrypoint = process.argv[1]): boolean {
   return TEST_ENTRYPOINT_PATTERN.test(entrypoint ?? "")
 }
 
-// Bun test runs all selected files with the first test file as argv[1]. Keep
-// the boundary private even when a future test forgets to install its own path.
 const DEFAULT_STORAGE_DIRECTORY = isTestEntrypoint()
   ? join(tmpdir(), `threa-pi-remote-tests-${process.pid}`)
   : PRODUCTION_STORAGE_DIRECTORY
 let CONFIG_PATH = join(DEFAULT_STORAGE_DIRECTORY, "threa-remote.json")
-// The Bot Identity Key (BIK): a per-install X25519 keypair the harness registers
-// so an owner can wrap an E2E scratchpad's stream key to it (design §2.6).
-// Persisted separately from the config (private key material, mode 0600) and
-// stable across restarts — the owner's wraps target its `publicKeyId`, so
-// rotating it would orphan every wrap.
 let BIK_PATH = join(DEFAULT_STORAGE_DIRECTORY, "threa-remote-bik.json")
-// Threa's E2E keys live beside Threa rather than beside this runtime: the
-// default scope is one key per host, so every Threa runtime on the box has to
-// look in the same place to find it. Tests keep theirs in the per-run storage
-// directory and never reach for the operator's real keychain.
 function e2eKeyDirFor(entrypoint?: string): string {
   return isTestEntrypoint(entrypoint)
     ? join(DEFAULT_STORAGE_DIRECTORY, "e2e-keys")
@@ -122,10 +111,6 @@ function e2eKeyDirFor(entrypoint?: string): string {
 }
 let E2E_KEY_DIR = e2eKeyDirFor()
 const E2E_KEY_STORE_DEFAULT: E2eKeyStoreKind | undefined = isTestEntrypoint() ? "file" : undefined
-// Per-session sidecar (`threa-remote-pending-<runtimeSessionId>.json`) carrying
-// the in-flight claim across `/reload`: Pi clears the extension module cache on
-// reload, so every top-level binding (pending, observations, captured texts)
-// is wiped and only disk state crosses the boundary.
 let PENDING_SNAPSHOT_DIRECTORY = DEFAULT_STORAGE_DIRECTORY
 const STATUS_KEY = "threa-remote"
 const FETCH_TIMEOUT_MS = 30_000
@@ -138,20 +123,11 @@ const PI_MANIFEST = {
   output: { reply: true, trace: true, sources: false },
   input: { updates: "live" as const },
 }
-// With NO socket the poll is the only delivery path, but an idle session
-// spinning at pollMs (3s) burns ~29k billed edge requests/day. Empty idle ticks
-// back off exponentially to this cap; a claim, an active turn, or a socket
-// reconnect resets to the fast cadence. Turns in flight never back off, so
-// steer/stop and queued follow-ups stay responsive mid-turn; the shared
-// observation client independently maintains claim authority.
 const NO_SOCKET_POLL_CAP_MS = 2 * 60 * 1000
 const WS_RECONNECTION_DELAY_MAX_MS = 30_000
 const TRACE_CONTENT_MAX_CHARS = 9_500
 const COMMAND_TRACE_MAX_CHARS = 2_000
 const COMMAND_HEADLINE_MAX_CHARS = 180
-// Sealed steps carry ciphertext the server never reads, so the plaintext step
-// schema's 10K cap doesn't apply — a full-detail sealed trace (real command,
-// patch, stdout) gets a much roomier clamp, bounded only to keep frames sane.
 const SEALED_TRACE_CONTENT_MAX_CHARS = 60_000
 const MAX_AUTO_RETRY_MS = 4 * 60 * 60 * 1000
 const MAX_RETRY_ATTEMPTS = 3
@@ -163,10 +139,8 @@ const PI_TOOL_TRACE_FORMAT = "pi_tool_trace"
 const SESSION_CONTROL_CAPABILITY = "session-control"
 const QUEUED_MESSAGE_CAPABILITY = "queued-message"
 const REACTION_CAPABILITY = "reaction"
-/** Composer-only: its messages arrive as queued-message claims, never as commands. */
 const ENQUEUE_COMMAND = "enqueue"
 const RELOAD_HANDOFF_COMMAND = "threa-remote-reload"
-/** How long a queued reload handoff may sit undispatched before the latch is released. */
 let reloadWatchdogMs = 15_000
 const SESSION_CONTROL_COMMANDS = [
   "compact",
@@ -186,8 +160,6 @@ const SESSION_CONTROL_COMMANDS = [
 type PiSessionControlCommandName = (typeof SESSION_CONTROL_COMMANDS)[number]
 const STEER_DRAIN_LIMIT = 10
 const SHELL_TIMEOUT_MS = 60_000
-// 32K chars per stream — large enough for typical output, small enough to avoid
-// dumping a CI log into the scratchpad if a curious user pipes `find /` in.
 const SHELL_MAX_OUTPUT_CHARS = 32 * 1024
 const SHELL_USAGE = [
   "Usage: `/shell <command>`",
@@ -220,49 +192,16 @@ type Config = {
   pollMs?: number
   instanceId?: string
   defaultDisplayName?: string
-  /** Pinned model identifiers (`provider/id`) rendered first by /model. */
   preferredModels?: string[]
-  /** Label name to assign to scratchpads created by this Pi instance. */
   defaultLabel?: string
-  /**
-   * Emit FULL trace detail (real commands, file contents, patches, tool
-   * output) on a sealed (E2EE) turn. Safe because sealed step content is
-   * ciphertext the server can't read — the point is giving the owner more
-   * without giving the server anything. Defaults to ON for sealed turns; has
-   * no effect on plaintext turns, which never emit full detail (the toggle can
-   * never leak full tool payloads to the server). Set `false` to use the
-   * configured `traceMode` on sealed turns too.
-   */
   sealedFullTrace?: boolean
-  /**
-   * Base trace detail. `headline` keeps shell commands hidden; `commands`
-   * includes only the Bash command while file bodies, patches, and every tool
-   * result stay hidden. Used for plaintext turns and sealed turns when
-   * `sealedFullTrace` is false. Defaults to `headline`.
-   */
   traceMode?: BaseTraceMode
-  /**
-   * Create new linked scratchpads end-to-end encrypted: the harness mints the
-   * stream key and wraps it to the bot owner's UIK + its own BIK, so the
-   * server only ever stores ciphertext. Requires the owner to have set up
-   * encryption in Threa. Off by default (an encrypted scratchpad opts out of
-   * GAM memory extraction).
-   */
   e2e?: boolean
-  /**
-   * Which installs share one end-to-end key: `host` (the default — every Threa
-   * runtime on this box), `identity` (this bot, wherever it runs), or
-   * `instance` (this install alone).
-   */
   keyScope?: E2eKeyScope
-  /** Where that key is kept. Unset lets a working OS keychain win over a 0600 file. */
   keyStore?: E2eKeyStoreKind
-  /** Directory for the file store. Defaults to `~/.threa/e2e-keys`. */
   keyDir?: string
-  /** Legacy global flag; migrated to per-session link state on write. */
   enabled?: boolean
   linkedSessions?: Record<string, RuntimeSessionLink>
-  /** Legacy global cursors; migrated to per-session link state on write. */
   streamCursors?: Record<string, string>
 }
 
@@ -272,17 +211,11 @@ type RuntimeSessionLink = {
   activeStreamId: string
   runtimeSessionId: string
   streamUrlPath: string
-  /** The linked scratchpad's encryption state (create echoes the request; resume reports reality). */
   e2eEnabled?: boolean
   instanceId?: string
   enabled?: boolean
   debugPolling?: boolean
   streamCursors?: Record<string, string>
-  /**
-   * Server-stamped ISO timestamp from the last `bot:hello` bootstrap.
-   * Sent back as `sinceCursor` on reconnect so the server can scope the
-   * pending-invocation replay to rows we haven't already seen.
-   */
   wsCursor?: string
 }
 
@@ -303,7 +236,6 @@ type ConfigPatch = Pick<
 type ClaimedInvocation = {
   id: string
   activeStreamId: string
-  /** Root stream that owns the E2E key — the AAD stream id for sealed wraps/messages. */
   rootStreamId?: string
   sourceMessageId: string
   sourceRevision: number
@@ -314,18 +246,13 @@ type ClaimedInvocation = {
   trigger?: string
   requiredCapability?: string
   metadata?: Record<string, unknown>
-  /** Present on a sealed (E2E) claim; absent on plaintext. The bot opened it with its keyring at claim time. */
   sealing?: SealingState
   sealedIdentities?: BotIdentityKey[]
-  /** Decrypted prior-message context, pre-formatted for the prompt (no plaintext fetch on E2E). */
   sealedContextText?: string
-  /** Immutable history text/attachment paths retained while source attachments are replaced by edits. */
   sealedHistoryContextText?: string
-  /** Decrypted attachment paths to include in a concise mid-turn steer. */
   sealedSteerContextText?: string
   sealedSourceAttachmentRefs?: AttachmentRef[]
   sealedHistoryAttachmentRefs?: AttachmentRef[]
-  /** Present on a session-control claim on an E2E stream: SSK wraps to seal the command ack. */
   sealedAck?: unknown
 }
 
@@ -420,28 +347,11 @@ let recoveredCompletionTimer: ReturnType<typeof setTimeout> | undefined
 let claimIfIdleRerunRequested = false
 let sessionLifecycleGeneration = 0
 let sessionTearingDown = false
-// Set while the linked scratchpad is archived and the session is waiting out
-// the restore grace window: claims are suspended, the poll probes at the
-// reattach cadence, and the deadline runs the worktree wind-down.
-// The archive → grace → wind-down machine, shared with the Claude runtime.
-// Built lazily because every hook needs the extension ctx.
 let archive: ArchiveGraceController | undefined
-// Set by startPolling so a detach can pull the next tick forward: the pending
-// tick was scheduled with the socket backstop (15 min), which lands ZERO
-// reattach probes inside a 5-minute grace.
 let rearmPoll: ((delayMs: number) => void) | undefined
-// Overridable so a test can watch the grace expire and the wind-down run
-// instead of waiting five minutes and killing the tmux window it runs in.
 let archiveGraceMs: number | undefined
 let archiveKillWindow: typeof killOwnWindow = killOwnWindow
-// Owns the /bot socket + routes presence/renew/steps over it (HTTP fallback
-// when the socket is down). Built lazily once the session ctx is known; torn
-// down + rebuilt on a workspace/auth change so it never reuses a stale target.
 let transport: BotRuntimeTransport | undefined
-// This install's E2E keyring. `ensure()`d before the first presence write so it
-// rides every hello/presence body — the backend stores the advertised set as
-// this instance's keyring, so omitting it on a heartbeat leaves a stale set
-// registered and sending none would break sealed-claim wrap coverage.
 function createBotKeyring(): BotKeyring {
   return new BotKeyring({
     keyring: () => {
@@ -459,8 +369,6 @@ function createBotKeyring(): BotKeyring {
           ...(configuredKeyStore() ? { requested: configuredKeyStore()! } : {}),
           platform: process.platform,
           dir,
-          // The per-stream policy has no single account to probe for — its keys
-          // are named after scratchpads it has not been granted yet.
           hasExistingFileKey: account === null ? files.hasAny() : files.read(account) !== undefined,
         }),
         account,
@@ -490,36 +398,18 @@ function configuredKeyStore(): E2eKeyStoreKind | undefined {
 }
 
 let botKeyring = createBotKeyring()
-/** The keyring as last advertised, so a grant only writes presence when it added a key. */
 let advertisedKeyIds = ""
 
-/**
- * Hold a key for each sealed scratchpad this bot was granted, then advertise
- * the keyring. Under the default policy the one key already covers them and
- * this changes nothing; under the per-stream policy the key is minted here,
- * and until presence carries it the owner has nothing to re-wrap to.
- */
 async function keyGrantedStreams(streamIds: string[], ctx?: ExtensionContext): Promise<void> {
   for (const streamId of streamIds) await botKeyring.ensureForStream(streamId)
   await advertiseKeyring(ctx)
 }
 
-/**
- * Give up the key held for a scratchpad this bot was revoked from, then
- * re-advertise. The server has already deleted the wraps only that key could
- * open, so holding it buys nothing — under the default policy there is no such
- * key and the shared one stays, which is the point of one key per host.
- */
 async function keyRevokedStream(streamId: string, ctx?: ExtensionContext): Promise<void> {
   await botKeyring.dropStream(streamId)
   await advertiseKeyring(ctx)
 }
 
-/**
- * Push presence when the held keyring is no longer what the server was last
- * told. A key the server has not registered is one no wrap can be addressed
- * to, so this runs before the wraps that name it.
- */
 async function advertiseKeyring(ctx?: ExtensionContext): Promise<void> {
   const advertised = botKeyring.identities.map((identity) => identity.publicKeyId).join(",")
   if (advertised === advertisedKeyIds) return
@@ -589,14 +479,6 @@ function readConfig(): Config | undefined {
   return stored ? validateConfig(stored) : undefined
 }
 
-// Cross-process lock for `~/.pi/agent/threa-remote.json` so two Pi instances
-// sharing the file can't interleave a read-merge-write and clobber each
-// other's `linkedSessions` entry. Mirrors pi's own `FileSettingsStorage`
-// `acquireLockSyncWithRetry` (which locks `settings.json` the same way) but
-// uses a zero-dependency O_EXCL lockfile instead of pulling `proper-lockfile`
-// into this runtime-loaded package. If the lock can't be acquired the save is
-// skipped (never an unlocked RMW — that would reintroduce the clobber), and
-// the owning instance's next save self-heals.
 let CONFIG_LOCK_PATH = `${CONFIG_PATH}.lock`
 const CONFIG_LOCK_MAX_ATTEMPTS = 10
 const CONFIG_LOCK_DELAY_MS = 25
@@ -605,16 +487,12 @@ function acquireConfigLockSync(): (() => void) | undefined {
   for (let attempt = 1; attempt <= CONFIG_LOCK_MAX_ATTEMPTS; attempt++) {
     let fd: number | undefined
     try {
-      // O_EXCL + O_CREAT: the open succeeds only for the creator of the file,
-      // giving us an exclusive cross-process lock. `wx` flag = O_EXCL|O_CREAT|O_WRONLY.
       fd = openSync(CONFIG_LOCK_PATH, "wx")
       const release = (): void => {
         try {
           closeSync(fd!)
           unlinkSync(CONFIG_LOCK_PATH)
-        } catch {
-          // Already cleaned up by another path; nothing to do.
-        }
+        } catch {}
       }
       return release
     } catch (error) {
@@ -623,59 +501,39 @@ function acquireConfigLockSync(): (() => void) | undefined {
           ? String((error as { code: unknown }).code)
           : undefined
       if (code !== "EEXIST") {
-        // Unexpected error (permissions, disk full, …) — skip this save
-        // rather than perform an unlocked RMW (INV-20).
         console.error(`Threa remote: config lock acquire failed; skipping save: ${String(error)}`)
         return undefined
       }
-      // EEXIST: another instance holds the lock. Stale-lock guard: if the lock
-      // file is older than a few seconds, the holder likely crashed — reclaim it.
       try {
         const stats = statSync(CONFIG_LOCK_PATH)
         if (Date.now() - stats.mtimeMs > 5000) {
           unlinkSync(CONFIG_LOCK_PATH)
-          continue // retry immediately on next iteration
+          continue
         }
       } catch {
-        // Lock vanished between EEXIST and stat — retry.
         continue
       }
       if (attempt < CONFIG_LOCK_MAX_ATTEMPTS) {
         const start = Date.now()
-        while (Date.now() - start < CONFIG_LOCK_DELAY_MS) {
-          // Synchronous spin — mirrors pi's settings lock; keep the RMW
-          // critical section simple to reason about (no async reentrancy).
-        }
+        while (Date.now() - start < CONFIG_LOCK_DELAY_MS) {}
       }
     }
   }
-  // Timed out waiting — skip this save rather than write unlocked (INV-20).
   console.error("Threa remote: config lock timed out; skipping save")
   return undefined
 }
 
 function buildPersistedConfig(inMemory: Config, onDisk: Partial<Config> | undefined): Record<string, unknown> {
-  // Start from on-disk fields so hand-edited / unknown top-level keys the
-  // runtime doesn't manage survive the write. Overlay every field the runtime
-  // has in-memory but skip undefined optionals so a hand-edited defaultLabel
-  // on disk isn't erased by the runtime's unset optional.
   const persisted: Record<string, unknown> = { ...(onDisk ?? {}) }
   const inMemoryStreamCursors = inMemory.streamCursors
   for (const [key, value] of Object.entries(inMemory)) {
     if (value !== undefined) persisted[key] = value
   }
-  // enabled is migrated to per-session link state; strip the global flag.
-  // streamCursors is merged below and written only when either side is non-empty.
   delete persisted.enabled
   delete persisted.streamCursors
-  // Merge linkedSessions so concurrent Pi instances (each owning a distinct key,
-  // keyed by runtimeSessionId) don't clobber each other's links (INV-20).
   if (onDisk?.linkedSessions && inMemory.linkedSessions) {
     persisted.linkedSessions = { ...onDisk.linkedSessions, ...inMemory.linkedSessions }
   }
-  // Legacy global cursors: merge either side. Migrated into per-link
-  // streamCursors by migrateSessionState; this branch only matters for
-  // upgraded installs that still carry the global map on disk.
   if (onDisk?.streamCursors || inMemoryStreamCursors) {
     persisted.streamCursors = { ...(onDisk?.streamCursors ?? {}), ...(inMemoryStreamCursors ?? {}) }
   }
@@ -697,11 +555,6 @@ function saveConfig(): void {
   }
 }
 
-// Server `bot:hello` schema constrains `instanceId` to `^[A-Za-z0-9_-]+$`
-// (see backend `socket-handler.ts`). macOS `hostname()` returns values like
-// `kristoffers-mbp.lan` — the literal dot breaks the regex and the handshake
-// rejects every connect, silently degrading the plugin to a 30s WS backstop
-// poll. Sanitize at the boundary and migrate previously-persisted bad ids.
 const INSTANCE_ID_REGEX = /^[A-Za-z0-9_-]+$/
 const INSTANCE_ID_UNSAFE_CHARS = /[^A-Za-z0-9_-]+/g
 const INSTANCE_ID_MAX_CHARS = 64
@@ -736,9 +589,6 @@ function instanceIdForRemoteCreate(runtimeSessionId: string): string {
 }
 
 function migrateInstanceId(stored: unknown): string {
-  // `config.instanceId` is loaded via `JSON.parse` and `readConfig` only
-  // type-checks the three required fields. A hand-edited config could put
-  // anything here, so accept `unknown` and treat non-strings as missing.
   if (typeof stored !== "string" || stored.length === 0) return createRandomInstanceId()
   const cleaned = INSTANCE_ID_REGEX.test(stored) ? stored : sanitizeInstanceIdSegment(stored)
   if (cleaned.length === 0) return createRandomInstanceId()
@@ -775,16 +625,11 @@ function getInvocationInstanceId(invocation: ClaimedInvocation): string {
   return invocation.claimedInstanceId ?? ensureInstanceId()
 }
 
-// Tildified cwd for the bot presence pill. The scratchpad UI shows this as
-// the "where Pi is running" hint, so a shell-style `~/dev/foo` reads better
-// than the static "Local Pi" we used to send.
 function presenceDisplayNameFromCwd(cwd: string | undefined): string | undefined {
   if (!cwd) return undefined
   const home = homedir()
   const isUnderHome = cwd === home || cwd.startsWith(`${home}/`)
   const labeled = isUnderHome ? `~${cwd.slice(home.length)}` : cwd
-  // `upsertPresenceSchema` caps `displayName` at 100 chars; the strip CSS-truncates
-  // anything longer, but keep the wire payload inside the validator's limit.
   return labeled.length > 100 ? labeled.slice(-100) : labeled
 }
 
@@ -809,12 +654,6 @@ function setCurrentSessionEnabled(ctx: ExtensionContext, enabled: boolean): Runt
 }
 
 function buildScratchpadUrl(baseUrl: string, workspaceId: string, streamId: string): string {
-  // The frontend route is `/w/:workspaceId/s/:streamId`. Older server versions
-  // returned `streamUrlPath: /streams/<id>` (no workspace prefix) and that
-  // value is persisted in `config.linkedSessions` for upgraded installs, so we
-  // can't trust the stored path. Compose locally from data the client owns —
-  // it's stable across server format changes and migrates existing links for
-  // free without touching disk.
   return new URL(`/w/${workspaceId}/s/${streamId}`, baseUrl).toString()
 }
 
@@ -889,16 +728,7 @@ class ThreaApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!config) throw new Error("Threa remote config not loaded")
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData
-  // One abort window over headers AND body. Clearing the timer once headers
-  // arrived left the `response.json()` below unbounded — a response whose body
-  // then stalls hangs its caller forever, and a hung await inside the poll loop
-  // parks the loop with no timer armed: presence freezes while the pane still
-  // says "linked". That is the recurring split-brain, so the window closes only
-  // after the body is consumed.
   const controller = new AbortController()
-  // The caller's signal must reach this controller: a cancelled invocation
-  // aborts in-flight requests through it, and `signal: controller.signal`
-  // below would otherwise override whatever `init` supplied.
   const callerSignal = init?.signal ?? undefined
   const abortFromCaller = () => controller.abort(callerSignal?.reason)
   if (callerSignal?.aborted) abortFromCaller()
@@ -923,11 +753,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function readRequestBody<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    // Surface the server's JSON error (Zod `fieldErrors`, `code`, ...) when the
-    // API itself rejects the request, so a 400 is debuggable instead of a bare
-    // "Bad Request". Guard against huge HTML proxy/CGI error pages: only read
-    // the body for JSON responses and cap it, so a 502 from a reverse proxy
-    // still can't dump a megabyte of markup into Pi.
     let detail = ""
     let errorCode: string | undefined
     const contentType = response.headers.get("content-type") ?? ""
@@ -1024,7 +849,6 @@ function currentReconnectLink(
   return link && reconnectAvailable() ? link : undefined
 }
 
-/** What a `/spawn` naming no runtime launches: this desk's own. */
 const SPAWN_DEFAULT_RUNTIME = "pi"
 
 const defaultSpawnRuntimes = spawnRuntimesResolver((error) =>
@@ -1044,17 +868,12 @@ function buildRuntimeCapabilities(
     supportsReactions: true,
     supportsSessionControlCommands: true,
     sessionControlCommands: [...SESSION_CONTROL_COMMANDS, ENQUEUE_COMMAND].filter((command) => {
-      // Commands routed through the harnessd entrypoint need this session's tmux
-      // pane and an installed daemon; the rest actuates in-process through the
-      // extension API and needs no tmux at all.
       if (command === "kick" || command === "reconnect" || command === "clear") {
         return Boolean(ctx && currentReconnectLink(ctx, reconnectAvailable))
       }
       if (command === "spawn" || command === "done") {
         const link = ctx ? currentReconnectLink(ctx, reconnectAvailable) : undefined
         if (!link) return false
-        // `/spawn` opens a thread under the desk's root; `/done` winds down the
-        // thread session it is run from.
         const onDesk = link.activeStreamId === link.rootStreamId
         return command === "spawn" ? onDesk && runtimes.length > 0 : !onDesk
       }
@@ -1092,13 +911,8 @@ async function heartbeat(
   ctx?: ExtensionContext
 ): Promise<void> {
   if (!config || (sessionTearingDown && status !== "offline")) return
-  // Cached after the first call; awaiting here guarantees no presence write
-  // ever omits the BIK (the upsert would clear the registered key).
   await botKeyring.ensure()
   const body = presenceBody(status, statusText, ctx)
-  // Prefer the socket once the transport exists (it falls back to HTTP itself
-  // when the socket is down); before the transport is built (a heartbeat that
-  // fires pre-enable) go straight to HTTP.
   if (transport) {
     await transport.updatePresence(body)
   } else {
@@ -1117,14 +931,6 @@ async function heartbeatBusyIfStale(statusText = "Working…", ctx?: ExtensionCo
   return true
 }
 
-/**
- * Build (once) the transport that owns the `/bot` socket for this Pi session.
- * The hello capabilities are a snapshot — model/thinking changes still reach the
- * server via the per-turn presence updates, which carry fresh capabilities — and
- * the cold-start cursor comes from the persisted session link so the bootstrap
- * only replays unseen events. The transport persists each new cursor back via
- * `onBootstrap`. Returns undefined only when no config is loaded.
- */
 function ensureTransport(pi: ExtensionAPI, ctx: ExtensionContext): BotRuntimeTransport | undefined {
   if (!config) return undefined
   if (transport) return transport
@@ -1157,10 +963,7 @@ function ensureTransport(pi: ExtensionAPI, ctx: ExtensionContext): BotRuntimeTra
             saveConfig()
           }
         }
-        // A reconnect is exactly when an archive push went missing, so
-        // re-derive before trusting the link the bootstrap arrived on.
         void probeArchiveState(ctx)
-        // Catch-up for the grants that landed while this install was down.
         if (bootstrap.e2eGrantedStreamIds.length > 0) {
           void keyGrantedStreams(bootstrap.e2eGrantedStreamIds, ctx).catch(() => undefined)
         }
@@ -1177,11 +980,6 @@ function ensureTransport(pi: ExtensionAPI, ctx: ExtensionContext): BotRuntimeTra
   return transport
 }
 
-/**
- * Drop the socket and forget the transport so the next enable/configure rebuilds
- * it fresh — `BotRuntimeTransport.disconnect()` is terminal (it won't reconnect),
- * which is exactly what we want when the workspace/auth target changes.
- */
 function teardownTransport(): void {
   transport?.disconnect()
   transport = undefined
@@ -1200,9 +998,6 @@ async function recordInvocationTraceStep(
   statusText?: string
 ): Promise<void> {
   if (!config) return
-  // Session-control claims have no agent session server-side, so the server
-  // would reject each step with INVOCATION_SESSION_MISSING; skip sending them.
-  // Presence heartbeats carry the "Running /x…" status instead.
   if (invocation.trigger === "session-control") return
   const revision = invocation.sourceRevision
   const sealing = invocation.sealing
@@ -1217,11 +1012,6 @@ async function recordInvocationTraceStep(
     invocation.sealing ? SEALED_TRACE_CONTENT_MAX_CHARS : TRACE_CONTENT_MAX_CHARS
   )
   if (!trimmed) return
-  // Sealed turn: the step content is sealed under the stream key and posted to
-  // the sealed wire (WS frame first, HTTP /sealed-steps fallback). No
-  // statusText — the sealed wire deliberately carries none (a plaintext status
-  // derived from sealed content would leak); the whitelisted busy heartbeats
-  // cover the presence strip.
   if (sealing) {
     try {
       const frame = await sealStep(sealing, stepType, trimmed)
@@ -1235,18 +1025,10 @@ async function recordInvocationTraceStep(
           body: JSON.stringify(frame),
         })
       }
-    } catch {
-      // Best-effort like the plaintext path: a dropped step dulls the trace,
-      // never aborts the turn.
-    }
+    } catch {}
     return
   }
   const status = statusText?.trim().slice(0, 160)
-  // High-volume, best-effort path (one per tool call + per assistant message,
-  // 150+ in a long turn). The transport routes these over the socket — the cost
-  // win — and doesn't reject (its HTTP fallback swallows); the `.catch` is the
-  // safety boundary so a dropped trace step only dulls the trace, never aborts
-  // the turn.
   if (transport) {
     if (!isCurrent()) return
     await transport
@@ -1289,11 +1071,6 @@ async function traceHeartbeat(text: string, ctx?: ExtensionContext, stepType?: s
     await recordTraceStep(stepType, trimmed, trimmed)
     return
   }
-  // `ctx` carries the cwd-derived displayName and runtimeSessionId into the
-  // heartbeat body. Dropping it makes the server's upsert wipe runtimeSessionId
-  // out of `capabilities`, and `broadcastBotPresence` then emits `presence:
-  // null` for the linked scratchpad — the strip flickers to "Not connected"
-  // mid-turn.
   await heartbeat("busy", trimmed, ctx).catch(() => undefined)
 }
 
@@ -1480,8 +1257,6 @@ function commandToolArgumentSummary(event: ToolCallEvent): {
   if (!command) {
     return { label: PI_TOOL_TRACE_SECTION_LABELS.DETAILS, body: safeToolArgumentSummary(event), lang: null }
   }
-  // Plaintext Arguments sections are hard-redacted by the API. Details is the
-  // bounded, regex-scrubbed lane for an explicitly enabled command trace.
   return {
     label: PI_TOOL_TRACE_SECTION_LABELS.DETAILS,
     body: truncateCommandForTrace(command),
@@ -1489,11 +1264,6 @@ function commandToolArgumentSummary(event: ToolCallEvent): {
   }
 }
 
-/**
- * The real tool arguments, for a sealed (E2EE) trace: the actual shell command,
- * the actual file path + contents/patch. Only ever serialized into sealed step
- * content. Plaintext turns use the headline or command-only paths above.
- */
 function fullToolArgumentSummary(event: ToolCallEvent): { body: string; lang: string | null } {
   const input = "input" in event ? event.input : undefined
   if (event.toolName === "bash" && isObject(input) && typeof input.command === "string") {
@@ -1508,13 +1278,6 @@ function fullToolArgumentSummary(event: ToolCallEvent): { body: string; lang: st
   }
 }
 
-/**
- * Whether this invocation's trace should carry FULL tool detail. True only when
- * the turn is sealed (content is ciphertext to the server) AND the user hasn't
- * opted sealed traces out of full detail via `sealedFullTrace: false`. Formatters
- * default to `headline`, so a missed call site fails safe. The toggle can never
- * turn full detail on for a plaintext turn.
- */
 function shouldEmitFullTrace(invocation: ClaimedInvocation | undefined): boolean {
   return invocation?.sealing !== undefined && config?.sealedFullTrace !== false
 }
@@ -1594,32 +1357,15 @@ function formatInvocationTrace(invocation: ClaimedInvocation, context: string): 
   )
 }
 
-// Legacy default that older configTemplate versions baked into the JSON the
-// user pasted during /configure. Treated as "unset" so it no longer collapses
-// every scratchpad onto a single name across repos.
 const LEGACY_DEFAULT_DISPLAY_NAME = "Local Pi"
 
 function defaultDisplayNameFor(cwd: string, configuredOverride?: string): string {
-  // The dirname tail is what makes the scratchpad distinguishable across
-  // repos — without it, every Pi runtime on the same workspace produces a
-  // scratchpad named "Pi remote" (or, worse, "Local Pi") and they're
-  // impossible to tell apart in the sidebar. So always append it.
-  //
-  // `configuredOverride` (set during /configure) is treated as a *prefix*
-  // when present, not a full replacement. Empty/whitespace and the legacy
-  // "Local Pi" default fall back to "Pi remote" so existing configs do not
-  // keep producing the bad name.
   const trimmed = configuredOverride?.trim() ?? ""
   const prefix = trimmed.length === 0 || trimmed === LEGACY_DEFAULT_DISPLAY_NAME ? "Pi remote" : trimmed
   const dir = cwd.split("/").filter(Boolean).pop() ?? "session"
   return `${prefix} - ${dir}`
 }
 
-/**
- * The owner-key half of an E2E session create. Throws with an actionable
- * message when the owner has no encryption key or this install has no BIK —
- * the /remote-control command surfaces it directly to the user.
- */
 async function resolveE2eCreateBlock(): Promise<{ ownerKeyId: string; ownerPublicKey: string }> {
   if (!config) throw new Error("Threa remote config not loaded")
   try {
@@ -1637,12 +1383,6 @@ async function resolveE2eCreateBlock(): Promise<{ ownerKeyId: string; ownerPubli
   }
 }
 
-/**
- * Phase two of an encrypted create: mint the generation-0 stream key, wrap it
- * to the owner's UIK + this install's BIK, and store the wraps. Until this
- * lands nobody can seal into the scratchpad; a 409 means an earlier attempt
- * already provisioned it.
- */
 async function provisionE2eStreamKey(
   rootStreamId: string,
   e2e: { ownerKeyId: string; ownerPublicKey: string }
@@ -1888,9 +1628,6 @@ function cancelObservedTurn(target: ClaimedInvocation, pi: ExtensionAPI, ctx: Ex
   const terminalWrite = contributorTerminalWrites.get(target)
   if (terminalWrite?.timer) clearTimeout(terminalWrite.timer)
   contributorTerminalWrites.delete(target)
-  // The provider result is already durably posted once contributor closure
-  // begins. A late contributor cancellation closes only that terminal lag; it
-  // must not tear down the committed primary or discard sibling close owners.
   if (wasTerminalizing && primaryCompletionCommitted) {
     releaseObservation(target)
     void maybeFinalizeCommittedTurn(ctx)
@@ -1921,8 +1658,6 @@ function cancelObservedTurn(target: ClaimedInvocation, pi: ExtensionAPI, ctx: Ex
       )
     )
   } else {
-    // A standalone control or not-yet-delivered claim owns no provider output.
-    // Its cancellation must not stop/release an unrelated retrying turn.
     if (ownsControlTurn && !observed.abortIssued && !ctx.isIdle()) {
       observed.abortIssued = true
       ctx.abort()
@@ -1937,10 +1672,6 @@ function abortForInputRestart(observed: ObservedInvocationContext, reason: strin
   const contributors = [pending, ...steeredInvocations.map((item) => item.invocation)].filter(
     (item): item is ClaimedInvocation => item !== undefined
   )
-  // A claim being prepared (notably a standalone session-control command
-  // claimed during a provider retry wait) has not contributed input to the Pi
-  // turn yet. Restart only that claim; clearing the combined turn here would
-  // discard unrelated canonical retry state.
   if (!contributors.includes(invocation)) return
   const otherContributors = contributors.filter((contributor) => contributor !== invocation)
   for (const contributor of otherContributors) releaseObservation(contributor)
@@ -2000,9 +1731,6 @@ async function applyInvocationUpdate(
   try {
     throwIfAborted(signal)
     if (observed.state === "terminalizing") return "applied"
-    // Initial synchronization only installs canonical metadata. Attachment I/O
-    // happens once, after sync, in prepareSealedClaim; doing it here would make
-    // the authoritative handshake wait on stale local file work.
     if (observed.state === "unstarted") return "applied"
     armPendingOutput()
     if (update.delivery === "sealed") {
@@ -2207,9 +1935,7 @@ function savePendingSnapshot(ctx: ExtensionContext): void {
 function clearPendingSnapshot(ctx: ExtensionContext): void {
   try {
     unlinkSync(pendingSnapshotPath(getRuntimeSessionId(ctx)))
-  } catch {
-    // Already absent.
-  }
+  } catch {}
 }
 
 function readPendingSnapshot(ctx: ExtensionContext): PendingTurnSnapshot | undefined {
@@ -2365,9 +2091,6 @@ async function restorePendingAfterReload(pi: ExtensionAPI, ctx: ExtensionContext
   if (waiting && typeof waiting.retryAt === "number") {
     isWaitingForRetry = true
   }
-  // A combined turn is recovered conservatively: no contributor may steer
-  // before every sibling has synchronized. Any missed edit requests a clean
-  // restart, while a completely clean set transitions to running together.
   const recoveredState: ObservedInvocationState =
     restoredSteers.length > 0 || (!waiting && ctx.isIdle()) ? "recovery" : "running"
   if (!(await observeInvocation(pi, ctx, invocation, recoveredState))) {
@@ -2393,10 +2116,6 @@ async function restorePendingAfterReload(pi: ExtensionAPI, ctx: ExtensionContext
     "Resumed after reload…"
   ).catch(() => undefined)
 
-  // A hot extension reload can happen in the middle of an already-started Pi
-  // turn, in which case no new turn_start follows. Bind that cleanly recovered
-  // output now. A sync-time edit advanced the epoch and queued a steer, so it
-  // deliberately remains behind the next real turn_start barrier.
   if (!waiting && !ctx.isIdle() && promptEpoch === restoreEpoch) activatePendingOutput()
 
   if (waiting && typeof waiting.retryAt === "number") {
@@ -2437,18 +2156,9 @@ function stopPolling(): void {
   if (timer) clearTimeout(timer)
   timer = undefined
   rearmPoll = undefined
-  // Release the worker latch: a poll still awaiting something from BEFORE this
-  // stop (a reload tears polling down mid-flight) must not make every tick of
-  // the NEXT loop skip as "in flight" until that orphan settles. Its own
-  // finally guards on run id, so this reset cannot be double-cleared.
   pollInFlightRunId = undefined
 }
 
-/**
- * The controller for this Pi session. Hooks carry the Pi-specific effects; the
- * pending state, deadline, probe guard and post-await identity checks live in
- * the shared machine.
- */
 function ensureArchiveController(ctx: ExtensionContext): ArchiveGraceController {
   archive ??= new ArchiveGraceController(
     {
@@ -2479,7 +2189,6 @@ function ensureArchiveController(ctx: ExtensionContext): ArchiveGraceController 
         return body.data.rootStreamId === rootStreamId
       },
       onDetached: async (_rootStreamId, graceMs) => {
-        // An in-flight poll re-arms at the probe cadence from its own finally block.
         if (pollInFlightRunId === undefined) rearmPoll?.(ensureArchiveController(ctx).probeDelayMs)
         const minutes = Math.round(graceMs / 60_000)
         setRemoteStatus(ctx, `Threa remote: scratchpad archived; winding down in ${minutes}m`, "error")
@@ -2495,9 +2204,6 @@ function ensureArchiveController(ctx: ExtensionContext): ArchiveGraceController 
         await heartbeat("available", undefined, ctx).catch(() => undefined)
       },
       onWindDown: () => {
-        // Marked, not cleared: harnessd preserves the branch and removes the
-        // worktree under `resume-active.lock`, and it can only find this
-        // worktree while the record is still there.
         markHarnessLinkWoundDown(getRuntimeSessionId(ctx))
         stopPolling()
         releaseAllObservations()
@@ -2515,11 +2221,6 @@ function ensureArchiveController(ctx: ExtensionContext): ArchiveGraceController 
   return archive
 }
 
-/**
- * Record what this window owns so harnessd can reap it later. Idempotent, and
- * refreshed from the poll tick as well as on link, because an archive that
- * lands while this process is dead has nothing else to go on.
- */
 function syncHarnessLink(ctx: ExtensionContext): void {
   const link = getCurrentSessionLink(ctx)
   if (!config || !link?.rootStreamId) return
@@ -2532,18 +2233,12 @@ function syncHarnessLink(ctx: ExtensionContext): void {
   })
 }
 
-/** The poll-tick backstop: `bot:session_archived` is a one-shot push with no replay. */
 async function probeArchiveState(ctx: ExtensionContext): Promise<void> {
   if (!config || sessionTearingDown) return
   syncHarnessLink(ctx)
   await ensureArchiveController(ctx).probe(getCurrentSessionLink(ctx)?.rootStreamId)
 }
 
-/**
- * Scoped to this runtime session AND the currently linked root: a cold start
- * replaces an archived scratchpad under the same deterministic identity, so a
- * delayed event for the retired root must not wind down the live one.
- */
 function handleArchivePush(ctx: ExtensionContext, payload: unknown): void {
   if (!isObject(payload) || sessionTearingDown) return
   if (typeof payload.runtimeSessionId === "string" && payload.runtimeSessionId !== getRuntimeSessionId(ctx)) return
@@ -2570,9 +2265,6 @@ function handleTransportDisconnected(
 }
 
 function basePollMs(): number {
-  // When the `/bot` socket is up the server pushes new work within a frame,
-  // so the poll is just a safety net for the rare missed-emit case (plan §5).
-  // Drop to a 30s backstop instead of the 3s spin we run without WS.
   if (transport?.socketConnected) return Math.max(WS_BACKSTOP_POLL_MS, config?.pollMs ?? WS_BACKSTOP_POLL_MS)
   return Math.max(1000, config?.pollMs ?? 3000)
 }
@@ -2582,17 +2274,7 @@ function failurePollMs(): number {
   return Math.min(MAX_FAILURE_POLL_MS, basePollMs() * 2 ** Math.min(consecutivePollFailures - 1, 8))
 }
 
-/**
- * Delay until the next poll tick, advancing the quiet-poll backoff. Socket up,
- * turn in flight, or a fresh claim → fast cadence (steer/stop and queued
- * follow-ups must stay responsive mid-turn). Idle AND socketless → double per
- * empty tick up to {@link NO_SOCKET_POLL_CAP_MS}, so a wedged session can't
- * burn the edge-request quota.
- */
 function nextQuietPollMs(): number {
-  // Detached-pending-restore: probe at a fixed cadence so a missed
-  // bot:session_restored push still reattaches inside the grace window. The
-  // window bounds the total probes, so this cannot become a quota burn.
   if (archive?.detached) return archive.probeDelayMs
   if (transport?.socketConnected || pending || steeredInvocations.length > 0) {
     consecutiveQuietPolls = 0
@@ -2628,21 +2310,11 @@ function configTemplate(existing: Partial<Config> | undefined): string {
       workspaceId: existing?.workspaceId ?? "",
       apiKey: existing?.apiKey ?? "",
       pollMs: existing?.pollMs ?? 3000,
-      // Empty default: `defaultDisplayNameFor` now always appends the dirname,
-      // so leaving this blank produces "Pi remote - <project>". Users who want
-      // a custom prefix (e.g. "Work Pi") can set it here and the dirname will
-      // still be appended.
       defaultDisplayName: existing?.defaultDisplayName ?? "",
       defaultLabel: existing?.defaultLabel ?? "",
       preferredModels: existing?.preferredModels ?? [],
-      // Full tool args/output in the trace on end-to-end-encrypted turns only
-      // (the server sees ciphertext). Plaintext turns never use full mode.
       sealedFullTrace: existing?.sealedFullTrace ?? true,
-      // Base mode that can include only Bash's command field. Tool results and
-      // write/edit payloads remain hidden.
       traceMode: existing?.traceMode ?? "headline",
-      // Create new linked scratchpads end-to-end encrypted (requires the bot
-      // owner to have set up encryption in Threa).
       e2e: existing?.e2e ?? false,
     },
     null,
@@ -2714,9 +2386,6 @@ async function configureRemote(ctx: ExtensionCommandContext, args: string): Prom
     config.apiKey !== next.apiKey
   config = next
   saveConfig()
-  // If the workspace, base URL, or API key changed, the cached WS hint and any
-  // open socket belong to the previous workspace. Tear them down so the next
-  // /remote-control on resolves fresh against the new target.
   if (changedAuthOrTarget) teardownTransport()
   ctx.ui.notify(`Saved Threa remote config to ${CONFIG_PATH}`, "info")
 }
@@ -2766,8 +2435,6 @@ async function enableRemote(pi: ExtensionAPI, ctx: ExtensionContext): Promise<vo
   }
   lastBusyHeartbeatAt = 0
   await heartbeat("available", undefined, ctx)
-  // Backstop before dial, matching session_start: a stalled connect() must not
-  // keep the poll loop from ever starting.
   startPolling(pi, ctx)
   await ensureTransport(pi, ctx)?.connect()
   ctx.ui.notify("Threa remote enabled for this Pi session", "info")
@@ -2788,12 +2455,6 @@ function describeContextAttachment(attachment: AttachmentSummary, downloadedAtta
   return `[${attachment.id}] ${attachment.filename} (${attachment.mimeType}, ${attachment.sizeBytes} bytes${localNote})${skipped}`
 }
 
-/**
- * The source message is left out of the history: {@link buildInvocationPrompt}
- * already appends its markdown under "Source message prompt", so a copy here
- * would hand the model the same request twice. Its attachments still need
- * announcing, hence their own block.
- */
 function formatInvocationContext(
   messages: StreamMessage[],
   sourceMessageId: string,
@@ -2821,7 +2482,6 @@ function formatInvocationContext(
     .join("\n\n")
 }
 
-/** A steered message, headed by its id for `threa_react`; a reaction claim's prompt names its (the bot's own) message itself. */
 function formatSteerPrompt(
   invocation: Pick<ClaimedInvocation, "sourceMessageId" | "promptMarkdown" | "trigger">,
   attachmentContext = ""
@@ -2860,8 +2520,6 @@ async function downloadAttachment(
     `/api/v1/workspaces/${config.workspaceId}/attachments/${attachment.id}/url`,
     { signal }
   )
-  // Timeout spans headers AND arrayBuffer() — a stalled download body must
-  // reject, not hang the claim turn (same pathogen as the request() bound).
   const response = await fetch(body.data.url, {
     signal: signal
       ? AbortSignal.any([AbortSignal.timeout(ATTACHMENT_DOWNLOAD_TIMEOUT_MS), signal])
@@ -2878,12 +2536,6 @@ async function downloadAttachment(
   return path
 }
 
-/**
- * The sealed sibling of {@link downloadAttachment}: the S3 object is opaque
- * ciphertext, so fetch it and decrypt locally with the key/iv the ref (opened
- * from the sealed message payload) carries — the file lands under its REAL
- * name, and decrypted bytes never transit the server.
- */
 async function downloadSealedAttachment(
   ref: AttachmentRef,
   invocation: ClaimedInvocation,
@@ -2914,11 +2566,6 @@ async function downloadSealedAttachment(
   return path
 }
 
-/**
- * Download + decrypt every attachment ref a sealed claim's payloads carried
- * (trigger first, deduped by id) and return manifest lines for the context
- * block. Any per-file failure throws — a sealed turn never runs on partial files.
- */
 async function downloadSealedContextAttachments(
   promptRefs: readonly AttachmentRef[],
   historyRefs: readonly AttachmentRef[],
@@ -3044,9 +2691,6 @@ function buildClaimInvocationPayload(
 function buildClaimInvocationBody(ctx: ExtensionContext): Record<string, unknown> {
   const idle = !pending && ctx.isIdle()
   return buildClaimInvocationPayload(getSessionInstanceId(ctx), getRuntimeSessionId(ctx), {
-    // During a rate-limit wait Pi is idle at the prompt, so session-control
-    // commands are safe — /model is the escape hatch from a throttled
-    // provider. /enqueue messages wait for a truly idle session.
     includeSessionControl: idle || isWaitingForRetry,
     includeQueuedMessage: idle && !isWaitingForRetry,
   })
@@ -3080,10 +2724,6 @@ async function claimNextInvocation(ctx: ExtensionContext): Promise<ClaimedInvoca
   }
 }
 
-/**
- * A reaction claim's prompt becomes the rendered reaction turn, and the reacted message's own
- * attachments are not announced as just received. Bad metadata fails the claim loudly.
- */
 async function renderReactionClaim(
   claimed: ClaimedInvocation,
   ctx: ExtensionContext
@@ -3098,14 +2738,6 @@ async function renderReactionClaim(
   return { ...claimed, promptMarkdown: prompt, sealedSourceAttachmentRefs: [] }
 }
 
-/**
- * Open a sealed claim with this install's BIK: decrypt the trigger + history,
- * set the decrypted trigger as the prompt, and stash the {@link SealingState}
- * every reply/step seals with. A failure fails the invocation loudly (with a
- * scrubbed, generic reason — the error could echo key material or content) and
- * returns null, rather than throwing up through the poll and leaving the claim
- * to TTL-recycle in a loop.
- */
 async function hydrateSealedClaim(
   claimed: ClaimedInvocation & { sealedContext?: unknown },
   ctx: ExtensionContext
@@ -3117,8 +2749,6 @@ async function hydrateSealedClaim(
   }
   const sealed = parseSealedTurnContext(claimed.sealedContext)
   if (!sealed) return fail("malformed sealedContext")
-  // Wraps and the owner's message AAD bind to the ROOT stream that owns the
-  // E2E key (a thread inherits the root's key), so hydrate against it.
   const streamId = claimed.rootStreamId ?? claimed.activeStreamId
   const identities = await botKeyring.ensureForStream(streamId)
   if (identities.length === 0) return fail("no bot identity key")
@@ -3175,7 +2805,6 @@ async function prepareSealedClaim(invocation: ClaimedInvocation, ctx: ExtensionC
   applySealedAttachmentContext(invocation, attachments)
 }
 
-/** Fail a just-claimed invocation (not yet observed) with a static reason. */
 async function failClaimedInvocation(invocation: ClaimedInvocation, errorMessage: string): Promise<void> {
   if (!config) return
   await request(`/api/v1/workspaces/${config.workspaceId}/bot-invocations/${invocation.id}/fail`, {
@@ -3188,17 +2817,10 @@ async function failClaimedInvocation(invocation: ClaimedInvocation, errorMessage
   }).catch(() => undefined)
 }
 
-/** Fail an invocation with a generic, scrubbed reason — the sealed-path variant of {@link failInvocation}. */
 async function failInvocationScrubbed(invocation: ClaimedInvocation, reason: string): Promise<void> {
   await failClaimedInvocation(invocation, `Sealed turn failed: ${reason}`.slice(0, 200))
 }
 
-/**
- * Seal a session-control command ack under the stream key, when the claim
- * carried the SSK wraps (an E2E scratchpad). Returns undefined on a plaintext
- * claim or a key race — the caller then takes the plaintext path, which closes
- * silently on E2E rather than showing the command as failed.
- */
 async function sealSessionControlAck(
   invocation: ClaimedInvocation,
   markdown: string
@@ -3242,8 +2864,6 @@ function resolveSessionControlCommand(invocation: ClaimedInvocation): RuntimeCom
   const parsed = parseSessionControlCommand(invocation.promptMarkdown)
   if (!parsed) return null
   if (invocation.requiredCapability !== SESSION_CONTROL_CAPABILITY) {
-    // Legacy/API clients can still post bare session commands as normal
-    // scratchpad messages.
     if (invocation.requiredCapability !== "active-scratchpad") return null
   }
   return {
@@ -3268,21 +2888,12 @@ function normalizeThinkingLevel(input: string): ThinkingLevel | null {
   return THINKING_LEVELS.includes(normalized as ThinkingLevel) ? (normalized as ThinkingLevel) : null
 }
 
-/**
- * The heartbeat every session-control close ends with: the pane can have gone
- * busy while the command ran, so the state Threa shows is re-derived here.
- */
 async function settleAfterSessionControl(ctx?: ExtensionContext): Promise<void> {
   lastBusyHeartbeatAt = 0
   const busy = reconnectPending || pending !== undefined || (ctx !== undefined && !ctx.isIdle())
   await heartbeat(busy ? "busy" : "available", busy ? "Busy in Pi…" : undefined, ctx).catch(() => undefined)
 }
 
-/**
- * Close a session-control invocation with its own account of what it did. The
- * summary lands on the command's entry, so a control command says what it
- * changed without posting a message into the stream.
- */
 async function completeInvocationWithSummary(
   invocation: ClaimedInvocation,
   summary: string,
@@ -3317,11 +2928,6 @@ async function completeInvocationWithSummary(
   }
 }
 
-/**
- * Close a session-control invocation. `finalMessageMarkdown` undefined posts
- * nothing at all, for a command whose visible outcome lands elsewhere
- * (`/spawn`'s thread) — the same shape the E2E fallback below already uses.
- */
 async function completeInvocationWithMarkdown(
   invocation: ClaimedInvocation,
   finalMessageMarkdown: string | undefined,
@@ -3435,10 +3041,6 @@ async function buildInvocationPrompt(
   strict = false,
   signal?: AbortSignal
 ): Promise<{ prompt: string; steerPrompt: string; cursor?: string; context: string }> {
-  // A sealed turn never touches the plaintext messages API — its context is
-  // what was already decrypted at claim time (the server would only return
-  // ciphertext placeholders anyway; inbound files were decrypted from the
-  // payload refs during hydration).
   throwIfAborted(signal)
   const sealed = invocation.sealing !== undefined
   const { context, steerContext, cursor } = sealed
@@ -3701,8 +3303,6 @@ async function runModelCommand(
   const trimmed = args.trim()
   const resolved = resolveModelCandidate(ctx, args)
   if (!resolved.match) {
-    // No args: show the full grouped catalog (Preferred / Reasoning / Standard).
-    // Ambiguous match: show just the candidates so the user can pick.
     const body = trimmed
       ? [
           `No unique model match for \`${trimmed}\`.`,
@@ -3752,14 +3352,6 @@ async function runReloadCommand(pi: ExtensionAPI, invocation: ClaimedInvocation,
       return
     }
     pi.sendUserMessage(`/${RELOAD_HANDOFF_COMMAND}`, { deliverAs: "followUp" })
-    // The handoff is not guaranteed to dispatch: on an idle session Pi has
-    // been observed injecting the text as a MODEL prompt instead of running
-    // the registered command (2026-08-10 — the model narrated "Reloading…
-    // now.", ctx.reload never ran, and reloadPending latched heartbeats busy
-    // and the claim loop off until a manual respawn). Calling ctx.reload()
-    // directly from this non-command context is worse — it killed the whole
-    // Pi process live. So the latch gets a watchdog: if no reload arrived,
-    // release it, restore presence, and say so where the operator can see it.
     const generation = sessionLifecycleGeneration
     setTimeout(() => {
       if (!reloadPending || sessionLifecycleGeneration !== generation) return
@@ -3797,9 +3389,6 @@ function appendCapped(existing: string, chunk: string, max: number): { text: str
 }
 
 function formatShellResult(command: string, result: ShellExecResult): string {
-  // Single fenced block for stdout, separate block for stderr only when present
-  // — keeps the common "ran cleanly with stdout" case readable. Footer is one
-  // line of "exit N · 142ms · output truncated" so the human can scan it.
   const lines: string[] = ["```", `$ ${command}`]
   if (result.stdout.length > 0) lines.push(result.stdout.replace(/\n+$/, ""))
   lines.push("```")
@@ -3828,9 +3417,6 @@ async function execShellCommand(
   cwd: string,
   options?: { timeoutMs?: number; sigkillGraceMs?: number }
 ): Promise<ShellExecResult> {
-  // `$SHELL -c "<command>"` so pipes / redirects / globs / env-expansion all
-  // work the way Pi's `!` does. `/bin/sh` is the portable fallback when SHELL
-  // is unset (rare, but happens in stripped Docker images).
   const shell = process.env.SHELL ?? "/bin/sh"
   const timeoutMs = options?.timeoutMs ?? SHELL_TIMEOUT_MS
   const sigkillGraceMs = options?.sigkillGraceMs ?? 1_000
@@ -3852,13 +3438,6 @@ async function execShellCommand(
     const timer = setTimeout(() => {
       timedOut = true
       child.kill("SIGTERM")
-      // Escalate to SIGKILL if the child ignores SIGTERM. `child.killed` is
-      // set the instant `kill()` is *called* — not when the process actually
-      // exits — so it would be `true` here regardless and SIGKILL would never
-      // fire. The `settled` flag, by contrast, only flips in the `exit`/
-      // `error` handlers, so it tells us whether the child has actually
-      // gone away. 1s is enough for a well-behaved process to flush; longer
-      // waits keep the scratchpad in a busy state for no benefit.
       setTimeout(() => {
         if (!settled) child.kill("SIGKILL")
       }, sigkillGraceMs).unref()
@@ -3973,11 +3552,6 @@ interface HarnessHandoffSpec {
   pendingMessage: string
   busyMessage: string
   unavailableMessage: string
-  /**
-   * Closes the command with this account of the handoff before the harness
-   * takes over. Absent, the command stays open and is handed to harnessd with
-   * its claim, which drives the steps and closes it.
-   */
   ackSummary?: string
   heartbeatText: string
   prepare: (facts: { runtimeSessionId: string; rootStreamId: string; force: boolean; claimFile?: string }) => () => void
@@ -4076,8 +3650,6 @@ async function runHarnessHandoffCommand(
     force: args === "--force",
     ...(claimFile ? { claimFile } : {}),
   })
-  // The latch means "harness restart imminent — stay busy, accept no claims",
-  // which is exactly what both handoffs are about to cause.
   reconnectPending = true
   await sendHeartbeat("busy", spec.heartbeatText, ctx).catch(() => undefined)
   const restoreHeartbeat = async () => {
@@ -4115,7 +3687,6 @@ async function runHarnessHandoffCommand(
       discardCommandClaim(claimFile)
       throw error
     }
-    // harnessd owns the command from here; this pane's teardown must not fail it.
     if (claimFile) releaseObservation(invocation)
     armHandoffFallback(lifecycleGeneration, ctx, sendHeartbeat)
   } catch (error) {
@@ -4215,14 +3786,9 @@ async function runSpawnCommand(
   if (invocation.rootStreamId !== link.rootStreamId || invocation.claimedInstanceId !== link.instanceId) {
     throw new Error("Spawn request no longer matches the linked scratchpad.")
   }
-  // A replacement claim reruns this command, so anything past here would start a
-  // second session for the one `/spawn` the user typed.
   if (!isCurrent()) return
   if (!config) throw new Error("Threa remote config not loaded")
-  // The thread hangs off the `/spawn` the user typed, so the agent's first
-  // message is a reply to it rather than to a separate "Starting…" post.
   const anchorId = invocation.sourceMessageId
-  // harnessd dies on a blank brief, so an empty prompt gets no file at all.
   const briefFile = parsed.prompt ? writeSpawnBrief(parsed.prompt) : undefined
   if (!isCurrent()) {
     discardSpawnBrief(briefFile)
@@ -4251,10 +3817,6 @@ async function runSpawnCommand(
     discardSpawnBrief(briefFile)
     throw new Error(`Spawn launch failed: ${summarizeError(error)}`)
   }
-  // harnessd owns the command from here: provisioning, briefing and a failed
-  // launch land on the user's own `/spawn` entry, so this pane's teardown must
-  // not fail it. Nothing is posted in the scratchpad — unlike `/done`, this
-  // session keeps running and stays claimable.
   releaseObservation(invocation)
 }
 
@@ -4301,7 +3863,6 @@ async function runStopCommand(
 ): Promise<void> {
   const hadPendingRemoteInvocation = pending !== undefined
   const wasBusy = !ctx.isIdle()
-  // completePending clears the retry state — read it first so the ack can say what the stop threw away.
   const droppedRetry = isWaitingForRetry
   if (wasBusy) ctx.abort()
   if (hadPendingRemoteInvocation) {
@@ -4391,8 +3952,6 @@ async function handleSessionControlInvocation(
         await runThinkingCommand(pi, invocation, command.args, ctx)
         return
       case "skill":
-        // /skill starts a fresh pending turn (beginPendingInvocation) — during
-        // a rate-limit wait that would clobber the waiting invocation.
         if (isWaitingForRetry) {
           await failInvocation(
             invocation,
@@ -4437,13 +3996,6 @@ async function handleSessionControlInvocation(
     await failInvocation(invocation, error)
   } finally {
     if (activeControlInvocation === invocation) activeControlInvocation = undefined
-    // Every success path returns straight out of the switch with the entry
-    // "Running /X…" busy presence still standing, so a no-turn command
-    // (/stop with nothing to stop, /kick, /key) left the agent advertised
-    // busy and not-accepting until some later turn happened to heartbeat.
-    // A pending reload/reconnect handoff keeps busy on purpose: the restart
-    // is imminent, and "available" would invite claims this process is about
-    // to abandon.
     if (!reloadPending && !reconnectPending) {
       lastBusyHeartbeatAt = 0
       const busy = pending !== undefined || !ctx.isIdle()
@@ -4492,9 +4044,6 @@ async function executeProviderRetry(
     return
   }
   if (!pendingInvocationPrompt) {
-    // No prompt is recorded for the active turn (e.g. /skill, which calls beginPendingInvocation and
-    // then hands off to pi.sendUserMessage("/<skill>")). We can't auto-retry without the original
-    // prompt, so surface the rate limit as a failure instead of silently holding the claim open.
     const providerError = activeOutputState?.providerError
     isWaitingForRetry = false
     await failPending(providerError ?? "Rate limited and unable to auto-retry this command.", ctx)
@@ -4593,8 +4142,6 @@ async function prepareRetryWaitContributor(
     contributor.cursor = cursor
     contributor.retryPrompt = steerPrompt
     observed.state = "running"
-    // Persist ownership before either returning to a long retry wait or
-    // steering a retry that fired while preparation awaited context I/O.
     savePendingSnapshot(ctx)
     if (isWaitingForRetry) return true
     armPendingOutput()
@@ -4625,8 +4172,6 @@ function claimIfIdle(pi: ExtensionAPI, ctx: ExtensionContext): Promise<boolean> 
 async function claimIfIdlePass(pi: ExtensionAPI, ctx: ExtensionContext, lifecycleGeneration: number): Promise<boolean> {
   if (!config || !isEnabled(ctx) || sessionTearingDown || lifecycleGeneration !== sessionLifecycleGeneration)
     return false
-  // No claims while detached: the scratchpad is archived, so any claimable work
-  // predates it and would answer into a closed stream. A reattach re-drains.
   if (archive?.detached) return false
   if (primaryCompletionCommitted) {
     await heartbeatBusyIfStale("Closing combined Threa contributors…", ctx)
@@ -4635,9 +4180,6 @@ async function claimIfIdlePass(pi: ExtensionAPI, ctx: ExtensionContext, lifecycl
   if (isWaitingForRetry) {
     const retryAt = pendingRetry ? formatLocalTime(new Date(pendingRetry.retryAt)) : "soon"
     await heartbeatBusyIfStale(`Rate limited; retrying around ${retryAt}`, ctx)
-    // Keep draining claims during the wait: /stop must still cancel the retry
-    // and plain messages fold in like a steer sweep (N messages → the one
-    // retried response). Without this the session is deaf until the retry fires.
     for (
       let claimedCount = 0;
       claimedCount < STEER_DRAIN_LIMIT && !sessionTearingDown && lifecycleGeneration === sessionLifecycleGeneration;
@@ -4655,7 +4197,6 @@ async function claimIfIdlePass(pi: ExtensionAPI, ctx: ExtensionContext, lifecycl
       observed.state = "processing"
       if (isSessionControlInvocation(invocation)) {
         await handleSessionControlInvocation(pi, ctx, invocation)
-        // A /stop cancelled the wait (and possibly the turn) — stop sweeping.
         if (!isWaitingForRetry || reconnectPending) break
       } else {
         try {
@@ -4664,9 +4205,6 @@ async function claimIfIdlePass(pi: ExtensionAPI, ctx: ExtensionContext, lifecycl
           if (!cancelledInvocations.has(invocation)) await failInvocation(invocation, error)
           continue
         }
-        // Preparation races the retry timer. A contributor installed while the
-        // wait is still active is folded into the retry prompt; one installed
-        // after it fires is steered live by prepareRetryWaitContributor.
         if (!isWaitingForRetry) break
       }
     }
@@ -4731,20 +4269,11 @@ function textFromContent(content: unknown): string {
 function captureMessageText(message: unknown): { role: string; text: string } | null {
   if (!message || typeof message !== "object" || !("role" in message) || !("content" in message)) return null
   const role = String((message as { role: unknown }).role)
-  // Skip user (our injected prompt echoed back) and tool (covered by tool_call/tool_result events).
   if (role === "user" || role === "tool") return null
   const text = textFromContent((message as { content: unknown }).content).trim()
   return text ? { role, text } : null
 }
 
-/**
- * An assistant message whose model call died carries the failure on the
- * message itself (`stopReason: "error"` + `errorMessage`) and usually has no
- * text content — so the text-capture path drops it entirely and the turn
- * "completes" silently. This is the only place that error is visible when the
- * provider throws instead of returning an HTTP response (a thrown 502 never
- * fires `after_provider_response`, so the turn's `providerError` stays unset).
- */
 function extractModelError(message: unknown): string | undefined {
   if (!message || typeof message !== "object") return undefined
   const raw = message as {
@@ -4764,11 +4293,6 @@ function extractModelError(message: unknown): string | undefined {
   return `⚠️ Model call failed${source}: ${detail}. Try /model to switch models.`
 }
 
-/**
- * Did the turn END in a model error? Scanning backwards, an error only counts
- * if no assistant message with real text came after it — a later successful
- * message means a retry recovered and the error is history, not the outcome.
- */
 function trailingModelError(messages: unknown): string | undefined {
   if (!Array.isArray(messages)) return undefined
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -4779,7 +4303,6 @@ function trailingModelError(messages: unknown): string | undefined {
   return undefined
 }
 
-/** Empty when the turn produced no text — the caller closes that as `noResponse`. */
 function textFromAgentMessages(messages: unknown): string {
   if (!Array.isArray(messages)) return ""
   const captured = messages
@@ -4788,9 +4311,6 @@ function textFromAgentMessages(messages: unknown): string {
   if (captured.length === 0) return ""
   const assistant = captured
     .filter((item) => item.role === "assistant")
-    // Same rationale as `resolveFinalText`: the final assistant message is the
-    // answer; earlier ones are per-step narration that belongs in the trace,
-    // not concatenated into the reply.
     .at(-1)
     ?.text.trim()
   if (assistant) return assistant
@@ -4837,11 +4357,6 @@ function formatDuration(ms: number): string {
 }
 
 function formatShortDuration(ms: number): string {
-  // Used in surfaces where typical durations are sub-minute (shell footers,
-  // mostly). `formatDuration` rounds to whole minutes and collapses anything
-  // shorter into "<1 min", which is useless for commands that finish in tens
-  // of milliseconds. Fall through to `formatDuration` once we're past a
-  // minute so longer-format strings stay consistent across the file.
   if (ms < 0) return formatDuration(ms)
   if (ms < 1_000) return `${ms}ms`
   if (ms < 60_000) {
@@ -4886,17 +4401,6 @@ function extractAgentEndError(event: unknown): string | undefined {
   return undefined
 }
 
-/**
- * Pick the text to post as the Threa reply.
- *
- * During an agentic turn Pi emits one assistant message per step — the model
- * narrates each action ("Rebasing…", "Running the suite…") before producing
- * its final summary. Only that final assistant message is the user-facing
- * answer; the intermediate narration is shown in the scratchpad trace as
- * `thinking` steps (see the `message_end` handler) and must NOT be concatenated
- * into the reply, or the posted message balloons into a transcript of every
- * "I'm doing this" aside followed by the summary.
- */
 function resolveFinalText(
   event: unknown,
   state: {
@@ -4906,15 +4410,9 @@ function resolveFinalText(
     modelError?: string
   }
 ): string {
-  // Captured at `message_end` when the errored message streamed through, with
-  // a scan of the turn's messages as backup for paths that bypass the pending
-  // state. Either way, a turn that ended in a model error must say so, rather
-  // than closing quietly while every model call was failing.
   const modelError = state.modelError ?? trailingModelError((event as { messages?: unknown } | undefined)?.messages)
   if (state.assistantTexts.length > 0) {
     const answer = state.assistantTexts[state.assistantTexts.length - 1]
-    // Narration followed by a dead final model call: posting the narration
-    // alone reads as a finished answer, so carry the failure with it.
     return modelError ? `${answer}\n\n${modelError}` : answer
   }
   if (state.providerError) return state.providerError
@@ -4936,21 +4434,11 @@ function startPolling(pi: ExtensionAPI, ctx: ExtensionContext): void {
   }
   const poll = async () => {
     if (runId !== pollingRunId) return
-    // Re-armed BEFORE any await: scheduling must not depend on the poll body
-    // settling. When it does, one stalled response parks the loop with no timer
-    // armed — presence frozen, claims dead, pane still "linked" (2026-08-10).
-    // A completed poll's finally overrides this tick with its computed delay.
     arm(basePollMs())
     if (pollInFlightRunId !== undefined) return
     pollInFlightRunId = runId
     let delayMs = basePollMs()
     try {
-      // Self-heal the /bot socket: if the hint resolve failed on enable /
-      // session_start (transient blip), retry it here. connect() is guarded, so
-      // while Socket.IO is mid-reconnect (socket present, not yet connected)
-      // this is a no-op rather than a second dial. Deliberately NOT awaited:
-      // the claim below is the backstop, and a dial that stalls must not hold
-      // this worker (an in-flight worker skips every later tick).
       if (isEnabled(ctx) && !transport?.socketConnected) {
         void ensureTransport(pi, ctx)
           ?.connect()
@@ -5126,8 +4614,6 @@ async function failInvocation(invocation: ClaimedInvocation, error: unknown): Pr
   const revision = invocation.sourceRevision
   const observed = observedInvocations.get(invocation) ?? null
   if (!isInvocationWriteCurrent(invocation, revision, observed)) return
-  // A sealed turn's error text could echo decrypted content — send only the
-  // error's class name (the enclave's failure path is the same shape).
   const errorMessage = invocation.sealing
     ? `Sealed turn failed: ${scrubSealedError(error)}`
     : (error instanceof Error ? error.message : String(error)).slice(0, 1000)
@@ -5145,13 +4631,6 @@ async function failInvocation(invocation: ClaimedInvocation, error: unknown): Pr
   }
 }
 
-/**
- * Sealed sibling of the plaintext complete: encrypt + upload any local
- * attachment directives (ciphertext only; the per-file keys seal into the
- * payload's `attachmentRefs`), seal the final markdown under the stream key,
- * and post it to `/sealed-complete` (callback-token auth). No `attachment:<id>`
- * links — an E2E viewer renders attachments from the sealed refs.
- */
 async function completeSealedWithMarkdown(
   invocation: ClaimedInvocation,
   sealing: SealingState,
@@ -5552,7 +5031,6 @@ export const __testing = {
   handleTransportDisconnected,
 }
 
-// Plain JSON Schema: Pi types `parameters` as a TypeBox schema, which this package does not import at runtime.
 const REACT_TOOL_PARAMETERS = {
   type: "object",
   properties: {
@@ -5678,19 +5156,9 @@ export default function (pi: ExtensionAPI): void {
         await renameRemoteSession(ctx, newName)
         return
       }
-      // Once a session is linked, a bare display-name argument is ambiguous —
-      // it could mean "re-link to a fresh scratchpad" or "rename the existing
-      // one". Force the user to be explicit: `rename` mutates the current
-      // scratchpad, `off` first then `/remote-control "Name"` creates a new one.
       const existingLink = getCurrentSessionLink(ctx)
       if (existingLink) {
         if (trimmedArgs === "") {
-          // Bare `/remote-control` with no args is idempotent: if this Pi
-          // session is already linked, report status instead of POSTing to
-          // /sessions, which would clobber the local link with a fresh
-          // scratchpad. An instanceId migration (or any change that makes the
-          // server's existing-link lookup miss) used to silently mint a new
-          // scratchpad here.
           ctx.ui.notify(
             `Threa remote already linked for this Pi session (${existingLink.enabled ? "on" : "off"}). Run \`/remote-control status\` for details or \`/remote-control open\` to open the scratchpad.`,
             "info"
@@ -5708,7 +5176,6 @@ export default function (pi: ExtensionAPI): void {
         setRemoteStatus(ctx, "Threa remote: revival blocked")
         return
       }
-      // Backstop before dial, matching session_start.
       startPolling(pi, ctx)
       await ensureTransport(pi, ctx)?.connect()
     },
@@ -5745,16 +5212,7 @@ export default function (pi: ExtensionAPI): void {
     await heartbeat(pending ? "busy" : "available", pending ? "Working on Threa invocation…" : undefined, ctx).catch(
       (error) => emitPollDebug(ctx, `session startup heartbeat failed; continuing: ${summarizeError(error)}`)
     )
-    // Polling FIRST: it is the backstop, and its first tick self-heals the
-    // socket, so a dial that stalls or throws must not be able to take it down
-    // with it. Sequencing the dial ahead of the loop did exactly that on
-    // 2026-08-10 — session_start hung inside connect() and the runtime froze at
-    // one startup heartbeat, footer still "linked".
     startPolling(pi, ctx)
-    // The shutdown hook wrote "reloading…", and nothing else rewrites the
-    // footer until the next invocation runs — so without this a healthy,
-    // polling runtime advertises a reload that finished long ago. "linked"
-    // means the session link, not the socket, so it goes before the dial.
     setRemoteStatus(ctx, pending ? `Threa remote: running ${pending.id}` : "Threa remote: linked")
     await ensureTransport(pi, ctx)?.connect()
     if (event.reason === "reload") ctx.ui.notify("Threa remote reconnected after reload.", "info")
@@ -5767,9 +5225,6 @@ export default function (pi: ExtensionAPI): void {
   pi.on("agent_start", async (_event, ctx) => {
     if (!config || !shouldHandleSessionEvents(ctx)) return
     await heartbeatBusyIfStale("Thinking…", ctx).catch(() => undefined)
-    // Just a live status heartbeat — no `thinking` trace step. The model's
-    // real narration lands as `thinking` trace steps from `message_end` below,
-    // so a placeholder "Thinking…" row here would only add noise to the trace.
     await traceHeartbeat("Thinking…", ctx)
   })
 
@@ -5817,16 +5272,8 @@ export default function (pi: ExtensionAPI): void {
     const captured = captureMessageText(event.message)
     if (!captured) return
     if (captured.role === "assistant") {
-      // A successful assistant message after an errored one means the retry
-      // recovered — the earlier error is history, not the turn's outcome.
       output.modelError = undefined
       output.assistantTexts.push(captured.text)
-      // Surface the model's running narration as a `thinking` trace step so
-      // the scratchpad trace shows what the agent reasoned between tool
-      // calls — not just a placeholder "Thinking…". The final assistant
-      // message is reused as the posted reply (see `resolveFinalText`); we
-      // skip re-recording it as `message_sent` at `agent_end` to avoid a
-      // duplicate trace entry.
       await recordTraceStep("thinking", sanitizeTraceText(captured.text), "Thinking…")
     } else {
       output.nonAssistantTexts.push(captured)
@@ -5855,9 +5302,6 @@ export default function (pi: ExtensionAPI): void {
       return
     }
     if (isWaitingForRetry) return
-    // pi-agent-core returns from the loop without another turn_start when the
-    // assistant message a queued steer sits behind stops with error or abort,
-    // so a sent steer settles on this agent_end or the claim renews forever.
     if (awaitingTurnStart && ![...observedInvocations.values()].some((item) => item.updateInProgress)) {
       activatePendingOutput()
     }
@@ -5888,11 +5332,6 @@ export default function (pi: ExtensionAPI): void {
           providerError: output.providerError,
           modelError: output.modelError,
         })
-        // When the reply is the model's final assistant message, it was already
-        // recorded as the last `thinking` trace step in `message_end` — recording
-        // a `message_sent` step too would duplicate it in the trace dialog. Only
-        // record `message_sent` for the fallback paths (provider error, event
-        // error, non-assistant text) where there is no preceding thinking step.
         if (output.assistantTexts.length === 0) {
           const traceFinalText = extractAttachmentDirectives(finalText).markdown || NO_RESPONSE_SENTINEL
           await recordTraceStep(
@@ -5935,8 +5374,6 @@ export default function (pi: ExtensionAPI): void {
   })
 
   pi.on("session_shutdown", async (event, ctx) => {
-    // In-process Pi child sessions can discover this global extension. Never
-    // let an unlinked child tear down or complete the linked parent's claim.
     if (!shouldHandleSessionEvents(ctx)) return
     sessionTearingDown = true
     sessionLifecycleGeneration++

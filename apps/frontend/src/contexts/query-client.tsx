@@ -15,7 +15,6 @@ const REDIRECT_WINDOW_MS = 30_000
 
 function handleGlobalError(error: Error) {
   if (ApiError.isApiError(error) && error.status === 401) {
-    // Prevent redirect loops: track redirects within a time window
     const now = Date.now()
     const lastTs = parseInt(sessionStorage.getItem(AUTH_REDIRECT_TIMESTAMP_KEY) ?? "0", 10)
     const count = parseInt(sessionStorage.getItem(AUTH_REDIRECT_KEY) ?? "0", 10)
@@ -57,12 +56,6 @@ interface AccountQueryClientProviderProps {
   children: ReactNode
 }
 
-// Mounts the *active account's* QueryClient. Rendered inside AccountScope's
-// keyed remount boundary, so an account switch tears this down and remounts
-// it bound to the new account's client — caches never share an instance
-// across accounts. The 401 redirect + its sessionStorage loop-guard in
-// handleGlobalError stay global and correct: only one account's client is
-// ever mounted at a time.
 export function AccountQueryClientProvider({ children }: AccountQueryClientProviderProps) {
   const { getQueryClient } = useAccountScope()
   return <TanStackQueryClientProvider client={getQueryClient()}>{children}</TanStackQueryClientProvider>

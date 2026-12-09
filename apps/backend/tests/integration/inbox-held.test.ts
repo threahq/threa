@@ -13,12 +13,6 @@ import { UserPreferencesRepository } from "../../src/features/user-preferences"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 import { ActivityTypes } from "@threahq/types"
 
-/**
- * The sidebar Inbox hold against a real database: `stream_read_state.inbox_held`
- * flips true only when a hold-eligible advance crosses another user's
- * `message_created` event, and only `clearInbox`/`clearInboxHeld` unpin it
- * (INV-62 access, INV-20 race-safe upserts).
- */
 describe("inbox hold", () => {
   let pool: Pool
   let streamService: StreamService
@@ -134,7 +128,6 @@ describe("inbox hold", () => {
       await sendMessages(wid, sid, author, 2)
       const [evt1] = await StreamEventRepository.list(pool, wid, sid)
 
-      // Reader's frontier before the hold begins.
       await ReadStateRepository.advance(pool, wid, sid, reader, evt1.id, { holdInInbox: false })
       expect((await ReadStateRepository.get(pool, wid, sid, reader))?.inboxFloorEventId).toBeNull()
 
@@ -177,8 +170,6 @@ describe("inbox hold", () => {
         await seedChannel(wid, sid, other, "public")
         await sendMessages(wid, sid, other, 1)
         const [evtFirst] = await StreamEventRepository.list(pool, wid, sid)
-        // Simulate a prior read that held the stream (e.g. from before the
-        // author last sent), independent of the send path under test.
         await ReadStateRepository.advance(pool, wid, sid, author, evtFirst.id, { holdInInbox: true })
         expect((await ReadStateRepository.get(pool, wid, sid, author))?.inboxHeld).toBe(true)
 
@@ -235,13 +226,11 @@ describe("inbox hold", () => {
       await seedChannel(wid, sid, author)
       await sendMessages(wid, sid, author, 1)
       const [evt1] = await StreamEventRepository.list(pool, wid, sid)
-      // Frontier before the hold begins.
       await ReadStateRepository.advance(pool, wid, sid, reader, evt1.id, { holdInInbox: false })
 
       await sendMessages(wid, sid, author, 2)
       const events = await StreamEventRepository.list(pool, wid, sid)
       await ReadStateRepository.advance(pool, wid, sid, reader, events[2].id, { holdInInbox: true })
-      // A further read-without-clearing must not move the floor or the arrival.
       await sendMessages(wid, sid, author, 1)
       const eventsAfter = await StreamEventRepository.list(pool, wid, sid)
       await ReadStateRepository.advance(pool, wid, sid, reader, eventsAfter[3].id, { holdInInbox: true })
@@ -293,7 +282,6 @@ describe("inbox hold", () => {
 
       expect(result.clearedStreamIds).toEqual([readableStream])
       expect((await ReadStateRepository.get(pool, wid, readableStream, reader))?.inboxHeld).toBe(false)
-      // The private stream's hold is untouched — access was never granted.
       expect((await ReadStateRepository.get(pool, wid, privateStream, reader))?.inboxHeld).toBe(true)
     })
 
@@ -305,9 +293,6 @@ describe("inbox hold", () => {
       const thread = streamId()
       await seedChannel(wid, root, author, "public")
       const [rootMsg] = await sendMessages(wid, root, author, 1)
-      // A thread's own visibility is irrelevant — access resolves through
-      // `root_stream_id` to the public root, so the reader needs no
-      // `stream_members` row on either stream.
       await pool.query(
         `INSERT INTO streams (id, workspace_id, type, visibility, created_by, parent_stream_id, parent_anchor_id, root_stream_id)
          VALUES ($1, $2, 'thread', 'private', $3, $4, $5, $4)`,
@@ -339,8 +324,6 @@ describe("inbox hold", () => {
       const [evtAlreadyCaughtUp] = await StreamEventRepository.list(pool, wid, alreadyCaughtUpStream)
 
       await ReadStateRepository.advance(pool, wid, heldStream, reader, evtHeld.id, { holdInInbox: true })
-      // Already at the latest event and never held — clearInbox should be a
-      // true no-op for this stream.
       await ReadStateRepository.advance(pool, wid, alreadyCaughtUpStream, reader, evtAlreadyCaughtUp.id, {
         holdInInbox: false,
       })

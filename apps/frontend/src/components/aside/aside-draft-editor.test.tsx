@@ -30,9 +30,7 @@ describe("AsideDraftEditor — Insert into draft", () => {
     const composer = composerStub({
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "my opening" }] }] },
     })
-    // `spyOnExport` swaps the module getter, so the mocked value IS the hook.
     spyOnExport(draftComposerModule, "useDraftComposer").mockReturnValue((() => composer) as never)
-    // The card's own wiring is the composer's; here it reports what the editor handed it.
     spyOnExport(composerModule, "MessageComposer").mockReturnValue(((props: {
       submitLabel?: string
       onExpandClick?: () => void
@@ -87,8 +85,6 @@ describe("AsideDraftEditor — Insert into draft", () => {
       ],
     })
     expect(onConsumed).toHaveBeenCalledTimes(1)
-    // A real composer card — files, emoji, dictation — with the hand-off as its
-    // primary action and none of the stream composer's send-time extras.
     const card = screen.getByTestId("message-composer")
     expect({
       submit: card.getAttribute("data-submit-label"),
@@ -97,8 +93,6 @@ describe("AsideDraftEditor — Insert into draft", () => {
       stash: card.getAttribute("data-stash"),
       commands: card.getAttribute("data-commands"),
       expanded: card.getAttribute("data-expanded"),
-      // The pane paints the ground; the composer's own `bg-background` reads as
-      // a darker square inside it in dark mode.
       ground: card.getAttribute("data-ground"),
     }).toEqual({
       submit: "Send to composer",
@@ -113,7 +107,6 @@ describe("AsideDraftEditor — Insert into draft", () => {
 
   it("waits for the draft to load before appending, so a block never lands on a stale empty body", () => {
     const composer = composerStub({ isLoaded: false })
-    // `spyOnExport` swaps the module getter, so the mocked value IS the hook.
     spyOnExport(draftComposerModule, "useDraftComposer").mockReturnValue((() => composer) as never)
     spyOnExport(composerModule, "MessageComposer").mockReturnValue((() => <div />) as never)
 

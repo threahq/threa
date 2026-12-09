@@ -21,10 +21,6 @@ function recordingSystemctl() {
   return { calls, systemctl: (args: string[]) => void calls.push(args) }
 }
 
-/**
- * A Threa that answers a session create with `link`, or refuses it as archived when `link` is undefined, and reports
- * every stream archived once `archived()` says so.
- */
 function fakeThrea(link: () => Record<string, unknown> | undefined, archived: () => boolean, creates: unknown[]) {
   return Bun.serve({
     port: 0,
@@ -62,7 +58,6 @@ function startConnector(options: {
   unit?: string
   link: () => Record<string, unknown> | undefined
   archived?: () => boolean
-  /** The root an earlier hibernation of this unit recorded. */
   hibernatedRoot?: string
 }) {
   const home = mkdtempSync(join(os.tmpdir(), "t3hib-"))

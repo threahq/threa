@@ -10,23 +10,17 @@ type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>
 export const READS: ReadonlySet<string> = new Set(["get", "getMany", "query", "count"])
 
 export interface MirroredOptions {
-  /** SQLite already holds the primary copy; `false` boots a device that imports IndexedDB first. Defaults to `true`. */
   primary?: boolean
   bus?: ReturnType<typeof createBus>
   name?: string
   sqlite?: Database
   failReads?: (request: MirrorRequest) => boolean
-  /** Awaited before each request reaches the worker. */
   beforeRequest?: (request: MirrorRequest) => Promise<void> | undefined
-  /** Sees every request before the worker; answering stands in for the worker. */
   intercept?: (request: MirrorRequest, next: () => Promise<MirrorReply>) => Promise<MirrorReply>
   deadlines?: Partial<MirrorDeadlines>
-  /** Constructs the database as the app does for a signed-in account, gated on cache ownership. */
   owner?: string
-  /** Holds every request, the open included, until this settles. */
   workerStarted?: Promise<void>
   failOpen?: boolean
-  /** Holds this tab's claim until this settles, as the Web Locks API answers asynchronously. */
   claimAnswered?: Promise<void>
 }
 
@@ -50,7 +44,6 @@ function withDelayedClaim(coordination: MirrorCoordination, answered: Promise<vo
 
 let counter = 0
 
-/** Tabs of one browser, each a ThreaDatabase with a mirror on an in-process worker; `owned` collects their cleanup. */
 export function mirroredDatabases(sqlite3: Sqlite3, owned: Array<() => void>) {
   function openMirrored(options: MirroredOptions = {}) {
     counter += 1

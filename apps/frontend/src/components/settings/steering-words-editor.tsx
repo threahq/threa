@@ -12,27 +12,14 @@ const BUILT_IN_NOTE = `${new Intl.ListFormat("en", { type: "conjunction" }).form
 
 interface SteeringWordsEditorProps {
   setting: "steering-words" | "shared-steering-words"
-  /** Copy that depends on state, replacing the registry description. */
   description?: ReactNode
-  /** The editable list of steering words. */
   words: string[]
-  /** False until the backing store hydrates — writes are blocked so a stray
-   *  add/remove can't persist a list built from an empty baseline. */
   ready: boolean
-  /** A persist is in flight; actions are disabled. */
   busy: boolean
-  /** When false the list renders read-only (no input, no remove buttons). */
   canEdit: boolean
-  /** Persist the next list. */
   onChange: (next: string[]) => void
 }
 
-/**
- * A dictation steering-word list as its setting's row, for yours and the
- * workspace's. The product terms ({@link VOICE_STEERING_BASE_TERMS}) bias every
- * session whatever the list holds, so they're named once under it and deduped
- * against.
- */
 export function SteeringWordsEditor({
   setting,
   description,
@@ -43,9 +30,6 @@ export function SteeringWordsEditor({
   onChange,
 }: SteeringWordsEditorProps) {
   const [draft, setDraft] = useState("")
-  // A rejected add (duplicate / already baked-in) otherwise just clears the
-  // field, which reads as a silent failure: the emptied field says why, in its
-  // placeholder, so the chips below never move (INV-21).
   const [notice, setNotice] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const focusAfterRemoval = useFocusAfterRemoval()
@@ -58,8 +42,6 @@ export function SteeringWordsEditor({
   const addWord = () => {
     const term = draft.trim()
     if (!term || !writable || atLimit) return
-    // Dedupe case-insensitively against both the list and the baked-in terms —
-    // re-adding "Threa" is a no-op, not a duplicate chip.
     const existing = new Set([...words, ...VOICE_STEERING_BASE_TERMS].map((w) => w.toLowerCase()))
     if (existing.has(term.toLowerCase())) {
       setNotice(`"${term}" is already included.`)
@@ -70,8 +52,6 @@ export function SteeringWordsEditor({
     setNotice(null)
     onChange([...words, term.slice(0, VOICE_STEERING_WORD_MAX_LENGTH)])
     setDraft("")
-    // Tag entry is a rapid-fire gesture; keep the caret in the field so a mouse
-    // user clicking "Add" can keep typing without re-clicking.
     inputRef.current?.focus()
   }
 
@@ -82,7 +62,6 @@ export function SteeringWordsEditor({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Enter or comma commits the current draft as a word.
     if (event.key === "Enter" || event.key === ",") {
       event.preventDefault()
       addWord()

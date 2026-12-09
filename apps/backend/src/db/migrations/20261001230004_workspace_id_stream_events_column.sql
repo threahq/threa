@@ -1,6 +1,3 @@
--- workspace_id on stream_events, in three files like messages: inside ADD
--- COLUMN's transaction the backfill would hold ACCESS EXCLUSIVE and stall old
--- replicas' timeline reads and message sends for its whole run.
 ALTER TABLE stream_events ADD COLUMN workspace_id TEXT;
 
 CREATE TRIGGER stream_events_workspace_id_bridge

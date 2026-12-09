@@ -20,7 +20,6 @@ const ContentSchema = z
       ),
     owner: z.string().min(1).describe("Repository owner"),
     repo: z.string().min(1).describe("Repository name"),
-    // get_file params
     path: z
       .string()
       .min(1)
@@ -29,7 +28,6 @@ const ContentSchema = z
     ref: z.string().optional().describe("get_file: branch, tag, or commit SHA. Defaults to the repo's default branch"),
     fromLine: z.number().int().min(1).optional().describe("get_file: 1-indexed start line (inclusive)"),
     toLine: z.number().int().min(1).optional().describe("get_file: 1-indexed end line (inclusive)"),
-    // search_code params
     query: z
       .string()
       .min(1)
@@ -40,8 +38,6 @@ const ContentSchema = z
     perPage: z.number().int().min(1).max(50).optional().default(20).describe("search_code: results per page (max 50)"),
     page: z.number().int().min(1).optional().default(1).describe("search_code: 1-indexed page number"),
   })
-  // path and query are each only meaningful for one mode, so they're optional at
-  // the schema level and required for their respective mode here.
   .superRefine((value, ctx) => {
     if (value.mode === "get_file" && !value.path) {
       ctx.addIssue({ code: "custom", path: ["path"], message: "path is required when mode=get_file" })

@@ -6,10 +6,6 @@ import { SearchQueryLogRepository, type InsertSearchQueryLogInput } from "./quer
 
 export type RecordSearchQueryInput = Omit<InsertSearchQueryLogInput, "id">
 
-/**
- * The opt-in search query log. The caller decides whether the user consented
- * (the `searchQueryLog` flag); this only writes and attributes clicks.
- */
 export class SearchQueryLogService {
   constructor(private readonly pool: Pool) {}
 

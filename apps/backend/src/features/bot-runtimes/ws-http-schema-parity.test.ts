@@ -13,17 +13,6 @@ import {
   recordSealedInvocationStepSchema,
 } from "../public-api"
 
-// The `/bot` WebSocket frame schemas deliberately duplicate the HTTP body schemas
-// (importing the HTTP ones into bot-runtimes would create a value cycle back into
-// public-api). Shared `@threahq/types` enums already prevent enum drift; this test
-// is the guard against FIELD-level drift — a field tightened/loosened/added on one
-// side but not the other. Asserted only on the genuinely-shared fields; instanceId
-// is intentionally stricter on the WS side (it becomes a Socket.IO room segment),
-// so it is excluded.
-
-// One object comparison per case (INV-24): assert the WS and HTTP results are
-// the SAME value, so a parity break surfaces as a single readable `{ ws, http }`
-// diff rather than a chain of narrow booleans.
 const parity = (ws: unknown, http: unknown, expected: unknown) =>
   expect({ ws, http }).toEqual({ ws: expected, http: expected })
 
@@ -42,7 +31,7 @@ describe("WS ↔ HTTP schema parity", () => {
 
     it("accepts and bounds clientStepId identically (the recently-added field)", () => {
       parity(wsStep({ clientStepId: "key-1" }).success, httpStep({ clientStepId: "key-1" }).success, true)
-      parity(wsStep({}).success, httpStep({}).success, true) // optional on both
+      parity(wsStep({}).success, httpStep({}).success, true)
       const tooLong = "x".repeat(129)
       parity(wsStep({ clientStepId: tooLong }).success, httpStep({ clientStepId: tooLong }).success, false)
     })

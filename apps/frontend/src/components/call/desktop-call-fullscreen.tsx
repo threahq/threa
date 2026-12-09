@@ -90,8 +90,6 @@ export function DesktopCallFullscreen({
       style={{
         left: "var(--app-content-left, 0px)",
         right: "var(--panel-inset-right, 0px)",
-        // The curve the panes glide with (PANE_EASING): on any other the two edges
-        // would drift apart mid-transition and flash the timeline between them.
         transition: `right var(--panel-inset-duration, 0ms) ${PANE_EASING}`,
       }}
     >

@@ -103,7 +103,6 @@ describe("uploadReplyAttachments", () => {
     expect({
       uploads,
       ids: result.uploaded.map((a) => a.id),
-      // The rest of the error is the runtime's wording.
       markdown: result.markdown.replace(/ENOENT.*$/, "ENOENT"),
     }).toEqual({
       uploads: ["shot.png"],
@@ -141,7 +140,6 @@ describe("uploadSealedReplyAttachments", () => {
 
     const [ref] = result.refs
     const decrypted = await decryptAttachmentBytes({ ciphertext: uploads[0]!.bytes, key: ref!.key, iv: ref!.iv })
-    // The wire sees the placeholder name/mime only; the ref carries the real metadata, and no link is added.
     expect({
       wire: uploads.map(({ filename, type, e2e }) => ({ filename, type, e2e })),
       result,

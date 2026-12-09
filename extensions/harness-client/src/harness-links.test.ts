@@ -60,15 +60,11 @@ describe("harness link registry", () => {
         .sort()
     ).toEqual(["ccs-abc", "pi-1"])
 
-    // Clearing one leaves the other intact — the failure a shared JSON document would have.
     clearHarnessLink("ccs-abc")
     expect(readHarnessLinks().map((l) => l.runtimeSessionId)).toEqual(["pi-1"])
   })
 
   test("a new session in the same worktree supersedes the previous record", () => {
-    // Worktree paths are stable per feature name and get reused. A record left
-    // by a crashed runtime would otherwise point a reaper at that directory
-    // using the OLD session's root stream, while a live session occupies it.
     recordHarnessLink(link({ runtimeSessionId: "ccs-old", rootStreamId: "stream_old" }))
     recordHarnessLink(link({ runtimeSessionId: "ccs-new", rootStreamId: "stream_new" }))
 
@@ -103,8 +99,6 @@ describe("harness link registry", () => {
   })
 
   test("marking a wind-down keeps the record findable and preserves its fields", () => {
-    // Clearing it here instead would strand the worktree: harnessd does the
-    // pushing and the removal, and the record is how it finds the worktree.
     recordHarnessLink(link())
 
     markHarnessLinkWoundDown("ccs-abc")

@@ -29,7 +29,6 @@ function makeActivityPayload(): ActivityCreatedOutboxPayload {
   }
 }
 
-/** A browser-shaped registration: p256dh is an uncompressed P-256 point, auth 16 random bytes. */
 function registrationKeys(): { p256dh: string; auth: string } {
   return { p256dh: webpush.generateVAPIDKeys().publicKey, auth: randomBytes(16).toString("base64url") }
 }
@@ -199,7 +198,7 @@ describe("PushService delivery options", () => {
     generation: 1,
     receiptVersion: null,
     createdAt: new Date(),
-    updatedAt: new Date(), // fresh re-registration → passes the session-expiry check
+    updatedAt: new Date(),
   }
 
   let findByUserId: ReturnType<typeof spyOn>

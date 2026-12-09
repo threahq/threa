@@ -16,10 +16,6 @@ export interface LineSliceOptions {
   maxBytes: number
 }
 
-/**
- * Slice text by 1-indexed inclusive line range with both line-count and byte caps.
- * Returns enough metadata for a model to request the next chunk if truncated.
- */
 export function sliceLines(text: string, opts: LineSliceOptions): LineSliceResult {
   const normalized = text.replace(/\r\n/g, "\n")
   const allLines = normalized.endsWith("\n") ? normalized.slice(0, -1).split("\n") : normalized.split("\n")
@@ -42,7 +38,6 @@ export function sliceLines(text: string, opts: LineSliceOptions): LineSliceResul
   }
 
   if (Buffer.byteLength(slice, "utf8") > opts.maxBytes) {
-    // Shrink to byte cap while preserving whole lines.
     const lines = slice.split("\n")
     const kept: string[] = []
     let running = 0
@@ -86,16 +81,12 @@ export function truncateBytes(text: string, maxBytes: number): BytesTruncateResu
     return { text, truncated: false, totalBytes, returnedBytes: totalBytes }
   }
   const buf = Buffer.from(text, "utf8")
-  // Walk back to a valid UTF-8 boundary (bytes in range 0x80..0xBF are continuations).
   let end = maxBytes
   while (end > 0 && (buf[end] & 0xc0) === 0x80) end -= 1
   const sliced = buf.subarray(0, end).toString("utf8")
   return { text: sliced, truncated: true, totalBytes, returnedBytes: Buffer.byteLength(sliced, "utf8") }
 }
 
-/**
- * Strip noisy/unused fields from GitHub user objects so the model sees only useful identity data.
- */
 export function toActor(user: unknown): { login: string; htmlUrl: string | null } | null {
   if (!user || typeof user !== "object") return null
   const login = (user as { login?: unknown }).login

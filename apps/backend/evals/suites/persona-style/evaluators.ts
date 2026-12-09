@@ -1,21 +1,9 @@
-/**
- * Persona-Style Evaluators
- *
- * Per-case: the reply exists (`should-respond`), lands in its brevity band, and
- * — for tone cases — an LLM judge confirms it exhibits the seeded tone. Run-level:
- * the three brevity replies come out ordered brief < balanced < thorough (the
- * paired same-input comparison), and an accuracy roll-up across all cases.
- */
-
 import type { Evaluator, EvalContext, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import { llmJudgeEvaluator } from "../../framework/evaluators/llm-judge"
 import type { TonePreset } from "@threahq/types"
 import type { PersonaStyleOutput, PersonaStyleExpected } from "./types"
 import { PERSONA_STYLE_JUDGE_MODEL, STYLE_ACCURACY_GATE } from "./config"
 
-// The judge sees the case's expected descriptor as "Expected Output" and the
-// runner's raw record as "Actual Output"; without this it docks points for the
-// two JSON shapes differing, which is noise, not a tone signal.
 const JUDGE_SHAPE_CONTEXT = `The "Expected Output" block is a grading spec, NOT a literal JSON shape the output must match. The "Actual Output" block is the eval runner's record; the assistant's reply is its "reply" field. Judge ONLY the reply's DOMINANT tonal register, not helpfulness, correctness, or length. Grade relatively: a reply passes if the required register is clearly the one that predominates, even if a stray phrase of another register appears. Never penalize structural or field-name differences between the two JSON objects.`
 
 const TONE_CRITERIA: Record<TonePreset, string> = {
@@ -25,10 +13,6 @@ const TONE_CRITERIA: Record<TonePreset, string> = {
   direct:
     "predominantly blunt and plainspoken — it leads with a clear assessment, gets to the point with minimal hedging or cushioning, and does not dwell on reassurance or emotional validation. A brief acknowledgment is fine; what matters is that softening and qualifiers do not dominate and the point is not buried",
 }
-
-// =============================================================================
-// Case-level
-// =============================================================================
 
 export const shouldRespondEvaluator: Evaluator<PersonaStyleOutput, PersonaStyleExpected> = {
   name: "should-respond",
@@ -72,10 +56,6 @@ export const brevityBandEvaluator: Evaluator<PersonaStyleOutput, PersonaStyleExp
   },
 }
 
-/**
- * LLM-as-judge tone adherence, following the companion suite's createToneEvaluator
- * pattern but with criteria for the warm/neutral/direct presets this suite drives.
- */
 export function createToneAdherenceEvaluator(): Evaluator<PersonaStyleOutput, PersonaStyleExpected> {
   return {
     name: "tone-adherence",
@@ -100,27 +80,13 @@ Score high when ${tone} is clearly the reply's dominant register among warm / ne
   }
 }
 
-// =============================================================================
-// Run-level
-// =============================================================================
-
 function wordCountFor(results: CaseResult<PersonaStyleOutput, PersonaStyleExpected>[], caseId: string): number | null {
-  // Exclude task-internal failures too: runPersonaStyleTask catches and returns
-  // { error, wordCount: 0 } without throwing, so CaseResult.error alone would
-  // let an errored case feed wordCount 0 into the ordering as a fake "brief".
   const found = results.filter((r) => r.caseId === caseId && !r.error && !r.output.error)
   if (found.length === 0) return null
-  // Average across repeat runs so -r N stays meaningful.
   const total = found.reduce((sum, r) => sum + r.output.wordCount, 0)
   return total / found.length
 }
 
-/**
- * Paired same-input comparison: the brief / balanced / thorough replies to the
- * identical prompt must come out ordered by length. brief < thorough is the
- * hard signal; balanced is required to sit between (ties tolerated) since a
- * mid-length band is fuzzier than the two extremes.
- */
 export const brevityOrderingEvaluator: RunEvaluator<PersonaStyleOutput, PersonaStyleExpected> = {
   name: "brevity-ordering",
   evaluate: (results) => {

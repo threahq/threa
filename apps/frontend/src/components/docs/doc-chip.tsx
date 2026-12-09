@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]
 
-/** The inline doc chip: glyph and title. */
 export function DocChip({ label, className }: { label: ReactNode; className?: string }) {
   return (
     <span

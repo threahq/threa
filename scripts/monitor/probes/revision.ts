@@ -9,7 +9,6 @@ export interface PlaneRevision {
   live: string | null
   level: Level
   detail: string
-  /** Newest deployment's createdAt when known. */
   deployedAt?: string
 }
 
@@ -17,7 +16,6 @@ export interface RevisionReport {
   expected: string
   planes: PlaneRevision[]
   findings: Finding[]
-  /** Newest SUCCESS backend deployment timestamp, the default comparison baseline. */
   backendDeployedAt: string | null
 }
 
@@ -31,7 +29,6 @@ export function short(sha: string | null | undefined): string {
   return sha ? sha.slice(0, 8) : "unknown"
 }
 
-/** Newest deployment per service, plus the newest SUCCESS per service (what is actually serving). */
 export function summarizeRailway(
   deployments: RailwayDeployment[]
 ): Map<string, { newest: RailwayDeployment; serving: RailwayDeployment | null }> {
@@ -134,7 +131,6 @@ export function evaluateFrontendPlane(
 
 export function buildRevisionReport(params: {
   expected: string
-  /** null when Railway could not be queried; `railwayIssue` says whether that is a missing token (skipped) or a failed call (pending, retryable). */
   deployments: RailwayDeployment[] | null
   railwayIssue?: { level: "skipped" | "pending"; detail: string }
   frontendVersion: { version: string; builtAt?: string } | null

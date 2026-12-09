@@ -140,10 +140,8 @@ describe("LedgerRow collapsed", () => {
         ],
       }),
     })
-    // Not a link at all — a dialog trigger.
     expect(screen.queryByRole("link", { name: "memo" })).toBeNull()
     await user.click(screen.getByRole("button", { name: "memo" }))
-    // The dialog resolves the memo in place; the row never navigated.
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
     expect(memosModule.useMemoDetail).toHaveBeenCalledWith(WS, "memo_1")
   })
@@ -198,7 +196,6 @@ describe("LedgerRow touch long-press", () => {
     act(() => vi.advanceTimersByTime(500))
 
     expect(screen.getByRole("button", { name: /New sub-topic/i })).toBeInTheDocument()
-    // The synthetic click that follows the hold must not also expand the row.
     fireEvent.click(rowButton)
     expect(onToggle).not.toHaveBeenCalled()
   })
@@ -211,7 +208,6 @@ describe("LedgerRow touch long-press", () => {
     fireEvent.touchStart(rowButton, { touches: [{ clientX: 10, clientY: 10 }] })
     act(() => vi.advanceTimersByTime(500))
     fireEvent.touchCancel(rowButton)
-    // No click follows this hold (drawer dismissed / touchcancel / scroll-away).
     act(() => vi.advanceTimersByTime(1000))
 
     fireEvent.click(rowButton)
@@ -340,8 +336,6 @@ describe("LedgerEventGroup", () => {
     { key: "e3", icon: null, label: "call" },
   ]
 
-  // Expansion is the surface's state (the card's ledger expansion set), so the
-  // group is controlled — the harness stands in for that owner.
   function ControlledGroup() {
     const [expanded, setExpanded] = useState(false)
     return <LedgerEventGroup events={events} expanded={expanded} onToggle={() => setExpanded((e) => !e)} />
@@ -353,8 +347,6 @@ describe("LedgerEventGroup", () => {
     const summary = screen.getByRole("button", { name: /3 events/ })
     expect(summary).toHaveTextContent("3 events — memo captured · thread split · call")
     await user.click(summary)
-    // Expanded: the three rows, plus the summary row that folds them back — the
-    // individual rows keep their own tap affordance, so collapsing has its own.
     expect(screen.getByText("memo captured")).toBeInTheDocument()
     expect(screen.getByText("thread split")).toBeInTheDocument()
     expect(screen.getByText("call")).toBeInTheDocument()

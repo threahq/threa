@@ -30,7 +30,6 @@ describe("conversations taken off the allowlist", () => {
   let fakeSlack: FakeSlack
   let fakeIngest: FakeIngest
   let delivery: PlanDelivery
-  /** Runs before each batch reaches the fake ingest. */
   let beforeBatch: ((ops: IngestOp[]) => Promise<void>) | null = null
   const removals = (listed: string[]) =>
     new ChannelRemovals({
@@ -122,7 +121,6 @@ describe("conversations taken off the allowlist", () => {
     return result.rows.map((row) => ({ channelId: row.channel_id, purgeAfter: row.purge_after.toISOString() }))
   }
 
-  /** What the bridge still holds per table, as conversation ids, or event ids for events. */
   async function held() {
     const ids = async (table: string) =>
       (

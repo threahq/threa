@@ -1,6 +1,5 @@
 import { FOLLOW_UP_TERMINAL_STATUSES, type FollowUpStatus } from "@threahq/types"
 
-/** Display labels for follow-up statuses — shared by the "In this stream" panel and the outcomes surfaces. */
 export const FOLLOW_UP_STATUS_LABEL: Record<FollowUpStatus, string> = {
   pending: "Scheduled",
   fired: "Ran",
@@ -10,10 +9,6 @@ export const FOLLOW_UP_STATUS_LABEL: Record<FollowUpStatus, string> = {
 
 export const FOLLOW_UP_TERMINAL: ReadonlySet<FollowUpStatus> = new Set(FOLLOW_UP_TERMINAL_STATUSES)
 
-/**
- * Pill classes for a follow-up status badge. Same vocabulary as delegations:
- * still-to-happen states carry colour, ended states recede into muted.
- */
 export function followUpStatusPillClass(status: FollowUpStatus): string {
   switch (status) {
     case "pending":

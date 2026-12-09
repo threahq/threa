@@ -13,7 +13,6 @@ import type {
 } from "@threahq/types"
 
 export const docKeys = {
-  /** Prefix of both lists, so invalidating it refreshes the archived one too. */
   list: (workspaceId: string) => ["docList", workspaceId] as const,
   archivedList: (workspaceId: string) => [...docKeys.list(workspaceId), "archived"] as const,
   state: (workspaceId: string, docId: string) => ["docState", workspaceId, docId] as const,
@@ -24,14 +23,11 @@ export const docKeys = {
   backlinks: (workspaceId: string, docId: string) => [...docKeys.allBacklinks(workspaceId), docId] as const,
 }
 
-/** Collaborative doc streams: full state, the update log, and Yjs writes (base64). */
 export const docsApi = {
-  /** Every live (or archived) doc the viewer can read, with who edited it and when, last edited first. */
   list(workspaceId: string, { archived }: { archived: boolean }): Promise<DocListResponse> {
     return api.get<DocListResponse>(`/api/workspaces/${workspaceId}/docs${archived ? "?status=archived" : ""}`)
   },
 
-  /** With `stateVector` (base64), `state` carries only what that vector lacks. */
   get(workspaceId: string, docId: string, stateVector?: string): Promise<DocState> {
     const query = stateVector === undefined ? "" : `?sv=${encodeURIComponent(stateVector)}`
     return api.get<DocState>(`/api/workspaces/${workspaceId}/docs/${docId}${query}`)
@@ -57,7 +53,6 @@ export const docsApi = {
     return api.get<DocBacklinksResponse>(`/api/workspaces/${workspaceId}/docs/${docId}/backlinks`)
   },
 
-  /** How many users the move would take read access from, and give it to. */
   previewMove(
     workspaceId: string,
     docId: string,

@@ -42,27 +42,15 @@ import type { StreamSettingsTab } from "@/contexts/settings-context"
 import { streamHasMembers } from "@/components/stream-settings/use-stream-members"
 import { streamFallbackLabel } from "@/lib/streams"
 
-/**
- * The one owner of what settings exist, where they live and what they are
- * called. The settings window renders its nav, page headers, section titles,
- * row labels and descriptions from here; in-window search, the overview and the
- * command palette search the same entries, so a setting can't be findable under
- * one name and shown under another.
- */
-
 export type SettingsGroup = "you" | "workspace"
 
 export interface SettingsPageConfig {
   label: string
   group: SettingsGroup
   icon: LucideIcon
-  /** What the page holds, for the overview: it reads beside the page's current values. */
   covers: string
-  /** Extra terms that find the page itself. */
   keywords: string[]
-  /** Only workspace admins get the page; it is marked so wherever it is listed. */
   admins?: true
-  /** A workspace page's edits need one of these; a viewer with none sees it marked view only. */
   editableWith?: readonly WorkspacePermissionSlug[]
 }
 
@@ -218,7 +206,6 @@ export interface SettingsSectionConfig {
   title: string
 }
 
-/** Sections in the order their page renders them. */
 export const SETTINGS_SECTIONS = {
   identity: { tab: "profile", title: "Identity" },
   contact: { tab: "profile", title: "Contact details" },
@@ -277,19 +264,8 @@ export interface SettingDef {
   section: SettingsSectionId
   label: string
   description?: string
-  /**
-   * Hidden search terms: synonyms, and the symptom a user would describe
-   * ("only the first link shows a preview") when they don't know the name.
-   */
   keywords?: string[]
-  /** Kept on this device only, not synced with the account. */
   device?: boolean
-  /**
-   * Only changes anything on these devices; the row is marked so elsewhere it
-   * doesn't read as broken. "keyboards": only with a hardware keyboard, marked
-   * on touch-only devices. "desktop": only in the desktop layout, marked while
-   * this device uses the phone layout.
-   */
   appliesOn?: SettingAppliesOn
 }
 
@@ -883,7 +859,6 @@ export const SETTINGS = {
 
 export type SettingId = keyof typeof SETTINGS
 
-/** What a settings row shows: a setting of the settings window or of a stream's own window. */
 export type SettingRowDef = Pick<SettingDef, "label" | "description" | "device" | "appliesOn">
 
 export function settingDef(id: AnySettingId): SettingRowDef {
@@ -904,26 +879,19 @@ export function tabOfSetting(id: string): SettingsTab | null {
   return null
 }
 
-/** Where a setting lives, as it reads in the window's nav: "You › API keys & bots". */
 export function settingPageTrail(id: SettingId): string {
   const page = SETTINGS_PAGE_CONFIG[SETTINGS_SECTIONS[SETTINGS[id].section].tab]
   return `${SETTINGS_GROUP_LABELS[page.group]} › ${page.label}`
 }
 
-/** DOM id of a setting's row, the target of `?setting=` deep links. */
 export function settingAnchorId(id: string): string {
   return `setting-${id}`
 }
 
-/** DOM id of a section's heading, the target of the page's section jumps. */
 export function settingsSectionHeadingId(section: SettingsSectionId | StreamSettingsSectionId): string {
   return `settings-section-${section}`
 }
 
-/**
- * A personal setting and the workspace setting it falls back to or adds to.
- * Each row links to its twin, so either one leads to the other.
- */
 const SETTING_TWINS = [
   ["working-hours", "default-working-hours"],
   ["status", "status-presets"],
@@ -933,13 +901,11 @@ const SETTING_TWINS = [
   ["my-bots", "workspace-bots"],
 ] as const satisfies readonly (readonly [SettingId, SettingId])[]
 
-/** A setting that only takes effect through another one, so its row links there. */
 const SETTING_DEPENDS_ON: Partial<Record<AnySettingId, SettingId>> = {
   "quiet-hours": "working-hours",
   "stream-bots": "workspace-bots",
 }
 
-/** The setting a row links to: its twin, or the one it depends on. */
 export function relatedSetting(id: string): SettingId | null {
   for (const [personal, workspace] of SETTING_TWINS) {
     if (personal === id) return workspace
@@ -948,10 +914,8 @@ export function relatedSetting(id: string): SettingId | null {
   return SETTING_DEPENDS_ON[id as AnySettingId] ?? null
 }
 
-/** Shortcut rows are anchored per action, so search can land on "Bold" itself. */
 export const SHORTCUT_ANCHOR_PREFIX = "shortcut-"
 
-/** How a choice reads, wherever a setting's current value is shown. */
 export const SETTING_CHOICE_LABELS = {
   theme: { light: "Light", dark: "Dark", system: "Match system" },
   density: { comfortable: "Comfortable", compact: "Compact" },
@@ -980,7 +944,6 @@ export const SETTING_CHOICE_LABELS = {
     fullscreen: "Fullscreen",
   },
   "stream-replies": { on: "On", off: "Quiet" },
-  /** What device sharing gives agents (`UserDeviceContextRepository`); location is never shared. */
   "device-sharing": { on: "Layout, system and open docs", off: "Not shared" },
   "stream-notifications": {
     default: "Default",
@@ -991,13 +954,10 @@ export const SETTING_CHOICE_LABELS = {
   },
 } as const
 
-/** What the other chord does, beside each Enter key choice. */
 export const SEND_KEY_CHOICE_DESCRIPTIONS: Record<MessageSendMode, string> = {
   enter: "Shift+Enter starts a new line.",
   cmdEnter: `${isMac() ? "⌘" : "Ctrl"}+Enter sends.`,
 }
-
-// --- This stream ---------------------------------------------------------
 
 export const STREAM_SETTINGS_PAGE_CONFIG: Record<StreamSettingsTab, { label: string; icon: LucideIcon }> = {
   general: { label: "General", icon: SlidersHorizontal },
@@ -1036,16 +996,10 @@ export function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
-/** The stream level that follows its type's default: "Channel default". */
 export function streamNotifyDefaultChoice(type: StreamType): { label: string } {
   return { label: `${upperFirst(streamFallbackLabel(type, "noun"))} default` }
 }
 
-/**
- * How a stream's level reads as a value; the default one also names the level
- * it inherits ("Thread default · Muted" under a muted channel), so it reads
- * apart from picking that level itself.
- */
 export function streamNotifyLabel(
   choice: StreamNotifyChoice,
   type: StreamType,
@@ -1056,7 +1010,6 @@ export function streamNotifyLabel(
   return `${streamNotifyDefaultChoice(type).label} · ${lowerFirst(labels[inheritedLevel])}`
 }
 
-/** A section of either window, for `SettingsSection`. */
 export function sectionTitle(id: SettingsSectionId | StreamSettingsSectionId): string {
   return Object.hasOwn(SETTINGS_SECTIONS, id)
     ? SETTINGS_SECTIONS[id as SettingsSectionId].title
@@ -1068,16 +1021,11 @@ export interface StreamSettingDef {
   label: string
   description?: string
   keywords?: string[]
-  /** Stream types that have this setting; every type when unset. */
   types?: readonly StreamType[]
 }
 
 const CONVERSATION_TYPES = [StreamTypes.CHANNEL, StreamTypes.SCRATCHPAD, StreamTypes.DM] as const
 
-/**
- * Settings of one stream, shown in its own settings window. The settings
- * window's search offers them only while a stream is in view.
- */
 export const STREAM_SETTINGS = {
   "stream-notifications": {
     section: "stream-notify",
@@ -1200,7 +1148,6 @@ export const STREAM_SETTINGS = {
 export type StreamSettingId = keyof typeof STREAM_SETTINGS
 export type AnySettingId = SettingId | StreamSettingId
 
-/** A stream page's sections that hold a setting this stream type has. */
 export function streamSectionsOfTab(tab: StreamSettingsTab, type: StreamType): StreamSettingsSectionId[] {
   const defs: StreamSettingDef[] = Object.values(STREAM_SETTINGS)
   return (Object.keys(STREAM_SETTINGS_SECTIONS) as StreamSettingsSectionId[]).filter(
@@ -1217,7 +1164,6 @@ const AGENT_TAB_TYPES: readonly string[] = [
   StreamTypes.THREAD,
 ]
 
-/** The stream settings tabs a stream has. */
 export function streamSettingsTabs(
   stream: { type: StreamType; parentStreamId: string | null },
   canConnect: boolean
@@ -1229,7 +1175,6 @@ export function streamSettingsTabs(
   return tabs
 }
 
-/** Whether a stream has the page, and on it the setting, a link names. */
 export function streamOffersSetting(
   stream: { type: StreamType; parentStreamId: string | null },
   tab: StreamSettingsTab,
@@ -1242,23 +1187,14 @@ export function streamOffersSetting(
   return !def?.types || def.types.includes(stream.type)
 }
 
-// --- Search --------------------------------------------------------------
-
 export interface SettingsVisibility {
   tabs: readonly SettingsTab[]
-  /** Settings not shown to this viewer, such as rollout-gated ones. */
   hidden: ReadonlySet<string>
 }
 
 export interface SettingsSearchContext {
-  /** The viewer's rebound shortcuts, so a chord finds what it is bound to now as well as by default. */
   shortcutBindings?: Readonly<Record<string, string>>
-  /** The stream the window was opened from; its settings join the results, named by `name`. */
   stream?: { type: StreamType; tabs: readonly StreamSettingsTab[]; name?: string }
-  /**
-   * Without `stream`, the stream pages the viewer's streams can have: their
-   * settings join the results, each asking which stream when opened.
-   */
   anyStreamTabs?: readonly StreamSettingsTab[]
 }
 
@@ -1267,23 +1203,17 @@ export type SettingSearchTarget =
   | { kind: "stream"; tab: StreamSettingsTab; anchor: string }
 
 export interface SettingSearchResult {
-  /** Unique across scopes: a setting id, a shortcut anchor or a stream setting id. */
   id: string
   target: SettingSearchTarget
   scope: SettingsGroup | "stream"
   label: string
   description?: string
-  /** Where it lives below its scope: page then section. */
   path: readonly string[]
   device?: boolean
   appliesOn?: SettingAppliesOn
-  /** A stream setting found with no stream in view: opening it asks which stream. */
   needsStream?: true
-  /** The stream a stream setting belongs to, as its trail names it: "#design". */
   streamName?: string
-  /** Not a match itself: a sibling in the best match's section, shown apart. */
   related?: true
-  /** Not a match itself: the shortcut now bound to a key chord the query names, shown apart. */
   keysInUse?: true
 }
 
@@ -1292,7 +1222,6 @@ export const SEARCH_SCOPE_LABELS: Record<SettingSearchResult["scope"], string> =
   stream: "This stream",
 }
 
-/** Where a result lives, as one line: "You › Reading › Link previews", "#design › General › Your notifications". */
 export function settingResultTrail(result: SettingSearchResult): string {
   const scope = result.needsStream ? "Any stream" : (result.streamName ?? SEARCH_SCOPE_LABELS[result.scope])
   return [scope, ...result.path].join(" › ")
@@ -1300,7 +1229,6 @@ export function settingResultTrail(result: SettingSearchResult): string {
 
 type Field = "label" | "keywords" | "place" | "description"
 
-/** Keywords are the label's synonyms, so a hit in either names the setting equally. */
 const FIELD_WEIGHT: Record<Field, number> = { label: 3, keywords: 3, place: 1.5, description: 1 }
 const FIELDS = Object.keys(FIELD_WEIGHT) as Field[]
 
@@ -1313,16 +1241,12 @@ interface Chord {
 
 interface SearchEntry {
   result: SettingSearchResult
-  /** The section it sits in; a best match's section siblings follow it in the results. */
   section: string
-  /** Where it renders: pages in nav order, then sections, then rows. Equal matches keep this order. */
   order: number
   labelText: string
   keywordTexts: string[]
   words: Record<Field, string[]>
-  /** The label and each keyword as words: a query holding all of one names the entry outright. */
   phrases: string[][]
-  /** Shortcut entries: the action whose bindings a chord matches. */
   actionId?: string
   defaultChords?: Chord[]
   types?: readonly StreamType[]
@@ -1332,7 +1256,6 @@ function normalize(text: string): string {
   return text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
 }
 
-/** Letters and digits of any script; punctuation and spacing separate words. */
 function words(text: string): string[] {
   return normalize(text).match(/[\p{L}\p{N}]+/gu) ?? []
 }
@@ -1346,7 +1269,6 @@ function bindingChord(binding: string): Chord {
   return { mod: parsed.mod || parsed.ctrl, shift: parsed.shift, alt: parsed.alt, key: parsed.key }
 }
 
-/** Control and Command are one modifier here, as in `shortcutChord`. */
 const MODIFIER_ALIASES: Record<string, keyof Omit<Chord, "key">> = {
   cmd: "mod",
   command: "mod",
@@ -1364,7 +1286,6 @@ const MODIFIER_ALIASES: Record<string, keyof Omit<Chord, "key">> = {
   "⌥": "alt",
 }
 
-/** "cmd+b", "ctrl+shift+f", "⌘b" or "⌥⇧t" as a chord; null for anything else. */
 function parseChord(piece: string): Chord | null {
   const parts = piece
     .replace(/[⌘⌃⌥⇧]/g, (symbol) => `${symbol}+`)
@@ -1459,7 +1380,6 @@ const SHORTCUT_ENTRIES: SearchEntry[] = SHORTCUT_ACTIONS.map((action, row) => {
     "shortcuts",
     row,
     [],
-    // Every shortcut shares these, so they say where it is, not which one it is.
     [page.label, SETTINGS_SECTIONS.shortcuts.title, "keyboard shortcut", "hotkey", "keybinding", "rebind", "change"],
     { actionId: action.id, defaultChords: defaults.map(bindingChord) }
   )
@@ -1491,10 +1411,6 @@ const ANY_STREAM_ENTRIES: SearchEntry[] = STREAM_ENTRIES.map((entry) => ({
   result: { ...entry.result, needsStream: true },
 }))
 
-/**
- * How directly the whole query names the entry, above any word count: the
- * exact label first, then a label it starts, an exact keyword, and so on.
- */
 function phraseTier(entry: SearchEntry, phrase: string): number {
   if (entry.labelText === phrase) return 6
   if (entry.labelText.startsWith(phrase)) return 5
@@ -1508,16 +1424,10 @@ function phraseTier(entry: SearchEntry, phrase: string): number {
 interface ParsedQuery {
   phrase: string
   words: string[]
-  /** Words that must mostly match; the rest only add weight (see `parseQuery`). */
   meaningful: ReadonlySet<string>
   chords: Chord[]
 }
 
-/**
- * Splits a query into words and key chords. Words of three or more characters
- * carry the match; shorter ones ("my", "to", "a") occur in most sentences of
- * most languages and only add weight, unless the query has nothing longer.
- */
 function parseQuery(query: string): ParsedQuery | null {
   const phrase = normalize(query.trim()).replace(/\s+/g, " ")
   if (!phrase) return null
@@ -1533,9 +1443,7 @@ function parseQuery(query: string): ParsedQuery | null {
 }
 
 interface EntryScore {
-  /** Meaningful words and chords that hit. */
   matched: number
-  /** Of those, the ones that hit the entry's own label, keywords or chord rather than its page or description. */
   direct: number
   score: number
 }
@@ -1580,10 +1488,6 @@ function requiredHits(query: ParsedQuery): number {
   return query.meaningful.size + query.chords.length
 }
 
-/**
- * The meaningful query words that name the entry outright: every word of its
- * label, or of one of its keywords, is in the query ("display name", "avatar").
- */
 function namedWords(entry: SearchEntry, query: ParsedQuery): string[] {
   const named = new Set<string>()
   for (const phrase of entry.phrases) {
@@ -1596,13 +1500,6 @@ function namedWords(entry: SearchEntry, query: ParsedQuery): string[] {
   return [...named]
 }
 
-/**
- * The parts of a query that asks for several settings at once ("change my
- * avatar and display name"): entries it names outright, most words first, when
- * together they name at least half its meaningful words. No single part holds
- * half the words, so the per-entry rule alone finds nothing; the shared
- * threshold still turns away a sentence that only brushes one keyword.
- */
 function namedParts(candidates: readonly SearchEntry[], query: ParsedQuery): SearchEntry[] {
   if (query.chords.length > 0) return []
   const named = candidates.flatMap((entry) => {
@@ -1614,7 +1511,6 @@ function namedParts(candidates: readonly SearchEntry[], query: ParsedQuery): Sea
   return named.sort((a, b) => b.words.length - a.words.length).map(({ entry }) => entry)
 }
 
-/** The shortcuts bound now to a chord the query names, in the order it names them. */
 function chordOwners(
   candidates: readonly SearchEntry[],
   query: ParsedQuery,
@@ -1631,16 +1527,6 @@ function chordOwners(
   )
 }
 
-/**
- * Settings matching a free-text query, best first. Language-neutral: word
- * lengths, never stop words. A hit only in a description can't qualify an
- * entry, and the strongest tier present (every word; every word in the
- * entry's own label or keywords; else the most words named) drops weaker
- * ones, so a symptom sentence answers with its setting rather than with others
- * sharing its filler words. `related` marks a one-word query's section
- * siblings and, once one setting matches every word, the parts of a query
- * naming several; `keysInUse` marks what a searched chord is bound to now.
- */
 export function searchSettings(
   query: string,
   visibility: SettingsVisibility,

@@ -1,15 +1,3 @@
-/**
- * A subagent's thread is a sub-conversation of the one it was delegated from,
- * never a new top-level board card.
- *
- * Board nesting is derived on the client from the stream graph, and that
- * derivation only reaches threads anchored on a member MESSAGE. A subagent's
- * thread is anchored on the `subagent:created` CARD, so nothing links it — the
- * fix is a written-down `conversations.parent_conversation_id`, which this
- * pins against the real schema (INV-68): the column has existed since 2025 with
- * no writer, so a statement that never runs would look exactly like a pass.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { ConversationIntents, ConversationStatuses } from "@threahq/types"
@@ -43,7 +31,6 @@ afterAll(async () => {
   await cleanup()
 })
 
-/** The topic the delegation was asked inside of. */
 async function seedSourceConversation(streamId: string): Promise<string> {
   const id = conversationId()
   await withTransaction(pool, (client) =>
@@ -58,7 +45,6 @@ async function seedSourceConversation(streamId: string): Promise<string> {
   return id
 }
 
-/** Send a message that DECLARES a new topic — the production mint entry point. */
 async function mintConversationFor(streamId: string, authorId: string): Promise<string> {
   return withTransaction(pool, async (client) => {
     const message = await MessageRepository.insert(client, {
@@ -131,7 +117,6 @@ describe("conversations minted inside a subagent thread", () => {
     const minted = await ConversationRepository.findById(pool, ctx.workspaceId, mintedId)
 
     expect(minted?.parentConversationId).toBeNull()
-    // Guard against the thread silently not being a thread.
     expect((await StreamRepository.findById(pool, ctx.workspaceId, thread.id))?.parentAnchorId).toBe(anchorMessageId)
   })
 })

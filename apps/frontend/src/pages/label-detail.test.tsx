@@ -82,14 +82,12 @@ function renderPage() {
 describe("LabelDetailPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    // Settled fetch by default — the loading/settling path is exercised explicitly below.
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
       preferences: null,
     } as unknown as ReturnType<typeof contextsModule.usePreferences>)
     vi.spyOn(hooksModule, "useLabelsSync").mockReturnValue({ isFetched: true } as unknown as ReturnType<
       typeof hooksModule.useLabelsSync
     >)
-    // Default viewer is the label's creator, so the edit affordance is present.
     vi.spyOn(hooksModule, "useWorkspaceUserId").mockReturnValue("user_me")
     vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue(
       [] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>
@@ -111,10 +109,8 @@ describe("LabelDetailPage", () => {
     renderPage()
 
     expect(screen.getByRole("heading", { name: "Reading list", level: 2 })).toBeInTheDocument()
-    // Exact href order so a sort-order regression fails the test (not just presence).
     const links = screen.getAllByRole("link", { name: /note/ })
     expect(links.map((l) => l.getAttribute("href"))).toEqual([`/w/${WS}/s/stream_new`, `/w/${WS}/s/stream_old`])
-    // Stream count is summarized in the hero meta.
     expect(screen.getByText("2 streams")).toBeInTheDocument()
   })
 
@@ -130,7 +126,6 @@ describe("LabelDetailPage", () => {
   })
 
   it("does not flash not-found while the labels fetch is still settling (cold deep-link)", () => {
-    // Empty cache + unsettled fetch = bootstrap hasn't landed yet, not "absent".
     vi.spyOn(hooksModule, "useLabelsSync").mockReturnValue({ isFetched: false } as unknown as ReturnType<
       typeof hooksModule.useLabelsSync
     >)

@@ -1,4 +1,3 @@
-/** The bridge's queues. Job data carries the Slack tenant id as `workspaceId`, the queue's sharding key. */
 export const BridgeJobQueues = {
   SLACK_EVENT: "slack.event",
   SLACK_RECONCILE: "slack.reconcile",
@@ -7,7 +6,6 @@ export const BridgeJobQueues = {
 
 export interface SlackEventJobData {
   workspaceId: string
-  /** The `slack_events` row id (`sev_…`). */
   slackEventId: string
 }
 

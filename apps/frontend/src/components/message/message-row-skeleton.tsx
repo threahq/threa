@@ -4,14 +4,9 @@ import { MESSAGE_ROW_CONTINUATION_PADDING, MESSAGE_ROW_HEAD_PADDING } from "./me
 
 export interface MessageRowSkeletonShape {
   continuation: boolean
-  /** Width class of the body line, so a run reads as grouped messages rather than identical blocks. */
   width: string
 }
 
-/**
- * A loading row with a real message row's geometry: the `md` avatar box, `gap-3`, `MESSAGE_ROW_*_PADDING`.
- * It sits on its surface's content edge; pass `px-timeline-gutter` where the column itself has no padding.
- */
 export function MessageRowSkeleton({
   continuation,
   width,

@@ -89,9 +89,7 @@ beforeEach(() => {
         onChange={(e) => {
           try {
             onChange(JSON.parse(e.target.value))
-          } catch {
-            // ignore parse errors in test
-          }
+          } catch {}
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
@@ -140,7 +138,6 @@ function renderForm(props: Partial<React.ComponentProps<typeof MessageEditForm>>
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      {/* No socket is provided, so the stream bootstrap is read from the cache and never fetched. */}
       <contextsModule.ServicesProvider services={{ streams: {} as contextsModule.StreamService }}>
         <TooltipProvider>
           <MessageEditForm

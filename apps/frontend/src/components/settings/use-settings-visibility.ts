@@ -9,18 +9,10 @@ import { subagentModelsState } from "./subagent-models-settings"
 
 export interface ViewerSettingsVisibility extends SettingsVisibility {
   permissionsLoaded: boolean
-  /** Admin-only pages while permissions load: the nav holds their place. */
   pendingTabs: readonly SettingsTab[]
-  /** Workspace pages this viewer may open but not change. */
   viewOnly: ReadonlySet<SettingsTab>
 }
 
-/**
- * Which settings pages and rows this viewer gets. Admin-only pages (their
- * routes are admin-gated server-side) wait for permissions; the Early access page shows only when a flag is
- * actually set for the viewer; subagent models only when the picker has
- * something to offer.
- */
 export function useSettingsVisibility(workspaceId: string): ViewerSettingsVisibility {
   const permissions = useViewerPermissions(workspaceId)
   const isAdmin = hasPermission(permissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)

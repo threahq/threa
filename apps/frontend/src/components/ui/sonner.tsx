@@ -28,7 +28,6 @@ function groupToastsByPosition(toasts: SonnerToast[], defaultPosition: ToastPosi
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  // Outside a workspace there is no provider; index.html already applied the cached appearance to <html>.
   const resolvedTheme =
     usePreferencesOptional()?.resolvedTheme ?? (document.documentElement.classList.contains("dark") ? "dark" : "light")
   const isMobile = useIsMobile()
@@ -107,7 +106,6 @@ const Toaster = ({ ...props }: ToasterProps) => {
       const target = event.target
       if (!(target instanceof HTMLElement)) return
 
-      // Keep action/cancel/close controls clickable without dismissing the toast body.
       if (target.closest("button,a,input,textarea,select,label,[role='button']")) return
 
       const toastElement = target.closest<HTMLElement>("[data-sonner-toast]")

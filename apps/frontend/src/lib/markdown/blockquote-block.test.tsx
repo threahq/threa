@@ -8,13 +8,10 @@ import { MarkdownBlockProvider } from "./markdown-block-context"
 import * as preferencesModule from "@/contexts/preferences-context"
 import * as lineMeasureModule from "./use-measured-line-count"
 
-// Stubbable preferences mock — each test can override via `currentPrefs`.
 let currentPrefs: { blockquoteCollapseEnabled?: boolean; blockquoteCollapseThreshold?: number } | null = {
   blockquoteCollapseThreshold: DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD,
 }
 
-// JSDOM can't lay out text, so the rendered-height measurement is driven from
-// a mutable the test controls (short vs long → chrome / no chrome).
 let measure: lineMeasureModule.MeasuredLines = { lineCount: 1, lineHeightPx: 22 }
 
 function buildPreferencesContext() {
@@ -39,7 +36,6 @@ function renderBlockquote(children: React.ReactNode, messageId = "msg_quote") {
   )
 }
 
-/** Inline `max-height` clamp the collapsed body carries, if any. */
 function clampStyle(): string | undefined {
   const el = document.querySelector<HTMLElement>('[style*="max-height"]')
   return el?.style.maxHeight || undefined
@@ -90,7 +86,6 @@ describe("BlockquoteBlock collapse behavior", () => {
       </>
     )
 
-    // Full content is always in the DOM; collapse is a visual clamp.
     expect(screen.getByText("Third paragraph stays mounted, clamped by CSS.")).toBeInTheDocument()
     expect(clampStyle()).toBe(`${(1 + 0.5) * 22}px`)
 
@@ -126,8 +121,6 @@ describe("BlockquoteBlock collapse behavior", () => {
   })
 
   it("only the outermost blockquote folds when blockquotes are nested", () => {
-    // Outer is long enough to be collapsible, so it provides the
-    // inside-collapsible context that suppresses the inner block's chrome.
     currentPrefs = { blockquoteCollapseThreshold: 6 }
     measure = { lineCount: 25, lineHeightPx: 22 }
     render(
@@ -141,11 +134,9 @@ describe("BlockquoteBlock collapse behavior", () => {
       </MarkdownBlockProvider>
     )
 
-    // Exactly one fold toggle exists — the outer one (collapsed by default).
     const buttons = screen.getAllByRole("button")
     expect(buttons).toHaveLength(1)
     expect(buttons[0]).toHaveAccessibleName(/expand 25 lines/i)
-    // Both bodies stay mounted (the outer is clamped, not sliced).
     expect(screen.getByText("Outer quote line.")).toBeInTheDocument()
     expect(screen.getByText("Inner quote line.")).toBeInTheDocument()
   })

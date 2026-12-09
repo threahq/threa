@@ -64,9 +64,6 @@ export interface ActivateStreamConnectionParams {
 
 const RECORD_COLUMNS = "id, host_workspace_id, host_stream_id, partner_workspace_id, state, expires_at"
 
-// A connection's peers are the channel's other partners. They're derived on
-// every read rather than stored, so a partner joining changes each connection's
-// fan-out without rewriting its row; the accept bumps their revisions instead.
 const SNAPSHOT_SELECT = `
   SELECT sc.id, sc.revision, sc.state, sc.host_workspace_id, hw.name AS host_workspace_name,
          hw.region AS host_region, sc.host_stream_id, sc.invited_by, sc.partner_workspace_id, pw.name AS partner_workspace_name, pw.region AS partner_region,
@@ -124,12 +121,10 @@ export const StreamConnectionRepository = {
     )
   },
 
-  /** Serializes changes to one channel's links and partners until the transaction ends. */
   async lockChannel(db: Querier, hostWorkspaceId: string, hostStreamId: string): Promise<void> {
     await advisoryXactLock(db, "stream_connections", hostWorkspaceId, hostStreamId)
   },
 
-  /** Links of the channel still waiting for a workspace to accept them. */
   async countPendingInvites(db: Querier, hostWorkspaceId: string, hostStreamId: string): Promise<number> {
     const result = await db.query<{ count: string }>(
       `SELECT COUNT(*) AS count FROM stream_connections
@@ -139,7 +134,6 @@ export const StreamConnectionRepository = {
     return Number(result.rows[0].count)
   },
 
-  /** Locks the connection a token names. Call inside a transaction. */
   async lockByTokenHash(db: Querier, tokenHash: string): Promise<StreamConnectionRecord | null> {
     const result = await db.query<StreamConnectionRow>(
       `SELECT ${RECORD_COLUMNS} FROM stream_connections WHERE token_hash = $1 FOR UPDATE`,
@@ -148,7 +142,6 @@ export const StreamConnectionRepository = {
     return result.rows[0] ? mapRecord(result.rows[0]) : null
   },
 
-  /** Call inside a transaction. */
   async lockById(db: Querier, id: string): Promise<StreamConnectionRecord | null> {
     const result = await db.query<StreamConnectionRow>(
       `SELECT ${RECORD_COLUMNS} FROM stream_connections WHERE id = $1 FOR UPDATE`,
@@ -157,7 +150,6 @@ export const StreamConnectionRepository = {
     return result.rows[0] ? mapRecord(result.rows[0]) : null
   },
 
-  /** A pending invite or an accepted share → revoked. Callers hold the row lock. */
   async revoke(db: Querier, id: string): Promise<void> {
     await db.query(
       `UPDATE stream_connections
@@ -167,7 +159,6 @@ export const StreamConnectionRepository = {
     )
   },
 
-  /** invited → active. Callers hold the channel lock and the row lock. */
   async activate(db: Querier, params: ActivateStreamConnectionParams): Promise<void> {
     await db.query(
       `UPDATE stream_connections
@@ -178,10 +169,6 @@ export const StreamConnectionRepository = {
     )
   },
 
-  /**
-   * A change to a connection's peers changes its snapshot, so its revision
-   * moves too; regions drop a snapshot whose revision they already hold.
-   */
   async bumpRevisions(db: Querier, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     await db.query(
@@ -190,10 +177,6 @@ export const StreamConnectionRepository = {
     )
   },
 
-  /**
-   * A workspace's name or icon is in every snapshot of the connections it is on, so a change to
-   * either moves their revisions. Settled connections keep what they showed when they ended.
-   */
   async bumpActiveRevisionsForWorkspace(db: Querier, workspaceId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(
       `UPDATE stream_connections SET revision = revision + 1, updated_at = NOW()
@@ -204,7 +187,6 @@ export const StreamConnectionRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /** The workspaces that have accepted an invite to the channel, by name. */
   async listPartners(db: Querier, hostWorkspaceId: string, hostStreamId: string): Promise<ChannelPartner[]> {
     const result = await db.query<{ id: string; partner_workspace_id: string; name: string; icon_key: string | null }>(
       `SELECT sc.id, sc.partner_workspace_id, pw.name, pw.icon_key
@@ -222,7 +204,6 @@ export const StreamConnectionRepository = {
     }))
   },
 
-  /** Current state with both workspaces' names and regions from the registry. */
   async findSnapshot(db: Querier, id: string): Promise<StreamConnectionSnapshot | null> {
     const result = await db.query<SnapshotRow>(`${SNAPSHOT_SELECT} WHERE sc.id = $1`, [id])
     return result.rows[0] ? mapSnapshot(result.rows[0]) : null
@@ -233,12 +214,6 @@ export const StreamConnectionRepository = {
     return result.rows[0] ? mapSnapshot(result.rows[0]) : null
   },
 
-  /**
-   * Every connection of a channel that the workspace holds a projection row
-   * for, by the rule the fan-out uses: host, partner or peer. Settled
-   * connections come back only when named in `includeIds`, so the list stays
-   * bounded while a region can still learn that a row it shows went stale.
-   */
   async listSnapshotsForWorkspace(
     db: Querier,
     params: { workspaceId: string; streamId: string; includeIds: string[] }

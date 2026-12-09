@@ -12,10 +12,6 @@ import type { AccountScopeValue } from "@/auth/account-scope"
 
 const WS = "ws_deeplink"
 
-// Navigation capture: `react-router-dom`'s ESM namespace is frozen and not
-// spyable, so a bare <Router> with a custom navigator records every
-// push/replace as `mockNavigate(path, { replace })` — the shape the hook
-// passes to `useNavigate()` (mirrors message-input.test.tsx).
 const mockNavigate = vi.fn()
 
 function toPathString(to: { pathname: string; search?: string; hash?: string }): string {
@@ -100,8 +96,6 @@ describe("useResolveOrBounce", () => {
 
     await waitFor(() => expect(switchAccountMock).toHaveBeenCalledWith("workos_B", { landing: "keep-location" }))
     expect(resolveSpy).toHaveBeenCalledWith(WS)
-    // In-place flip: no route navigation, last-workspace stays pinned so a
-    // reload lands back on this deep link under the owning account.
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(getLastWorkspaceId("workos_A")).toBe(WS)
   })
@@ -116,7 +110,6 @@ describe("useResolveOrBounce", () => {
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/workspaces", { replace: true }))
     expect(switchAccountMock).not.toHaveBeenCalled()
-    // Guarded clear fired because the pinned id matched the dead workspace.
     expect(getLastWorkspaceId("workos_A")).toBeNull()
   })
 

@@ -138,13 +138,10 @@ describe("createPublicApiAuthMiddleware", () => {
           workspaceId: "ws_1",
           userId: "user_1",
           name: "My Key",
-          // Key was minted while owner was admin; persisted scopes include
-          // admin-only members:write alongside member-tier messages:read.
           scopes: new Set(["messages:read", "members:write"]),
         }),
       },
       pool: { query: async () => ({ rows: [userRow("member")], rowCount: 1 }) } as any,
-      // Owner is now a member — admin-only scopes must fall away on this request.
       ownerPermissions: ["messages:read"],
     })
 

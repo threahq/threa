@@ -48,7 +48,6 @@ function buildHandlers(
   })
 }
 
-// Express requests are event emitters; the long-poll subscribes to "close".
 function makeReq(body: unknown, on?: (event: string, cb: () => void) => void): Request {
   return { body, on: on ?? (() => {}), off: () => {} } as unknown as Request
 }
@@ -111,7 +110,6 @@ describe("createEnclaveRuntimesHandlers.claim", () => {
   it("long-polls: parks on the nudge and answers 200 once work appears", async () => {
     const assignment = { sessionId: "session_1", streamId: "stream_1" }
     let calls = 0
-    // Empty on the immediate claim; the work shows up after the first nudge.
     const claimTurn = mock(async () => (++calls >= 2 ? assignment : null))
     const waitForInvocation = mock(async () => true)
     const handlers = buildHandlers({ claimTurn, enclaveClaimNudge: { waitForInvocation } })
@@ -127,9 +125,6 @@ describe("createEnclaveRuntimesHandlers.claim", () => {
 
   it("long-polls: answers 204 when the budget lapses with no work", async () => {
     const claimTurn = mock(async () => null)
-    // Faithful stand-in: resolve `true` (a timeout, not a shutdown) after the
-    // requested budget so the loop's deadline elapses and it gives up — no real
-    // wake-up arrives.
     const waitForInvocation = mock(
       ({ timeoutMs }: { timeoutMs: number }) => new Promise<boolean>((r) => setTimeout(() => r(true), timeoutMs))
     )

@@ -1,22 +1,6 @@
 import { test, expect, type Route } from "@playwright/test"
 import { expectApiOk, generateTestId, loginInNewContext, waitForWorkspaceProvisioned } from "./helpers"
 
-/**
- * Command-argument option picker E2E.
- *
- * When a slash command advertises `args[].suggestions` (in production the model
- * list a linked Pi runtime sends), picking it opens a mention-style popover to
- * choose the value instead of typing it. Tests cover the parts that can't be
- * unit-tested: the popover opening after the command chip, live filtering by the
- * text typed after the command, keyboard navigation, and that Enter selects an
- * option (preempting send) and inserts it as `/model <value>`.
- *
- * The suggestions normally come from a Pi runtime, which isn't present in tests,
- * so we inject `/model` and `/spawn` into the bootstrap responses. `/spawn` also
- * covers the per-choice lists: naming a runtime switches `/model` to that
- * runtime's own models, which is the whole point of spawning across runtimes.
- */
-
 const MODEL_COMMAND = {
   name: "model",
   description: "Switch the active model",
@@ -106,7 +90,6 @@ test.describe("Command argument option picker", () => {
       await expectApiOk(streamRes, "Create public channel")
       const { stream } = (await streamRes.json()) as { stream: { id: string } }
 
-      // Advertise the model options the way a linked Pi runtime would.
       await ctx.page.route("**/bootstrap*", injectModelCommand)
 
       await ctx.page.goto(`/w/${workspaceId}/s/${stream.id}`)
@@ -115,26 +98,21 @@ test.describe("Command argument option picker", () => {
       const editor = ctx.page.locator("[contenteditable='true']")
       await editor.click()
 
-      // Open the slash palette and pick /model.
       await ctx.page.keyboard.type("/model")
       const commandPopup = ctx.page.locator("[aria-label='Slash command suggestions']")
       await expect(commandPopup).toBeVisible({ timeout: 5000 })
       await commandPopup.getByRole("option", { name: /model/ }).first().click()
 
-      // The option picker opens with every advertised model.
       const argPopup = ctx.page.locator("[aria-label='Command option suggestions']")
       await expect(argPopup).toBeVisible({ timeout: 5000 })
       await expect(argPopup.getByRole("option", { name: /Claude Opus 4/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /Claude Sonnet 4/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /GPT-5/ })).toBeVisible()
 
-      // Typing after the command filters the options.
       await ctx.page.keyboard.type("claude")
       await expect(argPopup.getByRole("option", { name: /Claude Sonnet 4/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /GPT-5/ })).not.toBeVisible()
 
-      // ArrowDown moves off the first match; Enter selects it (instead of sending
-      // the message) and inserts the chosen value.
       await ctx.page.keyboard.press("ArrowDown")
       await ctx.page.keyboard.press("Enter")
       await expect(argPopup).not.toBeVisible()
@@ -201,7 +179,6 @@ test.describe("Command argument option picker", () => {
             dispatched.push(request.url())
           }
         })
-        // Gboard can expose the removed query before inserting its correction.
         await editor.evaluate((element) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
           let query: Text | null = null
@@ -289,24 +266,18 @@ test.describe("Command argument option picker", () => {
       await expect(commandPopup).toBeVisible({ timeout: 5000 })
       await commandPopup.getByRole("option", { name: /spawn/ }).first().click()
 
-      // The runtime list opens first; picking Pi leaves the value and offers the
-      // overrides themselves, which is the only way to reach one by keyboard.
       const argPopup = ctx.page.locator("[aria-label='Command option suggestions']")
       await expect(argPopup).toBeVisible({ timeout: 5000 })
       await argPopup.getByRole("option", { name: /^Pi/ }).click()
       await expect(argPopup.getByRole("option", { name: "/model" })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: "/thinking" })).toBeVisible()
 
-      // Picking `/model` types the flag and reopens the list on Pi's models —
-      // the desk's own Opus is not offered.
       await argPopup.getByRole("option", { name: "/model" }).click()
       await expect(argPopup.getByRole("option", { name: /GPT-5.6 Luna/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /Opus/ })).not.toBeVisible()
       await ctx.page.keyboard.press("ArrowDown")
       await ctx.page.keyboard.press("Enter")
 
-      // The other override takes Pi's levels, in either order, and typing its
-      // slash by hand does not open the command palette over the picker.
       await ctx.page.keyboard.type("/thinking ")
       await expect(commandPopup).not.toBeVisible()
       await expect(argPopup).toBeVisible()
@@ -315,7 +286,6 @@ test.describe("Command argument option picker", () => {
       await ctx.page.keyboard.press("ArrowDown")
       await ctx.page.keyboard.press("Enter")
 
-      // The session name is free text: no list, and Enter is the editor's again.
       await ctx.page.keyboard.type("fix the thing")
       await expect(argPopup).not.toBeVisible()
       await expect(editor).toContainText("/spawn pi /model openai-codex/gpt-5.6-luna /thinking medium fix the thing")

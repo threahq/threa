@@ -18,21 +18,10 @@ import { PersonaSyncContext } from "@/components/persona-editor/persona-test-cha
 import type { SyncState } from "@/components/persona-editor/persona-form"
 import { ApiError } from "@/api/client"
 
-/**
- * Full-page persona editor (roadmap 7.1/7.2, user-scoped-personas). Reached from
- * the workspace-settings Personas tab (built-ins + workspace customs, admin) or
- * the personal-settings "My personas" section (a member's own personal personas).
- * Access is admin OR persona owner. The editor is the route's own pane; "Test
- * draft" opens the draft's test chat as a `test:` pane beside it.
- */
 export function PersonaEditorPage() {
   const { workspaceId, personaId } = useParams<{ workspaceId: string; personaId: string }>()
   const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
   const isAdmin = hasPermission(bootstrap?.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
-  // A personal persona's store row reaches only its owner (server-scoped), so its
-  // presence with `managedBy === "user"` proves ownership. A just-forked personal
-  // persona is seeded into the store by the fork mutation, so this is already true
-  // on the first render after navigating from "New persona".
   const personas = useWorkspacePersonas(workspaceId)
   const ownsPersonal = !!personaId && personas.some((p) => p.id === personaId && p.managedBy === "user")
   const allowed = isAdmin || ownsPersonal
@@ -45,28 +34,20 @@ export function PersonaEditorPage() {
   } = usePersonaConfig(workspaceId ?? "", personaId ?? "", { enabled: allowed })
 
   const notFound = ApiError.isApiError(error) && error.code === "PERSONA_NOT_FOUND"
-  // A personal persona returns to the owner's personal AI settings (openable by a
-  // non-admin); a built-in/workspace persona returns to the admin roster.
   const isPersonalPersona = config?.kind === "personal" || ownsPersonal
   const backTo = isPersonalPersona ? `/w/${workspaceId}?settings=ai` : `/w/${workspaceId}?settings=workspace-ai`
-  // Mirrored from the form so the test pane can show the same "saving/saved" indicator;
-  // the debounce itself stays owned by the form (deliverable 5).
   const [syncState, setSyncState] = useState<SyncState>("idle")
-  // The test pane only has a draft to test once there is an editable persona.
   const testable = !!config && !notFound
   const testStreamId = config?.draft?.testStreamId ?? null
   const draft = useMemo(() => (testable ? { testStreamId, syncState } : null), [testable, testStreamId, syncState])
 
   if (!workspaceId || !personaId) return null
-  // Wait for the bootstrap to resolve before deciding; a viewer who is neither an
-  // admin nor the persona's owner is bounced (the config routes reject them too).
   if (bootstrap && !allowed) return <Navigate to={`/w/${workspaceId}`} replace />
 
   let body: ReactNode
   if (notFound) {
     body = <p className="text-sm text-muted-foreground">This persona can&apos;t be edited.</p>
   } else if (error) {
-    // Any non-404 failure (network, 500) must not read as an endless load.
     body = (
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Couldn&apos;t load this persona&apos;s configuration.</p>

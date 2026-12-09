@@ -147,7 +147,6 @@ function mount(cardPost?: CachedBoardPost) {
   return render(tree(cardPost))
 }
 
-/** Message ids the fake read state reports as unread; mutated between renders. */
 let unreadIds = new Set<string>()
 const markReadUpToHere = vi.fn()
 const markUnread = vi.fn()
@@ -158,7 +157,6 @@ const readValue = {
   markUnread,
 }
 
-/** The divider's own label — `bg-background` distinguishes it from any other "New". */
 function dividerLabel(): HTMLElement | undefined {
   return screen.queryAllByText("New").find((el) => el.className.includes("bg-background"))
 }
@@ -205,7 +203,6 @@ beforeEach(async () => {
   vi.spyOn(workspaceStoreModule, "useWorkspacePersonas").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
-  // The marker's gate: the card's only stream is decidable (it has a read-state row).
   vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue({
     workspaceId: WS,
     unreadCounts: { [STREAM]: 3 },
@@ -265,14 +262,11 @@ describe("BoardCard unread divider", () => {
     expect(divider, "the New divider should render").toBeTruthy()
     expect(isBefore(rowFor("r2"), divider!)).toBe(true)
     expect(isBefore(divider!, rowFor("r3"))).toBe(true)
-    // Chunk 3's lead tint, wired to the same effective read state.
     expect(ledgerRow("r3").className).toContain("border-destructive/70")
     expect(ledgerRow("r2").className).toContain("border-muted-foreground/20")
   })
 
   it("draws the New line above the opening on an entirely-unread non-contiguous card", async () => {
-    // Hidden older mass makes the card non-contiguous, where the opening renders
-    // outside the row builder — the divider must still land above it.
     ledgerRowsPref = 2
     unreadIds = new Set(["m_open", ...REPLY_IDS])
     mount()
@@ -290,7 +284,6 @@ describe("BoardCard unread divider", () => {
     expect(dividerLabel()!.parentElement!.className).toContain("text-destructive")
     expect(isBefore(dividerLabel()!, rowFor("r3"))).toBe(true)
 
-    // Read past the marker. Re-render, never re-mount: the latch is per open.
     unreadIds = new Set()
     rerender(tree())
 
@@ -302,7 +295,6 @@ describe("BoardCard unread divider", () => {
     expect(isBefore(after!, rowFor("r3"))).toBe(true)
   })
 
-  /** Appends a genuinely new reply to IDB and returns the post that includes it. */
   async function arriveNewReply(id: string, seconds: number, resetRegistries = true): Promise<CachedBoardPost> {
     await db.events.put(messageEvent(id, seconds, `Reply ${id}.`))
     const withReply = {
@@ -324,14 +316,12 @@ describe("BoardCard unread divider", () => {
     await screen.findByText("Reply 5.")
     expect(dividerLabel()!.parentElement!.className).toContain("text-destructive")
 
-    // Everything read: the latch settles to muted.
     first.unmount()
     unreadIds = new Set()
     const settled = mount()
     await screen.findByText("Reply 5.")
     expect(dividerLabel()!.parentElement!.className).toContain("text-muted-foreground")
 
-    // A new reply arrives below the settled marker.
     settled.unmount()
     const withNew = await arriveNewReply("r6", 20)
     unreadIds = new Set(["r6"])
@@ -350,8 +340,6 @@ describe("BoardCard unread divider", () => {
     const first = mount()
     await screen.findByText("Reply 5.")
 
-    // Settle, then the anchor row (r3) is deleted — it leaves `readableRows`
-    // entirely, so the strictly-after check alone could never re-decide.
     first.unmount()
     unreadIds = new Set()
     const settled = mount()
@@ -374,9 +362,6 @@ describe("BoardCard unread divider", () => {
   })
 
   it("skips an unread swallowed by a depth-collapsed subtree and lands on the first rendered one", async () => {
-    // stream_1 › thread_1 › thread_2 › thread_3: the depth-3 subtree collapses to
-    // one "continue thread" row, so t3 gets no message row. A marker latched
-    // there would draw nothing and never correct itself.
     await db.events.clear()
     await db.conversations.clear()
     await db.streams.bulkPut([
@@ -414,7 +399,6 @@ describe("BoardCard unread divider", () => {
       totalReplies: 4,
     } as unknown as CachedBoardPost
     await db.conversations.put(deepPost)
-    // Every stream the rows sit on must be decidable, or the marker never latches.
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreamReadStates").mockReturnValue(
       [STREAM, "thread_1", "thread_2", "thread_3"].map((streamId) => ({
         id: `${WS}:${streamId}`,

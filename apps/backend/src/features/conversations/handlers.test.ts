@@ -146,7 +146,6 @@ describe("Conversation Handlers", () => {
     })
 
     test("rejects a types scope outside the root grains with a 400", async () => {
-      // `thread` is deliberately not a scope grain — filtering is by root type.
       await expect(
         handlers.listByWorkspace(mockReq({ query: { types: "channel,thread" } }), mockRes())
       ).rejects.toMatchObject({ status: 400 })

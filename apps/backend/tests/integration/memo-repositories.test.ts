@@ -1,12 +1,3 @@
-/**
- * Memo Repositories Integration Tests
- *
- * Tests verify:
- * 1. PendingItemRepository: queue/dedupe/markProcessed behavior
- * 2. StreamStateRepository: debounce logic (cap/quiet intervals)
- * 3. MemoRepository: basic CRUD operations
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember } from "./setup"
@@ -76,7 +67,6 @@ describe("Memo Repositories", () => {
           ])
         })
 
-        // Queue same item again - should not create duplicate
         const secondQueue = await withTransaction(pool, async (client) => {
           return PendingItemRepository.queue(client, [
             {
@@ -89,7 +79,6 @@ describe("Memo Repositories", () => {
           ])
         })
 
-        // Requeueing a still-pending item keeps its row and bumps its version
         expect(secondQueue.map(({ id, version, processedAt }) => ({ id, version, processedAt }))).toEqual([
           { id: firstId, version: 1, processedAt: null },
         ])
@@ -112,13 +101,10 @@ describe("Memo Repositories", () => {
             createdBy: testUserId,
           })
 
-          // Mark as processed (simulates recent processing)
           await StreamStateRepository.markProcessed(client, testWorkspaceId, localStreamId)
 
-          // Update activity (simulates recent message)
           await StreamStateRepository.upsertActivity(client, testWorkspaceId, localStreamId)
 
-          // Queue a pending item
           await PendingItemRepository.queue(client, [
             {
               id: pendingItemId(),
@@ -130,10 +116,6 @@ describe("Memo Repositories", () => {
           ])
         })
 
-        // Both lastProcessedAt and lastActivityAt are NOW(), so:
-        // - Cap interval (5 min) NOT exceeded
-        // - Quiet interval (30s) NOT exceeded
-        // Therefore: NOT ready
         const ready = await withTransaction(pool, async (client) => {
           return StreamStateRepository.findStreamsReadyToProcess(client)
         })
@@ -154,10 +136,8 @@ describe("Memo Repositories", () => {
             createdBy: testUserId,
           })
 
-          // Mark as just processed
           await StreamStateRepository.markProcessed(client, testWorkspaceId, localStreamId)
 
-          // Set lastActivityAt to 2 seconds ago (use short interval for test)
           await client.query(
             `
             UPDATE memo_stream_state
@@ -167,7 +147,6 @@ describe("Memo Repositories", () => {
             [testWorkspaceId, localStreamId]
           )
 
-          // Queue a pending item
           await PendingItemRepository.queue(client, [
             {
               id: pendingItemId(),
@@ -179,7 +158,6 @@ describe("Memo Repositories", () => {
           ])
         })
 
-        // Use 1-second quiet interval for test (activity was 2s ago)
         const ready = await withTransaction(pool, async (client) => {
           return StreamStateRepository.findStreamsReadyToProcess(client, {
             quietIntervalSeconds: 1,
@@ -203,7 +181,6 @@ describe("Memo Repositories", () => {
             createdBy: testUserId,
           })
 
-          // Set lastProcessedAt to 10 seconds ago (use short cap for test)
           await client.query(
             `
             INSERT INTO memo_stream_state (workspace_id, stream_id, last_processed_at, last_activity_at)
@@ -215,7 +192,6 @@ describe("Memo Repositories", () => {
             [testWorkspaceId, localStreamId]
           )
 
-          // Queue a pending item
           await PendingItemRepository.queue(client, [
             {
               id: pendingItemId(),
@@ -227,11 +203,10 @@ describe("Memo Repositories", () => {
           ])
         })
 
-        // Use 5-second cap interval for test (processed 10s ago)
         const ready = await withTransaction(pool, async (client) => {
           return StreamStateRepository.findStreamsReadyToProcess(client, {
             capIntervalSeconds: 5,
-            quietIntervalSeconds: 300, // Long quiet so it doesn't trigger
+            quietIntervalSeconds: 300,
           })
         })
 
@@ -366,7 +341,6 @@ describe("Memo Repositories", () => {
         expect(tags).toContain("architecture")
         expect(tags).toContain("api")
         expect(tags).toContain("database")
-        // "api" appears in both but should only appear once
         expect(tags.filter((t) => t === "api").length).toBe(1)
       })
     })

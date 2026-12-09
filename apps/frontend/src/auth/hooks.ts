@@ -14,7 +14,6 @@ export function useUser() {
   return user
 }
 
-/** The signed-in user, or null outside an AuthProvider. */
 export function useOptionalUser() {
   return useContext(AuthContext)?.user ?? null
 }

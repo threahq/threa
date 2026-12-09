@@ -1,11 +1,3 @@
-/**
- * Signs and posts Slack event envelopes to a running bridge, as Slack would.
- *
- *   SLACK_SIGNING_SECRET=… bun apps/bridge/scripts/replay-events.ts <events.json> [bridge origin]
- *
- * The file holds one envelope or an array of them (apps/bridge/tests/fixtures/scenario/events.json). The origin
- * defaults to http://localhost:3031. The bridge ignores an `event_id` it has already stored.
- */
 import { createHmac } from "node:crypto"
 
 const [file, origin = "http://localhost:3031"] = process.argv.slice(2)

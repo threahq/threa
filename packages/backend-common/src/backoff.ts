@@ -1,20 +1,12 @@
-const DEFAULT_MAX_BACKOFF_MS = 5 * 60 * 1000 // 5 minutes
+const DEFAULT_MAX_BACKOFF_MS = 5 * 60 * 1000
 
 export interface BackoffOptions {
   baseMs: number
   retryCount: number
   maxMs?: number
-  random?: () => number // injectable for testing
+  random?: () => number
 }
 
-/**
- * Calculates exponential backoff with jitter.
- *
- * Formula: base * 2^(retry-1) + random(0, base)
- *
- * The jitter (random component) prevents thundering herd when multiple
- * processes retry simultaneously after a shared failure.
- */
 export function calculateBackoffMs(options: BackoffOptions): number {
   const { baseMs, retryCount, maxMs = DEFAULT_MAX_BACKOFF_MS, random = Math.random } = options
 

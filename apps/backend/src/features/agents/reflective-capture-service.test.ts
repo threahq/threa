@@ -65,7 +65,6 @@ function makeMessage(id: string, content: string): Message {
   }
 }
 
-/** A turn_digest step carrying research findings — the reflective-capture gate. */
 function digestStep(findings: string, audienceBrowses?: boolean): AgentSessionStep {
   return {
     id: "step_1",
@@ -83,7 +82,6 @@ function digestStep(findings: string, audienceBrowses?: boolean): AgentSessionSt
   }
 }
 
-/** The stream the session ran in, as the memory-mode gate resolves it. */
 function makeStream(overrides?: Partial<RecordStream>): RecordStream {
   return {
     id: "stream_1",
@@ -109,8 +107,6 @@ function makeMemoService(result: CaptureSessionReflectionResult) {
 describe("ReflectiveCaptureService", () => {
   afterEach(() => mock.restore())
 
-  // Every test resolves the memory-mode gate to an ordinary auto stream; the
-  // gate's own tests re-spy this with an off one.
   beforeEach(() => {
     spyOn(RecordStreamRepository, "findById").mockResolvedValue(makeStream())
   })
@@ -140,7 +136,6 @@ describe("ReflectiveCaptureService", () => {
     expect(result).toEqual({ captured: 1 })
     expect(claim).toHaveBeenCalledTimes(1)
     expect(claim).toHaveBeenCalledWith(expect.anything(), "ws_1", "session_1", expect.any(Date))
-    // Anchored to the real trigger message, participants resolved from it.
     expect(captureSessionReflection).toHaveBeenCalledWith(
       expect.objectContaining({
         workspaceId: "ws_1",
@@ -172,8 +167,6 @@ describe("ReflectiveCaptureService", () => {
   })
 
   test("claims but never captures when the stream has memory automation off", async () => {
-    // An aside pins memory_mode off at creation, so a research-heavy turn there
-    // must leave no memo behind — the reason this gate exists.
     const { service: memoService, captureSessionReflection } = makeMemoService({
       classified: false,
       captured: 0,
@@ -193,7 +186,6 @@ describe("ReflectiveCaptureService", () => {
     expect(result).toEqual({ captured: 0 })
     expect(claim).toHaveBeenCalledTimes(1)
     expect(captureSessionReflection).not.toHaveBeenCalled()
-    // Gated before the digest reads, not after.
     expect(digestSteps).not.toHaveBeenCalled()
   })
 
@@ -204,7 +196,6 @@ describe("ReflectiveCaptureService", () => {
       deduped: 0,
     })
     spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession({ streamId: "stream_thread" }))
-    // The thread's own row says auto; its root says off.
     spyOn(RecordStreamRepository, "findById").mockImplementation(async (_db, _workspaceId, id) =>
       id === "stream_thread"
         ? makeStream({ id: "stream_thread", type: StreamTypes.THREAD, rootStreamId: "stream_root" })
@@ -237,7 +228,6 @@ describe("ReflectiveCaptureService", () => {
     spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(true)
     const release = spyOn(AgentSessionRepository, "clearReflectiveCaptured").mockResolvedValue(undefined)
 
-    // The error propagates (so the job retries), and the claim is released first.
     await expect(service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })).rejects.toThrow(
       "embed provider timeout"
     )
@@ -254,7 +244,6 @@ describe("ReflectiveCaptureService", () => {
     spyOn(MessageRepository, "findById").mockResolvedValue(makeMessage("msg_trigger_1", "how do we deploy?"))
     spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([digestStep("Deploys run Fridays.")])
     spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map())
-    // CAS lost — another delivery already claimed it.
     spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(false)
 
     const result = await service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })

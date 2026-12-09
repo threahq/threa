@@ -17,9 +17,6 @@ interface DescriptionSetEventProps {
   workspaceId: string
 }
 
-// Map each actor kind to its mention chip color so the actor reads as a real
-// mention. "system" (Threa) has no mention color of its own; the neutral
-// channel style is the closest existing token.
 const CHIP_STYLE_BY_ACTOR: Record<AuthorType, string> = {
   user: triggerStyles.user,
   persona: triggerStyles.persona,
@@ -27,12 +24,6 @@ const CHIP_STYLE_BY_ACTOR: Record<AuthorType, string> = {
   system: triggerStyles.channel,
 }
 
-/**
- * The actor that set the description, rendered with mention semantics: the
- * user-mention color and, for users, the same click-to-open-profile affordance a
- * `@mention` has. Shows the display name (not an `@slug`) since it's an
- * attribution, not an inline mention.
- */
 function DescriptionActor({
   actorName,
   actorId,
@@ -59,12 +50,6 @@ function DescriptionActor({
   return <span className={cn(chipBase, style)}>{actorName}</span>
 }
 
-/**
- * Renders the description body with the normal message-markdown pipeline and
- * folds the whole block behind a Show more/less toggle past a line threshold,
- * via the shared {@link CollapsibleBody}. Mounted inside a MarkdownBlockProvider
- * keyed by the event id so any embedded code/quote blocks fold too.
- */
 function DescriptionBody({ markdown }: { markdown: string }) {
   return (
     <CollapsibleBody kind="description" content={markdown} threshold={DEFAULT_DESCRIPTION_COLLAPSE_THRESHOLD}>
@@ -73,11 +58,6 @@ function DescriptionBody({ markdown }: { markdown: string }) {
   )
 }
 
-/**
- * Timeline row for `description_set`: "<actor> set the description" followed by
- * the description rendered as a normal message body (collapsible when long), or
- * "<actor> cleared the description" when the body is empty.
- */
 export function DescriptionSetEvent({ event, workspaceId }: DescriptionSetEventProps) {
   const { getActorName } = useActors(workspaceId)
   const actorName = getActorName(event.actorId, event.actorType)

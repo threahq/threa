@@ -182,10 +182,6 @@ test("a live unmanaged Pi pane is covered under its session id", () => {
 })
 
 test("a by-id lookup finds a pane whose identity only the ledger attests", () => {
-  // The pane worth looking up is exactly the one that declares nothing, so its
-  // `recorded` column is "-" and the id lives in `ledger`. Matching on
-  // `recorded` alone returned a definitive false negative for the drifted case
-  // and succeeded only for panes that were never broken.
   const attested: IdentityRow = {
     kind: "pane",
     name: "claude-slopenv",

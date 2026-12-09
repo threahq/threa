@@ -12,7 +12,6 @@ import { attachmentId, userId, workspaceId } from "../../src/lib/id"
 
 const SOURCE_SECONDS = 3
 
-/** Seeded so the "not audio" input cannot occasionally probe as a decodable stream. */
 function noise(length: number): Buffer {
   const bytes = Buffer.alloc(length)
   let state = 0x2545f491

@@ -1,47 +1,21 @@
-/**
- * LLM-as-judge evaluator for quality assessment.
- *
- * Uses an LLM to evaluate output quality against specified criteria.
- */
-
 import { EVAL_JUDGE_MODEL } from "../judge-config"
 import { z } from "zod"
 import type { Evaluator, EvalContext, EvaluatorResult } from "../types"
 
-/**
- * Schema for LLM judge response.
- */
 const judgeResponseSchema = z.object({
   score: z.number().min(0).max(1).describe("Score from 0.0 (poor) to 1.0 (excellent)"),
   reasoning: z.string().describe("Brief explanation of the score"),
   passed: z.boolean().describe("Whether the output meets the criteria"),
 })
 
-/**
- * Options for the LLM judge evaluator.
- */
 export interface LLMJudgeOptions {
-  /** Name for this evaluator */
   name?: string
-  /** Criteria to evaluate against */
   criteria: string
-  /** Model to use for judging (default: {@link EVAL_JUDGE_MODEL}) */
   model?: string
-  /** Pass threshold (default: 0.7) */
   passThreshold?: number
-  /** Additional context to provide to the judge */
   context?: string
 }
 
-/**
- * Create an LLM-as-judge evaluator.
- *
- * @example
- * llmJudgeEvaluator({
- *   criteria: "The output preserves all factual information from the input",
- *   model: EVAL_JUDGE_MODEL,
- * })
- */
 export function llmJudgeEvaluator<TOutput, TExpected>(options: LLMJudgeOptions): Evaluator<TOutput, TExpected> {
   const {
     name = "llm-judge",

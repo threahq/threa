@@ -212,7 +212,6 @@ describe("runClaudeCommand validation (paths that never touch tmux)", () => {
     })
   }
 
-  /** The side effects of the last {@link runSpawn}, readable even when it rejected. */
   const spawnEffects: { specs: HarnessSpawnSpec[]; started: number } = { specs: [], started: 0 }
 
   const SPAWN_CLAIM = { workspaceId: "ws_1", invocationId: "binv_spawn", instanceId: "cc-1", claimToken: "tok" }
@@ -267,7 +266,6 @@ describe("runClaudeCommand validation (paths that never touch tmux)", () => {
       briefContent,
       claim,
     }).toEqual({
-      // The launch is the handoff, so the desk stays claimable behind it.
       outcome: { ok: true, message: undefined, handoff: "function", keepsRunning: true },
       spec: {
         runtime: "pi",

@@ -26,20 +26,17 @@ interface InsertParams {
   id: string
   workspaceId: string
   messageId: string
-  /** The revision this snapshot IS — the message's pre-edit `revision`. */
   versionNumber: number
   contentJson: JSONContent
   contentMarkdown: string
   editedBy: string
 }
 
-/** One `(messageId, versionNumber)` pin to load. */
 export interface MessageVersionKey {
   messageId: string
   versionNumber: number
 }
 
-/** Map key for {@link MessageVersionRepository.findByMessageVersions} results. */
 export function messageVersionKey(messageId: string, versionNumber: number): string {
   return `${messageId}@${versionNumber}`
 }
@@ -82,15 +79,6 @@ export const MessageVersionRepository = {
     return mapRow(result.rows[0])
   },
 
-  /**
-   * Load specific `(messageId, versionNumber)` snapshots in one query — the
-   * read behind pinned references, which resolve a handful of distinct pins
-   * across a page of messages (INV-56).
-   *
-   * Keyed by {@link messageVersionKey}. A pin at the message's CURRENT
-   * revision has no `message_versions` row (the row is written on edit, for
-   * the body being superseded), so callers read that one off `messages`.
-   */
   async findByMessageVersions(
     db: Querier,
     workspaceId: string,
@@ -113,12 +101,6 @@ export const MessageVersionRepository = {
     return map
   },
 
-  /**
-   * Every stored snapshot for a set of messages, oldest first per message —
-   * the read behind the pin backfill, which has to try a legacy quote's
-   * snippet against each candidate revision (INV-56: one query per chunk,
-   * never one per source).
-   */
   async findByMessageIds(
     db: Querier,
     workspaceId: string,
@@ -150,12 +132,6 @@ export const MessageVersionRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * A version row holds the content that occupied its `version_number`
-   * revision, written when that revision was replaced — so the text a reader
-   * saw at revision N is version N, and the live message row is the newest
-   * revision, which has no version row yet.
-   */
   async findByVersionNumbers(
     db: Querier,
     workspaceId: string,
@@ -180,13 +156,6 @@ export const MessageVersionRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Returns the current revision number for a message.
-   *
-   * Revision semantics:
-   * - Initial message content is revision 1
-   * - Each edit increments revision by 1
-   */
   async getCurrentRevision(db: Querier, workspaceId: string, messageId: string): Promise<number | null> {
     const result = await db.query<{ revision: number }>(sql`
       SELECT revision FROM messages WHERE workspace_id = ${workspaceId} AND id = ${messageId}

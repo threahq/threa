@@ -11,7 +11,6 @@ import { useComposerHandoffDrain } from "./use-composer-handoff-drain"
 const TARGET = "board:reply:conv_1"
 const HANDED: JSONContent[] = [{ type: "paragraph", content: [{ type: "text", text: "from the aside" }] }]
 
-/** An open composer on TARGET; `withEditor: false` is one whose editor never mounts. */
 function openComposer({ withEditor }: { withEditor: boolean }) {
   let doc: JSONContent = EMPTY_DOC
   const chain = {

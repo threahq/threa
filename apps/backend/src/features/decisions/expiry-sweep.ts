@@ -7,11 +7,6 @@ export interface DecisionExpirySweep {
   stop(): void
 }
 
-/**
- * Turns a decision's deadline into a real transition. Nothing else moves an
- * unanswered card: without this it would sit open forever and the runtime that
- * asked would never learn its question lapsed.
- */
 export function createDecisionExpirySweep(
   decisionService: DecisionService,
   options: { intervalMs?: number } = {}
@@ -33,7 +28,6 @@ export function createDecisionExpirySweep(
       if (timer) return
       logger.info({ intervalMs }, "Starting decision expiry sweep")
       timer = setInterval(sweep, intervalMs)
-      // Run immediately on start to expire decisions that lapsed while the server was down.
       sweep()
     },
 

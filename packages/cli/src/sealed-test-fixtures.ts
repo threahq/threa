@@ -1,10 +1,3 @@
-/**
- * Sealed-stream fixtures for a bot principal: the key a connector's keyring
- * files on this machine, the wrap an owner writes to it, and a row sealed under
- * the stream key. Built with the product's own crypto, so a test that opens one
- * proves the CLI reads what the workspace actually wrote.
- */
-
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
 import { hostname } from "node:os"
@@ -19,8 +12,6 @@ import {
 import { e2eKeyAccount, FileKeyStore, type E2eKeyRecord } from "../../../extensions/bot-runtime-client/src/keyring"
 import { mintE2eKeyRecord } from "../../../extensions/bot-runtime-client/src/sealed"
 
-// Bun's WebCrypto throws on X25519 encap, so the wrap side runs on the noble
-// KEM — the same RFC 9180 DHKEM(X25519), wire-interoperable.
 const nobleSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),

@@ -29,7 +29,6 @@ describe("StaticConfigResolver", () => {
     const config = await resolver.resolve(COMPONENT_PATHS.BOUNDARY_EXTRACTION)
     expect(config.modelId).toBe("openrouter:anthropic/claude-haiku-4.5")
     expect(config.temperature).toBe(0.5)
-    // systemPrompt should still be from defaults
     expect(config.systemPrompt).toBeDefined()
   })
 })

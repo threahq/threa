@@ -7,10 +7,6 @@ import {
   type LinkPreviewContentType,
 } from "@threahq/types"
 
-/**
- * A parsed reference to an in-app resource linked from a message.
- * The `kind` selects which resolver and preview card the link drives.
- */
 export type InAppLinkRef =
   | { kind: "message"; workspaceId: string; streamId: string; messageId: string }
   | { kind: "stream"; workspaceId: string; streamId: string }
@@ -18,27 +14,23 @@ export type InAppLinkRef =
   | { kind: "conversation"; workspaceId: string; conversationId: string }
   | { kind: "delegation"; workspaceId: string; delegationId: string }
 
-/** Panel-id prefix a conversation deep-link carries in `?panel=` (mirrors the frontend `CONVERSATION_PANEL_PREFIX`). */
 const CONVERSATION_PANEL_PREFIX = "conv:"
 
 export type LinearUrlMatch =
   | {
       type: "linear_issue"
       workspaceSlug: string
-      /** Human identifier like `ENG-123`. */
       identifier: string
     }
   | {
       type: "linear_comment"
       workspaceSlug: string
       identifier: string
-      /** Linear comment UUID parsed from `#comment-<id>` fragment. */
       commentId: string
     }
   | {
       type: "linear_project"
       workspaceSlug: string
-      /** Trailing `{slug}-{shortId}` segment — resolve server-side via `projects(filter: { slugId: { eq } })`. */
       slugId: string
     }
   | {
@@ -79,16 +71,6 @@ export type GitHubUrlMatch =
       number: number
     }
 
-/**
- * Parse any in-app resource link (message, stream, or memo) from a URL.
- * Recognized shapes (origin must be a known app origin):
- * - `{origin}/w/{workspaceId}/s/{streamId}?m={messageId}` → message
- * - `{origin}/w/{workspaceId}/s/{streamId}` → stream
- * - `{origin}/w/{workspaceId}/memos/{memoId}` → memo
- * - `{origin}/w/{workspaceId}/board?panel=conv:{conversationId}` → conversation
- * - `{origin}/w/{workspaceId}/delegations/{delegationId}` → delegation
- * Returns null if the origin isn't recognized or no shape matches.
- */
 export function parseInAppLink(url: string, appOrigins: string[]): InAppLinkRef | null {
   try {
     const parsed = new URL(url)
@@ -115,8 +97,6 @@ export function parseInAppLink(url: string, appOrigins: string[]): InAppLinkRef 
       return { kind: "delegation", workspaceId, delegationId }
     }
 
-    // A conversation has no `/s/:id` permalink — it spans a root stream + threads
-    // — so it deep-links to the board panel host. The id rides the `panel` param.
     const boardMatch = parsed.pathname.match(/^\/w\/([^/]+)\/board$/)
     if (boardMatch) {
       const [, workspaceId] = boardMatch
@@ -133,10 +113,6 @@ export function parseInAppLink(url: string, appOrigins: string[]): InAppLinkRef 
   }
 }
 
-/**
- * Check if a URL targets a private/internal address (SSRF protection).
- * Returns true if the URL should be blocked.
- */
 export function isBlockedUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
@@ -150,14 +126,10 @@ export function isBlockedUrl(url: string): boolean {
 
     return false
   } catch {
-    return true // Block unparseable URLs
+    return true
   }
 }
 
-/**
- * Normalize a URL for deduplication.
- * Lowercases host, strips tracking parameters, removes trailing slash.
- */
 export function normalizeUrl(raw: string): string {
   try {
     const url = new URL(raw)
@@ -167,10 +139,8 @@ export function normalizeUrl(raw: string): string {
       url.searchParams.delete(param)
     }
 
-    // Sort remaining params so dedup keys are stable regardless of original ordering.
     url.searchParams.sort()
 
-    // Keep root "/" but drop other trailing slashes.
     if (url.pathname.length > 1 && url.pathname.endsWith("/")) {
       url.pathname = url.pathname.slice(0, -1)
     }
@@ -232,10 +202,6 @@ const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "i
 
 const PDF_EXTENSION = "pdf"
 
-/**
- * Detect content type from URL extension.
- * Falls back to "website" if no specific type is detected.
- */
 export function detectContentType(url: string): LinkPreviewContentType {
   try {
     const pathname = new URL(url).pathname.toLowerCase()
@@ -416,21 +382,10 @@ function formatGitHubDiffHash(match: Extract<GitHubUrlMatch, { type: "github_dif
   return `${base}${sidePrefix}${match.anchorStartLine}-${sidePrefix}${match.anchorEndLine}`
 }
 
-/** Team/issue identifier like `ENG-123` (uppercase team key, positive integer). */
 const LINEAR_IDENTIFIER_PATTERN = /^[A-Z][A-Z0-9_]{0,9}-\d+$/
-/** Alphanumeric slug id (trailing segment of project/document URLs). */
 const LINEAR_SLUG_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
-/** Linear comment UUIDs — case-insensitive hex with dashes. */
 const LINEAR_COMMENT_ID_PATTERN = /^[a-f0-9-]{8,64}$/i
 
-/**
- * Parse a Linear URL into a preview-ready discriminated union.
- *
- * Supported shapes (hostname-gated to `linear.app`):
- * - `/{workspace}/issue/{TEAM-123}[/slug][#comment-{uuid}]` → `linear_issue` or `linear_comment`
- * - `/{workspace}/project/{slug-id}[/overview|/updates|...]` → `linear_project`
- * - `/{workspace}/document/{slug-id}` → `linear_document`
- */
 export function parseLinearUrl(raw: string): LinearUrlMatch | null {
   try {
     const url = new URL(raw)
@@ -456,8 +411,6 @@ export function parseLinearUrl(raw: string): LinearUrlMatch | null {
     }
 
     if (kind === "project" || kind === "document") {
-      // `/project/{slug-id}` or `/project/{slug-id}/overview` both resolve to the same project.
-      // `rest` content (overview/updates/etc.) is intentionally discarded.
       void rest
       if (!head || !LINEAR_SLUG_ID_PATTERN.test(head)) return null
       return kind === "project"

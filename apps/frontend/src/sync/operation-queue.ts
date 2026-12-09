@@ -41,12 +41,6 @@ interface ScheduledServiceLike {
   sendNow: (workspaceId: string, id: string) => Promise<ScheduledMessageView>
 }
 
-/**
- * A permanently-rejected op's local optimistic state must be unwound, or the
- * UI keeps offering an action the server will always refuse (the user re-taps,
- * a fresh op enqueues, and the queue grows a phantom-row loop). Scheduled ops
- * evict the local row — bootstrap/socket events restore the server's truth.
- */
 async function reconcileRejectedOperation(op: PendingOperation, database: ThreaDatabase): Promise<void> {
   switch (op.type) {
     case "schedule_message":
@@ -58,7 +52,6 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
       break
     case "doc_update":
       console.warn("doc update rejected", { docId: op.payload.docId })
-      // The doc's local copy holds the refused bytes too; reopening would show edits the server never took.
       await database.docStates.delete([op.workspaceId, op.payload.docId as string])
       break
     case "add_reaction":
@@ -73,17 +66,12 @@ async function reconcileRejectedOperation(op: PendingOperation, database: ThreaD
   }
 }
 
-/** An op queued by a build before `key` was stored can't say which key it changes, so it orders its whole message. */
 function reactionScope(op: PendingOperation): { message: string; key: string | null } | null {
   if (!isReactionOperation(op)) return null
   const message = `${op.workspaceId}:${op.payload.messageId}`
   return { message, key: typeof op.payload.key === "string" ? `${message}:${op.payload.key}` : null }
 }
 
-/**
- * Changes to one reaction replay in the order they were made: an op waits while
- * an older one for the same message and key is pending, even one in backoff.
- */
 function withoutHeldReactions(opsByCreatedAt: PendingOperation[]): PendingOperation[] {
   const pending = new Set<string>()
   return opsByCreatedAt.filter((op) => {
@@ -95,7 +83,6 @@ function withoutHeldReactions(opsByCreatedAt: PendingOperation[]): PendingOperat
   })
 }
 
-/** Whether a change to this reaction is still queued, so a new one must queue behind it. */
 export async function hasPendingReaction(workspaceId: string, messageId: string, key: string): Promise<boolean> {
   const message = `${workspaceId}:${messageId}`
   const count = await db.pendingOperations
@@ -109,7 +96,6 @@ export async function hasPendingReaction(workspaceId: string, messageId: string,
   return count > 0
 }
 
-/** Queues a reaction change and shows it, in one transaction, so a drain can't refuse it before it shows. */
 export async function enqueueReaction(
   workspaceId: string,
   change: ReactionDelta,
@@ -122,7 +108,6 @@ export async function enqueueReaction(
   })
 }
 
-/** Asks again on every drain, so a reload or a swiped-away toast doesn't strand the row. */
 function askBlockedSchedule(op: PendingOperation, database: ThreaDatabase, kick: () => void): void {
   const dismiss = surfacePrivacyConfirmToast(`schedule-privacy-${op.id}`, {
     confirmLabel: "Schedule anyway",
@@ -176,11 +161,6 @@ async function markCommandDispatchFailed(
   })
 }
 
-/**
- * Enqueue an offline operation. Writes to IDB and returns immediately.
- * The operation will be processed when the SyncEngine kicks the queue
- * (on connect/reconnect) or when explicitly kicked via the SyncEngine.
- */
 export async function enqueueOperation(
   workspaceId: string,
   type: PendingOperation["type"],
@@ -195,11 +175,6 @@ export async function enqueueOperation(
   })
 }
 
-/**
- * Queue a doc's unsent Yjs bytes (base64). A waiting row for the same doc absorbs
- * them, merged, since it may hold bytes from an earlier session this one never had;
- * a started row may already be on the wire, so it stays and a new row is added.
- */
 export async function enqueueDocUpdate(workspaceId: string, docId: string, update: string): Promise<void> {
   await db.transaction("rw", db.pendingOperations, async () => {
     const waiting = await db.pendingOperations
@@ -222,10 +197,6 @@ export async function enqueueDocUpdate(workspaceId: string, docId: string, updat
   })
 }
 
-/**
- * Process pending operations from IDB. Called on socket connect/reconnect.
- * Uses Web Locks to prevent cross-tab double-processing.
- */
 export async function processOperationQueue(
   messageService: MessageServiceLike,
   reactionService: ReactionServiceLike,
@@ -234,9 +205,6 @@ export async function processOperationQueue(
   isOnline: () => boolean,
   kick: () => void
 ): Promise<number | null> {
-  // The queue belongs to the account that enqueued it: captured with the fence
-  // so a reply landing after a switch is still bookkept in that account's
-  // database, and the loop stops rather than replaying as its replacement.
   const database = getActiveDb()
   const processor = async (fence: AccountWorkFence) => {
     const now = Date.now()
@@ -256,35 +224,20 @@ export async function processOperationQueue(
       if (!next) break
 
       try {
-        // Mark the attempt BEFORE executing: once a request may have left the
-        // device, a coalescing replace of this op must carry its idempotency
-        // lineage (writeId) forward instead of minting a fresh one — otherwise
-        // a committed-but-unacked write reads as drift and splits server-side.
         const claimed = await database.pendingOperations.update(next.id, { startedAt: Date.now() })
         if (claimed === 0) continue
-        // A doc row accepts merged bytes until it is claimed, so what it holds now may exceed what was read above.
         const current = next.type === "doc_update" ? await database.pendingOperations.get(next.id) : next
         if (!current) continue
         await executeOperation(current, messageService, reactionService, scheduledService, draftsService, database)
         if (fence.isRetired()) return
         await database.pendingOperations.delete(next.id)
       } catch (error) {
-        // Retired mid-flight: leave the op untouched for its own account.
         if (fence.isRetired()) return
         if (next.type === "schedule_message" && isPrivacyConfirmationError(error)) {
           await database.pendingOperations.update(next.id, { blockedOnPrivacy: true })
           askBlockedSchedule(next, database, kick)
           skipped.add(next.id)
         } else if (isPermanentApiError(error) && !(next.type === "doc_update" && error.status === 401)) {
-          // A 4xx (minus 408/429) is the server's final answer for this
-          // payload — replaying it can never succeed, so the op must die
-          // here or it refires on every queue kick forever (the prod
-          // send-now denial loop of 2026-07-19). A doc edit's 401 is the
-          // session, not the payload: it waits for sign-in, being the only copy.
-          // Changes queued behind a refused reaction go with it, including those
-          // made while it was in flight, as the server refuses them for the same
-          // reason. They leave the queue before the undo, which restores the
-          // server's state, so it lays none of them back over that state.
           const key = reactionScope(next)?.key ?? null
           await database.transaction("rw", database.pendingOperations, async () => {
             const rejected =
@@ -318,7 +271,6 @@ export async function processOperationQueue(
   })
 
   if (!isOnline()) return null
-  // A held reaction runs when its holder is done, so the holder's retry time is the one that counts.
   const remaining = withoutHeldReactions(await database.pendingOperations.orderBy("createdAt").toArray()).filter(
     (op) => op.blockedOnPrivacy !== true
   )
@@ -361,8 +313,6 @@ async function executeOperation(
       const placeholderId = payload.placeholderId as string
       const input = payload.input as ScheduleMessageInput
       const created = await scheduledService.create(workspaceId, input)
-      // Swap the local placeholder for the server row in one transaction so
-      // the live Dexie query never observes a frame with neither row present.
       await replaceLocalScheduledRow(placeholderId, created, database)
       break
     }
@@ -381,11 +331,6 @@ async function executeOperation(
     }
 
     case "update_scheduled_message":
-      // Updates carry an `expectedVersion` snapshot — once that version is
-      // stale (the user finished a session and another save landed), the
-      // server returns STALE_VERSION which is not a transient failure. We
-      // deliberately do NOT enqueue updates; the editor surfaces the conflict
-      // synchronously and the user re-saves with the latest version.
       throw new Error("update_scheduled_message replay is not implemented")
 
     case "dispatch_command": {
@@ -407,9 +352,6 @@ async function executeOperation(
               optimistic._sequenceNum,
               sequenceToNum(result.event.sequence),
               optimistic.id,
-              // The captured handle: the default resolves the *active* database,
-              // which after a switch is another account's — and another Dexie
-              // instance is outside this transaction besides.
               database
             )
             await database.events.delete([workspaceId, optimisticEventId])
@@ -440,10 +382,6 @@ async function executeOperation(
       break
 
     case "upsert_draft": {
-      // Silent retry, no error surface (a failed draft save is invisible — the
-      // local copy stands). Reads the draft fresh and reconciles split/version.
-      // Without a drafts service this context is local-only: drop the op rather
-      // than throw (a throw would retry forever, never reaching a service).
       if (!draftsService) break
       const priorWriteIds = Array.isArray(payload.priorWriteIds)
         ? payload.priorWriteIds.filter((id): id is string => typeof id === "string")
@@ -454,20 +392,12 @@ async function executeOperation(
         payload.writeId as string,
         draftsService,
         priorWriteIds,
-        // The captured handle rides all the way through the push's reconciliation
-        // — split migration, cleanup enqueues, the confirm transaction. The
-        // default resolves the *active* database, which after a switch is
-        // another account's.
         database
       )
       break
     }
 
     case "resolve_draft": {
-      // CAS clear-on-send (silent retry, no error surface). Drops the server row
-      // only if `expectedVersion` still matches; a drifted copy survives. Without
-      // a drafts service this context is local-only — drop the op (a throw would
-      // retry forever, never reaching a service).
       if (!draftsService) break
       const supersededWriteIds = Array.isArray(payload.supersededWriteIds)
         ? payload.supersededWriteIds.filter((id): id is string => typeof id === "string")

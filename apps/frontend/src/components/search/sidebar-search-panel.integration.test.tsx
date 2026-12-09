@@ -1,6 +1,3 @@
-/**
- * Integration tests for the sidebar search panel — the desktop search surface.
- */
 import type React from "react"
 import { useEffect, useState } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
@@ -36,7 +33,6 @@ type MockSearchResult = Omit<(typeof mockSearchResultsList)[number], "authorType
 
 const mockSearchState = {
   results: [] as MockSearchResult[],
-  /** Defaults to one single-message row per result. */
   clusters: null as SearchCluster[] | null,
   memos: [] as MemoExplorerResult[],
   queryLogId: null as string | null,
@@ -111,19 +107,16 @@ function RouterWrapper({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Exposes provider state so tests can assert open/close transitions. */
 function SearchPanelProbe() {
   const { isOpen, query, openSearch } = useSearchPanel()
   return (
     <>
       <div data-testid="search-panel-probe" data-open={String(isOpen)} data-query={query} />
-      {/* Stands in for the global mod+shift+f handler, which calls openSearch() */}
       <button onClick={() => openSearch()}>Trigger open search</button>
     </>
   )
 }
 
-/** Opens the panel on mount so `closeSearch` transitions are observable. */
 function OpenOnMount({ children }: { children: React.ReactNode }) {
   const { openSearch } = useSearchPanel()
   const [opened, setOpened] = useState(false)
@@ -257,7 +250,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         expect(screen.getByText("#random")).toBeInTheDocument()
       })
 
-      // The matched term renders inside a <mark>
       const marks = document.querySelectorAll("mark")
       const markTexts = Array.from(marks, (m) => m.textContent?.toLowerCase())
       expect(markTexts).toContain("hello")
@@ -455,7 +447,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(row?.querySelector('[data-search-result-id="msg_1"]')).toBeInTheDocument()
       expect(screen.getByText("2 results in 2 streams")).toBeInTheDocument()
 
-      // Enter opens the active MESSAGE hit, never the conversation header
       await user.keyboard("{Enter}")
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
     })
@@ -491,7 +482,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         "/w/workspace_1/memory?q=hello"
       )
 
-      // Enter opens the active MESSAGE hit, never a memo
       await user.keyboard("{Enter}")
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
       expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining("/memory"))
@@ -558,8 +548,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await user.click(editor)
       await user.type(editor, "before:2026-06-19 hello")
 
-      // The API validates z.string().datetime(); the bare YYYY-MM-DD from the
-      // query syntax must arrive as the start of that date in local time
       await waitFor(() => {
         expect(mockSearchState.search).toHaveBeenCalledWith("hello", {
           before: new Date(2026, 5, 19).toISOString(),
@@ -607,16 +595,11 @@ describe("SidebarSearchPanel Integration Tests", () => {
       })
       await user.click(screen.getByText("Martin"))
 
-      // The query string is rewritten with the filter syntax and renders as a
-      // chip. The trailing space must survive the editor round-trip — without
-      // it the cursor sits inside the filter token and re-opens the typed
-      // suggestion popover when the input regains focus.
       const editor = screen.getByLabelText("Search messages")
       await waitFor(() => {
         expect(editor.textContent).toContain("from:@martin ")
         expect(screen.getByRole("button", { name: /remove filter @martin/i })).toBeInTheDocument()
       })
-      // The slug resolves to the user id in the API call, same as the typed path
       await waitFor(() => {
         expect(mockSearchState.search).toHaveBeenCalledWith("", { from: "member_1", status: ["active", "archived"] })
       })
@@ -638,20 +621,16 @@ describe("SidebarSearchPanel Integration Tests", () => {
       await openFilterMenu(user)
       await user.keyboard("{ArrowDown}{Enter}")
 
-      // The keystrokes drove the menu (now in a value picker), not the results
       expect(mockNavigate).not.toHaveBeenCalled()
       expect(document.querySelector('[aria-current="true"]')).toBeNull()
     })
   })
 
-  // The mention suggestion popover behaviors ride with SEARCH_FILTER_TRIGGERS.
   describe("suggestion popover", () => {
     async function openMentionPopover(user: ReturnType<typeof userEvent.setup>) {
       const editor = screen.getByLabelText("Search messages")
       await user.click(editor)
       await user.type(editor, "test @")
-      // Scope to the suggestion listbox — "Martin" can also appear as a result
-      // row's author name in the panel behind the popover
       await waitFor(() => {
         expect(screen.getByRole("option", { name: /martin/i })).toBeInTheDocument()
       })
@@ -710,7 +689,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
 
       expect(screen.queryByLabelText("Refinement")).not.toBeInTheDocument()
       expect(document.querySelector('[data-search-refine="only decisions"]')).toBeInTheDocument()
-      // The query field never carried the prose
       expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-query", "hello")
       await waitFor(() => {
         expect(mockSearchState.search.mock.calls.filter((call) => call[3] !== undefined)).toEqual([
@@ -772,7 +750,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
         "data-search-refine-state",
         "failed"
       )
-      // The unrefined list is still the list on screen
       expect(screen.getByText("#general")).toBeInTheDocument()
 
       await waitFor(() => {
@@ -817,7 +794,6 @@ describe("SidebarSearchPanel Integration Tests", () => {
       return user
     }
 
-    /** The header row's own action cluster, not the nested hit's. */
     function conversationHeader(): HTMLElement {
       return document.querySelector('[data-search-conversation-id="conv_1"]')!.parentElement as HTMLElement
     }

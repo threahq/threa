@@ -30,7 +30,6 @@ function mountDrawer(context: Partial<MessageActionContext>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      {/* Reactions read the engine on mount; this drawer test never reacts. */}
       <SyncEngineContext.Provider value={{} as never}>
         <MemoryRouter initialEntries={["/w/ws_1/s/stream_1"]}>
           <SettingsProvider>
@@ -56,7 +55,6 @@ function mountDrawer(context: Partial<MessageActionContext>) {
   )
 }
 
-/** Select `[start, end)` of the drawer's rendered body, as a long-press does. */
 function selectInBody(start: number, end: number) {
   const node = screen.getByText(BODY).firstChild as Node
   const range = document.createRange()
@@ -77,9 +75,6 @@ function selectInBody(start: number, end: number) {
 
 beforeEach(() => {
   vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // The byline renders the send time through RelativeTime, which reads the
-  // user's preference context — not mounted here. Key on the date it is handed
-  // so the case can check the drawer passes the message's own timestamp.
   spyOnExport(relativeTimeModule, "RelativeTime").mockReturnValue((({
     date,
     className,
@@ -101,8 +96,6 @@ describe("MessageActionDrawer — sharing a selection", () => {
     fireEvent.click(screen.getByText(BODY))
     selectInBody(13, 20)
 
-    // fireEvent, not userEvent: a real pointer sequence reaches vaul's drag
-    // handling, which reads a computed transform jsdom does not produce.
     fireEvent.click(await screen.findByRole("button", { name: /^share$/i }))
 
     expect(onShareWithSelection).toHaveBeenCalledWith({ text: "this is", prefixText: "Hello there, " })
@@ -116,7 +109,6 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     fireEvent.click(screen.getByText(BODY))
     selectInBody(13, 20)
 
-    // Mid-drag: the range exists but hasn't settled, so nothing is offered yet.
     expect(screen.queryByTestId("selection-pill")).not.toBeInTheDocument()
     expect(await screen.findByTestId("selection-pill")).toBeInTheDocument()
   })
@@ -128,13 +120,9 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     selectInBody(13, 20)
     await screen.findByTestId("selection-pill")
 
-    // On the message itself: a bare `document` event reads as a press outside
-    // the sheet, which is Radix's dismiss gesture rather than a selection drag.
     fireEvent.pointerDown(screen.getByText(BODY))
     expect(screen.queryByTestId("selection-pill")).not.toBeInTheDocument()
 
-    // pointercancel, not pointerup: vaul's release handler reads a computed
-    // transform jsdom never produces, and it only listens for the latter.
     fireEvent.pointerCancel(screen.getByText(BODY))
     await waitFor(() => expect(screen.getByTestId("selection-pill")).toBeInTheDocument())
   })
@@ -147,8 +135,6 @@ describe("MessageActionDrawer — offering the selection pill", () => {
     selectInBody(13, 20)
     const pill = await screen.findByTestId("selection-pill")
 
-    // Chrome collapses the selection when a fixed overlay is touched. The click
-    // that follows must still carry the span the reader highlighted.
     fireEvent.pointerDown(pill)
     act(() => {
       vi.spyOn(window, "getSelection").mockReturnValue({

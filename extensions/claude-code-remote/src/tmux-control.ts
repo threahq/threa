@@ -1,16 +1,3 @@
-/**
- * Drive the Claude Code TUI from outside the process by sending keystrokes to the
- * tmux pane it runs in. Claude Code exposes no programmatic control to an MCP
- * server, so the pane is the only actuator: `Escape` interrupts the current turn;
- * literal text + `Enter` submits a prompt or a slash command (`/model`, `/compact`,
- * `/remote-control`, …).
- *
- * The target pane is discovered from `$TMUX_PANE`, which tmux sets inside the pane
- * and Claude Code inherits and passes to this MCP child. `THREA_TMUX_TARGET` is an
- * explicit override for tests or non-self-discovering launches. Both the env and
- * the target are read at call time so the value is never stale-captured.
- */
-
 import { spawnSync } from "node:child_process"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -159,15 +146,6 @@ export async function submitLine(
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-// `/model <name>` sets directly only in a fresh session; any session with
-// history (i.e. every linked session in practice, v2.1.226) confirms behind a
-// "Switch model?" cache-invalidation dialog with no Enter-hint line — invisible
-// to the boot-dialog family, so it read as blocked until someone pressed Enter.
-// Anchored to the dialog's highlighted-option line, not its title: this repo's
-// docs and tests contain the literal "Switch model?", and transcript text on
-// screen must never trigger the answering Enter. An unknown alias errors
-// inline ("Model 'x' not found", verified v2.1.226) — surfaced instead of
-// acked as set.
 const MODEL_SWITCH_DIALOG_RE = /^\s*❯\s*1\.\s*Yes, switch/m
 const MODEL_CONFIRM_POLLS = 8
 const MODEL_CONFIRM_POLL_MS = 250
@@ -193,8 +171,6 @@ export async function submitModelChange(
   const target = paneTarget()
   if (!target) return { ok: false, confirmed: false }
   const pollMs = opts.pollMs ?? MODEL_CONFIRM_POLL_MS
-  // Alias-specific so an older attempt's error line in the transcript cannot
-  // fail a later, valid switch.
   const notFound = new RegExp(`Model '${escapeRegExp(alias)}' not found`)
   for (let i = 0; i < MODEL_CONFIRM_POLLS; i++) {
     if (pollMs > 0) await sleep(pollMs)
@@ -208,9 +184,6 @@ export async function submitModelChange(
   return { ok: true, confirmed: false }
 }
 
-// Ported from harness-daemon's claude-boot.ts (published separately).
-// Line-anchored to a dialog's own chrome (its hint line or highlighted option),
-// never to prose: transcript text on screen must not read as a dialog.
 const IDLE_PROMPT_RE = /^❯\s*$/m
 const BOOT_DIALOG_RE = /^\s*(Press )?Enter to (confirm|continue)/m
 const MENU_PROMPT_RE = /^\s*❯\s*\d+\./m
@@ -237,9 +210,6 @@ function readPane(target: string, run: LocalCommandRunner): string | undefined {
   }
 }
 
-// Claude Code shows a short paste inline after `❯` and collapses a long one
-// into `[Pasted text #N …]`. Only the last `❯` line counts: a modal menu
-// below the transcript hides the composer and owns that line.
 function composerShowsPaste(screen: string, text: string): boolean {
   const composer = screen
     .split("\n")
@@ -281,8 +251,6 @@ export async function steerText(
   const after = readPane(target, run)
   if (after === undefined) return false
   if (composerShowsPaste(after, text) && !opts.refused?.()) return sendKeys(["Enter"], run)
-  // A refused steer is delivered with the next turn; text left in the composer
-  // would submit it a second time. Keys sent into a modal would answer it.
   if (!claudePaneShowsModal(after)) sendKeys(["C-u"], run)
   return false
 }

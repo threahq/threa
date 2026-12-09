@@ -65,10 +65,6 @@ export const UserSessionRepository = {
     return mapRowToSession(result.rows[0])
   },
 
-  /**
-   * Batch upsert sessions in a single SQL statement (INV-56).
-   * All entries in a batch share the same focused/interacted state (same browser tab).
-   */
   async upsertBatch(
     db: Querier,
     entries: Array<{ workspaceId: string; userId: string; deviceKey: string }>,
@@ -108,13 +104,6 @@ export const UserSessionRepository = {
     return result.rows.map(mapRowToSession)
   },
 
-  /**
-   * Return which of the given device keys have had any session activity within
-   * the given window across ALL workspaces. Auth sessions are global (single
-   * cookie), so a device active in workspace A proves the auth is still valid
-   * for workspace B. Cross-workspace by design (INV-8 infra exception, same
-   * rationale as cleanupStale).
-   */
   async getRecentDeviceKeys(db: Querier, deviceKeys: string[], windowMs: number): Promise<Set<string>> {
     if (deviceKeys.length === 0) return new Set()
     const result = await db.query<{ device_key: string }>(

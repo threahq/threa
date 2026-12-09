@@ -27,7 +27,6 @@ describe("MemoPreviewList", () => {
     const card = document.querySelector('[data-type="memo-embed"]')
     await userEvent.click(card!.closest("button")!)
 
-    // The dialog footer links through to the full memo in the memory explorer.
     const link = await screen.findByRole("link", { name: /open in memory/i })
     expect(link.getAttribute("href")).toBe("/w/ws_1/memory?memo=memo_01ABC")
   })

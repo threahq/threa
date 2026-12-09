@@ -1,18 +1,3 @@
-/**
- * The user's reply reaches a subagent that lives in a CHANNEL.
- *
- * A channel has no companion mode, so a thread hanging off one would never
- * re-dispatch on the ordinary rules — the delegated model would ask a question
- * and never hear the answer. `CompanionHandler` therefore resolves an active
- * `subagent_runs` row first and dispatches THAT run's persona. Everything else
- * about the handler is unchanged: a settled run reverts the thread to the normal
- * rules, and the running-session suppression still applies.
- *
- * Driven through the handler's own `processEvent` against a real database
- * (INV-68) — real streams, personas, runs and sessions; only the queue is a
- * spy, because the dispatch IS the observable behavior.
- */
-
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
@@ -29,7 +14,6 @@ let cleanup: () => Promise<void>
 let ctx: SubagentTestContext
 let subagentService: SubagentService
 
-/** `processEvent` is the handler's unit of work; the cursor/debounce shell above it is not under test. */
 class TestCompanionHandler extends CompanionHandler {
   process(event: OutboxEvent): Promise<void> {
     return this.processEvent(event)

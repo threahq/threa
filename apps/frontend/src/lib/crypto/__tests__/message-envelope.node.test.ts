@@ -34,7 +34,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Stub the wraps endpoint with a single owner wrap for generation 0. */
 async function stubOwnerWrap(ssk: Uint8Array, publicKey: Uint8Array, recipientKeyId = KEY_ID): Promise<void> {
   const wrap = await wrapStreamKey({
     key: ssk,
@@ -85,7 +84,6 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
   it("returns null when the viewer holds no wrap for the message generation", async () => {
     const uik = await generateUIK()
     const ssk = generateStreamKey()
-    // Wrap is addressed to a different key id than the viewer presents.
     await stubOwnerWrap(ssk, uik.publicKey, "e2ek_someone_else")
 
     const sealed = await sealStreamMessage({
@@ -130,12 +128,6 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
 describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve against root)", () => {
   const THREAD = "stream_thread_01"
 
-  /**
-   * Stub the wraps endpoint so the SSK is wrapped under the ROOT's id (as the
-   * owner provisioned it) and the THREAD has no wraps of its own — exactly the
-   * post-#793-fix layout. The wrap AAD is bound to the root, so it can only be
-   * unwrapped when resolution targets the root.
-   */
   async function stubRootOnlyWrap(ssk: Uint8Array, publicKey: Uint8Array): Promise<void> {
     const wrap = await wrapStreamKey({
       key: ssk,
@@ -202,8 +194,6 @@ describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve a
       keyGeneration: 0,
     })
 
-    // No rootStreamId → resolution falls back to the thread id, which has no
-    // wraps (and a copied wrap's AAD wouldn't match anyway) → undecryptable.
     const result = await tryDecryptMessagePayload(
       { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: THREAD })
@@ -273,7 +263,6 @@ describe("parseSealedPayload", () => {
       sources: [],
       draftContentJson: contentJson,
     })
-    // A malformed (non-doc) draft body falls back to null — the reader reconstructs from markdown.
     const bad = JSON.stringify({
       __e2ePayload: 1,
       contentMarkdown: "x",

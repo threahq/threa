@@ -10,10 +10,6 @@ const EMBED_SUB_BATCH_SIZE = 100
 
 export type ConversationEmbeddingChunk = { ids: string[] }
 
-/**
- * SQL twin of `isConversationEmbeddable` plus the sealed-stream exclusion the
- * outbox handler applies. Shared between `plan` and the process-time recheck.
- */
 function eligiblePredicate(streams: StreamGate, workspaceId: string) {
   return composeSql`
   NOT ${streams.sealedStreamSql(workspaceId, "c.stream_id")}

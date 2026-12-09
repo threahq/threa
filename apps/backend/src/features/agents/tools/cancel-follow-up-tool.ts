@@ -15,12 +15,6 @@ const PROMPT_BLOCK = `## Cancelling a follow-up
 
 Use \`cancel_follow_up\` to drop a pending follow-up you no longer need — the thing you meant to revisit already resolved, or the plan changed. Pass the \`followUpId\` from \`list_follow_ups\`. Only pending follow-ups can be cancelled; one that already fired or was cancelled returns \`ok: false\` (re-list to see the current state). Cancelling is visible to the stream, so don't narrate it unless it's worth a word.`
 
-/**
- * Cancel one of the running stream's pending follow-ups. Workspace/stream scope
- * is bound by the caller, so a turn can only cancel its own stream's follow-ups.
- * A non-pending / unknown / other-stream id collapses to `ok: false` — the model
- * should re-list rather than guess.
- */
 export function createCancelFollowUpTool(deps: CancelFollowUpToolDeps) {
   return defineAgentTool({
     name: AgentToolNames.CANCEL_FOLLOW_UP,

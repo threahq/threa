@@ -13,13 +13,10 @@ import type { AttachmentReferenceAttrs } from "../attachment-reference-extension
 import { composerPillDragNode, createComposerPillInsertTransaction } from "../composer-pill-drag-extension"
 
 interface AttachmentPickerState {
-  /** Doc position the `/attachment` text was removed from — where the reference lands. */
   anchorPos: number
-  /** Text typed between `anchorPos` and the caret, used to filter the tray. */
   query: string
 }
 
-/** Rect of a fixed doc position, so the picker stays put as the filter is typed (INV-21). */
 function posClientRect(editor: Editor | null, pos: number): DOMRect | null {
   if (!editor || editor.isDestroyed) return null
   try {
@@ -30,10 +27,6 @@ function posClientRect(editor: Editor | null, pos: number): DOMRect | null {
   }
 }
 
-/**
- * Insert one attachment reference at `pos` through the tray drag's own
- * transaction, so a slash-inserted chip is the node a drop would have produced.
- */
 export function insertAttachmentReferenceAt(editor: Editor, attrs: AttachmentReferenceAttrs, pos: number): boolean {
   const node = composerPillDragNode(editor.state, { kind: "tray", attachmentId: attrs.id, attrs })
   if (!node) return false
@@ -57,26 +50,12 @@ export function attachmentReferenceAttrs(attachment: PendingAttachment, imageInd
 }
 
 export interface UseAttachmentPickerResult {
-  /** Open the picker at the caret; call once the typed `/attachment` is removed. */
   openAttachmentPicker: () => void
-  /** Render the picker portal — call in the editor's JSX. */
   renderAttachmentPicker: () => React.ReactNode
-  /** Keyboard entry point for the host editor; true when the picker consumed the key. */
   handleAttachmentPickerKeyDown: (event: KeyboardEvent) => boolean
-  /** Lets the host hold back shortcuts the open picker does not consume itself. */
   isAttachmentPickerOpen: boolean
 }
 
-/**
- * Drives the `/attachment` picker. Like the command-argument picker it is not a
- * TipTap trigger: it opens programmatically after the slash entry is chosen,
- * tracks the filter by reading the doc between its anchor and the caret, and
- * routes keys through the host's `editorProps.handleKeyDown`.
- *
- * `onRequestUpload` hands the anchor position back to the host, which opens the
- * composer's file input and inserts the uploaded file there — the same upload
- * path the paperclip and pasted files use.
- */
 export function useAttachmentPicker(
   editorRef: RefObject<Editor | null>,
   {
@@ -108,7 +87,6 @@ export function useAttachmentPicker(
       if (!editor || editor.isDestroyed || !current) return
       setState(null)
 
-      // Drop the typed filter text; the reference lands where the command was.
       const caret = editor.state.selection.from
       const from = Math.min(current.anchorPos, caret)
       const to = Math.max(current.anchorPos, caret)
@@ -123,8 +101,6 @@ export function useAttachmentPicker(
     [editorRef]
   )
 
-  // Keep the filter in sync with what's typed after the command, and close when
-  // the caret leaves the region. Same shape as the command-argument picker.
   useEffect(() => {
     const editor = editorRef.current
     if (!editor || editor.isDestroyed || !isOpen) return

@@ -97,8 +97,6 @@ describe("useConversations event registration", () => {
 
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: listKey() })
 
-    // The replay path the deleted healing is traded for: a gate-dispatched
-    // catch-up entry still lands in the list cache.
     await act(async () => {
       await gate.dispatch("conversation:created", {
         workspaceId: WORKSPACE_ID,
@@ -145,12 +143,10 @@ describe("useConversations event registration", () => {
     })
 
     const afterAssign = queryClient.getQueryData<ConversationWithStaleness[]>(listKey())!
-    // Appends to the matching conversation's primary membership; others untouched.
     expect(afterAssign.find((c) => c.id === "conv_1")!.messageIds).toEqual(["msg_1", "msg_2"])
     expect(afterAssign.find((c) => c.id === "conv_2")!.messageIds).toEqual(["msg_x"])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: conversationKeys.messages(WORKSPACE_ID, "conv_1") })
 
-    // Idempotent: re-emitting the same assignment adds no duplicate.
     act(() => {
       emit("conversation:message_assigned", {
         workspaceId: WORKSPACE_ID,
@@ -199,7 +195,6 @@ describe("useConversations event registration", () => {
       settlingMessageIds: ["msg_2"],
     })
 
-    // An update that omits the set leaves it alone; one that carries it replaces it.
     act(() => {
       emit("conversation:updated", {
         workspaceId: WORKSPACE_ID,
@@ -354,7 +349,6 @@ describe("useCreateBoardPost", () => {
       message: {
         id: "msg_1",
         createdAt: "2026-06-22T12:00:00.000Z",
-        // Server-resolved markdown (mentions → ids, INV-64), not the client input.
         contentMarkdown: "hey [@ana](user:usr_ana)",
       },
       conversationId: "conv_new",
@@ -403,8 +397,6 @@ describe("useCreateBoardPost", () => {
 
     expect(create).not.toHaveBeenCalled()
     expect(createScratchpad).toHaveBeenCalledWith("on")
-    // The directive carries a client-minted `conv_` id so the send honors it and
-    // the card can reconcile by the same id.
     const directive = queueDraftMessage.mock.calls[0][1].conversation
     expect(directive.intent).toBe("new")
     expect(directive.conversationId).toMatch(/^conv_/)
@@ -418,9 +410,6 @@ describe("useCreateBoardPost", () => {
       })
     )
 
-    // The card is seeded at composer-clear — keyed by the SAME minted id, a stub
-    // under the draft stream id (messageId = the optimistic clientId), so it lands
-    // before the promote+send round-trips complete.
     expect(putOptimistic).toHaveBeenCalledWith(
       WORKSPACE_ID,
       expect.objectContaining({
@@ -497,9 +486,6 @@ describe("useReplyToBoardPost", () => {
       })
     })
 
-    // The reply rides the durable queue with THREAD stream-creation (keyed on the
-    // draft panel id) AND the threadFromMessage directive, which attaches the reply
-    // to the same source conversation `conv_1` (one conversation, no card swap).
     expect(queueDraftMessage).toHaveBeenCalledWith(
       expect.objectContaining({ contentJson: DOC }),
       expect.objectContaining({
@@ -518,8 +504,6 @@ describe("useReplyToBoardPost", () => {
     const { wrapper } = createWrapper()
     const { result } = renderHook(() => useReplyToBoardPost(WORKSPACE_ID), { wrapper })
 
-    // A channel-anchored conversation that has moved into a thread: the
-    // continuation must follow it into the thread, not re-interleave the channel.
     await act(async () => {
       await result.current.mutateAsync({
         conversation: { id: "conv_1", streamId: "chan_1" },

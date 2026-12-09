@@ -29,24 +29,13 @@ import { useInputMode } from "@/hooks/use-input-mode"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
-/**
- * Full-page message search — the mobile-native search surface (mirrors the
- * memory/file explorer layout: list with the search input pinned on top).
- * The query (`?q=`) and committed refines (repeated `?refine=`) live in the URL
- * so refresh, back/forward, and shared links land on the same results (INV-59).
- */
 export function SearchPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const { activeResultId, setActiveResultId } = useSearchPanel()
-  // Suppress autofocus only when a finger is the active input, so a virtual
-  // keyboard doesn't spring up on open; a mouse (even on a touchscreen laptop)
-  // still autofocuses the search input.
   const autoFocusSearch = useInputMode() !== "touch"
-  // Phone widths fold each conversation's hits behind a count so the list fits on screen.
   const isMobile = useIsMobile()
 
-  // Local state for typing; URL is written behind a debounce for bookmarkability.
   const [localQuery, setLocalQuery] = useState(() => searchParams.get("q") ?? "")
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null)
   const inputRef = useRef<RichInputRef>(null)
@@ -138,7 +127,6 @@ export function SearchPage() {
             ref={inputRef}
             value={localQuery}
             onChange={handleQueryChange}
-            // Results are already live; Enter on a phone just puts the keyboard away.
             onSubmit={() => isMobile && inputRef.current?.blur()}
             triggers={SEARCH_FILTER_TRIGGERS}
             placeholder="Search messages..."

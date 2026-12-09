@@ -1,19 +1,11 @@
 import { cn } from "@/lib/utils"
 
-/**
- * Threa wordmark — vesica piscis (the needle's eye) with an S-curve thread
- * passing through it. Ported from apps/frontend/src/components/threa-logo.tsx;
- * trimmed to a single size knob since the backoffice doesn't need the full
- * size matrix.
- */
 interface ThreaLogoProps {
   size?: number
   className?: string
 }
 
 function strokeWeights(size: number): { vesica: number; thread: number } {
-  // Stroke weight scales gently with size — chunkier at small sizes so the
-  // mark stays legible at favicon dimensions.
   if (size <= 20) return { vesica: 4.5, thread: 5 }
   if (size <= 28) return { vesica: 3.75, thread: 4.25 }
   return { vesica: 3, thread: 3.5 }

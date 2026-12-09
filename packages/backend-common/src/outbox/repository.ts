@@ -1,10 +1,6 @@
 import { sql, type Querier } from "../db/index"
 import { bigIntReplacer } from "../serialization"
 
-/**
- * Generic outbox event — no domain-specific types.
- * Apps define their own event type unions and payload maps on top of this.
- */
 export interface OutboxEvent<T extends string = string> {
   id: bigint
   eventType: T
@@ -30,19 +26,6 @@ export interface DeleteRetainedOutboxEventsParams {
   limit: number
 }
 
-/**
- * Per-event processing state against one listener, suitable for surfacing
- * outbox propagation progress in operator UIs.
- *
- * - `processed`: the listener has fully handled the event (cursor advanced
- *   past it, or it sits in the sliding-window of recently-processed ids).
- * - `pending`: the listener has not yet processed the event. It may still be
- *   draining normally, in retry backoff, or stuck — the state can't tell
- *   those apart without inspecting `outbox_listeners.retry_after`.
- * - `dead_lettered`: the listener gave up after `maxRetries` and moved the
- *   event to `outbox_dead_letters`. Fan-out for this event will not retry
- *   without operator intervention.
- */
 export type OutboxEventProcessingStatus = "processed" | "pending" | "dead_lettered"
 
 export interface OutboxEventStatus {
@@ -73,13 +56,11 @@ export const OutboxRepository = {
       RETURNING id, event_type, payload, created_at
     `)
 
-    // Notify listeners that new events are available
     await client.query(`NOTIFY ${OUTBOX_CHANNEL}`)
 
     return mapRowToOutbox(result.rows[0]) as OutboxEvent<T>
   },
 
-  /** Ids follow `entries` order, which listeners read as the order the events happened. */
   async insertMany<T extends string>(
     client: Querier,
     entries: Array<{ eventType: T; payload: Record<string, unknown> }>
@@ -103,12 +84,6 @@ export const OutboxRepository = {
     return result.rows.map((r) => mapRowToOutbox(r) as OutboxEvent<T>)
   },
 
-  /**
-   * Fetches events after a cursor ID for cursor-based processing.
-   * No locking - the caller should hold a lock on their listener's cursor row.
-   *
-   * @param excludeIds IDs to skip (already processed in the sliding window)
-   */
   async fetchAfterId(
     client: Querier,
     afterId: bigint,
@@ -138,14 +113,6 @@ export const OutboxRepository = {
     return result.rows.map(mapRowToOutbox)
   },
 
-  /**
-   * Returns the retention watermark for the specified listeners.
-   * The watermark is the minimum cursor across all listeners.
-   *
-   * Safety behavior:
-   * - Returns null if listenerIds is empty
-   * - Returns null if any listener row is missing
-   */
   async getRetentionWatermark(client: Querier, listenerIds: string[]): Promise<bigint | null> {
     if (listenerIds.length === 0) {
       return null
@@ -173,21 +140,6 @@ export const OutboxRepository = {
     return BigInt(row.min_last_processed_id)
   },
 
-  /**
-   * Reports per-event processing state against a single listener. Used by
-   * operator UIs that trigger work and want to watch its propagation.
-   *
-   * An event is `processed` when its id is at or below the listener's base
-   * cursor (`last_processed_id`), or appears in its sliding-window
-   * `processed_ids` map (handled but cursor hasn't compacted past it yet).
-   * Events in `outbox_dead_letters` for the listener are surfaced as
-   * `dead_lettered` regardless of cursor — fan-out gave up on them and
-   * silently advancing the cursor past would otherwise look like success.
-   *
-   * Returns one entry per input id, preserving input order. Missing listener
-   * row returns all events as `pending` (the listener hasn't bootstrapped
-   * yet, so by definition nothing it owns is processed).
-   */
   async getEventStatuses(client: Querier, listenerId: string, eventIds: bigint[]): Promise<OutboxEventStatus[]> {
     if (eventIds.length === 0) return []
 
@@ -232,13 +184,6 @@ export const OutboxRepository = {
     })
   },
 
-  /**
-   * Deletes outbox events that are both:
-   * - At or before the listener watermark (safe for all listeners)
-   * - Older than the retention cutoff
-   *
-   * Deletion is batched to keep transactions short.
-   */
   async deleteRetainedEvents(client: Querier, params: DeleteRetainedOutboxEventsParams): Promise<number> {
     if (params.limit <= 0) {
       return 0

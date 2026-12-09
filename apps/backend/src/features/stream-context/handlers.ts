@@ -13,12 +13,8 @@ const baseQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(MAX_LIMIT).default(DEFAULT_LIMIT),
 })
 
-/** The narrowing filters, shared by both routes: `occurrenceCount` is counted
- *  over the filtered set, so an expansion that dropped them would return more
- *  rows than the number the user clicked. */
 const filterQuerySchema = z.object({
   q: z.string().min(1).max(500).optional(),
-  /** Author id — the panel resolves `from:@slug` to an id before calling. */
   from: z.string().min(1).optional(),
   before: z.string().datetime().optional(),
   after: z.string().datetime().optional(),
@@ -26,7 +22,6 @@ const filterQuerySchema = z.object({
 
 const listQuerySchema = baseQuerySchema.merge(filterQuerySchema).extend({
   category: z.enum(CONTEXT_CATEGORIES).optional(),
-  /** Comma-separated, for a chip that stands for more than one category. */
   categories: z
     .string()
     .min(1)

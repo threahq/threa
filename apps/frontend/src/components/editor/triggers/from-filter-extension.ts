@@ -1,8 +1,3 @@
-/**
- * TipTap extension for `from:@` filter trigger in search mode.
- * Shows user/persona suggestions when user types `from:@`.
- * Inserts plain text: `from:@slug `
- */
 import { Extension } from "@tiptap/core"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"
@@ -24,11 +19,6 @@ export interface FromFilterOptions {
   }
 }
 
-/**
- * Custom match function for `from:` trigger.
- * Detects when user types `from:` followed by optional `@` and characters.
- * This allows both `from:martin` and `from:@martin` to work.
- */
 function findFromFilterMatch(config: {
   char: string
   allowSpaces: boolean
@@ -40,17 +30,13 @@ function findFromFilterMatch(config: {
 
   const textBefore = getParentTextBefore($position)
 
-  // Match `from:` at word boundary, optionally followed by `@`
-  // Also match after `?` since search mode uses `?` prefix
-  // Examples: "from:", "from:@", "from:mar", "from:@mar"
   const match = textBefore.match(/(?:^|\s|\?)(from:@?)(\S*)$/)
   if (!match) return null
 
   const fullMatch = match[0]
-  const triggerPart = match[1] // "from:" or "from:@"
-  const query = match[2] || "" // characters after trigger
+  const triggerPart = match[1]
+  const query = match[2] || ""
 
-  // Calculate positions relative to document
   const matchStart = $position.pos - fullMatch.length + (fullMatch.startsWith(" ") ? 1 : 0)
 
   return {

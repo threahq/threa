@@ -10,7 +10,6 @@ const parents: Record<string, string> = {
 }
 const parentOf = (id: string) => parents[id] ?? null
 
-/** A pick on `/s/stream_a?panel=<panel>`, read back as the route it lands on. */
 function pick(panel: string | null, current: string, streamId: string) {
   const page = { layout: fullPanelLayout("stream_a", parsePanelLayout(panel)), current }
   const next = pickStream(page, streamId, parentOf)

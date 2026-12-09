@@ -61,8 +61,6 @@ function page(client: QueryClient, path = `/w/${WS}/activity`): ReactElement {
   )
 }
 
-/** Row text inside a named section, in DOM order. Scoped by the section's
- *  accessible name so the same-named filter tab can't be mistaken for it. */
 function sectionRows(label: string): string[] {
   return within(screen.getByRole("region", { name: label }))
     .getAllByRole("link")

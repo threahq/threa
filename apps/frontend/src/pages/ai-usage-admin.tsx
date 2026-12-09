@@ -28,8 +28,6 @@ export function AIUsageAdminPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const idbUsers = useWorkspaceUsers(workspaceId ?? "")
 
-  // The reporting timezone is view state, so it lives in the URL (INV-59) — a
-  // shared link or a refresh lands on the same month lines.
   const [searchParams, setSearchParams] = useSearchParams()
   const tzMode = parseUsageTimezoneMode(searchParams.get(USAGE_ZONE_PARAM))
   const setTzMode = useCallback(
@@ -42,10 +40,6 @@ export function AIUsageAdminPage() {
   const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
   const spendSettingsHref = useSettingHref("spend-limits")
   const deviceZone = useMemo(() => deviceTimezone(), [])
-  // null while bootstrap is still in flight — the dashboard can mount off the IDB
-  // read model before that query lands, and defaulting to "UTC" here would render
-  // a whole month of the wrong window under a "Workspace timezone" label, then
-  // silently swap once it resolved (INV-11). Unknown holds the fetch instead.
   const workspaceTimezone = bootstrap?.workspaceSettings?.billingTimezone ?? null
   const timezone = tzMode === "workspace" ? workspaceTimezone : deviceZone
 
@@ -53,8 +47,6 @@ export function AIUsageAdminPage() {
   const { data: budget, isLoading: budgetLoading } = useAIBudget(workspaceId ?? "", timezone)
   const { data: userLimits } = useAIUserLimits(workspaceId ?? "")
 
-  // Local state for the inline-editable budget. Synced from server, committed
-  // on blur.
   const [localBudget, setLocalBudget] = useState<string>(budget?.budget.monthlyBudgetUsd.toString() ?? "")
 
   const updateBudget = useUpdateAIBudget(workspaceId ?? "", timezone)
@@ -76,7 +68,6 @@ export function AIUsageAdminPage() {
         )
       }
     } else if (serverValue !== undefined) {
-      // Invalid entry — revert the input so the display matches the server.
       setLocalBudget(serverValue.toString())
     }
   }, [localBudget, budget?.budget.monthlyBudgetUsd, updateBudget])
@@ -100,8 +91,6 @@ export function AIUsageAdminPage() {
     return usage.byUser.filter((u) => u.userId !== null).reduce((sum, u) => sum + u.totalCostUsd, 0)
   }, [usage?.byUser])
 
-  // Reflect the in-flight input value in metrics so the chart's budget line
-  // and zone tints respond immediately as the user edits.
   const optimisticBudget = useMemo(() => {
     const parsed = parseFloat(localBudget)
     if (!isNaN(parsed) && parsed >= 0) return parsed
@@ -134,16 +123,11 @@ export function AIUsageAdminPage() {
     return null
   }
 
-  // A null zone means the workspace setting has not loaded yet, so the queries
-  // are held and there is nothing real to draw — show the loading state rather
-  // than empty numbers under a zone we would have had to guess.
   const zoneResolving = timezone === null
   const isLoading = usageLoading || budgetLoading || zoneResolving
 
   return (
     <div className="flex h-full flex-col">
-      {/* Two rows on mobile — the zone label can't truncate usefully, and on one
-          phone row it swallows the title. Same shape as PageHeaderTabs. */}
       <header className="flex flex-col gap-1 border-b px-4 py-2 sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:py-0">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarToggle location="page" />

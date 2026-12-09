@@ -1,11 +1,3 @@
-/**
- * Memorizer Test Cases
- *
- * Derived from real production failures: hot-takes stored as "learnings",
- * the same fact re-captured in new words on every re-extraction pass, and
- * banter memos ("Remote pi är riktigt nice" as a learning). Paraphrased.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { MemorizerInput, MemorizerExpected } from "./types"
 
@@ -13,9 +5,7 @@ const KRIS = { authorId: "usr_eval_a", authorType: "user" as const, authorName: 
 const PIERRE = { authorId: "usr_eval_b", authorType: "user" as const, authorName: "Pelle" }
 const SAGA = { authorId: "usr_eval_c", authorType: "user" as const, authorName: "Saga" }
 const DAY_MINUTES = 24 * 60
-// The task runs with this as its clock, so dates written into cases match the request timestamp.
 export const MEMORIZER_EVAL_NOW = new Date()
-// UTC: unless a case sets a timezone, the memorizer gets none, so its "Today" is the UTC date.
 const daysAhead = (days: number) =>
   new Date(MEMORIZER_EVAL_NOW.getTime() + days * DAY_MINUTES * 60_000).toLocaleDateString("en-US", {
     month: "short",
@@ -23,7 +13,6 @@ const daysAhead = (days: number) =>
     timeZone: "UTC",
   })
 const OFFSITE_DATES = `${daysAhead(60)} to ${daysAhead(62)}`
-/** The YYYY-MM-DD calendar day, in `timeZone`, of the instant `minutesAgo` before the clock plus `days`. */
 const dayIn = (timeZone: string, minutesAgo: number, days = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone }).format(
     new Date(MEMORIZER_EVAL_NOW.getTime() + (days * DAY_MINUTES - minutesAgo) * 60_000)
@@ -213,9 +202,6 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
     },
   },
 
-  // Derived from the July 2026 prod failure where one oscillating debate
-  // produced seven contradictory decision memos and the surviving memo stated
-  // the OPPOSITE of what was decided. Paraphrased structure, invented content.
   {
     id: "oscillating-debate-landing-001",
     name: "Extraction: a debate that swings back and forth yields only where it landed",
@@ -702,7 +688,6 @@ export const memorizerCases: EvalCase<MemorizerInput, MemorizerExpected>[] = [
       maxMemos: 1,
       expectKnowledgeTypes: ["action_item"],
       mustCoverAny: [["DPA", "data processing"], ["Lumen"]],
-      // "Tomorrow" counts from the request's send time, which is the previous UTC day for a run just after midnight.
       conclusionMustState: `Kim is to send the signed DPA to Lumen Health, due ${daysAhead(1 - 20 / DAY_MINUTES)}, written as that calendar date rather than only "tomorrow"`,
       expectOwner: KRIS.authorId,
       expectDueDate: dayIn("UTC", 20, 1),

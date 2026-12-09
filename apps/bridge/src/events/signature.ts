@@ -1,14 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 
-/** Slack's replay window (/authentication/verifying-requests-from-slack). */
 const MAX_SKEW_SECONDS = 300
 
 export type SignatureCheck = "valid" | "invalid" | "stale"
 
-/**
- * Checks `X-Slack-Signature` against `v0=` + hex HMAC-SHA256 of `v0:<X-Slack-Request-Timestamp>:<raw body>` under the
- * signing secret, and refuses a timestamp more than five minutes from now.
- */
 export function checkSlackSignature(params: {
   signingSecret: string
   timestamp: string | undefined

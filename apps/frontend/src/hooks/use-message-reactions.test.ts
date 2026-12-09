@@ -15,7 +15,6 @@ import * as workspacesModule from "./use-workspaces"
 import { useMessageReactions } from "./use-message-reactions"
 
 const mockKickOperationQueue = vi.fn()
-// Applied reaction sequences are remembered per stream for the module's lifetime, so each test reacts in a fresh stream.
 let streamId = ""
 let streamCount = 0
 
@@ -195,14 +194,12 @@ describe("useMessageReactions", () => {
     })
 
     describe("against a server holding the reaction", () => {
-      /** The server side of usr_me's :thumbsup: on msg_1: a repeat is a no-op answered without a sequence. */
       function createServer(reacted: boolean) {
         const server = {
           reacted,
           online: false,
           loseNextResponse: false,
           events: [] as Array<{ name: "reaction:added" | "reaction:removed"; sequence: string }>,
-          /** The screen as each request leaves and as each event lands. */
           screens: [] as Array<Record<string, string[]> | undefined>,
         }
         let sequence = 10

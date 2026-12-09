@@ -176,12 +176,6 @@ function isMultiline(node: JSONContent): boolean {
   return false
 }
 
-/**
- * One-line semantic projection of a composer document for collapsed mobile
- * chrome. Known atoms keep concise labels; canonical markdown serialization is
- * the fallback for new sendable nodes, and an unknown leaf still names itself
- * instead of making a non-empty draft look empty.
- */
 export function collapsedComposerPreview(content: JSONContent): string {
   const preview = previewNode(content).trim()
   if (!preview) return ""

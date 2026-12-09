@@ -6,7 +6,6 @@ export const DocSearchPluginKey = new PluginKey("docSearch")
 
 export type DocSearchOptions = InlineSearchOptions<DocSuggestionItem>
 
-/** `/docs <query>`: picks a workspace doc and inserts an inline `docEmbed` chip. */
 export const DocSearchExtension = createInlineSearchExtension<DocSuggestionItem>({
   name: "docSearch",
   trigger: "/docs",

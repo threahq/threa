@@ -1,4 +1,3 @@
--- A workspace exists through its integration key; there is no workspaces table.
 
 CREATE TABLE ingest_refs (
   workspace_id     TEXT NOT NULL,

@@ -11,7 +11,6 @@ let fake: ReturnType<typeof startFakeMemoryService>
 let client: Client
 
 beforeAll(async () => {
-  // Earlier files in the same run leave a reset spy on global fetch; these tests talk to a real server.
   mock.restore()
   fake = startFakeMemoryService()
   const server = createMemoryMcpServer(fake.config)

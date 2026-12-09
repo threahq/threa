@@ -64,7 +64,6 @@ describe("MarkdownContent — sharedMessage paragraph swap", () => {
 
     const card = document.querySelector('[data-type="shared-message"]')
     expect(card).not.toBeNull()
-    // The raw "Shared a message from" prose is gone — only the author label remains.
     expect(screen.queryByText(/Shared a message from/)).toBeNull()
     expect(screen.getByText("Ariadne")).toBeInTheDocument()
   })
@@ -132,8 +131,6 @@ describe("MarkdownContent — sharedMessage paragraph swap", () => {
     renderMarkdown("Shared a message from [Ariadne](shared-message:stream_src/msg_abc/conv_xyz)")
     const anchor = document.querySelector('[data-type="shared-message"]')?.closest("a")
     const href = anchor?.getAttribute("href") ?? ""
-    // Opens the board's conversation panel for conv_xyz rather than the stream
-    // permalink, still deep-linked to the shared message via `?m=`.
     expect(href).toContain("/w/ws_1/board?")
     expect(href).toContain("conv_xyz")
     expect(href).toContain("m=msg_abc")

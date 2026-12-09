@@ -71,11 +71,6 @@ function createWrapper(
   }
 }
 
-/**
- * The store hooks read IndexedDB and fall back to the in-memory cache only until
- * the live query resolves — seeding the cache alone means the first emission
- * clears the seeded identity again. Mirror the rows those hooks re-read.
- */
 async function seedWorkspaceCacheAndIdb(
   workspaceId: string,
   seed: Parameters<typeof seedWorkspaceCache>[1]
@@ -88,7 +83,6 @@ async function seedWorkspaceCacheAndIdb(
 describe("useStreamOrDraft real stream send", () => {
   beforeEach(async () => {
     await clearAllCachedData()
-    // Queued sends are the user's, not cache: logout keeps them, so the cache clear does too.
     await db.pendingMessages.clear()
   })
 
@@ -96,7 +90,6 @@ describe("useStreamOrDraft real stream send", () => {
     vi.restoreAllMocks()
   })
 
-  /** Seed the workspace cache + bootstrap for a plain channel and mount the hook on it. */
   async function mountRealStreamSend(
     streamOverrides: {
       e2eEnabled?: boolean
@@ -230,7 +223,6 @@ describe("useStreamOrDraft real stream send", () => {
 
     await waitFor(() => {
       expect(result.current.stream?.id).toBe("stream_socket_seen")
-      // Sends throw until the users liveQuery delivers the sender's identity.
       expect(result.current.currentUserId).toBe("member_1")
     })
 
@@ -442,9 +434,6 @@ describe("useStreamOrDraft draft DM send", () => {
   })
 
   it("refuses to send while the viewer's identity is unresolved instead of creating a membershipless DM", async () => {
-    // No user row matches the authed WorkOS id, so currentUserId never
-    // resolves — the send must throw up front rather than create the DM and
-    // silently skip the local membership/bootstrap writes.
     const createDm = vi.fn()
     const queryClient = new QueryClient()
     const { result } = renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
@@ -676,10 +665,6 @@ describe("useStreamOrDraft draft DM send", () => {
   })
 })
 
-// The top-bar header editor renames a scratchpad by calling
-// `useStreamOrDraft().rename` on blur/Enter; these cover that engine for an
-// encrypted scratchpad (the inline editor lives inside the stream page and
-// isn't separately mountable).
 describe("useStreamOrDraft scratchpad rename (top-bar editor path)", () => {
   const CREATED_AT = "2026-03-31T10:00:00Z"
 
@@ -848,22 +833,17 @@ describe("useStreamOrDraft scratchpad rename (top-bar editor path)", () => {
       await result.current.rename("Therapy notes")
     })
 
-    // The PATCH carries only the sealed ciphertext — never the plaintext name.
     expect(update).toHaveBeenCalledWith("ws_1", streamId, {
       sealedNameCiphertext: "Y3Q=",
       sealedNameEnvelope: { v: 1 },
     })
     expect(update.mock.calls[0]![2]).not.toHaveProperty("displayName")
 
-    // The just-typed name is seeded into the decrypt cache keyed by the fresh
-    // ciphertext, so the header/sidebar render it immediately (no flicker).
     expect(getCachedStreamName(streamNameCacheKey("ws_1", streamId, "Y3Q="))).toBe("Therapy notes")
 
     const persisted = await db.streams.get(["ws_1", streamId])
     expect(persisted).toMatchObject({ sealedNameCiphertext: "Y3Q=", displayName: null })
 
-    // This hook subscribes to the E2E session store. Unmount it before afterEach
-    // restores the mocked hook implementation and clears its title cache.
     unmount()
   })
 

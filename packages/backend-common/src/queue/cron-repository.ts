@@ -141,7 +141,6 @@ export const CronRepository = {
     return mapRowToSchedule(result.rows[0])
   },
 
-  /** Atomic upsert (INSERT ... ON CONFLICT, INV-20); `created` is derived from `xmax = 0`. */
   async ensureSchedule(
     db: Querier,
     params: CreateScheduleParams
@@ -200,7 +199,6 @@ export const CronRepository = {
     return result.rows.map(mapRowToSchedule)
   },
 
-  /** UNIQUE (schedule_id, execute_at) + ON CONFLICT DO NOTHING prevents duplicate ticks. */
   async createTicks(db: Querier, params: CreateTicksParams): Promise<CronTick[]> {
     if (params.schedules.length === 0) {
       return []
@@ -216,7 +214,6 @@ export const CronRepository = {
     const scheduleIds: string[] = []
 
     for (const sched of params.schedules) {
-      // Generate tick (jitter applied by caller)
       tickPlaceholders.push(
         `($${tickIdx++}, $${tickIdx++}, $${tickIdx++}, $${tickIdx++}::jsonb, $${tickIdx++}, ` +
           `$${tickIdx++}::timestamptz, NOW())`
@@ -261,7 +258,6 @@ export const CronRepository = {
     return tickResult.rows.map(mapRowToTick)
   },
 
-  /** FOR UPDATE SKIP LOCKED ensures only one worker leases each tick. */
   async batchLeaseTicks(db: Querier, params: BatchLeaseTicksParams): Promise<CronTick[]> {
     const result = await db.query<CronTickRow>(
       sql`
@@ -300,7 +296,6 @@ export const CronRepository = {
     return result.rows.map(mapRowToTick)
   },
 
-  /** Verifies leasedBy so a worker only deletes a tick it still owns. */
   async deleteTick(db: Querier, params: DeleteTickParams): Promise<void> {
     const result = await db.query(
       sql`
@@ -329,7 +324,6 @@ export const CronRepository = {
     return result.rowCount ?? 0
   },
 
-  /** Deletes ticks whose schedule no longer exists. */
   async deleteOrphanedTicks(db: Querier): Promise<number> {
     const result = await db.query(
       sql`

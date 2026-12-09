@@ -18,16 +18,13 @@ import {
 import { API_KEY_ELIGIBLE_SCOPES, WORKSPACE_PERMISSION_SCOPES as S, type WorkspacePermissionSlug } from "@threahq/types"
 
 export type ScopeLevel = "none" | "read" | "write"
-/** An area holding some, but not all, of a level's permissions. */
 export type AreaLevel = ScopeLevel | "partial"
 
-/** What a key can touch, and the permissions each access level holds. Write includes read. */
 export interface ScopeArea {
   id: string
   label: string
   icon: LucideIcon
   read: readonly WorkspacePermissionSlug[]
-  /** Empty for an area that can only be read. */
   write: readonly WorkspacePermissionSlug[]
 }
 
@@ -37,7 +34,6 @@ export interface ScopeAreaGroup {
   areas: readonly ScopeArea[]
 }
 
-/** Every key-eligible permission, each in exactly one area. */
 export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
   {
     id: "conversations",
@@ -96,7 +92,6 @@ export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
 
 const ALL_AREAS = API_KEY_SCOPE_GROUPS.flatMap((group) => group.areas)
 
-/** What `threa-bot run` needs: presence, claims, replies, reading the stream, files both ways. */
 export const CONNECTED_BOT_SCOPES: readonly WorkspacePermissionSlug[] = [
   S.BOT_RUNTIME_READ,
   S.BOT_RUNTIME_WRITE,
@@ -124,7 +119,6 @@ export const API_KEY_SCOPE_PRESETS: readonly ScopePreset[] = [
 
 const ELIGIBLE: ReadonlySet<string> = new Set(API_KEY_ELIGIBLE_SCOPES)
 
-/** How many of the key-eligible permissions `scopes` holds. */
 export function eligibleCount(scopes: Iterable<string>): number {
   let count = 0
   for (const scope of scopes) if (ELIGIBLE.has(scope)) count++
@@ -141,7 +135,6 @@ export function areaLevel(area: ScopeArea, scopes: ReadonlySet<string>): AreaLev
   return writeHeld === area.write.length ? "write" : "partial"
 }
 
-/** The most an area offers at `level`: an area that can only be read stops at read. */
 function clampLevel(area: ScopeArea, level: ScopeLevel): ScopeLevel {
   return level === "write" && area.write.length === 0 ? "read" : level
 }
@@ -159,7 +152,6 @@ export function withGroupLevel<T extends string>(scopes: ReadonlySet<T>, group: 
   return group.areas.reduce((next, area) => withAreaLevel(next, area, level), new Set(scopes))
 }
 
-/** The level every area of the group is at, or `null` when they differ. */
 export function groupLevel(group: ScopeAreaGroup, scopes: ReadonlySet<string>): ScopeLevel | null {
   const levels: ScopeLevel[] = ["none", "read", "write"]
   return (
@@ -167,13 +159,11 @@ export function groupLevel(group: ScopeAreaGroup, scopes: ReadonlySet<string>): 
   )
 }
 
-/** The preset holding exactly the key-eligible permissions in `scopes`. */
 export function matchingPreset(scopes: ReadonlySet<string>): ScopePreset | null {
   const count = eligibleCount(scopes)
   return API_KEY_SCOPE_PRESETS.find((p) => p.scopes.length === count && p.scopes.every((s) => scopes.has(s))) ?? null
 }
 
-/** Areas `scopes` grants anything in, with their level, in picker order. */
 export function grantedAreas(scopes: ReadonlySet<string>): { area: ScopeArea; level: Exclude<AreaLevel, "none"> }[] {
   return ALL_AREAS.flatMap((area) => {
     const level = areaLevel(area, scopes)

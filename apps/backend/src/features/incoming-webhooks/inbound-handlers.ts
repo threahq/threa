@@ -8,13 +8,11 @@ import { MAX_WEBHOOK_MARKDOWN_LENGTH, type IncomingWebhookService } from "./serv
 declare global {
   namespace Express {
     interface Request {
-      /** Set once an inbound webhook request has proven its secret. */
       incomingWebhook?: IncomingWebhookRow
     }
   }
 }
 
-/** Case-insensitive because Express routing is: `/SLACK` reaches the Slack handler. */
 const HOOK_PATH_IDS = /^ws_[0-9a-z]{10,40}\/hook_[0-9a-z]{10,40}$/i
 const INBOUND_WEBHOOK_URL = /^\/api\/v1\/workspaces\/[^/?#]+\/hooks\/[^/?#]+\/[^/?#]+(\/slack)?\/?(?:[?#]|$)/i
 
@@ -26,7 +24,6 @@ export function isSlackWebhookUrl(url: string): boolean {
   return INBOUND_WEBHOOK_URL.exec(url)?.[1] !== undefined
 }
 
-/** Slack shows the response body verbatim in its delivery log, so failures reply in plain text. */
 class SlackReplyError extends Error {
   constructor(
     readonly status: number,
@@ -41,10 +38,6 @@ const nativeBodySchema = z.object({
   content: z.string().min(1, "content is required").max(MAX_WEBHOOK_MARKDOWN_LENGTH),
 })
 
-/**
- * Slack senders post JSON or a `payload=<json>` form, and the Content-Type is no guide to which:
- * `curl -d '{"text":"hi"}'` announces a form. The body arrives as raw text and is sniffed.
- */
 const invalidSlackPayload = () => new SlackReplyError(400, "invalid_payload")
 
 function readSlackPayload(body: string): unknown {
@@ -56,8 +49,6 @@ function readSlackPayload(body: string): unknown {
   }
 }
 
-// body-parser rejects an oversized or undecodable entity with a plain Error carrying a `type`,
-// which the shared error handler would otherwise report as a 500.
 function isBodyParserRejection(err: unknown): boolean {
   const type = (err as { type?: unknown } | null)?.type
   return typeof type === "string" && type.startsWith("entity.")
@@ -79,8 +70,6 @@ export function createInboundWebhookHandlers({
 }: {
   incomingWebhookService: IncomingWebhookService
 }): InboundWebhookHandlers {
-  // Mounted ahead of the per-hook rate limiter so only a caller that proved the secret
-  // consumes a hook's bucket.
   function authenticate(onFailure: () => Error): RequestHandler {
     return (req, _res, next) => {
       incomingWebhookService
@@ -94,8 +83,6 @@ export function createInboundWebhookHandlers({
     }
   }
 
-  // Runs ahead of the audit layer, which records the path's workspace id on a denial: an
-  // unauthenticated caller must not choose what lands in that column.
   function requireHookPath(onFailure: () => Error): RequestHandler {
     return (req, _res, next) =>
       next(HOOK_PATH_IDS.test(`${req.params.workspaceId}/${req.params.hookId}`) ? undefined : onFailure())
@@ -110,7 +97,6 @@ export function createInboundWebhookHandlers({
     authenticateNative: authenticate(notFound),
     authenticateSlack: authenticate(noService),
 
-    /** POST /api/v1/workspaces/:workspaceId/hooks/:hookId/:secret */
     async native(req: Request, res: Response) {
       const hook = req.incomingWebhook!
 
@@ -119,7 +105,6 @@ export function createInboundWebhookHandlers({
       res.status(201).json({ ok: true })
     },
 
-    /** POST /api/v1/workspaces/:workspaceId/hooks/:hookId/:secret/slack */
     async slack(req: Request, res: Response) {
       const hook = req.incomingWebhook!
 
@@ -141,8 +126,6 @@ export function createInboundWebhookHandlers({
       )
     }) satisfies ErrorRequestHandler,
 
-    // `no_service` covers every downstream refusal (archived or sealed stream, revoked grant):
-    // the reason belongs to the workspace, not to an unauthenticated caller.
     slackErrors: ((err: unknown, _req: Request, res: Response, next: NextFunction): void => {
       if (res.headersSent) return next(err)
 

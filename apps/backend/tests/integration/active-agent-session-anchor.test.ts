@@ -110,8 +110,6 @@ describe("listRunningByWorkspace anchors", () => {
   })
 
   test("an aside's companion reports no anchor, so it never lights its host's row", async () => {
-    // An aside carries `parent_anchor_id` like a thread does, but its companion
-    // is not the anchor's reply — the anchor row must not show it as working.
     const rows = await AgentSessionRepository.listRunningByWorkspace(pool, workspace)
 
     expect(rows.find((row) => row.sessionId === asideSession)).toEqual({

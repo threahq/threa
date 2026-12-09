@@ -23,7 +23,6 @@ export interface AttachmentUpload {
   uploadedBy: string
   status: AttachmentUploadStatus
   expectedSizeBytes: number
-  /** Null for a single-request upload. */
   multipartPartSizeBytes: number | null
   multipartUploadId: string | null
   errorCode: string | null
@@ -41,7 +40,6 @@ export interface InsertAttachmentUploadParams {
   multipartPartSizeBytes?: number | null
 }
 
-/** A stale row swept into `failed` or `abandoned`, joined with its bind state. */
 export interface SweptAttachmentUpload {
   attachmentId: string
   workspaceId: string
@@ -83,11 +81,6 @@ const SELECT_FIELDS = `
   error_code, error_message, created_at, updated_at
 `
 
-/**
- * Upload states a reserved-content POST may (re)start from: fresh, a retry of
- * a dead/failed transfer, or a late resume of a swept-abandoned upload whose
- * attachment row still exists (bound to a message — landing the bytes heals it).
- */
 const RESTARTABLE_UPLOAD_STATUSES: readonly AttachmentUploadStatus[] = [
   AttachmentUploadStatuses.RESERVED,
   AttachmentUploadStatuses.UPLOADING,
@@ -112,19 +105,12 @@ export const AttachmentUploadRepository = {
     return mapRow(result.rows[0])
   },
 
-  /**
-   * Store the S3 multipart upload id only if none is stored yet. Returns the
-   * id the row holds afterwards — a caller whose id differs lost the race and
-   * must abort its own upload. Null when the row is gone.
-   */
   async setMultipartUploadId(
     client: Querier,
     workspaceId: string,
     attachmentId: string,
     uploadId: string
   ): Promise<string | null> {
-    // One UPDATE, not a CTE + fallback SELECT: a blocked UPDATE re-reads the winner's committed
-    // row, while a plain SELECT in the same statement would see the pre-race snapshot (NULL).
     const result = await client.query<{ multipart_upload_id: string }>(sql`
       UPDATE attachment_uploads
       SET multipart_upload_id = COALESCE(multipart_upload_id, ${uploadId}), updated_at = NOW()
@@ -134,7 +120,6 @@ export const AttachmentUploadRepository = {
     return result.rows[0]?.multipart_upload_id ?? null
   },
 
-  /** Clear a stored multipart upload id, only if it is still the one the caller saw. */
   async clearMultipartUploadId(
     client: Querier,
     workspaceId: string,
@@ -189,7 +174,6 @@ export const AttachmentUploadRepository = {
     return new Map(result.rows.map((row) => [row.attachment_id, mapRow(row)]))
   },
 
-  /** Returns the deleted row's multipart upload id, if it held one. */
   async deleteByAttachmentId(client: Querier, workspaceId: string, attachmentId: string): Promise<string | null> {
     const result = await client.query<{ multipart_upload_id: string | null }>(sql`
       DELETE FROM attachment_uploads WHERE workspace_id = ${workspaceId} AND attachment_id = ${attachmentId}
@@ -205,11 +189,6 @@ export const AttachmentUploadRepository = {
     )
   },
 
-  /**
-   * CAS a restartable row to `uploading` when bytes start arriving. Returns
-   * null when the row is missing or already `uploaded` — the caller rejects
-   * the transfer before any byte reaches S3.
-   */
   async markUploading(client: Querier, workspaceId: string, attachmentId: string): Promise<AttachmentUpload | null> {
     const result = await client.query<AttachmentUploadRow>(sql`
       UPDATE attachment_uploads
@@ -224,10 +203,6 @@ export const AttachmentUploadRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS to `uploaded` once the bytes landed. `uploaded` is a transient state
-   * covering the scan window — the settle transaction deletes the row.
-   */
   async markUploaded(client: Querier, workspaceId: string, attachmentId: string): Promise<AttachmentUpload | null> {
     const result = await client.query<AttachmentUploadRow>(sql`
       UPDATE attachment_uploads
@@ -242,15 +217,6 @@ export const AttachmentUploadRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS to `failed`. `uploaded` is included because it is the transient
-   * scan-window state, not a settled outcome (a settled upload has NO row —
-   * the settle transaction deletes it): the concurrent-overwrite branch must
-   * be able to fail a row mid-scan-window, or the row wedges at `uploaded`
-   * (retries 409, and the scan-orphan sweep would falsely quarantine a
-   * legitimate file 4 hours later). A racing successful settle still wins:
-   * its delete removes the row whatever this wrote.
-   */
   async markFailed(
     client: Querier,
     workspaceId: string,
@@ -272,12 +238,6 @@ export const AttachmentUploadRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Sweep phase 1: reserved/uploading rows idle past the threshold flip to
-   * `failed` so viewers stop seeing a dead "Uploading…" chip. Joined with the
-   * attachment's bind state so the caller can emit status events for bound
-   * rows only. FOR UPDATE SKIP LOCKED keeps concurrent sweeps from colliding.
-   */
   async failStale(client: Querier, options: { olderThan: Date; limit: number }): Promise<SweptAttachmentUpload[]> {
     const result = await client.query<SweptUploadRow>(sql`
       -- threa:cross-workspace attachment_uploads -- the upload sweep covers every workspace
@@ -310,13 +270,6 @@ export const AttachmentUploadRepository = {
     }))
   },
 
-  /**
-   * Sweep phase 2: failed rows idle past the (much longer) threshold flip to
-   * `abandoned`. Bound rows stay as tombstones (the message still renders a
-   * failed chip); the caller deletes unbound attachment rows + S3 objects.
-   * The stored multipart upload id is cleared and returned so the caller can
-   * abort it after commit.
-   */
   async abandonStaleFailed(
     client: Querier,
     options: { olderThan: Date; limit: number }
@@ -353,13 +306,6 @@ export const AttachmentUploadRepository = {
     }))
   },
 
-  /**
-   * Sweep phase 3: `uploaded` is a seconds-long scan-window state; a row stuck
-   * there means the settle crashed mid-flight. The orphaned tracking row is
-   * deleted and returned with its bind state so the caller can quarantine a
-   * still-`pending_scan` attachment (this sweep owns reserved rows' lifecycle —
-   * the startup stale-scan sweep deliberately skips them).
-   */
   async deleteStaleUploaded(
     client: Querier,
     options: { olderThan: Date; limit: number }

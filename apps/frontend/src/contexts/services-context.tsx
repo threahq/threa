@@ -12,7 +12,6 @@ import {
   labelsApi,
 } from "@/api"
 
-// Service interfaces - components depend on these, not implementations
 export interface WorkspaceService {
   list: typeof workspacesApi.list
   listRegions: typeof workspacesApi.listRegions
@@ -158,7 +157,6 @@ const ServicesContext = createContext<Services | null>(null)
 
 interface ServicesProviderProps {
   children: ReactNode
-  // Allow overriding services for testing
   services?: Partial<Services>
 }
 
@@ -190,7 +188,6 @@ export function useServices(): Services {
   return services
 }
 
-// Convenience hooks for individual services
 export function useWorkspaceService(): WorkspaceService {
   return useServices().workspaces
 }

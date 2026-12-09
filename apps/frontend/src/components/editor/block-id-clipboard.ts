@@ -13,7 +13,6 @@ interface SliceJSON {
   [key: string]: unknown
 }
 
-// A doc chip's `blockId` points into another doc; it is not an id this doc holds.
 const POINTER_NODE_TYPES = new Set(["docEmbed"])
 
 function mapNodes(nodes: NodeJSON[] | undefined, map: (attrs: Record<string, unknown>) => Record<string, unknown>) {
@@ -38,13 +37,6 @@ function blockIdsIn(doc: ProseMirrorNode): Set<string> {
   return ids
 }
 
-/**
- * Block ids are not rendered, so they never survive the clipboard's HTML. A paste of exactly what
- * this editor last copied gets the copied slice back with the ids of blocks no longer in the doc,
- * so a block cut and pasted elsewhere keeps its id, and the threads anchored on it follow it.
- * Ids still held in the doc (a copy, or a second paste) stay off, so no id is ever on two blocks.
- * A drag that moves within the editor keeps its ids: the drop runs this before deleting the source.
- */
 export const BlockIdClipboard = Extension.create({
   name: "blockIdClipboard",
 

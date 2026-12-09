@@ -34,7 +34,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
     const row = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("hi"), attachments: [] })
     expect(await hasPendingDraftUpsert(row.id)).toBe(true)
 
-    // A second save coalesces onto the same single op.
     await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("hi there"), attachments: [] })
     const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
     expect(ops.filter((o) => o.payload.draftId === row.id)).toHaveLength(1)
@@ -42,23 +41,18 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
 
   it("preserves baseVersion across edits and keeps the same id (no split-on-every-keystroke)", async () => {
     const row = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("h"), attachments: [] })
-    // Simulate the server confirming the first push at version 1.
     await db.drafts.put({ ...(await db.drafts.get(row.id))!, baseVersion: 1 })
 
-    // Editing the already-confirmed draft must not reset baseVersion (which would
-    // make the next push expectedVersion 0 and split server-side into a copy).
     const updated = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("he"), attachments: [] })
 
     expect(updated.id).toBe(row.id)
     expect(await db.drafts.count()).toBe(1)
     expect((await db.drafts.get(row.id))?.baseVersion).toBe(1)
-    // The loaded draft is never also a stash entry — exactly one pointer at it.
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe(row.id)
   })
 
   it("clearLoadedDraft enqueues a server delete for a confirmed draft", async () => {
     const row = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("hi"), attachments: [] })
-    // Simulate a server confirmation.
     await db.drafts.put({ ...row, baseVersion: 1 })
 
     await clearLoadedDraft(workspaceId, scope)
@@ -70,7 +64,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
   it("rescopeScopeDrafts moves every draft (and the loaded pointer) to the new scope and pushes each", async () => {
     const fromScope = "stream:draft_local_stream"
     const toScope = "stream:stream_real"
-    // The loaded draft for the scratchpad, plus a stash sibling.
     const loadedRow = await upsertLoadedDraft(workspaceId, fromScope, {
       contentJson: makeDoc("loaded"),
       attachments: [],
@@ -87,13 +80,10 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
 
     await rescopeScopeDrafts(workspaceId, fromScope, toScope)
 
-    // Both rows kept their ids but moved to the real stream scope.
     expect((await db.drafts.get(loadedRow.id))?.scope).toBe(toScope)
     expect((await db.drafts.get("draft_stash"))?.scope).toBe(toScope)
-    // The loaded pointer followed its draft to the new scope; the old scope is empty.
     expect((await db.composerLoaded.get([workspaceId, fromScope]))?.draftId).toBeUndefined()
     expect((await db.composerLoaded.get([workspaceId, toScope]))?.draftId).toBe(loadedRow.id)
-    // Each draft is queued for a push so the server row follows.
     expect(await pendingUpserts(loadedRow.id)).toBe(1)
     expect(await pendingUpserts("draft_stash")).toBe(1)
   })
@@ -130,7 +120,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
     )
     expect(movedOp?.id).not.toBe(sourceOp?.id)
     expect(movedOp?.payload.priorWriteIds).toContain(sourceOp?.payload.writeId)
-    // The target's previous loaded draft survives as a pile sibling (no-loss).
     expect(await db.drafts.get(existingTarget.id)).toMatchObject({
       scope: toScope,
       contentJson: makeDoc("root already had this"),
@@ -138,11 +127,6 @@ describe("draft write helpers — Stage 3 sync wiring", () => {
   })
 
   it("rescopeScopeDrafts supersedes a queued push with a fresh op carrying its writeId lineage", async () => {
-    // The queue worker claims an op and snapshots the row in separate
-    // transactions, so a pre-move push can be in flight while its claim is not
-    // yet visible. Coalescing onto that op loses the scope move when it
-    // completes; the rescope must always mint a fresh op whose priorWriteIds
-    // carry the old lineage so the extra push stays idempotent.
     const fromScope = "board:branch-reply:conv_b"
     const toScope = "board:reply:conv_root2"
     const row = await upsertLoadedDraft(workspaceId, fromScope, { contentJson: makeDoc("racing"), attachments: [] })

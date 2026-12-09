@@ -3,10 +3,6 @@ import { useEffect, useState, type RefObject } from "react"
 const HIGHLIGHT_NAME = "stream-search"
 const ACTIVE_HIGHLIGHT_NAME = "stream-search-active"
 
-/**
- * Walks text nodes in `root` and finds all case-insensitive occurrences of `query`.
- * Returns an array of Range objects, one per occurrence, in document order.
- */
 function findTextRanges(root: Element, query: string): Range[] {
   if (!query) return []
 
@@ -33,11 +29,6 @@ function findTextRanges(root: Element, query: string): Range[] {
   return ranges
 }
 
-/**
- * Maps a message-level active match (messageId + occurrence) to a global range index.
- * Finds the DOM element with data-message-id matching, then counts ranges belonging
- * to that element to find the Nth occurrence.
- */
 function findActiveRangeIndex(
   root: Element,
   ranges: Range[],
@@ -57,28 +48,15 @@ function findActiveRangeIndex(
     }
   }
 
-  // Fallback: return first range in this message
   return ranges.findIndex((r) => msgEl.contains(r.startContainer))
 }
 
-/**
- * Highlights search matches in the DOM using the CSS Custom Highlight API.
- * All matches get a yellow highlight; the active match gets an orange highlight.
- * Falls back to no-op if the API is unavailable.
- *
- * Scroll positioning is NOT handled here — callers own scrolling so that the
- * virtualized list can use its own scrollToIndex retry loop without fighting
- * a DOM-level scrollIntoView.
- */
 export function useSearchHighlight(
   containerRef: RefObject<HTMLElement | null>,
   query: string,
   activeMessageId: string | null,
   activeOccurrence: number
 ): void {
-  // Tick bumped by a MutationObserver so highlights re-compute when virtualized
-  // items enter or leave the DOM (otherwise matches outside the initial
-  // rendered window never get highlighted).
   const [domTick, setDomTick] = useState(0)
 
   useEffect(() => {
@@ -86,8 +64,6 @@ export function useSearchHighlight(
     if (!root || !query) return
     let raf = 0
     const observer = new MutationObserver((mutations) => {
-      // Only react when items are added/removed — ignore attribute or
-      // text-node changes which fire constantly during scroll/resize.
       const hasChildListChange = mutations.some(
         (m) => m.type === "childList" && (m.addedNodes.length > 0 || m.removedNodes.length > 0)
       )
@@ -102,9 +78,6 @@ export function useSearchHighlight(
     }
   }, [containerRef, query])
 
-  // Apply highlights. Do NOT clean up on every re-run — set() replaces any
-  // existing Highlight atomically, so clearing-then-setting on each tick
-  // would cause a visible flicker. Cleanup happens in the unmount effect below.
   useEffect(() => {
     if (typeof CSS === "undefined" || !("highlights" in CSS)) return
     const highlights = CSS.highlights as Map<string, Highlight>
@@ -124,7 +97,6 @@ export function useSearchHighlight(
       return
     }
 
-    // set() replaces any existing Highlight atomically.
     highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges))
 
     const activeIdx = findActiveRangeIndex(root, ranges, activeMessageId, activeOccurrence)

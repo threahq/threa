@@ -1,19 +1,3 @@
-/*
- * Developer-docs playground runtime.
- *
- * Two jobs:
- *  1. Hold the reader's own credentials (base URL, workspace ID, API key) in
- *     localStorage so every code sample on every page substitutes their real
- *     values in place of the {{baseUrl}} / {{workspaceId}} / {{apiKey}} tokens.
- *     The tokens render as little chips with a tooltip explaining what each is.
- *  2. Actually run the runnable examples against the configured API and print
- *     the response inline, so the docs are a console, not just prose.
- *
- * Everything stays on the reader's device. The API key never leaves the
- * browser except as an Authorization header on requests the reader runs
- * themselves, against the base URL they chose.
- */
-
 type VarName = "baseUrl" | "workspaceId" | "apiKey"
 
 interface Creds {
@@ -59,9 +43,6 @@ function isSet(creds: Creds, name: VarName): boolean {
   return Boolean(creds[name] && creds[name].trim().length > 0)
 }
 
-/* What the reader sees in a code sample for a given variable. The API key is
-   masked to its prefix + last 4 so a screen-share doesn't leak the secret;
-   copy and run still use the real value. */
 function displayValue(creds: Creds, name: VarName): string {
   if (!isSet(creds, name)) return VAR_PLACEHOLDERS[name]
   if (name === "apiKey") {
@@ -72,7 +53,6 @@ function displayValue(creds: Creds, name: VarName): string {
   return creds[name]
 }
 
-/* The literal value used when copying or running (never masked). */
 function realValue(creds: Creds, name: VarName): string {
   return isSet(creds, name) ? creds[name] : VAR_PLACEHOLDERS[name]
 }
@@ -84,7 +64,6 @@ function substitute(template: string, creds: Creds): string {
     .replaceAll("{{apiKey}}", realValue(creds, "apiKey"))
 }
 
-/* ---- token chips inside code samples ---- */
 function hydrateTokens(creds: Creds): void {
   document.querySelectorAll<HTMLElement>("[data-var]").forEach((el) => {
     const name = el.dataset.var as VarName
@@ -96,19 +75,16 @@ function hydrateTokens(creds: Creds): void {
   })
 }
 
-/* ---- credentials bar ---- */
 function setStatus(state: "idle" | "checking" | "ok" | "bad" | "cors", text: string): void {
   const pill = document.getElementById("pg-status")
   if (pill) {
     pill.dataset.state = state
     pill.textContent = text
   }
-  // Mirror onto the nav toggle's dot so connection state shows without opening.
   const dot = document.getElementById("pg-dot")
   if (dot) dot.dataset.state = state
 }
 
-// Assigned by bindPanel; lets an unset variable chip pop the panel open.
 let openPanel: () => void = () => {}
 
 let verifyTimer: ReturnType<typeof setTimeout> | undefined
@@ -136,8 +112,6 @@ async function verify(creds: Creds): Promise<void> {
     const principal = body?.data?.kind === "bot" ? "bot" : "user"
     setStatus("ok", `Connected · ${principal}`)
   } catch {
-    // A thrown fetch on a cross-origin GET is almost always the API not
-    // allow-listing this origin (CORS), not a dead network.
     setStatus("cors", "CORS blocked")
   }
 }
@@ -187,12 +161,11 @@ function bindCredentialsBar(): void {
   scheduleVerify(creds)
 }
 
-/* The credentials popover, toggled from the nav. */
 function bindPanel(): void {
   const toggle = document.getElementById("pg-toggle")
   const panel = document.getElementById("pg-panel")
   if (!toggle || !panel) return
-  panel.removeAttribute("hidden") // JS owns visibility from here via .is-open
+  panel.removeAttribute("hidden")
   const isOpen = () => panel.classList.contains("is-open")
   const open = () => {
     panel.classList.add("is-open")
@@ -217,9 +190,6 @@ function bindPanel(): void {
   })
 }
 
-/* Explain-on-hover tooltips for the variable chips. One fixed element shared by
-   all chips, positioned in JS so it escapes the code block's overflow clipping
-   and flips below the chip when it would overlap the sticky nav. */
 function bindVarTooltips(): void {
   const tip = document.createElement("div")
   tip.className = "pg-tip"
@@ -231,9 +201,9 @@ function bindVarTooltips(): void {
     if (!text) return
     tip.textContent = text
     const chip = el.getBoundingClientRect()
-    const t = tip.getBoundingClientRect() // size is valid even at opacity 0
+    const t = tip.getBoundingClientRect()
     let top = chip.top - t.height - 8
-    if (top < NAV_SAFE) top = chip.bottom + 8 // not enough room above → go below
+    if (top < NAV_SAFE) top = chip.bottom + 8
     let left = chip.left
     left = Math.min(left, window.innerWidth - t.width - 8)
     left = Math.max(8, left)
@@ -251,11 +221,9 @@ function bindVarTooltips(): void {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-var]")
     if (el) hide()
   })
-  // A scroll inside the code block shouldn't leave a stale tooltip behind.
   window.addEventListener("scroll", hide, { passive: true, capture: true })
 }
 
-/* Clicking an unset token opens the panel and focuses the field that fills it. */
 function bindTokenFocus(): void {
   document.addEventListener("click", (e) => {
     const tok = (e.target as HTMLElement).closest<HTMLElement>("[data-var].is-unset")
@@ -274,7 +242,6 @@ function bindTokenFocus(): void {
   })
 }
 
-/* ---- copy ---- */
 function setCopied(btn: HTMLElement, copied: boolean): void {
   const label = copied ? "Copied" : "Copy"
   btn.toggleAttribute("data-copied", copied)
@@ -300,7 +267,6 @@ function bindCopy(): void {
   })
 }
 
-/* ---- run ---- */
 interface RunConfig {
   method: string
   path: string
@@ -349,9 +315,7 @@ function bindRun(): void {
         let pretty = text
         try {
           pretty = JSON.stringify(JSON.parse(text), null, 2)
-        } catch {
-          /* non-JSON (e.g. 204) — show as-is */
-        }
+        } catch {}
         const head = `${cfg.method} ${res.status} ${res.statusText} · ${ms}ms\n\n`
         renderOutput(out, res.ok ? "ok" : "err", head + (pretty || "(empty body)"))
       } catch {
@@ -369,9 +333,6 @@ function bindRun(): void {
   })
 }
 
-/* Highlight the sidebar sub-section link for whatever's currently in view, and
-   make sure its group is open. Nothing here ever closes a group: only the
-   reader does that, so a group they opened stays open while they scroll. */
 function bindSectionSpy(): void {
   const links = Array.from(document.querySelectorAll<HTMLElement>(".docs-side-sub a[data-section]"))
   if (!links.length) return
@@ -400,10 +361,6 @@ function bindSectionSpy(): void {
   targets.forEach((t) => obs.observe(t))
 }
 
-/* Collapsible sidebar groups (the API reference) use native <details>, so they
-   render without JS and don't flicker. Which groups are open is the reader's
-   choice: every toggle is remembered per page in localStorage and restored on
-   the next visit, and a deep link additionally opens the group it points into. */
 function bindSubnavCollapse(): void {
   const sub = document.querySelector<HTMLElement>(".docs-side-sub[data-collapsible]")
   if (!sub) return
@@ -435,14 +392,11 @@ function bindSubnavCollapse(): void {
       saved[labelOf(g)] = g.open
       try {
         localStorage.setItem(key, JSON.stringify(saved))
-      } catch {
-        // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
-      }
+      } catch {}
     })
   })
 }
 
-/* The open page's section list folds away under its nav row. */
 function bindPageCollapse(): void {
   const toggle = document.querySelector<HTMLButtonElement>(".dsp-toggle")
   const sub = document.getElementById("docs-side-sub")
@@ -454,15 +408,12 @@ function bindPageCollapse(): void {
   })
 }
 
-/* Mobile navigation drawer. On narrow viewports the side nav is hidden off
-   canvas; the hamburger slides it in. Closing on backdrop tap, link tap, or
-   Escape keeps it out of the way once the reader has chosen where to go. */
 function bindMobileNav(): void {
   const toggle = document.getElementById("docs-menu-toggle")
   const side = document.getElementById("docs-side")
   const backdrop = document.getElementById("docs-side-backdrop")
   if (!toggle || !side || !backdrop) return
-  backdrop.removeAttribute("hidden") // JS owns visibility from here via CSS
+  backdrop.removeAttribute("hidden")
 
   const isOpen = () => document.body.classList.contains("docs-nav-open")
   const open = () => {

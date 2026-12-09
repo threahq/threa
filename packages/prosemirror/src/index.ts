@@ -1,11 +1,3 @@
-/**
- * @threahq/prosemirror - Shared ProseMirror utilities
- *
- * This package provides bidirectional conversion between Markdown text
- * and ProseMirror JSON format, ensuring consistent handling across
- * frontend (TipTap editor) and backend (AI agents, external integrators).
- */
-
 export {
   serializeToMarkdown,
   parseMarkdown,

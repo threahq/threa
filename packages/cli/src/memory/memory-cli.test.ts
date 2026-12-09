@@ -19,7 +19,6 @@ import {
 let fake: ReturnType<typeof startFakeMemoryService>
 
 beforeAll(() => {
-  // Earlier files in the same run leave a reset spy on global fetch; these tests talk to a real server.
   mock.restore()
   fake = startFakeMemoryService()
 })
@@ -304,7 +303,6 @@ test("both bins write a get --json larger than a pipe buffer to a pipe in full",
     THREA_WORKSPACE_ID: fake.config.workspaceId,
   }
   const piped = async (bin: string, argv: string[]) => {
-    // Through `cat`: a shell pipe holds 64 KiB, which Bun's own stdout pipe would hide.
     const proc = Bun.spawn(
       ["sh", "-c", '"$@" | cat', "sh", process.execPath, join(import.meta.dir, "..", bin), ...argv],
       {

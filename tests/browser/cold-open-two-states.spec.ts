@@ -17,44 +17,11 @@ import {
   waitForRealThreadPanel,
 } from "./helpers"
 
-/**
- * Two states only. A cold open paints what IndexedDB holds at once, then
- * everything that changed while the tab was gone lands in ONE render. The bug
- * this guards: opening the desktop app after weeks away and watching the
- * sidebar replay messages already read on the phone, row by row.
- *
- * Regions watched: sidebar rows (name, unread weight, preview text), the main
- * timeline's rendered event ids, the thread panel's. A MutationObserver
- * installed before the app script runs records every distinct combination. A
- * region under its settle mask counts as not painted yet and a region's first
- * paint is free (INV-70 masks positional landings for a few frames). The rule:
- *   - a region shows at most two values, the pre-close state then the final
- *     state, and
- *   - every region that changes does so in the same mutation batch.
- *
- * The gap is opened by closing the page (no socket), posting through a second
- * member's API context, and opening a new page in the same browser context, so
- * IndexedDB and the service worker cache survive as on a real desktop. The
- * service-worker arm (hide the tab so `push-bootstrap` caches a snapshot) only
- * fires under the production build (`PLAYWRIGHT_PROD_FRONTEND=1`); the dev
- * server registers no worker, so there the spec covers catch-up alone.
- */
-
 test.describe.configure({ timeout: 240_000 })
 
-/** Past any real sync id, so the head probe returns the head and no entries. */
 const HEAD_PROBE_CURSOR = "9223372036854775807"
-/** Well past any client-side wait; the apply window has no timer, so a slow catch-up must not expose partial state. */
 const SLOW_BOOTSTRAP_DELAY_MS = 6_500
 const QUIET_MS = 2_500
-/**
- * The channel timeline's rows land in the sweep's render, but the virtualizer
- * measures fresh rows through a ResizeObserver and refines the tail's scroll
- * offset over the next frame or two (virtua's `scrollToIndex` loops until every
- * row in range is measured). That refine moves which row is the newest rendered
- * one without changing what landed, so a timeline-only change this soon after
- * a batch that already moved the timeline is folded into that batch.
- */
 const TAIL_SETTLE_MS = 600
 
 interface RegionSnapshot {
@@ -68,14 +35,9 @@ interface RecordedSnapshot {
   snap: RegionSnapshot
 }
 
-/** Runs in the page. Serialised with `toString()`, so no outer references. */
 function snapshotRegions(): RegionSnapshot {
   const nav = document.querySelector('[role="navigation"][aria-label="Sidebar navigation"]')
   const rows = nav ? Array.from(nav.querySelectorAll('a[href*="/s/"]')) : []
-  // The open streams' own rows are left out: viewing one marks it read (debounced
-  // auto-read), which unbolds and re-sorts that row a moment after the gap
-  // lands. That is the viewer reading, not a load; the timeline and panel
-  // regions cover the open streams' content.
   const openStreams = [
     location.pathname.match(/\/s\/([^/]+)/)?.[1],
     ...(new URLSearchParams(location.search).get("panel") ?? "").split(/[-.*]+/),
@@ -92,10 +54,6 @@ function snapshotRegions(): RegionSnapshot {
             return `${unread}${name?.textContent?.trim() ?? "?"} | ${preview?.textContent?.trim() ?? ""}`
           })
           .join("\n")
-  // A timeline's state is its newest rendered row: the virtualizer's mounted
-  // window above the tail grows and shrinks as it measures, which is not a
-  // visible change. The channel timeline is masked while it settles; the thread
-  // panel renders a plain scroller with no mask.
   const tailOf = (root: Element | null): string | null => {
     if (!root) return null
     if (root.querySelector('[data-testid="settle-mask"]')) return null
@@ -109,7 +67,6 @@ function snapshotRegions(): RegionSnapshot {
   }
 }
 
-/** Runs in the page from document start; `snapshotRegions` is inlined ahead of it. */
 function installRegionObserver(): void {
   const records: RecordedSnapshot[] = []
   ;(window as unknown as { __coldOpenRecords: RecordedSnapshot[] }).__coldOpenRecords = records
@@ -139,9 +96,7 @@ function readRecords(page: Page): Promise<RecordedSnapshot[]> {
 const REGIONS = ["sidebar", "timeline", "panel"] as const
 
 interface Analysis {
-  /** Distinct consecutive painted values per region, masked/absent frames skipped. */
   paints: Record<(typeof REGIONS)[number], string[]>
-  /** Record indices at which some already-painted region changed value. */
   changes: number[]
 }
 
@@ -271,7 +226,6 @@ async function swControls(page: Page): Promise<boolean> {
   })
 }
 
-/** Lock the phone: the hide handler has the SW cache the bootstrap as it stands. */
 async function cacheSnapshotInServiceWorker(page: Page, workspaceId: string): Promise<boolean> {
   if (!(await swControls(page))) return false
   await page.evaluate(() => {
@@ -306,12 +260,6 @@ interface Fixture {
   swArmed: boolean
 }
 
-/**
- * Owner opens #home with a thread panel; a second member seeds a preview into
- * every channel while the owner is online, so the pre-close state has real
- * previews, unread rows and a populated panel. Then the tab hides (SW snapshot)
- * and the page closes.
- */
 async function arrange(page: Page, context: BrowserContext): Promise<Fixture> {
   const { testId } = await loginAndCreateWorkspace(page, "cold-open")
   const workspaceId = page.url().match(/\/w\/([^/?]+)/)![1]
@@ -371,8 +319,6 @@ async function arrange(page: Page, context: BrowserContext): Promise<Fixture> {
   await postMessage(other, workspaceId, thread, `seed thread ${testId}`)
   await expect(page.getByTestId("panel").getByText(`seed thread ${testId}`)).toBeVisible({ timeout: 15000 })
 
-  // The handler writes behind those live events are not awaited by anything
-  // the page exposes; wait for IndexedDB to hold them before closing.
   await expect
     .poll(
       async () => {
@@ -418,12 +364,6 @@ async function arrange(page: Page, context: BrowserContext): Promise<Fixture> {
   }
 }
 
-/**
- * Everything the phone did while the desktop was closed: new messages in the
- * open channel and its thread, messages elsewhere (one channel then read from
- * the phone, one left unread), a rename, an archive, then filler in #home
- * until the owner's catch-up has at least the requested number of entries.
- */
 async function openGap(f: Fixture, minimumEntries: number) {
   const start = await syncHead(f.other, f.workspaceId)
   const { workspaceId } = f
@@ -468,7 +408,6 @@ interface Reopened {
   analysis: Analysis
 }
 
-/** Open a new page at the same URL with the observer installed, wait for the gap to land, then for quiet. */
 async function reopen(
   context: BrowserContext,
   f: Fixture,
@@ -544,9 +483,7 @@ function expectTwoStates(f: Fixture, { records, analysis }: Reopened, expectChan
 }
 
 test.describe("Cold open lands in two states", () => {
-  // Keep the watched sidebar rows inside its scroll viewport.
   test.use({ viewport: { width: 1280, height: 1200 } })
-  // Waits for IndexedDB to hold the live seed before closing the page.
   test.beforeEach(({ context }) => runOnIndexedDb(context))
 
   test("no gap: the cached state paints once and nothing moves", async ({ page, context }) => {

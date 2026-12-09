@@ -133,10 +133,6 @@ describe("AccountSwitcherDialog", () => {
   })
 
   it("labels each account by its own profile in this workspace, matched on WorkOS id", async () => {
-    // The switcher is the one surface where two of the viewer's own accounts sit
-    // side by side, and a WorkOS name is often a stale sign-up name. The match is
-    // on `workosUserId` — a name or email match would pick whichever member row
-    // happened to share it.
     await db.workspaceUsers.bulkPut([
       workspaceUser({ id: "usr_1", workosUserId: "workos_A", name: "Ada at Work", email: "ada@work.example" }),
       workspaceUser({ id: "usr_2", workosUserId: "workos_B", name: "Ben at Work", email: "ben@work.example" }),
@@ -144,8 +140,6 @@ describe("AccountSwitcherDialog", () => {
     mockAccounts([
       { id: "workos_A", email: "a@example.com", name: "Ada Active", state: "active" },
       { id: "workos_B", email: "b@example.com", name: "Ben Parked", state: "parked" },
-      // Not a member of this workspace — falls back to the WorkOS identity
-      // rather than borrowing another row's label.
       { id: "workos_C", email: "c@example.com", name: "Cleo Elsewhere", state: "parked" },
     ])
 

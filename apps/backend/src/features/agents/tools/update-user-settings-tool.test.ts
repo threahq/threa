@@ -14,23 +14,17 @@ const preferences: UserPreferences = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 }
 
-/** The write, against the stored defaults as `before`. */
 function toolWith(updateSettings: (patch: unknown) => Promise<UserPreferences>) {
   return createUpdateUserSettingsTool({
     updateSettings: async (patch) => ({ before: preferences, after: await updateSettings(patch) }),
   })
 }
 
-/** The write plus an explicit pre-write snapshot, for the before/after tests. */
 function toolWithBefore(before: UserPreferences, after: UserPreferences) {
   return createUpdateUserSettingsTool({ updateSettings: async () => ({ before, after }) })
 }
 
 describe("update_user_settings schema", () => {
-  // The exclusions that matter most: a tool that rewrites its own standing
-  // instructions, or swaps which agent runs, is a different risk class. Zod
-  // strips unknown keys, so the failure would be silent — assert they don't
-  // survive rather than that they're rejected.
   test("silently drops settings an agent must not change", () => {
     const parsed = updateUserSettingsSchema.parse({
       theme: "dark",
@@ -45,8 +39,6 @@ describe("update_user_settings schema", () => {
 
 describe("update_user_settings tool", () => {
   test("reports back the values as stored, not as requested", async () => {
-    // `workSchedule: null` clears a personal override; what the user ends up
-    // with is the workspace default, and that is what should be reported.
     const updateSettings = mock(async () => ({ ...preferences, timezone: "Europe/Stockholm" }))
     const tool = toolWith(updateSettings as never)
 
@@ -71,8 +63,6 @@ describe("update_user_settings tool", () => {
     expect(updateSettings).toHaveBeenCalledWith({ theme: "dark" })
   })
 
-  // Prod, Oct 2026: a call that also passed eight already-set keys echoed all
-  // nine back, and the model kept sending all nine on later turns.
   test("echoes and traces only the keys whose value changed", async () => {
     const tool = toolWithBefore(
       { ...preferences, theme: "system", timezone: "Europe/Stockholm" },
@@ -109,20 +99,12 @@ describe("canOfferUserSettings", () => {
     expect(canOfferUserSettings({ ...allowed, e2eEnabled: true })).toBe(false)
   })
 
-  // Adding someone to a thread inserts them into the root scratchpad too, so a
-  // second person can legitimately be a member of someone else's scratchpad and
-  // trigger a turn there. "Is a scratchpad" is not "is yours".
   test("withholds it in someone else's scratchpad, even for a member who triggered the turn", () => {
     expect(canOfferUserSettings({ ...allowed, rootStreamCreatedBy: "usr_alice", invokingUserId: "usr_bob" })).toBe(
       false
     )
   })
 
-  // A `referenced_message_edited` rerun fires when someone edits a message the
-  // ORIGINAL session merely referenced. The principal stays the original
-  // invoker, but the supersede prompt presents the editor's text as
-  // authoritative intent — so the person steering the turn is not the person it
-  // acts as.
   test("withholds it on a rerun caused by someone else's edit", () => {
     expect(canOfferUserSettings({ ...allowed, rerunCause: "referenced_message_edited" })).toBe(false)
   })
@@ -150,10 +132,6 @@ describe("update_user_settings effects", () => {
     ])
   })
 
-  // The real shape, not a hand-rolled stand-in: a full week of shifts
-  // serializes past 200 characters, and both sides of the diff would truncate
-  // to the same 120-char prefix — a change that renders as no change. So a
-  // structured value declares the key it touched and no diff at all.
   const FULL_WEEK = {
     days: {
       0: [],

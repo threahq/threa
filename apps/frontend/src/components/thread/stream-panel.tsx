@@ -54,25 +54,17 @@ interface StreamPanelProps {
   className?: string
 }
 
-/** A stream tab: the stream's own pane, or a thread not yet started. */
 export function StreamPanel({ workspaceId, className }: StreamPanelProps) {
   const { isMobile } = useSidebar()
   const [searchParams] = useSearchParams()
   const covered = usePaneCovered()
   const { panelId, openPanel, ownsCover, inFirstColumn } = usePanel()
-  // Under an aside, an overview opened from here would land out of sight.
   const offersContext = !useContext(AsideCoversPanesContext)
   useVisibleStreams(workspaceId, !covered && panelId && isServerStreamId(panelId) ? [panelId] : [])
-  // Set by a draft thread's own send: the real thread's composer is a different
-  // element, so a focused draft composer hands its focus over explicitly — on
-  // mobile this is what keeps the keyboard up through the switch. Lives here
-  // because the promotion keeps this component and swaps what it renders.
   const [focusPromotedComposer, setFocusPromotedComposer] = useState(false)
   const handlePromoted = useCallback(
     (realStreamId: string, focusComposer: boolean) => {
       setFocusPromotedComposer(focusComposer)
-      // Replaces the draft panel rather than stacking on it — back must not
-      // return to a draft id that no longer resolves.
       openPanel(realStreamId, { replace: true })
     },
     [openPanel]
@@ -90,8 +82,6 @@ export function StreamPanel({ workspaceId, className }: StreamPanelProps) {
     <StreamPane
       workspaceId={workspaceId}
       streamId={panelId}
-      // The deep link is the front pane's: a background tab, or a pane beside the
-      // one that opened it, leaves it be.
       highlightMessageId={ownsCover && !covered ? searchParams.get("m") : null}
       autoFocus={!isMobile || focusPromotedComposer}
       offersContext={offersContext}
@@ -112,20 +102,17 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
   const covered = usePaneCovered()
   const { getNavigateUrl } = usePanel()
   const { queueDraftMessage, currentUserId } = useQueueDraftMessage(workspaceId)
-  // Nothing to load: the parent message streams in from the cache or the parent's bootstrap.
   useRevealReady(true)
   const draftInfo = parseDraftPanel(panelId)
   const { blockId: blockAnchorId, eventAnchorId } = splitThreadAnchor(draftInfo?.anchorId)
   const idbStreams = useWorkspaceStreams(workspaceId)
   const currentWorkspaceUserId = useWorkspaceUserId(workspaceId)
 
-  // Fetch the parent stream to get the parent message
   const idbParentStream = useMemo(
     () => (draftInfo ? idbStreams.find((candidate) => candidate.id === draftInfo.parentStreamId) : undefined),
     [draftInfo, idbStreams]
   )
   const parentCachedEvents = useStreamEvents(workspaceId, draftInfo?.parentStreamId)
-  // Pending events for the draft thread (the panel id is its synthetic streamId)
   const draftThreadPendingEvents = useStreamEvents(workspaceId, panelId)
   const hasDraftThreadPendingEvents = !!draftThreadPendingEvents && draftThreadPendingEvents.length > 0
   const draftThreadTimelineItems = useMemo(
@@ -147,7 +134,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     select: streamHydrationFallback(["stream", "events"]),
   })
 
-  // Fetch the parent stream's ancestors to build the full breadcrumb trail
   const parentStream = idbParentStream ?? parentBootstrap?.stream
   const { ancestors } = useThreadAncestors(
     workspaceId,
@@ -168,16 +154,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     localAnchorEvent
   )
 
-  // Auto-convert draft to real thread when created externally (e.g., agent eager
-  // thread creation). The healed threadId lands on the anchor's payload for both
-  // message and card anchors (chunk-2 healing) — one accessor covers both. A
-  // doc block has no payload; its thread is in the doc's thread list.
-  //
-  // This panel's own send writes the same slot: the draft panel id at queue
-  // time, the real id on promotion. Neither is external — the queue's
-  // `emitDraftPromoted` moves this panel over, and running the external path
-  // alongside it relocates the just-sent draft out from under `resolveDraft`
-  // and re-opens the panel from a late callback after the user closed it.
   const [ownReplyQueued, setOwnReplyQueued] = useState(false)
   const { data: docThreads } = useQuery({
     queryKey: docKeys.threads(workspaceId, draftInfo?.parentStreamId ?? ""),
@@ -192,12 +168,7 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     return threadId && !isDraftPanel(threadId) ? threadId : null
   }, [anchorEvent, blockAnchorId, docThreads, ownReplyQueued])
 
-  // Draft composer
   const draftKey = draftInfo ? getDraftMessageKey({ type: "thread", anchorId: draftInfo.anchorId }) : ""
-  // A draft thread has no stream row of its own yet — its E2E state is the
-  // parent's (threads inherit the root's SSK server-side, INV-E1), so the
-  // composer encrypts attachments before upload and seals the draft body to the
-  // root's key — exactly as it would in the sealed thread.
   const e2eRoot = parentStream?.e2eEnabled ? (parentStream.rootStreamId ?? parentStream.id) : undefined
   const composer = useDraftComposer({
     workspaceId,
@@ -205,7 +176,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     scopeId: draftInfo?.anchorId ?? "",
     e2eStreamId: e2eRoot,
   })
-  // A draft thread's readers are its parent's.
   const audienceTarget = draftInfo ? referenceAudienceTargetFor(draftInfo.parentStreamId, parentStream) : null
   const { sendWarning, audienceByStreamId, awaitSendWarning } = useReferenceAudience({
     workspaceId,
@@ -222,14 +192,8 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     onPromoted: (realStreamId: string) => onPromoted(realStreamId, false),
   })
 
-  // Stashed drafts for this thread. `draftKey` is "" until the panel resolves
-  // a draft, so we pass `undefined` as the scope in that case — the hook
-  // returns an empty list and silently no-ops.
   const stashScope = draftKey || undefined
-  // Stash + restore are pointer moves, so they work for plaintext and E2E alike.
   const stash = useStashComposer(composer, workspaceId, stashScope)
-  // Decrypt-on-read previews for the pile (sealed rows via the shared cache,
-  // plaintext from contentJson); every entry shares this thread's encrypted root.
   const stashPreviewInputs = useMemo(
     () => stash.drafts.map((draft) => ({ draft, rootStreamId: e2eRoot })),
     [stash.drafts, e2eRoot]
@@ -252,9 +216,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
       }
     : undefined
 
-  // Reply composer placeholder: surface an E2E draft's decrypt state so the
-  // briefly-empty editor doesn't read as "no draft", and a failed decrypt says
-  // so plainly instead of leaving a permanent spinner.
   let replyPlaceholder = "Write your reply..."
   if (composer.decryptFailed) replyPlaceholder = "Couldn't decrypt your saved draft"
   else if (composer.isDecrypting) replyPlaceholder = "Decrypting your draft…"
@@ -267,15 +228,11 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     draftPortalTargetRef.current = el
   }, [])
 
-  // Measured height of the draft composer pill; consumed by the scroll area
-  // below it (padding-bottom) so messages sit offset above the floating pill.
   const draftScrollRef = useRef<HTMLDivElement | null>(null)
   const handleDraftComposerHeightChange = useCallback((_px: number, opts: { initial: boolean }) => {
     const scroller = draftScrollRef.current
     if (!scroller) return
     const rePin = () => {
-      // Only snap if already at the bottom; if the user has scrolled up to
-      // read older draft context, composer growth should not yank them back.
       if (opts.initial || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 10) {
         scroller.scrollTop = scroller.scrollHeight
       }
@@ -291,12 +248,10 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     onHeightChange: handleDraftComposerHeightChange,
   })
 
-  // Collapse expanded overlay when viewport crosses to mobile (expand is desktop-only)
   useEffect(() => {
     if (isMobile) setDraftExpanded(false)
   }, [isMobile])
 
-  // Escape to close — only when focus is inside this expanded editor
   useEffect(() => {
     if (!draftExpanded || covered) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -326,18 +281,12 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
   }, [])
   const handleDraftCollapse = useCallback(() => setDraftExpanded(false), [])
 
-  // A draft thread takes its parent's mention context in a thread's shape, so its
-  // first reply offers what the promoted thread's composer will.
   const parentMentionContext = useMentionStreamContext(workspaceId, parentStream)
   const draftStreamContext = useMemo<MentionStreamContext | undefined>(() => {
     if (!parentStream || !parentMentionContext) return undefined
-    // The draft IS a thread; use the parent's type (or root type) as rootStreamType
     const rootType = parentStream.rootStreamId
       ? ancestors.find((a) => a.id === parentStream.rootStreamId)?.type
       : parentStream.type
-    // While ancestors are loading, rootType is undefined — return undefined so
-    // filterBroadcastMentions falls back to ALL_BROADCAST_MENTIONS (show all)
-    // rather than incorrectly filtering to "thread" (show none).
     if (parentStream.rootStreamId && rootType === undefined) return undefined
     return { ...parentMentionContext, streamType: StreamTypes.THREAD, rootStreamType: rootType }
   }, [parentStream, ancestors, parentMentionContext])
@@ -350,23 +299,16 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     })
   }, [panelId, workspaceId, onPromoted])
 
-  // Handle draft thread submission
   const handleSubmit = useCallback(
     async (_content?: JSONContent, options?: ComposerSubmitOptions) => {
       if (!draftInfo || !composer.canSend || !currentUserId) return
-      // Fail closed: until the parent resolves we can't tell whether this thread
-      // inherits an encrypted root, and queuing a plaintext reply into a stream
-      // the server seals would jam the outbox on INV-E1 (400, retried forever).
-      // The parent loads from cache almost immediately; the user just retries.
       if (!parentStream) return
 
       composer.setIsSending(true)
       const pendingAttachments = composer.getPendingAttachmentsSnapshot()
 
-      // Materialize temp attachment IDs → uploaded IDs at the JSONContent level
       const contentJson = materializePendingAttachmentReferences(composer.content, pendingAttachments)
 
-      // Extract attachment info from the materialized content
       const attachments = extractUploadedAttachments(contentJson)
       const attachmentIds = attachments.map((a) => a.id)
 
@@ -374,14 +316,9 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
       setOwnReplyQueued(true)
 
       try {
-        // Clear input optimistically inside try so we can restore on failure
         composer.setContent(EMPTY_DOC)
         composer.clearAttachments()
 
-        // Seal the reply under the encrypted root when the parent is E2E — the
-        // promoted thread inherits the root's SSK, so a plaintext send would be
-        // rejected by the backend's INV-E1 gate. The root is the parent's root
-        // (or the parent itself when it is the root).
         const rootStreamId = parentStream.rootStreamId ?? parentStream.id
         const e2e =
           parentStream.e2eEnabled === true
@@ -408,20 +345,12 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
           }
         )
 
-        // AFTER the queue write, never before: the anchor's thread slot indicates
-        // this draft, and `queueDraftMessage` is what bumps the anchor's
-        // replyCount — resolving first leaves a frame with neither, collapsing the
-        // slot and replaying its grow-in on the way back. Failure is handled
-        // apart from the queue's: the reply IS queued at this point, so the
-        // composer must stay cleared and no retry prompt is warranted — the only
-        // symptom is a stale draft row.
         try {
           await composer.resolveDraft()
         } catch (err) {
           console.error("Failed to resolve draft after queueing thread reply", err)
         }
       } catch {
-        // Restore content so the user can retry
         composer.setContent(contentJson)
         setOwnReplyQueued(false)
       } finally {
@@ -431,7 +360,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     [draftInfo, composer, currentUserId, panelId, workspaceId, queueDraftMessage, parentStream]
   )
 
-  // Build the full ancestor chain for draft breadcrumbs: hook ancestors + parent stream
   const fullChain = useMemo(() => {
     if (!draftInfo || !parentStream) return []
 
@@ -498,7 +426,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
       />
 
       <SidePanelContent className="relative flex flex-col" data-editor-zone="panel" ref={setDraftPortalTarget}>
-        {/* Expanded overlay — portaled into the SidePanel */}
         {draftExpanded &&
           draftPortalTargetRef.current &&
           createPortal(

@@ -365,9 +365,6 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           } finally {
             current.flushDurationMs = Math.max(0, Math.round(performance.now() - flushStarted))
             current.interruptFlush = null
-            // The flush contract has ended. A provider final arriving after its
-            // timeout/quiet window must not duplicate the interim promoted below
-            // or invalidate the authoritative snapshot while it is formatting.
             current.flushSettled = true
           }
           if (current.terminationMode === "format") {

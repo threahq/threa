@@ -1,13 +1,3 @@
-/*
- * Small OpenAPI/JSON-Schema helpers for the hand-rendered API reference.
- *
- * The reference reads the canonical spec (docs/public-api/openapi.json) at build
- * time and renders it with the site's own components — no embedded widget. These helpers
- * flatten a JSON Schema into table rows and synthesize a minimal example body,
- * which is all the reference needs. The spec has no $ref indirection, so we
- * don't resolve references here.
- */
-
 export type JsonSchema = {
   type?: string
   format?: string
@@ -35,8 +25,6 @@ export interface SchemaNode {
   children: SchemaNode[]
 }
 
-/* A human-readable type label, e.g. "string", "integer", "string[]",
-   "object", "string | null". */
 export function typeLabel(schema: JsonSchema | undefined): string {
   if (!schema) return "any"
   const variants = schema.anyOf ?? schema.oneOf
@@ -48,7 +36,6 @@ export function typeLabel(schema: JsonSchema | undefined): string {
   return schema.type ?? "any"
 }
 
-/* Constraints and defaults, shown beside the type. */
 export function constraintNote(schema: JsonSchema | undefined): string {
   if (!schema) return ""
   const bits: string[] = []
@@ -71,9 +58,6 @@ export function constraintNote(schema: JsonSchema | undefined): string {
   return bits.join(" · ")
 }
 
-/* Turn an object schema into a tree of property nodes, descending into nested
-   objects and arrays-of-objects up to maxDepth. Each node carries its children
-   so the renderer can show the payload's shape, not just an indented list. */
 export function buildSchemaTree(schema: JsonSchema | undefined, maxDepth = 3): SchemaNode[] {
   const build = (s: JsonSchema | undefined, depth: number): SchemaNode[] => {
     if (!s || !s.properties) return []
@@ -99,12 +83,10 @@ export function buildSchemaTree(schema: JsonSchema | undefined, maxDepth = 3): S
   return build(schema, 0)
 }
 
-/* The JSON object schema a request body carries (application/json). */
 export function jsonSchemaOf(content: Record<string, { schema?: JsonSchema }> | undefined): JsonSchema | undefined {
   return content?.["application/json"]?.schema
 }
 
-/* A sample value for a schema, used to seed runnable example bodies. */
 function exampleValue(schema: JsonSchema | undefined): unknown {
   if (!schema) return null
   if (schema.default !== undefined) return schema.default
@@ -126,8 +108,6 @@ function exampleValue(schema: JsonSchema | undefined): unknown {
   }
 }
 
-/* A minimal example object built from a schema's required fields. Keeps runnable
-   samples small and valid rather than dumping every optional field. */
 export function exampleBody(schema: JsonSchema | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   if (!schema?.properties) return out
@@ -138,12 +118,6 @@ export function exampleBody(schema: JsonSchema | undefined): Record<string, unkn
   }
   return out
 }
-
-/* ---------- Example responses ----------
-   The spec carries no example values, so the reference synthesizes realistic
-   ones from field names: prefixed-ULID ids, ISO timestamps, and content drawn
-   from the same auth-refactor story the marketing pages tell. Illustrative,
-   not contractual — the schema tables beside them stay the contract. */
 
 const ULID = "01jd2q4z8kxw9v7r3m5t8n"
 
@@ -168,7 +142,6 @@ function exampleString(name: string, schema: JsonSchema, hint: string): string {
   if (n.endsWith("id")) {
     if (n.startsWith("client")) return "ci-deploy-2.4.1"
     if (n.startsWith("instance")) return "my-laptop-1"
-    // sourceMessageId / parentStreamId / rootStreamId → the bare entity noun.
     return prefixedId(n.slice(0, -2).replace(/^(source|parent|root)/, ""))
   }
   if (n.includes("email")) return "maya@acme.dev"
@@ -216,7 +189,6 @@ function exampleNumber(name: string): number {
 function exampleResponseValue(name: string, schema: JsonSchema, hint: string, depth: number): unknown {
   const variants = schema.anyOf ?? schema.oneOf
   if (variants && variants.length) {
-    // Nullable cursors read most naturally as their resting state.
     if (name.toLowerCase().includes("cursor")) return null
     const nonNull = variants.find((v) => v.type !== "null") ?? variants[0]
     return exampleResponseValue(name, nonNull, hint, depth)
@@ -239,9 +211,6 @@ function exampleResponseValue(name: string, schema: JsonSchema, hint: string, de
   }
 }
 
-/* A full example object for a response schema: every property, arrays as one
-   item, nested objects to a sane depth. `hint` names the entity (from the
-   endpoint path) so bare `id` fields get the right prefix. */
 export function exampleResponse(schema: JsonSchema | undefined, hint = "", depth = 0): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   if (!schema?.properties || depth > 4) return out

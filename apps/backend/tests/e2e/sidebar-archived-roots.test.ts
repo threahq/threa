@@ -65,13 +65,6 @@ function waitForEvent<T = unknown>(socket: Socket, eventName: string, timeoutMs 
   })
 }
 
-/**
- * Archiving a stream marks only that row; its thread descendants stay "active".
- * The workspace bootstrap feeds the sidebar, so a thread whose root
- * scratchpad/channel was archived must be excluded from the bootstrap's stream
- * list — otherwise it surfaces in the sidebar with no signal that its root is
- * archived (the root itself is excluded as archived, so the client can't tell).
- */
 describe("Workspace bootstrap excludes threads rooted in archived streams", () => {
   test("omits a thread whose root scratchpad is archived, keeps a thread under an active root", async () => {
     const client = new TestClient()
@@ -91,11 +84,8 @@ describe("Workspace bootstrap excludes threads rooted in archived streams", () =
     const bootstrap = await getWorkspaceBootstrap(client, workspace.id)
     const streamIds = new Set(bootstrap.streams.map((s) => s.id))
 
-    // The archived root itself is excluded (active-only bootstrap).
     expect(streamIds.has(archivedRoot.id)).toBe(false)
-    // The thread under the archived root is excluded — the fix under test.
     expect(streamIds.has(archivedThread.id)).toBe(false)
-    // The active root and its thread still appear.
     expect(streamIds.has(activeRoot.id)).toBe(true)
     expect(streamIds.has(activeThread.id)).toBe(true)
   })
@@ -123,11 +113,6 @@ describe("Workspace bootstrap excludes threads rooted in archived streams", () =
   })
 
   test("a socket joined only to a thread's room receives the root's stream:archived event", async () => {
-    // A thread viewer only joins the thread's stream room, not the root's.
-    // The root's archive event must be routed to the thread's room too, or
-    // the thread composer stays live until a page refresh (the reported
-    // flakiness). This joins ONLY the thread room and asserts the event
-    // arrives — isolating the thread-room routing from the root-room path.
     const client = new TestClient()
     await loginAs(client, testEmail("live-routing"), "Live Routing Test")
     const workspace = await createWorkspace(client, `Live Routing WS ${testRunId}`)
@@ -139,7 +124,6 @@ describe("Workspace bootstrap excludes threads rooted in archived streams", () =
     const socket = createSocket(client)
     try {
       await connectSocket(socket)
-      // Join ONLY the thread's room — explicitly not the root's.
       await joinRoom(socket, `ws:${workspace.id}:stream:${thread.id}`)
 
       const eventPromise = waitForEvent<{ streamId: string }>(socket, "stream:archived")

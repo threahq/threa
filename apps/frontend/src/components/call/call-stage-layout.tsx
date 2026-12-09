@@ -7,26 +7,21 @@ import { CallTile } from "./call-tile"
 
 interface CallStageLayoutProps {
   layout: CallLayout
-  /** Speaker filmstrip placement: horizontal row (`bottom`) or vertical column (`side`). */
   filmstripSide: CallFilmstripSide
   participants: CallRosterParticipant[]
   currentUserId: string | null
   workspaceId: string | null
-  /** View-only local pin (not the store): overrides the default speaker. `null` = default. */
   pinnedUserId: string | null
   onPin: (userId: string) => void
-  /** Stage gutters/chrome background. Media tiles keep their fixed dark stage surface. */
   backgroundClassName?: string
 }
 
-/** grid-cols by participant count: 1 up, 2×2 up to 4, 3×3 (scrolls) beyond. */
 function gridColsClass(count: number): string {
   if (count <= 1) return "grid-cols-1"
   if (count <= 4) return "grid-cols-2"
   return "grid-cols-3"
 }
 
-/** Draggable self-view PiP, constrained to the stage. Defaults to the top-right. */
 function SelfPip({ participant, workspaceId }: { participant: CallRosterParticipant; workspaceId: string | null }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
@@ -64,16 +59,6 @@ function SelfPip({ participant, workspaceId }: { participant: CallRosterParticip
   )
 }
 
-/**
- * The in-call stage: Grid (equal responsive tiles) or Speaker (active speaker large
- * + draggable self-PiP + filmstrip). Shared by the mobile drawer's Fullscreen and
- * (chunk 6) the desktop dock's Fullscreen/Wide. Renders the stage region only; the
- * caller owns the header (with {@link import("./layout-toggle").LayoutToggle}) and controls.
- *
- * Active speaker is pin-based, not audio-driven: v1 has no per-remote speaking level,
- * so the default is the first joined non-self peer and a tap pins any tile. Auto-switch
- * on the analyser signal is a follow-up once remote levels exist.
- */
 export function CallStageLayout({
   layout,
   filmstripSide,
@@ -93,7 +78,6 @@ export function CallStageLayout({
     return (
       <div
         className={cn(
-          // Row floor so a large group scrolls rather than compressing to slivers.
           "grid min-h-0 flex-1 auto-rows-[minmax(7rem,1fr)] gap-2 overflow-y-auto p-3",
           backgroundClassName,
           gridColsClass(joined.length)

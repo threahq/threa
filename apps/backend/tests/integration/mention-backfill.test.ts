@@ -1,12 +1,3 @@
-/**
- * Workspace scope (INV-8) of the mention-actor-refs backfill, against a real schema.
- *
- * Most decoys are workspace-B rows carrying the same bare `@slug` as workspace A's rows: a
- * pass that drops its `workspace_id` pin would rewrite them with A's user id.
- * One `message_versions` decoy is an A version filed under a B message; only the
- * `m.workspace_id = v.workspace_id` join pin keeps it out.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { JSONContent } from "@threahq/types"

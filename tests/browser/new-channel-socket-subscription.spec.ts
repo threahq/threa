@@ -1,14 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import { createChannel, expectApiOk, devJoinStream, loginInNewContext, waitForWorkspaceProvisioned } from "./helpers"
 
-/**
- * Tests that newly created channels receive real-time socket events.
- *
- * Bug: When a user creates a channel, it appears in the sidebar but the
- * client doesn't join the Socket.io room for it. Messages from other users
- * don't update the unread counter or preview until a page refresh.
- */
-
 test.describe("New Channel Socket Subscription", () => {
   async function waitForSidebarPreview(link: Locator, expectedText: string): Promise<void> {
     await expect(link).toBeVisible({ timeout: 10000 })
@@ -44,8 +36,6 @@ test.describe("New Channel Socket Subscription", () => {
     const userBName = `Joiner ${testId}`
     const channelName = `realtime-${testId}`
 
-    // ──── User A: Create workspace and channel ────
-
     const userA = await loginInNewContext(browser, userAEmail, userAName)
     let userB: Awaited<ReturnType<typeof loginInNewContext>> | undefined
 
@@ -61,21 +51,17 @@ test.describe("New Channel Socket Subscription", () => {
       await userA.page.goto(`/w/${workspaceId}`)
       await expect(userA.page.getByRole("button", { name: "+ New Channel" })).toBeVisible({ timeout: 10000 })
 
-      // Create a channel
       await createChannel(userA.page, channelName, { switchToAll: false })
 
-      // Grab the stream ID from the URL
       const streamMatch = userA.page.url().match(/\/s\/([^/?]+)/)
       expect(streamMatch).toBeTruthy()
       const streamId = streamMatch![1]
 
-      // Send a message so there's something in the channel
       await userA.page.locator("[contenteditable='true']").click()
       await userA.page.keyboard.type("Anyone here?")
       await userA.page.getByRole("button", { name: "Send" }).click()
       await expect(userA.page.getByRole("main").getByText("Anyone here?")).toBeVisible({ timeout: 5000 })
 
-      // Navigate away to a scratchpad via quick switcher (User A is no longer viewing the channel)
       await userA.page.keyboard.press("Meta+k")
       await expect(userA.page.getByRole("dialog")).toBeVisible()
       await userA.page.keyboard.type("> New Scratchpad")
@@ -84,7 +70,6 @@ test.describe("New Channel Socket Subscription", () => {
         timeout: 5000,
       })
 
-      // Verify the channel link is visible in sidebar (Recent or expanded Everything Else)
       const initialChannelLink = userA.page.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()
       const everythingElseToggle = userA.page.getByRole("button", { name: "Expand Everything Else" })
       if (!(await initialChannelLink.isVisible()) && (await everythingElseToggle.isVisible())) {
@@ -92,11 +77,8 @@ test.describe("New Channel Socket Subscription", () => {
       }
       await expect(initialChannelLink).toBeVisible({ timeout: 10000 })
 
-      // ──── User B: Join workspace and channel, send a message ────
-
       userB = await loginInNewContext(browser, userBEmail, userBName)
 
-      // Join workspace via dev endpoint
       const joinWorkspaceRes = await userB.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
         data: { role: "member" },
       })
@@ -104,15 +86,12 @@ test.describe("New Channel Socket Subscription", () => {
 
       await waitForWorkspaceProvisioned(userB.page, workspaceId)
 
-      // Navigate to workspace so workspace member middleware picks up
       await userB.page.goto(`/w/${workspaceId}`)
       await userB.page.waitForURL(/\/w\//, { timeout: 10000 })
 
-      // Join the channel via dev endpoint
       await devJoinStream(userB.page, workspaceId, streamId)
       await waitForStreamAccessible(userB.page, workspaceId, streamId)
 
-      // Navigate to the channel and send via UI to avoid API/session race edge-cases
       await userB.page.goto(`/w/${workspaceId}/s/${streamId}`)
       await expect(userB.page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({
         timeout: 10000,
@@ -131,15 +110,9 @@ test.describe("New Channel Socket Subscription", () => {
         timeout: 10000,
       })
 
-      // ──── User A: Channel should remain accessible without refresh ────
-
       const channelLink = userA.page.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()
       await waitForSidebarPreview(channelLink, testMessage)
 
-      // Click the channel and verify the new message is rendered.
-      // The SyncEngine subscribed to the room on stream:created, so User B's
-      // message is already in IDB via the socket handlers — no bootstrap
-      // refetch is required on navigation.
       await channelLink.click()
       await expect(userA.page).toHaveURL(new RegExp(`/w/${workspaceId}/s/${streamId}`), { timeout: 10000 })
       await expect(userA.page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({

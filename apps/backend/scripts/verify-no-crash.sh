@@ -1,6 +1,5 @@
 #!/bin/bash
 
-# Quick verification that server survives 70+ seconds with idle connections
 
 echo "=== Verifying Server Survives Idle-Session Timeout ==="
 echo ""
@@ -11,7 +10,6 @@ echo "  3. Checks server still responds"
 echo "  4. Checks logs for errors"
 echo ""
 
-# Check server is running
 echo "[$(date '+%H:%M:%S')] Checking server health..."
 if ! curl -s http://localhost:3001/debug/pool > /dev/null; then
   echo "❌ Server not responding on port 3001"
@@ -24,7 +22,6 @@ echo "   ✅ Server responding"
 echo "   Pool stats: $INITIAL_POOL"
 echo ""
 
-# Wait for idle timeout
 echo "[$(date '+%H:%M:%S')] Waiting 70 seconds for idle-session timeout..."
 echo "   (PostgreSQL kills connections idle > 60s)"
 for i in {1..7}; do
@@ -33,7 +30,6 @@ for i in {1..7}; do
 done
 echo ""
 
-# Check server still responds
 echo "[$(date '+%H:%M:%S')] Testing server after timeout..."
 if ! curl -s http://localhost:3001/debug/pool > /dev/null; then
   echo "❌ Server crashed or stopped responding!"
@@ -46,7 +42,6 @@ echo "   ✅ Server still responding"
 echo "   Pool stats: $FINAL_POOL"
 echo ""
 
-# Make an API request to test database connectivity
 echo "[$(date '+%H:%M:%S')] Testing database query through API..."
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer stub-admin-token" http://localhost:3001/api/workspaces)
 if [ "$HTTP_CODE" = "200" ]; then
@@ -58,7 +53,6 @@ else
 fi
 echo ""
 
-# Check for FATAL errors in logs (assuming logs go to stdout/stderr)
 echo "[$(date '+%H:%M:%S')] Checking for crash indicators..."
 if pgrep -f "bun.*src/index.ts" > /dev/null; then
   echo "   ✅ Server process still running"

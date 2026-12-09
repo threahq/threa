@@ -1,12 +1,3 @@
-/**
- * The backfill's SQL, against a real schema.
- *
- * `plan`'s `workspace_id` pin and the e2e-sealed exclusion can't be proven from
- * a unit test's fake pool (INV-68) — the same gap that let a workspace-less
- * `messages` predicate reach production and dead-letter every backfill plan job
- * for a month.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -121,9 +112,6 @@ describe("message-embeddings-context backfill against the real schema", () => {
     })
     replyId = reply.id
 
-    // Primary-assigned into a conversation (below) so the "same context text"
-    // test can prove the reply embeds with the conversation's topic/summary
-    // and this one — never assigned — embeds with header + anchor + body only.
     outsideContent = "an eligible message that no conversation ever claims"
     const outside = await eventService.createMessage({
       workspaceId: wsId,
@@ -184,8 +172,6 @@ describe("message-embeddings-context backfill against the real schema", () => {
       visibility: Visibilities.PRIVATE,
       createdBy: ownerId,
     })
-    // Indexable content FIRST, then the seal: without it the stream would earn
-    // a chunk, so the exclusion is what keeps it out rather than emptiness.
     const sealedMessage = await eventService.createMessage({
       workspaceId: wsId,
       streamId: sealed.id,
@@ -249,9 +235,6 @@ describe("message-embeddings-context backfill against the real schema", () => {
     )
     expect(notEmbedded.rows).toEqual([])
 
-    // IS NOT NULL alone can't catch a wrong `::vector` cast (a mismatched
-    // literal would still store SOME vector) — compare the round-tripped
-    // value against the exact literal the fake service returned for each id.
     const stored = await pool.query<{ id: string; embedding: string }>(
       "SELECT id, embedding::text AS embedding FROM messages WHERE id = ANY($1)",
       [chunks[0]!.ids]

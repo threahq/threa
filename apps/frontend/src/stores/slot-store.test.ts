@@ -42,7 +42,6 @@ function missingSlot(messageId: string): SharedMessageSlot {
   return { type: "sharedMessage", state: "missing", messageId }
 }
 
-/** A window event whose content references the given source messages. */
 function eventReferencing(...messageIds: string[]): { payload: unknown } {
   return {
     payload: {
@@ -89,8 +88,6 @@ describe("writeSlotCarrier — write-boundary normalization", () => {
       database: db,
       workspaceId: "ws_1",
       streamId: "stream_a",
-      // A stale/wrong legacy key must not inject a wrong canonical entry — the
-      // value's messageId is authoritative.
       carrier: { sharedMessages: { wrong_key: slot("msg_1") } },
       mode: "merge",
       cachedAt: 1,
@@ -304,8 +301,6 @@ describe("writeSlotCarrier — replace window-scoping (B2)", () => {
       carrier: {
         slots: {
           [sharedMessageSlotKey("msg_in_window")]: slot("msg_in_window", "new"),
-          // Nested hydration entries ride the carrier without being referenced
-          // by any window event — written, never deleted.
           [sharedMessageSlotKey("msg_nested")]: slot("msg_nested", "nested"),
         },
       },

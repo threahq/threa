@@ -17,7 +17,6 @@ describe("StreamDateHeader", () => {
 
     expect(onJumpToDate).toHaveBeenCalledTimes(1)
     const [date] = onJumpToDate.mock.calls[0]
-    // The "Yesterday" preset resolves to ~24h before now.
     const dayDiff = Math.round((Date.now() - (date as Date).getTime()) / 86_400_000)
     expect(dayDiff).toBe(1)
   })
@@ -30,7 +29,6 @@ describe("StreamDateHeader", () => {
     expect(screen.queryByRole("grid")).not.toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /jump to a specific date/i }))
-    // react-day-picker renders the month grid as a table with role="grid".
     expect(screen.getByRole("grid")).toBeInTheDocument()
   })
 })

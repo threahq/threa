@@ -20,23 +20,12 @@ import {
   scopeReadsDocWithoutGrant,
 } from "../../streams"
 
-/**
- * A share-node extracted from a message's contentJson during scanning.
- * Cross-stream only — same-stream quoteReply nodes are the existing in-stream
- * quote behavior and are NOT shares (plan D3, service contract).
- */
 interface ShareReference {
   flavor: ShareFlavor
   sourceMessageId: string
   sourceStreamId: string
 }
 
-/**
- * Walk a ProseMirror content tree and collect every sharedMessage or cross-stream
- * quoteReply node. Same-stream quoteReply is skipped — it's the existing
- * quote-reply feature, not a share — and so is a private quote, which carries
- * nothing of its source to grant.
- */
 export function collectShareReferences(content: JSONContent, targetStreamId: string): ShareReference[] {
   const found: ShareReference[] = []
   walk(content)
@@ -83,72 +72,16 @@ export interface ValidateAndRecordSharesParams {
   workspaceId: string
   targetStreamId: string
   shareMessageId: string
-  /**
-   * Author of the new share-carrying message. Stored as `created_by` on each
-   * `shared_messages` row — used purely for attribution / audit.
-   */
   sharerId: string
-  /**
-   * Pre-computed access scope. When set, source-stream read-access is decided
-   * by set membership against this list and `canReadStream` is **not** called.
-   * Required for persona-authored messages — personas have no `stream_members`
-   * rows, so a membership lookup keyed by the persona id always denies. Must
-   * be the agent's `accessibleStreamIds` from `AgentAccessSpec`, not the
-   * invoking user's full reach (the spec is scope-restricted by invocation
-   * point, e.g. a public channel only sees public streams).
-   *
-   * When unset, falls back to `canReadStream(..., sharerId)` — the user-author
-   * path. The two paths cannot mix: an explicit set-based override is the
-   * only way to reach the agent semantics.
-   */
   accessibleStreamIds?: string[]
   contentJson: JSONContent
   findStream: FindStreamForSharing
-  /**
-   * Source-stream read-access check for the sharer. Required to prevent a
-   * user from guessing a message id in a private stream they cannot read
-   * and laundering its content through a share into a stream they can.
-   */
   canReadStream: CanReadStream
-  /**
-   * Set when the sharer has acknowledged the privacy warning. Backend re-runs
-   * the check to prevent spoofed confirmations — the flag is only consulted
-   * AFTER the exposure is independently established server-side.
-   */
   confirmedPrivacyWarning?: boolean
-  /** Scheduled fire: pre-consented share sources; an exposing share outside the set, or one the author can't read, sends unrecorded instead of 409/403. */
   consentedShareSourceIds?: ReadonlySet<string>
 }
 
-/**
- * Validates any cross-stream share-nodes in a message's contentJson and
- * writes the corresponding shared_messages rows. Invoked from inside
- * the EventService message create and edit transactions so the
- * share grant is committed atomically with the event-source + projection
- * (INV-7).
- *
- * Idempotent by design: deletes any existing rows for `shareMessageId`
- * before re-inserting, so the row set always reflects the current message
- * body. This keeps the create and edit paths on one code path — edits that
- * add, remove, or swap share nodes produce the correct final row set.
- *
- * Batched (INV-56): the source-message read and the reader-exposure count are
- * one SQL query each across every referenced message / source stream (not
- * once per ref). Per-stream callbacks (`findStream`, `canReadStream`) are
- * memoized per unique `sourceStreamId` so duplicate references targeting the
- * same source stream pay each cost once instead of once-per-ref. Calls remain
- * sequentially `await`ed on the caller's transaction client because pg
- * connections can't multiplex; the win is dedup, not concurrency.
- */
 export const ShareService = {
-  /**
-   * Checks shares before a write that `validateAndRecordShares` can't gate: a first DM message
-   * creates the DM, so a 409 must not leave behind a DM the author never sent anything to, and a
-   * scheduled send is consented when it is written, not when it fires. `targetStreamId` is null
-   * for a DM that doesn't exist yet. Sources in `consentedShareSourceIds` were consented to by
-   * an earlier write, so an edit that keeps them doesn't ask again. Returns the consent after
-   * this write: every exposing source, plus earlier consents the content still references.
-   */
   async assertSharesConfirmed(params: {
     contentJson: JSONContent
     targetStreamId: string | null
@@ -183,8 +116,6 @@ export const ShareService = {
 
     const references = collectShareReferences(params.contentJson, params.targetStreamId)
 
-    // Reset the share rows for this message before recording. Covers edits
-    // that removed or swapped share nodes, and is a no-op on create.
     const recordedSourceMessageIds = await SharedMessageRepository.deleteByShareMessageId(
       params.client,
       params.workspaceId,
@@ -194,12 +125,6 @@ export const ShareService = {
 
     if (references.length === 0) return
 
-    // Workspace-scoped lookup (INV-8): a stranger's message id elsewhere in
-    // the platform must look identical to "doesn't exist" — otherwise
-    // probing distinct error codes (`MESSAGE_NOT_FOUND` vs the cross-
-    // workspace and stream-mismatch paths below) leaks message-existence
-    // across workspaces. `findByIds` collapses every cross-
-    // workspace ref into the not-found bucket up-front.
     const uniqueSourceMessageIds = [...new Set(references.map((r) => r.sourceMessageId))]
     const uniqueSourceStreamIds = [...new Set(references.map((r) => r.sourceStreamId))]
     const sourceMessagesById = await MessageRepository.findByIds(
@@ -250,9 +175,6 @@ export const ShareService = {
         })
       }
 
-      // E2E source streams: never let ciphertext-bearing messages cross the
-      // E2E boundary via a share. The frontend renders the "Copy as
-      // plaintext" alternative when it sees this code.
       if (await E2eStreamsRepository.isE2eStream(params.client, params.workspaceId, ref.sourceStreamId)) {
         throw new HttpError("Cannot share messages from end-to-end encrypted streams", {
           status: 400,
@@ -260,15 +182,6 @@ export const ShareService = {
         })
       }
 
-      // Authz: the sharer must themselves have read access to the source.
-      // Prevents enumeration of message ids in streams the sharer can't
-      // read. The target-exposure check below is orthogonal — it defends
-      // target viewers; this one defends the source stream.
-      //
-      // For persona-authored messages, `accessibleStreamIds` is provided by
-      // the agent layer (= scope-restricted `AgentAccessSpec` resolution)
-      // and the check becomes pure set membership. User-authored messages
-      // fall back to the membership-keyed `canReadStream` callback.
       let canRead = canReadCache.get(ref.sourceStreamId)
       if (canRead === undefined) {
         if (params.accessibleStreamIds) {
@@ -286,7 +199,6 @@ export const ShareService = {
         forbiddenMessage: "You don't have access to the source message",
       })
       if (outcome === "skip") {
-        // Keep the reference so the author can share it once they can.
         await UnsharedReferenceRepository.insert(params.client, {
           workspaceId: params.workspaceId,
           shareMessageId: params.shareMessageId,
@@ -311,11 +223,6 @@ export const ShareService = {
     }
   },
 
-  /**
-   * The user's sent references that went out without a grant and still hide
-   * their source from readers of the message's current stream. A reference
-   * whose source has since opened up to those readers is dropped.
-   */
   async listUnsharedReferences(
     db: Querier,
     workspaceId: string,
@@ -337,13 +244,6 @@ export const ShareService = {
     return exposing.flat()
   },
 
-  /**
-   * Records the grants a scheduled send skipped, for the references the
-   * author can still share, and clears only those rows. Only those references
-   * are checked: the rest of the message keeps its grants, so one reference
-   * that can't be shared now doesn't block the others, and stays listed in
-   * case the author regains access. Returns the source message ids it granted.
-   */
   async grantUnsharedReferences(params: {
     client: Querier
     workspaceId: string
@@ -379,13 +279,6 @@ export const ShareService = {
   },
 }
 
-/**
- * Whether one share source may be granted. The sharer must read the source, and a source that
- * exposes content to the target's readers needs consent; a source this message already recorded
- * was consented to when it was added, so an edit that keeps it doesn't ask again. A scheduled
- * fire has no author to ask and can't grant what the author lost access to, so it skips where a
- * live send throws 403 or 409.
- */
 function shareOutcome(
   params: ValidateAndRecordSharesParams,
   source: { consentId: string; canRead: boolean; exposes: boolean; alreadyRecorded: boolean; forbiddenMessage: string }
@@ -400,10 +293,6 @@ function shareOutcome(
   throw privacyConfirmationRequired()
 }
 
-/**
- * Records the read grants a message's doc chips carry, under the same `shareOutcome` rule as
- * message shares. A sharer, user or agent, shares only docs it reads without a grant, so a grant never re-shares.
- */
 async function recordDocShares(params: ValidateAndRecordSharesParams): Promise<void> {
   const previouslyGranted = await SharedDocRepository.deleteByShareMessageId(
     params.client,
@@ -429,7 +318,6 @@ async function grantDocShares(
 
   const docs = await StreamRepository.findByIds(params.client, params.workspaceId, chipDocIds)
   const docIdsFound = new Set(docs.filter((doc) => doc.type === StreamTypes.DOC).map((doc) => doc.id))
-  // A scheduled fire sends what the author wrote even when a doc has since gone; it just grants nothing for it.
   if (!params.consentedShareSourceIds && chipDocIds.some((docId) => !docIdsFound.has(docId))) {
     throw new HttpError("Doc not found", { status: 400, code: ShareErrorCodes.SOURCE_STREAM_NOT_FOUND })
   }
@@ -468,12 +356,6 @@ async function grantDocShares(
   return granted
 }
 
-/**
- * The references sharing could still fix, with the carrying message's current
- * stream: both messages exist undeleted, the source still sits in the stream
- * its pointer names (validation rejects a moved one), and the user still reads
- * both the source and the destination.
- */
 async function shareableUnsharedReferences(
   db: Querier,
   workspaceId: string,

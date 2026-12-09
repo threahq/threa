@@ -7,16 +7,6 @@ import { isContentTypeEmbeddable } from "./embedding-config"
 
 export type AttachmentEmbeddingHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Watches the outbox for `attachment:extraction_completed` events and
- * enqueues `ATTACHMENT_EMBED` jobs so the embedding worker can populate
- * `attachment_extractions.summary_embedding` out-of-band.
- *
- * Enqueue is filtered by `contentType` from the event payload so we don't
- * pay for queue churn on `photo`/`other` extractions; the worker re-checks
- * the same eligibility against the freshly-fetched extraction as a defence
- * against reprocessed content.
- */
 export class AttachmentEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: ThreaQueueManager
 

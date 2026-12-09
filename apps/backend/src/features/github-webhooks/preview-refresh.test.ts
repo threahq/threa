@@ -40,7 +40,6 @@ function makeRow(overrides: Partial<LinkPreview> = {}): LinkPreview {
   }
 }
 
-/** Fake service exposing only what `refreshLinkPreview` touches. */
 function fakeLinkPreviewService(
   row: LinkPreview | null,
   applyResult: { applied: true } | { applied: false; fetchedAt: Date | null; refreshVersion: number } = {
@@ -70,7 +69,7 @@ afterEach(() => {
 
 describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
   test("a debounced refresh schedules exactly one trailing job keyed on (previewId, version)", async () => {
-    const fetchedAt = new Date(Date.now() - 2_000) // 2s ago → inside the 10s window
+    const fetchedAt = new Date(Date.now() - 2_000)
     const service = fakeLinkPreviewService(makeRow({ fetchedAt, refreshVersion: 2 }))
     const jobQueue = fakeJobQueue()
     const fetchSpy = spyOn(githubPreview, "fetchGitHubPreview")
@@ -80,17 +79,14 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
       { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID }
     )
 
-    // Debounced: never re-fetched or overwrote the row, and a trailing job is queued.
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(service.applyRefreshedMetadata).not.toHaveBeenCalled()
     expect(jobQueue.send).toHaveBeenCalledTimes(1)
 
     const [queueName, data, options] = jobQueue.send.mock.calls[0]!
     expect(queueName).toBe("github_preview.refresh")
-    // Webhook-side sender → bare hop-0 id so a storm coalesces.
     expect(data).toEqual({ workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, hop: 0 })
     expect(options!.messageId).toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 2))
-    // processAfter is past the remaining debounce window.
     expect(options!.processAfter!.getTime()).toBeGreaterThan(fetchedAt.getTime() + 10_000)
   })
 
@@ -123,9 +119,6 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
       jobQueue,
     })
 
-    // Trailing worker running the bare hop-0 job. A replica behind the scheduler's
-    // clock would re-debounce at the SAME version; it must NOT re-send the bare id
-    // (which pkey-dedupes against the row it just claimed) — it schedules hop 1.
     await worker({
       id: "q_1",
       name: "github_preview.refresh",
@@ -136,7 +129,6 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
     const [, data, options] = jobQueue.send.mock.calls[0]!
     expect(data).toEqual({ workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID, hop: 1 })
     expect(options!.messageId).toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 11, 1))
-    // The rescheduled id differs from the bare id this job itself would have claimed.
     expect(options!.messageId).not.toBe(githubPreviewRefreshQueueId(WORKSPACE_ID, PREVIEW_ID, 11))
   })
 
@@ -152,7 +144,6 @@ describe("refreshGithubPreviewWithTrailing — debounce coalescing", () => {
       jobQueue,
     })
 
-    // hop 5 → nextHop 6 > cap (5): no further job scheduled.
     await worker({
       id: "q_1",
       name: "github_preview.refresh",
@@ -183,8 +174,6 @@ describe("refreshGithubPreviewWithTrailing — compare-and-set conflict", () => 
       { workspaceId: WORKSPACE_ID, previewId: PREVIEW_ID }
     )
 
-    // The refresh was attempted (fetched + applyRefreshedMetadata called) but the
-    // CAS reported not-applied, so exactly one trailing refresh is queued.
     expect(service.applyRefreshedMetadata).toHaveBeenCalledTimes(1)
     expect(jobQueue.send).toHaveBeenCalledTimes(1)
     const [queueName, data, options] = jobQueue.send.mock.calls[0]!
@@ -199,8 +188,6 @@ describe("refreshGithubPreviewWithTrailing — transient fetch failure retries",
   const OUTAGE_VERSION = 8
 
   function makeFetchEmptyDeps(refreshVersion: number = OUTAGE_VERSION) {
-    // fetched_at long past the window so the refresh proceeds to a fetch, which
-    // returns null (GitHub 5xx / rate-limit breaker) → reason 'fetch_empty'.
     const service = fakeLinkPreviewService(makeRow({ fetchedAt: OUTAGE_FETCHED_AT, refreshVersion }))
     const jobQueue = fakeJobQueue()
     spyOn(githubPreview, "fetchGitHubPreview").mockResolvedValue(null)
@@ -224,7 +211,6 @@ describe("refreshGithubPreviewWithTrailing — transient fetch failure retries",
     expect(options!.messageId).toBe(
       githubPreviewRefreshRetryQueueId(WORKSPACE_ID, PREVIEW_ID, OUTAGE_VERSION, retryData.retryCycleId, 1)
     )
-    // ~30s backoff.
     expect(options!.processAfter!.getTime()).toBeGreaterThan(Date.now() + 20_000)
   })
 

@@ -1,11 +1,5 @@
 import { makePng } from "./synthetic-png"
 
-/**
- * A stand-in for the slice of GitHub's REST API an emoji pack import reads: one public repository whose
- * `emoji/` folder holds synthetic PNGs. Each blob answers later than the one before it, so the review's live
- * fill stays visible for seconds however many the backend downloads at once.
- */
-
 const OWNER = "octo-example"
 const REPO = "emoji-pack"
 const BRANCH = "main"
@@ -36,15 +30,9 @@ export const FAKE_GITHUB_PACK = {
   url: `https://github.com/${OWNER}/${REPO}/tree/${BRANCH}/${FOLDER}`,
   repository: `${OWNER}/${REPO}`,
   names: NAMES,
-  /** Each image's path in the repository, which names its row in the review. */
   paths: images.map((image) => image.path),
 }
 
-/**
- * Repositories a pack's maintainer goes on to change. One holds its first files until `PUT` on its `movePath`
- * moves it to the second set: the first image as it was, the second with other content, the third gone, the
- * fourth as it was and a fifth added. Each test names its own, so moving one leaves the others where they are.
- */
 const MOVING_REPO_PREFIX = "emoji-pack-moving-"
 const MOVE_PREFIX = "/__fake/moved/"
 const movedRepos = new Set<string>()
@@ -108,7 +96,6 @@ export async function handleFakeGithubRequest(request: Request): Promise<Respons
     const index = files.findIndex((candidate) => candidate.sha === rest.slice(blobPrefix.length))
     if (index === -1) return notFound()
     const image = files[index]
-    // Only the pack whose fill the specs watch answers slowly.
     if (repo === REPO) await new Promise((resolve) => setTimeout(resolve, (index + 1) * BLOB_DELAY_STEP_MS))
     return json({
       sha: image.sha,

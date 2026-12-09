@@ -16,28 +16,13 @@ export interface DeepgramStrategyConfig {
 
 const REALTIME_URL = "wss://api.deepgram.com/v1/listen"
 const SAMPLE_RATE_HZ = voiceConfig.sampleRateHz
-/** PCM16 mono: 2 bytes/sample, so ms = bytes / (2 * 16000 / 1000) = bytes / 32. */
 const BYTES_PER_MS = (SAMPLE_RATE_HZ * 2) / 1000
 
-/**
- * Map our registry model id (`deepgram:nova-3`) to Deepgram's `model` query
- * param (`nova-3`). Only the suffix is provider-facing.
- */
 function toUpstreamModelId(model: string): string {
   const colon = model.indexOf(":")
   return colon === -1 ? model : model.slice(colon + 1)
 }
 
-/**
- * Deepgram Nova-3 realtime strategy — opens an STT WebSocket, streams binary
- * PCM16 (16kHz mono) frames up, and surfaces transcript deltas.
- *
- * Wire protocol: connect with `Authorization: Token <key>` and `encoding`,
- * `sample_rate`, `channels`, `model`, `interim_results`, `endpointing` as
- * query params. Audio frames are sent as raw binary (not JSON). Transcript
- * messages come back as JSON with `type: "Results"`, with `is_final` marking
- * the commit point for a segment.
- */
 export class RealtimeDeepgramStrategy implements TranscriptionStrategy {
   readonly provider = "deepgram"
   private readonly apiKey: string
@@ -53,12 +38,6 @@ export class RealtimeDeepgramStrategy implements TranscriptionStrategy {
   }
 }
 
-/**
- * Upper bound on how long {@link DeepgramSession.flush} will wait for the
- * post-CloseStream final transcript before giving up. Deepgram is normally
- * sub-second; the cap is just a safety net so the gateway doesn't hang on a
- * dead upstream.
- */
 const FLUSH_FINAL_WAIT_MS = VOICE_PROVIDER_FLUSH_WAIT_MS
 
 class DeepgramSession implements TranscriptionSession {
@@ -69,7 +48,6 @@ class DeepgramSession implements TranscriptionSession {
   private chunksSent = 0
   private openedAt = 0
   private closed = false
-  /** Resolves when the post-flush final transcript lands (or the timeout fires). */
   private pendingFlush: (() => void) | null = null
 
   constructor(
@@ -84,30 +62,19 @@ class DeepgramSession implements TranscriptionSession {
       channels: "1",
       model: toUpstreamModelId(this.opts.model),
       interim_results: "true",
-      // Endpointing (ms of silence to mark utterance end) is what makes Deepgram
-      // emit speech_final/is_final segments without us sending CloseStream — the
-      // same role VAD plays for ElevenLabs.
       endpointing: "300",
     })
     if (this.opts.language) {
       params.set("language", this.opts.language)
     } else {
-      // Nova-3 defaults to English-only when `language` is omitted, so Swedish
-      // (or any non-English) dictation comes back as garbled English. Enable
-      // multilingual auto-detect across Nova-3's supported set instead.
       params.set("language", "multi")
     }
-    // Keyterm prompting biases the model toward custom spellings (product names,
-    // jargon). Nova-3 takes one `keyterm` per occurrence and supports it under
-    // multilingual `language=multi`. Capped well within Deepgram's 500-token
-    // budget by the upstream resolveSteeringTerms cap, so no per-term clamp here.
     for (const term of this.opts.vocabulary ?? []) {
       const keyterm = term.trim()
       if (keyterm) params.append("keyterm", keyterm)
     }
     const url = `${REALTIME_URL}?${params.toString()}`
 
-    // Bun's WebSocket accepts a non-standard options arg for request headers.
     const ws = new WebSocket(url, { headers: { Authorization: `Token ${this.apiKey}` } } as never)
     this.ws = ws
 
@@ -200,15 +167,11 @@ class DeepgramSession implements TranscriptionSession {
     if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
     this.totalAudioMs += frame.length / BYTES_PER_MS
     this.chunksSent++
-    // Deepgram takes raw PCM bytes, not a JSON envelope.
     this.ws.send(new Uint8Array(frame))
   }
 
   async flush(): Promise<void> {
     if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
-    // CloseStream completes with Metadata after any terminal Results frames.
-    // Waiting for that protocol boundary prevents an endpointing final already
-    // in flight from releasing the barrier before the buffered tail arrives.
     this.ws.send(JSON.stringify({ type: "CloseStream" }))
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
@@ -226,9 +189,6 @@ class DeepgramSession implements TranscriptionSession {
     if (!this.pendingFlush) return
     const cb = this.pendingFlush
     this.pendingFlush = null
-    // The server initiates a clean socket close right after the final Results
-    // frame. Mark closed so the upcoming close event isn't surfaced as a
-    // spurious UPSTREAM_CLOSED to the user.
     this.closed = true
     cb()
   }

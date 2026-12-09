@@ -1,8 +1,3 @@
-/**
- * Label presentation helpers shared across the catalog page, the assign picker,
- * and (later) the chip surfaces. Labels store an authored hex `color`; UIs tint
- * a swatch background from it while keeping the hex for the glyph foreground.
- */
 export function hexToRgba(hex: string, alpha: number): string {
   const normalized = hex.replace("#", "")
   if (normalized.length !== 6) return hex

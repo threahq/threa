@@ -19,12 +19,6 @@ import {
 } from "./call-store-hooks"
 import { getCallState, setCallSurfaceMode } from "@/stores/call-store"
 
-// The mute / camera / flip / leave controls, one component each so the compact
-// island and the (later) desktop pill share one implementation instead of
-// re-inlining the manager wiring + INV-63 error toasts (success stays silent).
-// Icon-only, 9x9 like CallControls. `className` lets a dark surface (the island)
-// override the ghost hover without each caller re-wiring the manager.
-
 export function MuteButton({ className }: { className?: string }) {
   const manager = useCallManager()
   const muted = useCallMuted()
@@ -41,10 +35,6 @@ export function MuteButton({ className }: { className?: string }) {
     </Button>
   )
 }
-
-// Async camera controls disable themselves + swap to an in-place spinner while their
-// OWN recapture runs (via useAsyncAction), so a slow toggle can't register a second
-// state-reversing tap — and a sibling control (flip, a device menu item) is untouched.
 
 export function CameraButton({ className }: { className?: string }) {
   const manager = useCallManager()
@@ -79,7 +69,6 @@ export function CameraButton({ className }: { className?: string }) {
   )
 }
 
-/** Front/back flip — mobile only, and only when there's more than one camera. */
 export function FlipButton({ className }: { className?: string }) {
   const manager = useCallManager()
   const mode = useCallMode()
@@ -102,20 +91,6 @@ export function FlipButton({ className }: { className?: string }) {
   )
 }
 
-/**
- * Opens the call's chat thread — a thread anchored on the `call_started` event
- * (`chatAnchorId` from the start/join response). Targets the thread directly once
- * this client knows it exists; otherwise the draft anchor, which starts one on
- * first send and self-promotes if the thread was created elsewhere. Linking to
- * the draft unconditionally is what made a second open flash the empty draft
- * before redirecting. Navigation, so a <Link> (INV-40); hidden until the anchor
- * is known.
- *
- * The dock mounts ABOVE `PanelProvider` (it survives navigation and takes no URL
- * state), so it can't call `getPanelUrl`. It builds the absolute host-stream URL
- * with the `panel` query itself — navigating to the call's stream and opening the
- * thread panel there in one hop, which also lands the user on the right page.
- */
 export function ChatButton({ className }: { className?: string }) {
   const workspaceId = useCallWorkspaceId()
   const streamId = useCallStreamId()
@@ -132,9 +107,6 @@ export function ChatButton({ className }: { className?: string }) {
         aria-label="Open call chat"
         title="Open call chat"
         onClick={() => {
-          // On mobile the fullscreen surface replaces the whole screen and the panel
-          // takes over the main column — without collapsing it the thread panel opens
-          // invisibly underneath.
           if (isMobile && getCallState().surfaceMode === "full") setCallSurfaceMode("standard")
         }}
       >

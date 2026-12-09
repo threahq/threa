@@ -8,26 +8,12 @@ import { cn } from "@/lib/utils"
 
 interface AsideAnchorLineProps {
   workspaceId: string
-  /** The stream this aside sits beside. */
   hostStreamId: string
-  /** The message the aside was opened from, when it was opened from one. */
   anchorId?: string | null
-  /** `chip` rides the column's header; `line` is the phone sheet's own row under it. */
   variant?: "line" | "chip"
-  /** The chip down to its glyph. */
   compact?: boolean
 }
 
-/**
- * Where this aside is anchored, and the way back to it — the whole thing is
- * the link, not a "Scroll to it" tacked on the end. An aside belongs to one
- * message in one stream, so the sentence naming that message IS the jump.
- *
- * The jump is offered whenever there is an anchor id; only the wording depends
- * on the local cache. Author and time come from the timeline cache with no
- * round-trip (like `use-in-app-link-chip`), and uncached it names the stream
- * instead of inventing an author — but it still goes to the same message.
- */
 export function AsideAnchorLine({
   workspaceId,
   hostStreamId,
@@ -52,11 +38,6 @@ export function AsideAnchorLine({
 
   const onHostPage = hasTabs && panelIdsOf(layout).includes(hostStreamId)
   const chip = variant === "chip"
-  // `?m=` is how the app scrolls a timeline to a message, and the aside's own
-  // state is keyed by the page, so the jump never disturbs it (INV-40). With the
-  // host open in a pane, the jump works in that pane and keeps the rest of the
-  // page — the panes, a conversation overlay — rather than replacing it; a board
-  // host has no timeline to scroll, so the jump goes to the host stream's own page.
   const hostPaneHref = (messageId: string) => {
     const url = new URL(getTabUrl(hostStreamId), window.location.origin)
     url.searchParams.set("m", messageId)
@@ -67,8 +48,6 @@ export function AsideAnchorLine({
       ? hostPaneHref(anchorId)
       : `/w/${workspaceId}/s/${hostStreamId}${anchorId ? `?m=${anchorId}` : ""}`
 
-  // Already looking at the anchor's own stream with nothing to scroll to: the
-  // line still says where you are, it just isn't pretending to go anywhere.
   if (onHostPage && !anchorId) {
     return (
       <div

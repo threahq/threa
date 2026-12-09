@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { keepEditorFocusProps } from "./keep-editor-focus"
 
-/** Build a mousedown-like event whose target/currentTarget we control. */
 function mouseEvent(target: Element, currentTarget: Element) {
   return {
     target,

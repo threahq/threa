@@ -47,14 +47,12 @@ import { UserRepository, userAvatarToken } from "../workspaces"
 import { copyDownloadBudgetMs } from "./copy-attachment-worker"
 import { connectionNotFound, writeRefused } from "./errors"
 
-/** Covers the bridge answer's trip back before the copy's own clock starts. */
 const URL_SIGNING_MARGIN_SECONDS = 60
 import { namedAuthors } from "./named-authors"
 import { StreamConnectionRepository } from "./repository"
 
 type EventRule = "message" | "moved" | "withheld"
 
-/** What a partner learns from each event: only that a message changed. The rest stays with the host. */
 const EVENT_RULES: Record<EventType, EventRule> = {
   message_created: "message",
   message_edited: "message",
@@ -111,11 +109,6 @@ type NodeRule =
   | "memoEmbed"
   | "docEmbed"
 
-/**
- * How each node leaves the host. A pointer survives only when it resolves
- * inside the shared tree; otherwise it drops or flattens to the text a host
- * reader sees on it. Keyed on every node the editor schema has.
- */
 export const BRIDGE_NODE_RULES: ReadonlyMap<string, NodeRule> = new Map<string, NodeRule>([
   ["doc", "keep"],
   ["paragraph", "keep"],
@@ -149,22 +142,18 @@ export const BRIDGE_NODE_RULES: ReadonlyMap<string, NodeRule> = new Map<string, 
   ["docEmbed", "docEmbed"],
 ])
 
-// Keyed by every mark type, so a new mark fails the typecheck until it is given a rule here.
 const BRIDGE_MARKS: Record<ThreaMark["type"], true> = { bold: true, italic: true, strike: true, code: true, link: true }
 
 export interface BridgeCaller {
   workspaceId: string
   connectionId: string
-  /** The partner workspace the request names itself as. */
   callerWorkspaceId: string
 }
 
-/** What a page of content may point at and still keep the pointer. */
 interface ContentScope {
   tree: ReadonlySet<string>
   messages: ReadonlyMap<string, Message>
   attachmentIds: ReadonlySet<string>
-  /** Set for a partner's document arriving here, null for one leaving: the mention ids that survive, every other mention flattens to text. */
   inboundMentions: ReadonlySet<string> | null
 }
 
@@ -174,7 +163,6 @@ interface Dependencies {
   storage: StorageProvider
 }
 
-/** Serves a shared channel's tree to a partner's region: what is shared, and each stream's changes. */
 export class StreamConnectionExportService {
   private readonly pool: Pool
   private readonly featureFlagService: FeatureFlagService
@@ -205,11 +193,6 @@ export class StreamConnectionExportService {
       const treeIds = new Set(tree.map((stream) => stream.id))
       if (!treeIds.has(caller.streamId)) throw connectionNotFound()
 
-      // The head is read before the events, so every event at or below it has
-      // committed: a writer holds the stream's sequence row from allocation
-      // until its transaction commits. A short page can then move the cursor
-      // to the head, past sequences that hold nothing for this stream (events
-      // moved away with their messages, events the host keeps to itself).
       const heads = await StreamEventRepository.listHeadSequences(client, caller.workspaceId, [caller.streamId])
       const head = heads.get(caller.streamId) ?? 0n
       const events = await StreamEventRepository.list(client, caller.workspaceId, caller.streamId, {
@@ -254,12 +237,6 @@ export class StreamConnectionExportService {
     })
   }
 
-  /**
-   * Where the other side of a connection can fetch one file from: a host serves
-   * the files of its shared tree, a partner the files its members sent into
-   * the copy. Only a file owned by a live message in those streams is served;
-   * any other id is the same 404 as an unknown connection.
-   */
   async getAttachment(caller: BridgeCaller & { attachmentId: string }): Promise<BridgeAttachmentResponse> {
     await this.assertEnabled(caller.workspaceId)
     const { attachment, upload } = await withClient(this.pool, async (client) => {
@@ -277,7 +254,6 @@ export class StreamConnectionExportService {
 
     switch (attachment.safetyStatus) {
       case AttachmentSafetyStatuses.CLEAN:
-        // The copy asks for the file one range at a time, so the URL has to stay valid until its last range starts.
         return {
           status: "ready",
           url: await this.storage.getSignedDownloadUrl(attachment.storagePath, {
@@ -297,11 +273,6 @@ export class StreamConnectionExportService {
     }
   }
 
-  /**
-   * The current name and avatar of the asked users who wrote or reacted in the
-   * streams this end serves, leaving out the caller's own users. Any other id
-   * is left out of the answer, not refused.
-   */
   async getProfiles(caller: BridgeCaller & { userIds: string[] }): Promise<BridgeProfiles> {
     await this.assertEnabled(caller.workspaceId)
     return withClient(this.pool, async (client) => {
@@ -327,7 +298,6 @@ export class StreamConnectionExportService {
     })
   }
 
-  /** The memos the host captured from the shared tree while it was shared, each with its card version. */
   async getMemoIndex(caller: BridgeCaller): Promise<BridgeMemoIndex> {
     await this.assertEnabled(caller.workspaceId)
     return withClient(this.pool, async (client) => {
@@ -342,10 +312,6 @@ export class StreamConnectionExportService {
     })
   }
 
-  /**
-   * The asked memos the index lists, as the partner keeps them. Participants
-   * who never wrote or reacted in the tree are left out of each.
-   */
   async getMemos(caller: BridgeCaller & { memoIds: string[] }): Promise<BridgeMemos> {
     await this.assertEnabled(caller.workspaceId)
     return withClient(this.pool, async (client) => {
@@ -365,7 +331,6 @@ export class StreamConnectionExportService {
     })
   }
 
-  /** The conversations in the shared tree, each with its version. */
   async getConversationIndex(caller: BridgeCaller): Promise<BridgeConversationIndex> {
     await this.assertEnabled(caller.workspaceId)
     return withClient(this.pool, async (client) => {
@@ -379,12 +344,6 @@ export class StreamConnectionExportService {
     })
   }
 
-  /**
-   * The asked conversations the index lists, as the partner keeps them. A
-   * title or summary written before the share, or for another share, is left
-   * out, and so are messages outside the tree and participants who never wrote
-   * or reacted in it.
-   */
   async getConversations(caller: BridgeCaller & { conversationIds: string[] }): Promise<BridgeConversations> {
     await this.assertEnabled(caller.workspaceId)
     return withClient(this.pool, async (client) => {
@@ -413,12 +372,6 @@ export class StreamConnectionExportService {
   }
 }
 
-/**
- * The shared channel and the threads under it that hang off one of its
- * messages, at any depth. Every refusal is the same 404, so a caller learns
- * nothing about connections that are not its own. `lock` holds the connection
- * row until the caller's transaction ends.
- */
 export async function loadSharedTree(
   client: PoolClient,
   caller: BridgeCaller,
@@ -450,7 +403,6 @@ async function listTree(db: Querier, workspaceId: string, root: Stream): Promise
   return tree
 }
 
-/** The shared tree holding this stream, or null when no active share serves it. */
 export async function findSharedTree(db: Querier, workspaceId: string, streamId: string): Promise<SharedTree | null> {
   const [hosted] = await StreamConnectionRepository.listActiveHostConnectionsForStreams(db, [{ workspaceId, streamId }])
   if (!hosted) return null
@@ -461,11 +413,6 @@ export async function findSharedTree(db: Querier, workspaceId: string, streamId:
   return streamIds.has(streamId) ? { rootStreamId: root.id, streamIds } : null
 }
 
-/**
- * The messages as the partner reads them: deleted messages and those outside
- * the tree drop, and the rest lose what points outside it, the same cut the
- * bridge serves. Without a tree (nothing shared) they come back as they are.
- */
 export async function viewAsPartner<M extends PartnerViewableMessage>(
   db: Querier,
   workspaceId: string,
@@ -488,7 +435,6 @@ export async function viewAsPartner<M extends PartnerViewableMessage>(
   })
 }
 
-/** The streams whose files a connection serves: the host's shared tree, or the partner's copy root and the threads under it. */
 async function loadServedStreamIds(client: PoolClient, caller: BridgeCaller): Promise<Set<string>> {
   const connection = await StreamConnectionRepository.findById(client, caller.workspaceId, caller.connectionId)
   if (connection?.role !== "partner") {
@@ -534,7 +480,6 @@ function toBridgeStream(stream: Stream, head: bigint, scope: ContentScope): Brid
   }
 }
 
-/** The profiles of the named users the host still has, except the caller's own: it knows them better than the host's copy does. */
 async function loadNamedUsers(client: PoolClient, caller: BridgeCaller, ids: Set<string>): Promise<BridgeUser[]> {
   const users = await UserRepository.findByIds(client, caller.workspaceId, [...ids])
   return users
@@ -542,7 +487,6 @@ async function loadNamedUsers(client: PoolClient, caller: BridgeCaller, ids: Set
     .map((user) => ({ id: user.id, name: user.name, slug: user.slug }))
 }
 
-/** The authors among the messages that are the caller's own users, whose copies here it wrote. */
 async function findCallerAuthors(client: PoolClient, caller: BridgeCaller, messages: Message[]): Promise<Set<string>> {
   const userAuthorIds = [
     ...new Set(
@@ -553,12 +497,6 @@ async function findCallerAuthors(client: PoolClient, caller: BridgeCaller, messa
   return new Set(userAuthorIds.filter((id) => origins.get(id) === caller.callerWorkspaceId))
 }
 
-/**
- * The host's own personas and bots the messages name as author or reactor.
- * Built-in personas resolve everywhere, so they are left out. A personal
- * persona is invisible to every host member but its owner, so its name stays
- * home too.
- */
 async function loadNamedActors(
   client: PoolClient,
   workspaceId: string,
@@ -570,12 +508,6 @@ async function loadNamedActors(
   return [...custom, ...bots].map(({ id, name, avatarEmoji }) => ({ id, name, avatarEmoji }))
 }
 
-/**
- * Whether a page of `streamId` shares the message. A deleted message leaves the
- * partner's copy: in-app it shows as a bare placeholder, so its author and
- * times stay with the host. One moved away before the share is removed here and
- * arrives with the destination's own page.
- */
 function isShared(message: Pick<Message, "streamId" | "deletedAt">, streamId: string): boolean {
   return message.streamId === streamId && message.deletedAt === null
 }
@@ -589,7 +521,6 @@ function toBridgeMemo(
   }: { memo: Memo; conversationId: string; streamId: string; embedding: number[] | null },
   participants: ReadonlySet<string>
 ): BridgeMemo {
-  // The capture writes a memo's embedding in the transaction that inserts it.
   if (!embedding) throw new Error(`Shared memo ${memo.id} has no embedding`)
   return {
     id: memo.id,
@@ -667,7 +598,6 @@ function toBridgeMessage(
   }
 }
 
-/** Resolves every pointer the given documents hold, in one query per kind. */
 async function loadContentScope(
   client: Querier,
   workspaceId: string,
@@ -704,17 +634,6 @@ export interface ImportedContent {
   contentMarkdown: string
 }
 
-/**
- * Cleans a partner's document before the host stores it, with the markdown it
- * reads as. A mention stays only when it names a host user or a user of an
- * active partner of the tree (`partnerWorkspaceIds`, which holds the caller since
- * its own connection is active), so the partner can't point at a user, persona or
- * bot it has no standing to name. A file reference stays only for `attachmentIds`: the files the write
- * sends, or the edited message's own. Quotes, shares and other file references
- * drop: the partner's users hold no membership here to read what they point at.
- * An agent block becomes a blockquote, so it credits no agent. The caller's
- * users must already be copied here.
- */
 export async function importDoc(
   client: PoolClient,
   params: {
@@ -756,7 +675,6 @@ function collectMentionIds(node: JSONContent): string[] {
   return [...own, ...(node.content ?? []).flatMap(collectMentionIds)]
 }
 
-/** Content naming a node or mark the bridge doesn't carry, which a partner's write is refused for. */
 class UnknownContentError extends Error {}
 
 function exportDoc(doc: JSONContent, scope: ContentScope): JSONContent {
@@ -780,7 +698,6 @@ function exportNode(node: JSONContent, scope: ContentScope): JSONContent | null 
     case "mention":
       if (scope.inboundMentions) {
         const slug = attr(node, "slug")
-        // Ingestion turns any mention with a broadcast slug into a broadcast, whatever its id.
         if (!scope.inboundMentions.has(attr(node, "id") ?? "") || isBroadcastSlug(slug?.toLowerCase() ?? "")) {
           return asText(node, slug ? `@${slug}` : null)
         }
@@ -817,7 +734,6 @@ function exportNode(node: JSONContent, scope: ContentScope): JSONContent | null 
   }
 }
 
-/** True when the message exists and currently lives in the shared tree. */
 function pointsIntoTree(messageId: string | null, scope: ContentScope): boolean {
   const message = messageId ? scope.messages.get(messageId) : undefined
   return message !== undefined && scope.tree.has(message.streamId)
@@ -828,7 +744,6 @@ function attr(node: JSONContent, key: string): string | null {
   return typeof value === "string" && value.length > 0 ? value : null
 }
 
-/** The text a host reader sees on the node, keeping its marks. Nothing to show drops it. */
 function asText(node: JSONContent, text: string | null): JSONContent | null {
   if (!text) return null
   return node.marks ? { type: "text", text, marks: node.marks } : { type: "text", text }

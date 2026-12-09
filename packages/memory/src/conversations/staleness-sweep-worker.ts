@@ -12,43 +12,26 @@ import { addStalenessFields } from "./staleness"
 import { resolveConversationDelivery } from "./conversation-delivery"
 import { logger } from "@threahq/backend-common"
 
-/** Idle time before an active conversation fades to stalled: one missed session. */
 export const SWEEP_STALLED_AFTER_SECONDS = 24 * 60 * 60
-/** Idle time before a stalled (or long-idle active) conversation resolves. */
 export const SWEEP_RESOLVED_AFTER_SECONDS = 7 * 24 * 60 * 60
-/** Per-run cap so the first sweep over a months-old backlog drains in slices. */
 export const SWEEP_BATCH_LIMIT = 200
 
 export interface StalenessSweepWorkerDeps {
   pool: Pool
 }
 
-/**
- * Cron-driven fade for conversations the extractor can no longer see: the LLM
- * only closes conversations inside its message window, so out-of-window ones
- * would stay "active" forever (prod audit: hundreds of months-old actives).
- *
- * Transitions + their outbox events commit in one transaction (INV-4/7). The
- * events carry `origin: "staleness-sweep"` so the memo accumulator can ignore
- * pure status fades — re-queueing an idle conversation for memo processing
- * would re-run extraction over months-old content.
- */
 export function createStalenessSweepWorker(
   deps: StalenessSweepWorkerDeps
 ): JobHandler<ConversationStalenessSweepJobData> {
   const { pool } = deps
 
   return async (job) => {
-    // Settling backstop: a quiet stream gets no further extraction pass, so
-    // nothing else will ever move its window past these rows. Own transaction —
-    // it must land even when no conversation transitioned.
     const settled = await withTransaction(pool, async (client) => {
       const rows = await MessageConversationStateRepository.settleOlderThan(
         client,
         SETTLING_MAX_AGE_SECONDS,
         SWEEP_BATCH_LIMIT
       )
-      // The sweep spans workspaces; the emit is workspace-scoped (INV-8).
       const byWorkspace = new Map<string, typeof rows>()
       for (const row of rows) {
         const existing = byWorkspace.get(row.workspaceId)
@@ -72,10 +55,6 @@ export function createStalenessSweepWorker(
       })
       if (transitioned.length === 0) return 0
 
-      // Route each event by its conversation's own access root (INV-62). The sweep
-      // spans workspaces and reads are workspace-scoped (INV-8), so each
-      // workspace's streams and settling are batch reads (INV-56), delivery is
-      // resolved once per distinct stream, and the events land in one insertMany.
       const conversationsByWorkspace = new Map<string, typeof transitioned>()
       for (const conv of transitioned) {
         const group = conversationsByWorkspace.get(conv.workspaceId)

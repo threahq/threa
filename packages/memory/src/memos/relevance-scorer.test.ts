@@ -74,7 +74,6 @@ describe("LLMRelevanceScorer", () => {
 
   function aiAnswering(answer: (options: GenerateObjectOptions<z.ZodType>) => Promise<unknown>) {
     const calls: GenerateObjectOptions<z.ZodType>[] = []
-    // Like the real wrapper, the reply only comes back when it satisfies the schema the caller sent.
     const generateObject = mock(async (options: GenerateObjectOptions<z.ZodType>) => {
       calls.push(options)
       return { value: options.schema.parse(await answer(options)) }

@@ -26,7 +26,6 @@ export interface CounterRow {
   metric: string
   since: number
   prior: number
-  /** True when the row is a current-state count with no window, so `prior` carries no meaning. */
   gauge: boolean
 }
 
@@ -38,7 +37,6 @@ export interface PipelineReport {
   findings: Finding[]
 }
 
-/** Postgres returns bigint aggregates as strings through the proxy; rows are read raw and normalized once. */
 type Raw<T> = { [K in keyof T]: T[K] extends number ? string : T[K] extends number | null ? string | null : T[K] }
 
 const n = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v))

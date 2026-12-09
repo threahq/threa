@@ -8,15 +8,6 @@ interface KnowledgeDisplay {
   accent: string
 }
 
-/**
- * Display config for a memo's `knowledgeType`. Shared by the memory explorer
- * page and the inline memo-embed card so a new knowledge type only needs an
- * entry here to render consistently in both places.
- *
- * `className` styles the explorer's badge pill; `accent` is the explorer's
- * per-type left border. The embed card uses only `icon` + `label` (its accent
- * is the app's gold thread-line, not the per-type color).
- */
 export const KNOWLEDGE_TYPE_CONFIG: Record<string, KnowledgeDisplay> = {
   decision: {
     icon: Compass,
@@ -60,7 +51,6 @@ export function getKnowledgeConfig(type: string) {
   return KNOWLEDGE_TYPE_CONFIG[type] ?? KNOWLEDGE_TYPE_CONFIG.context
 }
 
-/** Capitalize a memo's `memoType` for display; knowledge types take their label from the config above. */
 export function memoLabel(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }

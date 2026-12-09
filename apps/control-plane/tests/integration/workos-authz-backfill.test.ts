@@ -30,11 +30,6 @@ describe("WorkosAuthzBackfill.run", () => {
   })
 
   beforeEach(async () => {
-    // Backfill scans every workspace_registry row with a non-null
-    // workos_organization_id, so this test owns the entire row set for the run
-    // — otherwise rows seeded by earlier e2e tests (workspace creation +
-    // seedMembership) pollute `orgsScanned`/`membershipsUpserted` counters and
-    // reconcile-delete cleanly-seeded mirror rows for unrelated orgs.
     await pool.query("TRUNCATE workspace_registry, workos_organization_memberships CASCADE")
     await cleanupAuthzOutbox(pool, ORG_ID)
     await pool.query(
@@ -45,7 +40,6 @@ describe("WorkosAuthzBackfill.run", () => {
   })
 
   test("emits a removal event for memberships absent from the snapshot", async () => {
-    // Pre-existing mirror row for a user no longer in the org.
     const observedAt = new Date("2026-01-01T00:00:00Z")
     await WorkosAuthzRepository.upsertMembershipFromBackfill(pool, {
       organizationMembershipId: "om_stale",
@@ -160,7 +154,6 @@ describe("WorkosAuthzBackfill.runForOrganization", () => {
 
   test("upserts memberships and emits one fan-out event per row for the targeted org only", async () => {
     const otherOrgId = "org_other_unrelated"
-    // Seed a stale mirror row for an unrelated org — it must NOT be touched.
     await WorkosAuthzRepository.upsertMembershipFromBackfill(pool, {
       organizationMembershipId: "om_unrelated",
       workosOrganizationId: otherOrgId,
@@ -198,8 +191,6 @@ describe("WorkosAuthzBackfill.runForOrganization", () => {
     expect(events).toHaveLength(1)
     expect(events[0]!.event_type).toBe(OUTBOX_AUTHZ_MEMBERSHIP_CHANGED)
 
-    // outboxEventIds mirrors the inserted row count and serialises as
-    // decimal strings so BigInt ids round-trip safely over JSON.
     expect(result.outboxEventIds).toHaveLength(1)
     expect(result.outboxEventIds[0]).toMatch(/^\d+$/)
   })

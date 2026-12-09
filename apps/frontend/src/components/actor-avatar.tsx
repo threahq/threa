@@ -11,11 +11,6 @@ import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji
 
 type ActorAvatarSize = "xs" | "sm" | "md" | "lg"
 
-/**
- * Size tokens — pixel-perfect so all actor renderings stay visually
- * consistent across the app. `persona` delegates to PersonaAvatar's own
- * size config; we just pass the matching token through.
- */
 const SIZE_CLASSES: Record<ActorAvatarSize, string> = {
   xs: "h-5 w-5 rounded-[5px]",
   sm: "h-7 w-7 rounded-[6px]",
@@ -30,7 +25,6 @@ const FALLBACK_TEXT_CLASSES: Record<ActorAvatarSize, string> = {
   lg: "text-base font-medium",
 }
 
-/** Status-badge glyph size per avatar token. Kept small so it reads as a badge. */
 const STATUS_BADGE_CLASSES: Record<ActorAvatarSize, string> = {
   xs: "text-[9px] -right-0.5 -bottom-0.5",
   sm: "text-[11px] -right-0.5 -bottom-0.5",
@@ -44,28 +38,10 @@ interface ActorAvatarProps {
   workspaceId: string
   size?: ActorAvatarSize
   className?: string
-  /** alt text for AvatarImage — defaults to "" (decorative). */
   alt?: string
-  /**
-   * Render the user's status emoji as a corner badge when present. On by
-   * default; pass `false` on dense surfaces (e.g. tiny avatar stacks) where the
-   * badge would crowd the glyph.
-   */
   showStatus?: boolean
 }
 
-/**
- * Single entry point for rendering any actor's avatar — users, personas,
- * bots, and system events — so every surface stays visually consistent
- * without reimplementing the `if persona ? PersonaAvatar : Avatar`
- * branching in each callsite.
- *
- * - **Persona**: delegates to `<PersonaAvatar>` which handles Ariadne's
- *   SVG icon + gold inset border.
- * - **Bot**: image when available, emerald-tinted fallback otherwise.
- * - **System**: always fallback with blue tint (no image).
- * - **User**: image when available, muted fallback with initials.
- */
 export const ActorAvatar = memo(function ActorAvatar({
   actorId,
   actorType,
@@ -97,9 +73,6 @@ export const ActorAvatar = memo(function ActorAvatar({
   else if (actorType === "system") fallbackTint = "bg-blue-500/10 text-blue-500"
 
   const statusEmoji = showStatus ? info.status?.emoji : null
-  // A do-not-disturb badge stands in only when there's no status emoji already
-  // signalling it (a DND *status* shows its own glyph) — so a statusless manual
-  // pause still surfaces a moon, without double-badging.
   const showDnd = showStatus && !statusEmoji && Boolean(info.dnd)
 
   const avatar = (
@@ -111,9 +84,6 @@ export const ActorAvatar = memo(function ActorAvatar({
     </Avatar>
   )
 
-  // Badge is absolutely positioned over the avatar so it never shifts layout
-  // (INV-21). The wrapper is `inline-flex` with no extra box, matching the
-  // avatar's footprint.
   if (!statusEmoji && !showDnd) return avatar
   const statusTitle = [info.status?.text, formatStatusClearLabel(info.status?.expiresAt ?? null)]
     .filter(Boolean)

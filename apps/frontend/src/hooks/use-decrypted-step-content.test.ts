@@ -10,8 +10,6 @@ const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_1"
 const USER_ID = "member_1"
 
-/** Stub the stream row a thread/top-level resolves to. `undefined` = not yet
- *  hydrated (root unknown); `null` rootStreamId = top-level; a string = thread. */
 function mockStreamRow(row: { rootStreamId: string | null } | undefined): void {
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue(
     row as unknown as ReturnType<typeof streamStoreModule.useStreamFromStore>
@@ -69,7 +67,6 @@ describe("useDecryptedStepContent", () => {
         contentJson: { type: "doc" } as never,
         sources: [
           { type: "web", title: "Tide Atlas", url: "https://tides.example/atlas", snippet: "the moon" },
-          // No type and an unparseable url — falls back to "web", no domain.
           { title: "Unlabeled", url: "not-a-url" },
         ],
       },

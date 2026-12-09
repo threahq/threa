@@ -38,15 +38,6 @@ function buildPromptBlock(allowedModels: string[]): string {
 - After delegating, tell the user the card is there and that the other model will talk to them in its thread. Do not narrate on its behalf or answer the question yourself in parallel.`
 }
 
-/**
- * Whether this turn may offer `start_subagent` at all. Four independent
- * conditions, each for its own reason: the delegation path must be wired, a
- * human must have triggered the turn (the run carries that user's authority —
- * INV-50), the stream must not be sealed (a server-built plaintext brief cannot
- * egress an E2E stream), and the turn must not itself be inside a subagent
- * thread — that last one IS the no-nesting rule, enforced by never building the
- * tool rather than by refusing it at execution.
- */
 export function canOfferSubagentDelegation(params: {
   wired: boolean
   invokingUserId: string | undefined
@@ -56,13 +47,6 @@ export function canOfferSubagentDelegation(params: {
   return params.wired && Boolean(params.invokingUserId) && !params.e2eEnabled && !params.insideSubagentThread
 }
 
-/**
- * Hand a question to a second model as a subagent: a card in this stream plus a
- * thread where that model talks to the user directly. The workspace's governed
- * model set is checked at execution, not just described here, and the stream's
- * one-live-subagent rule is decided by a unique index — so both refusals below
- * are real outcomes, not advisory prose.
- */
 export function createStartSubagentTool(deps: StartSubagentToolDeps) {
   return defineAgentTool({
     name: AgentToolNames.START_SUBAGENT,

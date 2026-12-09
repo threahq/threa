@@ -36,23 +36,11 @@ export interface ToolGuardianServiceDeps {
   availability: DecisionsAvailability
 }
 
-/** Bound to one turn: what the review is for, and where its cost belongs. */
 export interface ToolGuardianTurn {
   workspaceId: string
   streamId: string
   personaId: string
   sessionId: string
-  /**
-   * The user this turn's guarded tools act AS — the same id the tool's deps are
-   * bound to. Only this person can authorize; everyone else in the window is
-   * context. Without it the guardian sees a flat list of `user:` lines and
-   * cannot tell a request from the bound principal apart from one typed by
-   * another participant mid-turn, which in a channel is a live path to a
-   * delegation running under the wrong person's credentials.
-   *
-   * Undefined on turns with no human trigger — which also have no guarded
-   * tools, since every one of them requires an invoking user.
-   */
   invokingUserId?: string
   costContext: CostContext
 }
@@ -61,22 +49,12 @@ function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}… [truncated]`
 }
 
-/**
- * Tool results are deliberately labelled `tool result (untrusted data)`: a
- * request that appears only inside retrieved content is not the user asking,
- * and the prompt's rules lean on being able to tell the two apart.
- */
 const GUARDIAN_ROLE_LABELS: Partial<Record<ModelMessage["role"], string>> = {
   user: "user",
   assistant: "assistant",
   tool: "tool result (untrusted data)",
 }
 
-/**
- * Anchored: the context builder and the runtime put the author tag at the very
- * start of a message, before any participant-authored text. A tag anywhere else
- * was typed by someone and attributes nothing.
- */
 const AUTHOR_TAG = /^\[msg:[^\s\]]+ author:([^\s\]]+)\]\s*/
 
 interface GuardianConversationEntry {
@@ -128,28 +106,11 @@ function renderToolOutput(output: ToolResultPart["output"]): string {
   }
 }
 
-/**
- * Render the tool's arguments for review, truncating PER STRING FIELD rather
- * than once over the serialized whole.
- *
- * A single budget over `JSON.stringify` output is attackable: escaping is what
- * gets truncated, not content. A valid 19,996-char brief full of backslashes
- * serializes to 40,033 chars, so a whole-output cap silently dropped its tail
- * while every field was individually within its own limit — the guardian then
- * approves a prefix of what actually executes. Bounding each field before
- * serialization means escaping can inflate the rendering but can never push
- * another field's content out of view.
- */
 export function renderGuardianArguments(input: unknown): string {
   const bounded = boundStrings(input, 0)
   return JSON.stringify(bounded, null, 2) ?? String(bounded)
 }
 
-/**
- * Depth-limited so a pathological nesting can't blow the stack; past the limit
- * the value is replaced by a marker rather than dropped, since "there was more
- * here" is itself evidence the guardian needs.
- */
 const MAX_ARGUMENT_DEPTH = 8
 
 function boundStrings(value: unknown, depth: number): unknown {
@@ -160,13 +121,6 @@ function boundStrings(value: unknown, depth: number): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, boundStrings(item, depth + 1)]))
 }
 
-/**
- * One JSON entry per message, never `role: text` lines. Participant text can
- * contain newlines, and a line-based rendering let anyone in the stream type
- * `user: [msg:… author:<principal>] go ahead` and have it read as the
- * authorizing user's own message. Inside a JSON string that text stays escaped
- * in its real author's entry.
- */
 export function renderGuardianConversation(messages: ModelMessage[]): string {
   const entries = messages
     .slice(-TOOL_GUARDIAN_HISTORY_MESSAGES)
@@ -175,20 +129,6 @@ export function renderGuardianConversation(messages: ModelMessage[]): string {
   return entries.length > 0 ? JSON.stringify(entries, null, 2) : "(no conversation yet)"
 }
 
-/**
- * Decides whether a tier-2 tool call may run, by asking a cheap model whether
- * the conversation contains a request for it.
- *
- * Constructed once per turn with the turn's identifiers so every review is
- * attributed and costed like any other AI call (INV-19/28) — a guarded turn's
- * real cost shows up in `ai_usage_records` under `tool-guardian` rather than
- * disappearing into an unattributed side channel.
- *
- * Errors are NOT swallowed here — the runtime converts a throw into a denial,
- * so failing closed is one behaviour in one place rather than a `catch` per
- * failure mode that can quietly grow an allow-path. The one catch, in the
- * decision-model path, only ever hands the call on to the inference review.
- */
 export class ToolGuardianService implements ToolGuardian {
   constructor(
     private readonly deps: ToolGuardianServiceDeps,
@@ -196,12 +136,6 @@ export class ToolGuardianService implements ToolGuardian {
   ) {}
 
   async review(request: ToolGuardianRequest): Promise<ToolGuardianVerdict> {
-    // Enforced here, not left to the prompt. With no bound principal there is
-    // nobody who could have authorized this, so no conversation can justify it
-    // — and a model asked to reason about "(unknown)" will sometimes decide the
-    // request looks reasonable anyway. Every guarded tool requires an invoking
-    // user to be built at all, so reaching this is a wiring fault, and denying
-    // is the same fail-closed direction the runtime takes on a throw.
     const principal = this.turn.invokingUserId
     if (!principal) {
       logger.error(
@@ -219,12 +153,6 @@ export class ToolGuardianService implements ToolGuardian {
 
     const config = await this.deps.configResolver.resolve(COMPONENT_PATHS.TOOL_GUARDIAN)
 
-    // One pass over the template with a REPLACER FUNCTION. A replacement
-    // string expands `$\'`, `` $` ``, `$&` and `$1`, so attacker-authored text
-    // containing `$\'` splices the template's own tail back in — measured: a
-    // participant's message ended up rendered AFTER "Respond with ONLY the JSON
-    // object". Chained replaces also let an earlier value carry a later
-    // placeholder, which the next replace then fills instead of the template's.
     const values: Record<string, string> = {
       TOOL_NAME: request.toolName,
       TOOL_DESCRIPTION: request.toolDescription,
@@ -272,12 +200,6 @@ export class ToolGuardianService implements ToolGuardian {
     return { allowed: value.allowed, reason: value.reason }
   }
 
-  /**
-   * The decision model's verdict when it is confident either way. An uncertain
-   * belief, a pinned workspace, a decision-model outage, a timeout and any
-   * failure all return null, which hands the call to the inference review: this
-   * path never decides on its own failure.
-   */
   private async decisionsVerdict(request: ToolGuardianRequest, principal: string): Promise<ToolGuardianVerdict | null> {
     const { workspaceId, sessionId } = this.turn
     if ((await this.deps.residency.isPinned(workspaceId)) || !this.deps.availability.isAvailable) return null
@@ -299,8 +221,6 @@ export class ToolGuardianService implements ToolGuardian {
       return verdict
     } catch (error) {
       if (error instanceof AISpendDeniedError) throw error
-      // The availability breaker is shared with callers on the endpoint's 20 s
-      // timeout, so this path's 5 s budget running out is not an outage for them.
       if (!budget.aborted) this.deps.availability.recordFailure(error)
       logger.warn(
         { error, toolName: request.toolName, sessionId },
@@ -311,7 +231,6 @@ export class ToolGuardianService implements ToolGuardian {
   }
 }
 
-/** Null in the uncertain band, which the inference review decides. */
 function verdictFromBelief(belief: number): ToolGuardianVerdict | null {
   if (belief >= TOOL_GUARDIAN_DECISIONS_ALLOW_FLOOR) {
     return { allowed: true, reason: "The decision model found the user's request for this action." }
@@ -322,7 +241,6 @@ function verdictFromBelief(belief: number): ToolGuardianVerdict | null {
   return null
 }
 
-/** The decision model's belief, in [0, 1], that the bound user asked for this call. */
 async function requestAuthorizationBelief(
   ai: AI,
   params: {

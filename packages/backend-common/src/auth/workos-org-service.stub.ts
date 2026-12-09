@@ -13,28 +13,12 @@ import type {
 
 export class StubWorkosOrgService implements WorkosOrgService {
   private orgsByExternalId = new Map<string, string>()
-  /** Test helper: each organization's current name, by org id. */
   public organizationNames = new Map<string, string>()
   private appInvitations: WorkosAppInvitation[] = []
-  /** Test helper: let callers pre-populate a user lookup table. */
   public users = new Map<string, WorkosUserSummary>()
-  /**
-   * In-memory event queue the poller drains via `listMirrorEvents`. Membership
-   * writes append to it the way WorkOS would; tests can also push directly
-   * with `pushMirrorEvent`.
-   */
   private mirrorEvents: WorkosMembershipEvent[] = []
   private lastEventAtMs = 0
-  /**
-   * Test helper: in-memory stack of raw WorkOS events for the `auth_log`
-   * consumer. Tests push with `pushEvent` and the poller drains via
-   * `listEvents`.
-   */
   private rawEvents: Event[] = []
-  /**
-   * Test helper: per-org membership listing returned by backfill. Tests seed
-   * it via `setOrganizationMemberships`.
-   */
   private membershipsByOrg = new Map<string, WorkosOrganizationMembership[]>()
   private invitations = new Map<
     string,
@@ -44,10 +28,6 @@ export class StubWorkosOrgService implements WorkosOrgService {
       params: { organizationId?: string; email: string; inviterUserId: string; roleSlug?: string }
     }
   >()
-  /**
-   * Test helper: records every `sendInvitation` call by the returned id so
-   * tests can assert the exact role/org/email that landed at WorkOS.
-   */
   public sentInvitations = new Map<
     string,
     { organizationId?: string; email: string; inviterUserId: string; roleSlug?: string }
@@ -81,7 +61,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
     roleSlug?: string
   }): Promise<{ id: string; expiresAt: Date }> {
     const id = stubWorkosInvitationId()
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
     if (params.organizationId == null) {
       const now = new Date().toISOString()
       this.appInvitations.push({
@@ -232,12 +212,6 @@ export class StubWorkosOrgService implements WorkosOrgService {
     logger.info({ organizationMembershipId }, "Stub: Removed organization membership")
   }
 
-  /**
-   * WorkOS emits a membership event for every write, and draining those events
-   * is the only path that fills `workspace_user_permissions`. Without them a
-   * stub-auth workspace has no permission rows at all, so every user API key
-   * against it fails with OWNER_INACTIVE.
-   */
   private emitMembershipEvent(type: WorkosMirrorEventType, membership: WorkosOrganizationMembership): void {
     this.mirrorEvents.push({
       id: stubWorkosEventId(),
@@ -247,7 +221,6 @@ export class StubWorkosOrgService implements WorkosOrgService {
     })
   }
 
-  /** The mirror upsert guard is a strict `<` on last_event_at, so two writes within one millisecond would drop the second. */
   private nextEventAt(): Date {
     this.lastEventAtMs = Math.max(Date.now(), this.lastEventAtMs + 1)
     return new Date(this.lastEventAtMs)
@@ -298,27 +271,22 @@ export class StubWorkosOrgService implements WorkosOrgService {
     return [...(this.membershipsByOrg.get(organizationId) ?? [])]
   }
 
-  /** Test helper: append a mirror event to the stub queue. */
   pushMirrorEvent(event: WorkosMembershipEvent): void {
     this.mirrorEvents.push(event)
   }
 
-  /** Test helper: append a raw WorkOS event to the `listEvents` queue. */
   pushEvent(event: Event): void {
     this.rawEvents.push(event)
   }
 
-  /** Test helper: clear all queued raw events. */
   clearEvents(): void {
     this.rawEvents = []
   }
 
-  /** Test helper: replace the membership listing for an organization. */
   setOrganizationMemberships(organizationId: string, memberships: WorkosOrganizationMembership[]): void {
     this.membershipsByOrg.set(organizationId, [...memberships])
   }
 
-  /** Test helper: clear all queued mirror events. */
   clearMirrorEvents(): void {
     this.mirrorEvents = []
   }

@@ -9,7 +9,6 @@ import { EmojiPluginKey } from "./triggers/emoji-extension"
 
 export const EMOJI_GLYPH_CLASS = "text-[2rem] leading-tight"
 
-/** Set with `tr.setMeta(EmojiGlyphPluginKey, max)`: the most emoji a draft may hold and still show large, or null for never. */
 export const EmojiGlyphPluginKey = new PluginKey<number | null>("emojiGlyph")
 
 type ToEmoji = (shortcode: string) => string | null
@@ -20,8 +19,6 @@ function activeShortcode(state: EditorState): Range | null {
   return suggestion?.active && suggestion.range ? suggestion.range : null
 }
 
-// Mirrors how the sent message is judged (countEmojiOnly on its markdown), except that a
-// shortcode still being typed is not text yet, so the emoji beside it stay large.
 function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: number, toEmoji: ToEmoji): boolean {
   let text = ""
   let plain = true
@@ -31,7 +28,6 @@ function isEmojiOnlyDraft(doc: ProseMirrorNode, shortcode: Range | null, max: nu
       text += "\n"
       return
     }
-    // A line break sends as `\` + newline, which is text, unless it ends the paragraph and is dropped.
     if (node.type.name === "hardBreak" && parent && index === parent.childCount - 1) return
     if (node.type.name === "emoji" && node.marks.length === 0) {
       text += `:${node.attrs.shortcode}:`
@@ -68,7 +64,6 @@ function jumboDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-/** Shows an emoji-only draft at the size it sends at; the text beside it never changes size. */
 export const EmojiGlyphExtension = Extension.create<{ toEmoji: ToEmoji }>({
   name: "emojiGlyph",
 
@@ -121,10 +116,6 @@ export const emojiArtKey = new PluginKey<DecorationSet>("emojiArtDecoration")
 const DEVICE_EMOJI = /\p{Emoji_Presentation}|\u{FE0F}/u
 let ruler: HTMLCanvasElement | undefined
 
-/**
- * The spacing, in em, that brings a character up to the 1em the tile's box counts on. A device draws an emoji at
- * 1em or more, but one without emoji presentation (`❤`, `©`) comes from whichever text font has it, at any width.
- */
 function narrowGlyphSpacing(glyph: string): number {
   if (DEVICE_EMOJI.test(glyph)) return 0
   const context = (ruler ??= document.createElement("canvas")).getContext("2d")
@@ -166,10 +157,6 @@ function textblocksBetween(doc: ProseMirrorNode, from: number, to: number): Arra
   return blocks
 }
 
-/**
- * Redraws only the textblocks a transaction changed, so typing in a long document does not rescan it. The rest keeps
- * its decorations through a map of the diff rather than of the steps, which may replace far more than they change.
- */
 function updateArt(tr: Transaction, art: DecorationSet): DecorationSet {
   const { from, to, mapping } = diffRange(tr.before, tr.doc)
   let decorations = art.map(mapping, tr.doc)
@@ -188,11 +175,6 @@ function buildArt(doc: ProseMirrorNode): DecorationSet {
   )
 }
 
-/**
- * Paints each standard emoji as its Noto tile, the one sent messages show, while the document keeps the character.
- * The tile is the background of a class on the emoji's own text, so the caret, IME, copy and serialization never
- * meet an extra node. When the sheets fail this session every editor redraws its emoji as characters.
- */
 export const EmojiArtDecoration = Extension.create({
   name: "emojiArtDecoration",
 
@@ -215,8 +197,6 @@ export const EmojiArtDecoration = Extension.create({
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(emojiArtKey, true))
           }
           const unsubscribe = subscribeEmojiSheets(redraw)
-          // The spacing is measured in the body font, which changes when a font arrives after the first draw or
-          // another one is chosen in settings.
           document.fonts?.addEventListener("loadingdone", redraw)
           const fontSetting = new MutationObserver(redraw)
           fontSetting.observe(document.documentElement, { attributeFilter: ["data-font-family"] })

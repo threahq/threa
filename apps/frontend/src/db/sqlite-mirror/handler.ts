@@ -18,27 +18,23 @@ type ReplyData = Omit<Extract<MirrorReply, { ok: true }>, "ok" | "ms">
 
 interface Transaction extends Scope {
   id: number
-  /** Set once a write failed: SQLite may have rolled the transaction back, so nothing after may write or commit. */
   failed: DOMException | null
   idle?: ReturnType<typeof setTimeout>
 }
 
 type Begin = Extract<MirrorRequest, { type: "begin" }>
 
-/** What a transaction or a request outside any reads or writes; one outside any reaches every store. */
 interface Scope {
   readonly: boolean
   stores: ReadonlySet<string> | null
 }
 
-/** A transaction's `begin`, or a request outside any; a write outside one waits for every admitted transaction. */
 interface Waiting {
   begin?: Begin
   scope: Scope
   release: () => void
 }
 
-/** As IndexedDB orders transactions: two whose stores overlap run in turn unless both are readonly. */
 function conflicts(a: Scope, b: Scope): boolean {
   if (a.readonly && b.readonly) return false
   if (a.stores === null || b.stores === null) return true
@@ -50,42 +46,24 @@ const scopeOf = (begin: Begin): Scope => ({ readonly: begin.readonly, stores: ne
 const OUTSIDE_READ: Scope = { readonly: true, stores: null }
 const OUTSIDE_WRITE: Scope = { readonly: false, stores: null }
 
-/** Requests outside a transaction that change what a transaction reads: they wait for every admitted one. */
 const WRITES_OUTSIDE: ReadonlySet<MirrorRequest["type"]> = new Set(["backfillBegin", "backfillChunk", "checkpoint"])
 
-/** Under the owner's 30 s worker deadline, so a frozen tab's transaction ends before the owner presumes its worker dead. */
 const DEFAULT_TX_IDLE_MS = 10_000
-/** Expired transactions remembered; one older than these is reported as merely inactive. */
 const MAX_EXPIRED = 64
 
 function rollBack(db: Database): void {
   try {
     db.exec("ROLLBACK")
-  } catch {
-    // SQLite already rolled the transaction back.
-  }
+  } catch {}
 }
 
-/**
- * Runs requests against one mirror database, one at a time in arrival order.
- * Transactions are admitted as IndexedDB orders them: one waits for every
- * earlier one whose stores overlap its own unless both are readonly. The single
- * connection holds one readwrite transaction at a time, from `begin` to its
- * commit or rollback, so readwrite ones also run in turn; a readonly one beside
- * it reads only stores it cannot write. Requests of transactions not yet
- * admitted wait; reads outside any wait while a readwrite one runs, and writes
- * outside any while any runs. A transaction with no request for `txIdleMs` is
- * rolled back, so a frozen tab cannot hold the others forever.
- */
 export function createMirrorHandler(
   openDatabase: (idbName: string) => Promise<MirrorDatabase>,
   { txIdleMs = DEFAULT_TX_IDLE_MS }: { txIdleMs?: number } = {}
 ) {
   let session: Session | null = null
   let tail: Promise<unknown> = Promise.resolve()
-  // Admission happens when a request arrives, not when it runs, so the requests queued behind it are judged against it.
   const admitted = new Map<number, Transaction>()
-  /** Transactions this handler ended itself, and why, for the requests that still name them. */
   const expired = new Map<number, DOMException>()
   let writer: number | null = null
   const queued: Waiting[] = []
@@ -102,7 +80,6 @@ export function createMirrorHandler(
     throw expired.get(tx) ?? new DOMException(`Transaction ${tx} is not active`, "TransactionInactiveError")
   }
 
-  /** Whether `candidate` may run now, given what runs and what waits ahead of it; readwrite ones keep their order. */
   function admissible(scope: Scope, ahead: readonly Waiting[]): boolean {
     if (!scope.readonly && writer !== null) return false
     for (const transaction of admitted.values()) if (conflicts(scope, transaction)) return false
@@ -229,7 +206,6 @@ export function createMirrorHandler(
       const data = await run(request, progress)
       return { ok: true, ms: performance.now() - startedAt, ...data }
     } catch (error) {
-      // A transaction whose begin or commit failed must not hold the others back.
       const ends = request.type === "begin" || request.type === "commit"
       const stuck = ends ? admitted.get(request.tx) : undefined
       if (stuck) end(stuck)
@@ -238,7 +214,6 @@ export function createMirrorHandler(
     }
   }
 
-  /** `progress` runs as the request begins and while a long one runs, so the caller can tell a busy worker from a dead one. */
   function handle(request: MirrorRequest, progress: () => void = () => {}): Promise<MirrorReply> {
     const wait = (scope: Scope, begin?: Begin) =>
       new Promise<MirrorReply>((resolve) =>
@@ -261,7 +236,6 @@ export function createMirrorHandler(
     if (WRITES_OUTSIDE.has(request.type)) {
       return admissible(OUTSIDE_WRITE, queued) ? dispatch(request, progress) : wait(OUTSIDE_WRITE)
     }
-    // Behind a write outside any transaction that arrived first, so what was asked first is answered first.
     if (queued.some(({ begin }) => !begin)) return wait(OUTSIDE_READ)
     if (writer !== null) return new Promise((resolve) => held.push(() => resolve(handle(request, progress))))
     return dispatch(request, progress)

@@ -55,9 +55,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
   const styles = statusStyles[metrics.status]
   const [focused, setFocused] = useState<string | null>(null)
 
-  // Build the data series. Actual line runs [0, daysElapsed]; projected runs
-  // [daysElapsed, daysTotal]. They share a transition point at today so the
-  // two segments meet cleanly.
   const data = useMemo(() => {
     const rows: Array<{ day: number; actual: number | null; projected: number | null }> = []
     for (let d = 0; d <= metrics.daysTotal; d++) {
@@ -100,7 +97,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
 
   return (
     <div className="space-y-3">
-      {/* Interactive legend */}
       <div className="flex flex-wrap items-center justify-end gap-4">
         <ChartLegendItem
           id="actual"
@@ -173,7 +169,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             width={56}
           />
 
-          {/* Over-budget zone */}
           <ReferenceArea
             y1={metrics.enforcedLimit}
             y2={maxY}
@@ -183,7 +178,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             ifOverflow="visible"
           />
 
-          {/* Budget reference line */}
           <ReferenceLine
             y={metrics.enforcedLimit}
             stroke="currentColor"
@@ -206,10 +200,8 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             }}
           />
 
-          {/* Today vertical marker */}
           <ReferenceLine x={metrics.daysElapsed} stroke="currentColor" strokeOpacity={0.3} strokeDasharray="1 3" />
 
-          {/* Actual (area with fill) */}
           <Area
             type="monotone"
             dataKey="actual"
@@ -224,7 +216,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             isAnimationActive={false}
           />
 
-          {/* Projected (dashed, no fill) */}
           <Area
             type="monotone"
             dataKey="projected"
@@ -239,7 +230,6 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             isAnimationActive={false}
           />
 
-          {/* Today anchor dot */}
           <ReferenceDot
             x={metrics.daysElapsed}
             y={metrics.totalCost}

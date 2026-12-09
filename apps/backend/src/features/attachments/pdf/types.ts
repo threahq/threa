@@ -11,12 +11,9 @@ export interface PdfProcessingServiceDeps {
 }
 
 export interface PdfProcessingServiceLike {
-  /** Phase 1: Extract text/images, classify pages, create page records, fan out jobs */
   prepare(workspaceId: string, attachmentId: string): Promise<void>
 
-  /** Phase 2: Process single page based on classification */
   processPage(workspaceId: string, attachmentId: string, pageNumber: number, pdfJobId: string): Promise<void>
 
-  /** Phase 3: Combine page results, generate summary, create document extraction */
   assemble(workspaceId: string, attachmentId: string, pdfJobId: string): Promise<void>
 }

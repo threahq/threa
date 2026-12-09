@@ -147,7 +147,6 @@ export class TurnRoute {
 
   /** FIFO allocation keeps concurrent posts on distinct ids and orders them against completion. */
   enqueue<T>(task: () => Promise<T>): Promise<T> {
-    // `.then(task, task)` so one rejected post never wedges the queue behind it.
     const run = this.tail.then(task, task)
     this.tail = run.then(
       () => undefined,
