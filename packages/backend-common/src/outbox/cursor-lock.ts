@@ -1,6 +1,6 @@
 import { Pool } from "pg"
-import { ulid } from "ulid"
 import { sql, withClient } from "../db/index"
+import { opaqueToken } from "../id"
 import { calculateBackoffMs } from "../backoff"
 import { logger } from "../logger"
 import { OutboxRepository } from "./repository"
@@ -33,10 +33,6 @@ interface ListenerLockRow {
   retry_after: Date | null
   locked_until: Date | null
   lock_run_id: string | null
-}
-
-function generateRunId(): string {
-  return ulid()
 }
 
 const DEFAULT_GAP_WINDOW_MS = 1000
@@ -409,7 +405,7 @@ export class CursorLock {
   }
 
   private async tryClaimLock(now: Date): Promise<{ cursor: bigint; processedIds: ProcessedIdsMap } | null> {
-    this.runId = generateRunId()
+    this.runId = opaqueToken()
     const lockedUntil = new Date(now.getTime() + this.lockDurationMs)
 
     // Pad 100ms for clock drift

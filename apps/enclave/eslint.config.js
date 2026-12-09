@@ -1,5 +1,9 @@
 import tsParser from "@typescript-eslint/parser"
-import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  aiProviderImportRestriction,
+  dotenvRestrictedImportPattern,
+  exemptionBlock,
+} from "../../eslint/threa-plugin.js"
 
 /**
  * ESLint configuration for the enclave service.
@@ -26,4 +30,10 @@ export default [
       ],
     },
   },
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-inline-id-minting": "error" },
+  },
+  exemptionBlock(["src/ids.ts", "src/**/*.test.ts"], ["threa/no-inline-id-minting"]),
 ]

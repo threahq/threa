@@ -32,6 +32,7 @@ export async function createTestDatabase(params: { baseUrl: string; label: strin
   const base = new URL(params.baseUrl)
   const baseName = decodeURIComponent(base.pathname.slice(1))
   if (!baseName) throw new Error("The test database URL must include a database name")
+  // eslint-disable-next-line threa/no-inline-id-minting -- a throwaway test database name, not a persisted id
   const name = `${baseName}_${params.label}_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`
   await withAdminPool(params.baseUrl, (admin) => admin.query(`CREATE DATABASE ${quoteIdentifier(name)}`))
   const url = new URL(base)

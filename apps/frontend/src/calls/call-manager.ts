@@ -1,8 +1,8 @@
 import { callPublicationsMatch, type CallMediaTransport, type CallTransportTransfer } from "@threahq/types"
-import { ulid } from "ulid"
 import { io } from "socket.io-client"
 import { api, ApiError } from "@/api/client"
 import { getCachedWsConfig } from "@/lib/cached-ws-config"
+import { callMediaIncarnationId, callTransferIdempotencyKey } from "@/lib/ids"
 import { setDictationExternalHold } from "@/contexts/dictation-coordinator-context"
 import { isIosWebKit } from "@/lib/platform"
 import {
@@ -940,7 +940,7 @@ export class CallManager implements CallController {
       callId: session.callId,
       endpointId: session.endpointId,
       target,
-      idempotencyKey: `transfer_${ulid()}`,
+      idempotencyKey: callTransferIdempotencyKey(),
     })
     if (this.sessionForGen(gen) !== session || !response.transfer) return
     await this.queueTransferSnapshot(session, response.transfer)
@@ -2333,7 +2333,7 @@ export function defaultCallManagerDeps(): CallManagerDeps {
       }
     },
     mintIncarnation() {
-      return `mi_${ulid()}`
+      return callMediaIncarnationId()
     },
     createMediaSession() {
       return createCallMediaSession()

@@ -21,7 +21,6 @@ import {
   type CallTransferCause,
   type CallTransportPolicyStatus,
 } from "@threahq/types"
-import { ulid } from "ulid"
 import { withTransaction, withClient } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
@@ -37,7 +36,17 @@ import {
   callTransportTransfersTotal,
   callTransportPreparationDuration,
 } from "../../lib/observability"
-import { callId, callInvitationId, callParticipantId, callEndpointId, eventId } from "../../lib/id"
+import {
+  callId,
+  callInvitationId,
+  callParticipantId,
+  callEndpointId,
+  callTransferId,
+  callTransferObligationId,
+  callTransportPolicyId,
+  callTransportSessionId,
+  eventId,
+} from "../../lib/id"
 import { assertStreamWritable, StreamMemberRepository, StreamRepository, StreamEventRepository } from "../streams"
 import type { Stream } from "../streams"
 import { UserRepository } from "../workspaces"
@@ -465,7 +474,7 @@ export class CallService {
       if (currentPolicy) await CallTransportPolicyRepository.update(client, { ...currentPolicy, ...held })
       else
         await CallTransportPolicyRepository.insert(client, {
-          id: `callpolicy_${ulid()}`,
+          id: callTransportPolicyId(),
           workspaceId: call.workspaceId,
           callId: call.id,
           ...held,
@@ -520,7 +529,7 @@ export class CallService {
     }
     const generation =
       (await CallTransferRepository.maxGeneration(client, call.workspaceId, call.id, call.transportGeneration)) + 1
-    const transferId = `callxfer_${ulid()}`
+    const transferId = callTransferId()
     const row = await CallTransferRepository.insert(client, {
       id: transferId,
       workspaceId: call.workspaceId,
@@ -549,7 +558,7 @@ export class CallService {
       })
       if (!source) {
         await CallTransportSessionRepository.insert(client, {
-          id: `calltsess_${ulid()}`,
+          id: callTransportSessionId(),
           workspaceId: call.workspaceId,
           callId: call.id,
           endpointId: endpoint.id,
@@ -564,7 +573,7 @@ export class CallService {
         })
       }
       await CallTransportSessionRepository.insert(client, {
-        id: `calltsess_${ulid()}`,
+        id: callTransportSessionId(),
         workspaceId: call.workspaceId,
         callId: call.id,
         endpointId: endpoint.id,
@@ -593,7 +602,7 @@ export class CallService {
               }))
       )
       await CallTransferObligationRepository.insert(client, {
-        id: `callxob_${ulid()}`,
+        id: callTransferObligationId(),
         workspaceId: call.workspaceId,
         transferId,
         callId: call.id,
@@ -1131,7 +1140,7 @@ export class CallService {
         })
         if (!existing)
           await CallTransportSessionRepository.insert(client, {
-            id: `calltsess_${ulid()}`,
+            id: callTransportSessionId(),
             workspaceId: call.workspaceId,
             callId: call.id,
             endpointId: endpoint.id,
@@ -1169,7 +1178,7 @@ export class CallService {
                 }))
         )
         await CallTransferObligationRepository.insert(client, {
-          id: `callxob_${ulid()}`,
+          id: callTransferObligationId(),
           workspaceId: call.workspaceId,
           transferId: revised.id,
           callId: call.id,
@@ -1459,7 +1468,7 @@ export class CallService {
     })
     if (!previous) {
       previous = await CallTransportPolicyRepository.insert(client, {
-        id: `callpolicy_${ulid()}`,
+        id: callTransportPolicyId(),
         workspaceId: call.workspaceId,
         callId: call.id,
         ...decision.state,
@@ -2820,7 +2829,7 @@ export class CallService {
         return (
           existing ??
           CallTransportSessionRepository.insert(client, {
-            id: `calltsess_${ulid()}`,
+            id: callTransportSessionId(),
             workspaceId: params.workspaceId,
             callId: params.callId,
             endpointId: params.endpointId,

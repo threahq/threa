@@ -1,4 +1,3 @@
-import { ulid } from "ulid"
 import {
   buildMessageAad,
   bytesToBase64,
@@ -23,6 +22,7 @@ import {
   type TraceStepSink,
   type TraceSubstepEntry,
 } from "@threahq/agent-runtime/runtime"
+import { mintStepId } from "../ids"
 
 /**
  * Observes the agent loop and ships each user-facing trace step back to the
@@ -227,10 +227,6 @@ export class EnclaveTraceObserver implements AgentObserver {
   async emitTurnDigest(content: string): Promise<void> {
     await this.projector.record({ stepType: AgentStepTypes.TURN_DIGEST, content })
   }
-}
-
-function mintStepId(): string {
-  return `step_${ulid()}`
 }
 
 /**

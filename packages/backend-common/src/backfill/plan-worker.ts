@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
-import { ulid } from "ulid"
 import { sql, withTransaction } from "../db/index"
+import { backfillRunId } from "../id"
 import { logger } from "../logger"
 import type { JobHandler } from "../queue/job"
 import { QueueRepository } from "../queue/repository"
@@ -51,7 +51,7 @@ export function createBackfillPlanWorker(deps: BackfillPlanWorkerDeps): JobHandl
         sql`
           INSERT INTO backfill_runs (id, backfill_name, workspace_id, status, total_chunks, params, completed_at)
           VALUES (
-            ${`bfrun_${ulid()}`},
+            ${backfillRunId()},
             ${backfillName},
             ${workspaceId},
             ${status},

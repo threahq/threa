@@ -28,6 +28,7 @@ import { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.j
 import streamMembersIsNotAccess from "./rules/stream-members-is-not-access.js"
 import streamMembershipCalls from "./rules/stream-membership-calls.js"
 import { streamMembershipOwners } from "./allowlists/stream-members-is-not-access.js"
+import noInlineIdMinting from "./rules/no-inline-id-minting.js"
 
 export {
   aiProviderImportRestriction,
@@ -71,6 +72,7 @@ const threaPlugin = {
     "timestamp-predicates": timestampPredicates,
     "stream-members-is-not-access": streamMembersIsNotAccess,
     "stream-membership-calls": streamMembershipCalls,
+    "no-inline-id-minting": noInlineIdMinting,
   },
 }
 
@@ -173,6 +175,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts", ...streamMembershipOwnerExemptions(packageDir)],
       rules: { "threa/stream-members-is-not-access": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts"],
+      rules: { "threa/no-inline-id-minting": "error" },
     },
   ]
 }

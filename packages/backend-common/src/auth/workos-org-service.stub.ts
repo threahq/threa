@@ -1,5 +1,5 @@
-import { ulid } from "ulid"
 import type { Event, EventName } from "@workos-inc/node"
+import { stubWorkosEventId, stubWorkosInvitationId, stubWorkosMembershipId, stubWorkosOrganizationId } from "../id"
 import { logger } from "../logger"
 import type {
   WorkosAppInvitation,
@@ -53,7 +53,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
   >()
 
   async createOrganization(params: { name: string; externalId: string }): Promise<{ id: string }> {
-    const id = `org_stub_${ulid()}`
+    const id = stubWorkosOrganizationId()
     this.orgsByExternalId.set(params.externalId, id)
     this.organizationNames.set(id, params.name)
     logger.info({ orgId: id, name: params.name, externalId: params.externalId }, "Stub: Created organization")
@@ -79,7 +79,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
     inviterUserId: string
     roleSlug?: string
   }): Promise<{ id: string; expiresAt: Date }> {
-    const id = `inv_stub_${ulid()}`
+    const id = stubWorkosInvitationId()
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
     if (params.organizationId == null) {
       const now = new Date().toISOString()
@@ -178,7 +178,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
       this.emitMembershipEvent("organization_membership.updated", existing)
     } else {
       const created: WorkosOrganizationMembership = {
-        id: `om_stub_${ulid()}`,
+        id: stubWorkosMembershipId(),
         organizationId: params.organizationId,
         userId: params.userId,
         status: "active",
@@ -239,7 +239,7 @@ export class StubWorkosOrgService implements WorkosOrgService {
    */
   private emitMembershipEvent(type: WorkosMirrorEventType, membership: WorkosOrganizationMembership): void {
     this.mirrorEvents.push({
-      id: `event_stub_${ulid()}`,
+      id: stubWorkosEventId(),
       type,
       createdAt: membership.updatedAt,
       membership: { ...membership },

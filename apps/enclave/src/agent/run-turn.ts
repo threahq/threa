@@ -1,5 +1,4 @@
 import type { LanguageModel, ModelMessage } from "ai"
-import { ulid } from "ulid"
 import { logger as baseLogger } from "@threahq/agent-runtime/logger"
 import type { WebSearchEngine } from "@threahq/agent-runtime/runtime"
 import { repairMessageReferences } from "@threahq/prosemirror/message-reference-repair"
@@ -52,6 +51,7 @@ import {
 } from "@threahq/agent-runtime/runtime"
 import type { EnclaveKeyPair } from "../keystore"
 import type { RawChatFn } from "../llm"
+import { mintMessageId } from "../ids"
 import { createEnclaveAI, type UsageAccumulator } from "./enclave-ai"
 import { EnclaveTraceObserver } from "./trace-observer"
 import { buildEnclaveTools } from "./tools"
@@ -413,7 +413,7 @@ export async function runEnclaveTurn(
       if (firstReplyText === null) firstReplyText = content
       replyTexts.push(content)
       lastReplyText = content
-      const messageId = `msg_${ulid()}`
+      const messageId = mintMessageId()
       const sealed = await sealMessage({
         key: replySsk,
         keyGeneration: request.reply.keyGeneration,

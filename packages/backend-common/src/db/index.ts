@@ -1,5 +1,6 @@
 import { Pool, PoolClient, PoolConfig, QueryConfig, QueryResult, QueryResultRow } from "pg"
 import { sql } from "squid/pg"
+// eslint-disable-next-line threa/no-inline-id-minting -- savepoint names are per-connection SQL labels, not persisted ids
 import { ulid } from "ulid"
 import { logger } from "../logger"
 import { holdingConnection } from "./connection-hold"
@@ -216,6 +217,7 @@ export async function withTransaction<T>(
     if (Object.keys(options).length > 0) {
       throw new Error("Transaction options apply only to a new transaction; a PoolClient nests as a savepoint")
     }
+    // eslint-disable-next-line threa/no-inline-id-minting -- savepoint names are per-connection SQL labels, not persisted ids
     const savepointName = `sp_${ulid()}`
     await db.query(`SAVEPOINT ${savepointName}`)
     try {

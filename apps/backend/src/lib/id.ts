@@ -99,4 +99,12 @@ export {
   searchQueryLogId,
   sandboxSessionTokenId,
   sandboxLeaseId,
+  serverInstanceId,
+  dynamicNamingStateId,
+  dynamicNamingClaimId,
+  callTransportPolicyId,
+  callTransferId,
+  callTransportSessionId,
+  callTransferObligationId,
+  opaqueToken,
 } from "@threahq/backend-common"

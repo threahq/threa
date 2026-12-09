@@ -132,4 +132,9 @@ export default [
     ["src/sync/**", "src/calls/**", "src/contexts/socket-context.tsx", "src/**/*.test.{ts,tsx}", "src/test/**"],
     ["threa/socket-listener-rearms-on-reconnect"]
   ),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "threa/no-inline-id-minting": "error" },
+  },
+  exemptionBlock(["src/lib/ids.ts", "src/**/*.test.{ts,tsx}", "src/test/**"], ["threa/no-inline-id-minting"]),
 ]

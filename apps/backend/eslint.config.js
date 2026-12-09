@@ -159,4 +159,12 @@ export default [
       "threa/stream-membership-calls": "error",
     },
   },
+
+  {
+    files: ["src/**/*.ts", "scripts/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
+    rules: {
+      "threa/no-inline-id-minting": "error",
+    },
+  },
 ]

@@ -39,6 +39,7 @@ import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { useAuth } from "@/auth"
 import { toDateInputValue, toTimeInputValue, parseLocalDateTime } from "@/lib/dates"
 import { STATUS_DURATION_OPTIONS, durationsEqual, mergeStatusPresets, statusDurationToExpiry } from "@/lib/status"
+import { workspaceStatusPresetId } from "@/lib/ids"
 
 interface StatusPickerProps {
   workspaceId: string
@@ -48,7 +49,6 @@ interface StatusPickerProps {
 
 const CUSTOM_OPTION_ID = "custom"
 const CUSTOM_DURATION_OPTION_ID = "custom-duration"
-const NEW_PRESET_ID_PREFIX = "status_"
 
 function statusDurationOptionId(duration: StatusPreset["defaultDuration"]): string {
   if (!duration) return "never"
@@ -241,7 +241,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
       return
     }
     const preset: StatusPreset = {
-      id: `${NEW_PRESET_ID_PREFIX}${crypto.randomUUID()}`,
+      id: workspaceStatusPresetId(),
       emoji,
       text: text.trim() || null,
       // Custom absolute times don't translate to a reusable preset duration, so

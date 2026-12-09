@@ -312,7 +312,7 @@ import {
 } from "./features/attachments"
 import { JobQueues, type AgentFollowUpFireJobData } from "./lib/queue"
 import { AuthorTypes, resolveNotificationPause } from "@threahq/types"
-import { ulid } from "ulid"
+import { serverInstanceId } from "./lib/id"
 import { loadConfig } from "./lib/env"
 import { createCorsOriginChecker } from "./lib/cors"
 import type { AuthorType, ConversationDirective } from "@threahq/types"
@@ -1176,7 +1176,7 @@ export async function startServer(): Promise<ServerInstance> {
     cloudflareEnabled: config.cloudflareRealtime.enabled,
   })
 
-  const serverId = `server_${ulid()}`
+  const serverId = serverInstanceId()
 
   // Memo (GAM) processing — batched extraction, heavy LLM work. Constructed
   // before PersonaAgent so the companion's save_memo callback can bind to it.

@@ -1,4 +1,3 @@
-import { ulid } from "ulid"
 import type { JSONContent, VoiceReplacementAckStatus } from "@threahq/types"
 import {
   VOICE_POLISH_WINDOW_MAX_CHARS,
@@ -6,6 +5,7 @@ import {
   VOICE_POLISH_READ_ONLY_SUFFIX_MAX_CHARS,
   VOICE_POLISH_WIDEN_MAX_WINDOWS,
 } from "./config"
+import { opaqueToken } from "../../lib/id"
 
 export interface AcceptedWindowResult {
   operationId: string
@@ -213,7 +213,7 @@ export class IncrementalVoiceEngine {
       if (window) window.state = "sealed"
       const predecessorSeparator = window && newFinal ? " " : ""
       window = {
-        chunkId: ulid(),
+        chunkId: opaqueToken(),
         predecessorChunkId: window?.chunkId,
         predecessorSeparator,
         firstRevision: this.revision + 1,

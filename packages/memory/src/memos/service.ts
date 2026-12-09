@@ -1,5 +1,4 @@
 import type { Pool, PoolClient } from "pg"
-import { ulid } from "ulid"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import type { AnalyticsReporter } from "@threahq/backend-common"
 import { withTransaction, withClient, type Querier } from "@threahq/backend-common"
@@ -26,7 +25,7 @@ import { classificationFingerprint } from "./classification-fingerprint"
 import { selectConversationWindow, type ConversationWindow } from "./conversation-window"
 import type { ConversationClassifier } from "./classifier"
 import type { ConversationMemorizer } from "./memorizer"
-import { memoId } from "@threahq/backend-common"
+import { memoId, opaqueToken } from "@threahq/backend-common"
 import { logger } from "@threahq/backend-common"
 import {
   MemoTypes,
@@ -399,7 +398,7 @@ export class MemoService implements MemoServiceLike {
 
   /** One batch per stream at a time: a stream another batch holds is skipped. */
   async processBatch(workspaceId: string, streamId: string): Promise<ProcessResult> {
-    const claimToken = ulid()
+    const claimToken = opaqueToken()
     const claimed = await StreamStateRepository.claimBatch(
       this.pool,
       workspaceId,

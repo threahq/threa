@@ -1,5 +1,4 @@
 import type { Server } from "socket.io"
-import { ulid } from "ulid"
 import { z } from "zod"
 import type { AuthService, SessionCookies } from "@threahq/backend-common"
 import { parseMarkdown } from "@threahq/prosemirror"
@@ -18,6 +17,7 @@ import {
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { createSocketAuthMiddleware } from "../../lib/socket-auth"
 import { logger } from "../../lib/logger"
+import { opaqueToken } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
 import { resolveSteeringTerms, VOICE_REPLACEMENT_ACK_TIMEOUT_MS, VOICE_REPLACEMENT_SETTLE_MARGIN_MS } from "./config"
 import type { VoiceTranscriptionService } from "./service"
@@ -487,7 +487,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           closePromise: null,
           polishLevel,
           steeringTerms,
-          sessionChunkId: ulid(),
+          sessionChunkId: opaqueToken(),
           rawFinals: [],
           lastInterim: "",
           draftBefore: parsed.data.draftBefore?.slice(-VOICE_DRAFT_CONTEXT_MAX_CHARS) || undefined,

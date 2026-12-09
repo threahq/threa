@@ -1,5 +1,5 @@
-import { ulid } from "ulid"
 import { asideDraftScope } from "@threahq/types"
+import { asideDraftId } from "@/lib/ids"
 
 /**
  * Minting side of the aside draft scope. The grammar itself lives in
@@ -12,7 +12,7 @@ import { asideDraftScope } from "@threahq/types"
  * (home-stream.ts).
  */
 export function newAsideDraftScope(asideId: string): string {
-  return asideDraftScope(asideId, `draft_${ulid()}`)
+  return asideDraftScope(asideId, asideDraftId())
 }
 
 export { asideDraftScope, isAsideDraftScope, parseAsideDraftScope, type AsideDraftScope } from "@threahq/types"

@@ -4,8 +4,8 @@ import {
   type PerformanceSample,
   performanceCaptureSchema,
 } from "@threahq/types"
-import { ulid } from "ulid"
 import { currentAppVersion } from "@/lib/app-build"
+import { perfCaptureId } from "@/lib/ids"
 import { type PerfCaptureLike } from "./capture"
 
 /**
@@ -26,7 +26,7 @@ export function exportCapture(
   samples: readonly PerformanceSample[] = capture.snapshot()
 ): PerformanceCapture {
   return performanceCaptureSchema.parse({
-    captureId: `cap_${ulid()}`,
+    captureId: perfCaptureId(),
     appVersion: currentAppVersion() ?? "unknown",
     deviceClass: deviceClass(),
     startedAt: capture.startedAt,

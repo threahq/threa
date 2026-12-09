@@ -33,6 +33,7 @@ import { clearStagedDraft, listStagedDrafts, type StagedDraft } from "@/lib/draf
 import { getAccountAssertionGeneration } from "@/api/account-assertion"
 import { isResolvedDraftEcho, markDraftMigrated } from "./draft-resolution-guard"
 import { newOperationStamp } from "./operation-stamp"
+import { draftWriteId } from "@/lib/ids"
 
 /**
  * Stage 3 draft sync — wires the local-first draft store (Stage 2) to the
@@ -273,15 +274,6 @@ export async function migrateLocalDraftId(
 // Operation-queue helpers (the queue is the source of truth for "dirty")
 // ============================================================================
 
-function writeId(): string {
-  // The write id gates in-place overwrites server-side (lineage CAS), so a
-  // cross-device collision must be out of the question — use real entropy.
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `write_${crypto.randomUUID()}`
-  }
-  return `write_${Date.now()}_${Math.random().toString(36).slice(2)}`
-}
-
 async function pendingDraftOps(
   type: "upsert_draft" | "resolve_draft" | "delete_draft",
   draftId: string,
@@ -422,7 +414,7 @@ export async function enqueueDraftUpsert(
       ...newOperationStamp(),
       workspaceId,
       type: "upsert_draft",
-      payload: { draftId, writeId: writeId(), priorWriteIds },
+      payload: { draftId, writeId: draftWriteId(), priorWriteIds },
       retryCount: 0,
     })
   })

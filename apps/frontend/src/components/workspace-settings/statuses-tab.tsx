@@ -16,6 +16,7 @@ import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { STATUS_DURATION_OPTIONS, durationsEqual } from "@/lib/status"
+import { workspaceStatusPresetId } from "@/lib/ids"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -176,7 +177,7 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
                     !full &&
                     openEditor(
                       {
-                        id: `status_${crypto.randomUUID()}`,
+                        id: workspaceStatusPresetId(),
                         emoji: null,
                         text: "",
                         defaultDuration: null,

@@ -1,5 +1,4 @@
 import * as fs from "fs"
-import { ulid } from "ulid"
 import {
   base64ToBytes,
   bytesToBase64,
@@ -9,6 +8,7 @@ import {
   importRecipientPrivateKey,
 } from "@threahq/crypto"
 import { logger as baseLogger } from "@threahq/agent-runtime/logger"
+import { mintEnclaveInstanceId, mintEnclaveKeyId } from "./ids"
 
 const logger = baseLogger.child({ name: "enclave-keystore" })
 
@@ -56,8 +56,8 @@ export async function createEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   const pair = await generateKeyPair()
   const publicKey = await exportPublicKey(pair.publicKey)
   const keyPair: EnclaveKeyPair = {
-    instanceId: `enci_${ulid()}`,
-    keyId: `eik_${ulid()}`,
+    instanceId: mintEnclaveInstanceId(),
+    keyId: mintEnclaveKeyId(),
     publicKeyBase64: bytesToBase64(publicKey),
     publicKey,
     privateKey: pair.privateKey,
