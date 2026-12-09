@@ -9,8 +9,14 @@ import { useMemoSuggestion } from "./use-memo-suggestion"
 
 type MemoSuggestionConfig = ReturnType<typeof useMemoSuggestion>["suggestionConfig"]
 
-function Harness({ capture }: { capture: (cfg: MemoSuggestionConfig) => void }) {
-  const { suggestionConfig, renderMemoList } = useMemoSuggestion()
+function Harness({
+  capture,
+  anchorStreamId,
+}: {
+  capture: (cfg: MemoSuggestionConfig) => void
+  anchorStreamId?: string
+}) {
+  const { suggestionConfig, renderMemoList } = useMemoSuggestion(anchorStreamId)
   capture(suggestionConfig)
   return <>{renderMemoList()}</>
 }
@@ -32,7 +38,7 @@ function activateWith(cfg: MemoSuggestionConfig, query: string, items: Memo[], s
   })
 }
 
-function renderPicker() {
+function renderPicker(anchorStreamId?: string) {
   let cfg: MemoSuggestionConfig | null = null
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -43,6 +49,7 @@ function renderPicker() {
             path="/w/:workspaceId/s/:streamId"
             element={
               <Harness
+                anchorStreamId={anchorStreamId}
                 capture={(c) => {
                   cfg = c
                 }}
@@ -88,5 +95,16 @@ describe("/memos picker discoverability", () => {
     // be true so isSuggestionActive reports it and Escape/Enter route to the picker.
     activateWith(getCfg(), "", [], storage)
     expect(storage.popupVisible).toBe(true)
+  })
+
+  it("should send the composing stream as anchorStreamId when /memos searches", async () => {
+    const postSpy = vi.spyOn(api, "post").mockResolvedValue({ results: [] } as never)
+    const getCfg = renderPicker("stream_1")
+
+    await getCfg().items({ query: "roadmap" })
+
+    expect(postSpy.mock.calls).toEqual([
+      ["/api/workspaces/ws_1/memos/search", { query: "roadmap", limit: 8, anchorStreamId: "stream_1" }],
+    ])
   })
 })

@@ -88,6 +88,26 @@ describe("emoticon conversion", () => {
     type(" ")
     expect(paragraphs()).toEqual(["thanks :) "])
   })
+
+  it.each([
+    [
+      "the editor inserts it after a paste event",
+      () => {
+        editor!.view.dom.dispatchEvent(new Event("paste", { bubbles: true }))
+        editor!.commands.insertContent(":)")
+      },
+    ],
+    [
+      "the transaction carries the paste mark",
+      () => editor!.view.dispatch(editor!.state.tr.insertText(":)").setMeta("paste", true)),
+    ],
+  ])("should leave a pasted :) as text when a space follows the paste and %s", (_case, paste) => {
+    mount()
+    type("look ")
+    paste()
+    type(" ")
+    expect(paragraphs()).toEqual(["look :) "])
+  })
 })
 
 describe("getting the text back", () => {

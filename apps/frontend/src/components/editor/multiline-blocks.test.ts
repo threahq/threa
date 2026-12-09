@@ -379,6 +379,29 @@ describe("handleBeforeInputKeyboardPaste (Gboard suggestion-bar paste)", () => {
     editor.destroy()
   })
 
+  it("should fall through when insertReplacementText targets a non-collapsed range", () => {
+    const editor = createTestEditor("teh end")
+    setCursor(editor, " end")
+
+    const event = {
+      ...makeBeforeInput("insertReplacementText", "the"),
+      getTargetRanges: () => [{ collapsed: false }],
+    }
+    const handled = handleBeforeInputKeyboardPaste(
+      editor,
+      event,
+      () => "user",
+      () => null
+    )
+
+    expect({ handled, prevented: event.prevented, markdown: serializeToMarkdown(editor.getJSON()) }).toEqual({
+      handled: false,
+      prevented: false,
+      markdown: "teh end",
+    })
+    editor.destroy()
+  })
+
   it("falls back to a plain-text insert when markdown parsing throws (payload never lost)", () => {
     const editor = createTestEditor("")
     editor.commands.setTextSelection(editor.state.doc.content.size)
@@ -464,6 +487,23 @@ describe("handleBeforeInputAtomDelete (Android atom deletion)", () => {
     expect(handled).toBe(true)
     expect(event.prevented).toBe(true)
     expect(serializeToMarkdown(editor.getJSON())).toBe("hi  end")
+    editor.destroy()
+  })
+
+  it("should leave plain character deletion to ProseMirror when the caret follows text", () => {
+    const editor = createTestEditor("hello world")
+    setCursor(editor, " world")
+
+    const event = makeBeforeInput("deleteContentBackward")
+    const keymapHandled = deleteAdjacentInlineAtom(editor, "backward")
+    const beforeInputHandled = handleBeforeInputAtomDelete(editor, event)
+
+    expect({
+      keymapHandled,
+      beforeInputHandled,
+      prevented: event.prevented,
+      markdown: serializeToMarkdown(editor.getJSON()),
+    }).toEqual({ keymapHandled: false, beforeInputHandled: false, prevented: false, markdown: "hello world" })
     editor.destroy()
   })
 

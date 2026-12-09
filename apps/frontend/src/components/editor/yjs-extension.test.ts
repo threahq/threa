@@ -81,6 +81,26 @@ describe("YjsCollaboration", () => {
     expect({ local: texts(editor), peer: texts(peer) }).toEqual({ local: ["theirs"], peer: ["theirs"] })
   })
 
+  it("should undo through Yjs when a historyUndo beforeinput arrives, leaving a collaborator's insert in place", () => {
+    const ydoc = new Y.Doc()
+    const editor = createEditor(ydoc)
+    const peerDoc = new Y.Doc()
+    const peer = createEditor(peerDoc)
+    connect(ydoc, peerDoc)
+
+    peer.commands.insertContent("theirs")
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    editor.commands.insertContent(" mine")
+    const event = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true })
+    editor.view.dom.dispatchEvent(event)
+
+    expect({ prevented: event.defaultPrevented, local: texts(editor), peer: texts(peer) }).toEqual({
+      prevented: true,
+      local: ["theirs"],
+      peer: ["theirs"],
+    })
+  })
+
   it("should keep a pending bold across a collaborator's edit elsewhere in the doc", () => {
     const ydoc = prosemirrorJSONToYDoc(getThreaSchema(), paragraphs("theirs", "mine"), DOC_FRAGMENT)
     const peerDoc = new Y.Doc()

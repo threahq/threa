@@ -132,6 +132,17 @@ describe("emoji suggestion lifecycle", () => {
     expect(document.querySelector("[data-emoji-grid]")).toBeNull()
   })
 
+  it("should keep the picker open when a keyboard word correction lands while it is open", async () => {
+    await openPicker()
+
+    await act(async () => {
+      editor!.commands.insertContentAt({ from: 1, to: 4 }, ": smirk")
+    })
+    await settle()
+
+    expect({ active, text: editor!.getText() }).toEqual({ active: true, text: ": smirk" })
+  })
+
   it("leaves Left/Right to the caret until a vertical arrow commits to the grid", async () => {
     await openPicker()
 

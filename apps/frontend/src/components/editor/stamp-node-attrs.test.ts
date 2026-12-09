@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { Editor, type JSONContent } from "@tiptap/core"
-import { createEditorExtensions } from "./editor-extensions"
+import { DOC_FRAGMENT } from "@threahq/types"
+import { getThreaSchema } from "@threahq/prosemirror/schema"
+import { prosemirrorJSONToYDoc } from "y-prosemirror"
+import { createDocumentExtensions, createEditorExtensions } from "./editor-extensions"
 import { stampNodeAttrs } from "./stamp-node-attrs"
 
 const LINK_DOC: JSONContent = {
@@ -43,5 +46,21 @@ describe("stampNodeAttrs", () => {
     stampLinkName(editor)
 
     expect(linkName(editor)).toBe("general")
+  })
+
+  it("should leave the doc untouched when the editor is bound to a Yjs doc", () => {
+    const ydoc = prosemirrorJSONToYDoc(getThreaSchema(), LINK_DOC, DOC_FRAGMENT)
+    const editor = mount(
+      new Editor({
+        element: document.createElement("div"),
+        extensions: createDocumentExtensions({ ydoc, awareness: null }),
+      })
+    )
+    let ydocUpdates = 0
+    ydoc.on("update", () => ydocUpdates++)
+
+    stampLinkName(editor)
+
+    expect({ name: linkName(editor), ydocUpdates }).toEqual({ name: "", ydocUpdates: 0 })
   })
 })
