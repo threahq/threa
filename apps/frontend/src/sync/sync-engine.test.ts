@@ -1992,12 +1992,10 @@ describe("SyncEngine guarded recovery decisions", () => {
   it.each([
     {
       failure: "the slim reconnect bootstrap",
-      arm: (engine: SyncEngine) => {
-        void engine
-        return vi.spyOn(db.streamMemberships, "where").mockImplementation(() => {
+      arm: () =>
+        vi.spyOn(db.streamMemberships, "where").mockImplementation(() => {
           throw new Error("idb read failed")
-        })
-      },
+        }),
     },
     {
       failure: "the pre-catch-up live flush",
