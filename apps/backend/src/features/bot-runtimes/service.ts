@@ -47,7 +47,7 @@ import {
   type BotRuntimeSessionLink,
   type StreamActiveActor,
 } from "./repository"
-import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-keys"
+import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
 import { parseRuntimeCommandInvocationMetadata } from "../commands"
 import type { LabelAssignmentService } from "../labels"
 import {

@@ -7,7 +7,7 @@ import type {
   StepFramePhase,
 } from "@threahq/types"
 import type { BotRuntimeInstance } from "./repository"
-import type { RuntimeE2eKeyRegistration } from "./runtime-e2e-keys"
+import type { RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
 
 /**
  * Transport-agnostic bot-runtime background writes — the persistence core of

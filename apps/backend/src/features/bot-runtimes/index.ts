@@ -10,7 +10,11 @@ export {
   type BotRuntimeSessionLink,
   type StreamActiveActor,
 } from "./repository"
-export { RuntimeE2eKeysRepository, type RuntimeE2eKey, type RuntimeE2eKeyRegistration } from "./runtime-e2e-keys"
+export {
+  RuntimeE2eKeysRepository,
+  type RuntimeE2eKey,
+  type RuntimeE2eKeyRegistration,
+} from "./runtime-e2e-key-repository"
 export { BotSocketRegistry, type BotSocketKey } from "./bot-socket-registry"
 export {
   attachBotNamespace,

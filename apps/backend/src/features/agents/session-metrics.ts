@@ -1,19 +1,7 @@
 import type { Pool } from "pg"
-import { sql } from "../../db"
+import { AgentSessionMetricsRepository } from "./session-metrics-repository"
 import { agentSessionsActive, agentSessionDuration } from "../../lib/observability"
 import { logger } from "../../lib/logger"
-
-interface SessionCountRow {
-  workspace_id: string
-  status: string
-  count: string
-}
-
-interface CompletedSessionRow {
-  workspace_id: string
-  status: string
-  duration_seconds: string // PostgreSQL EXTRACT returns numeric as string
-}
 
 /**
  * Periodic collector for agent session metrics.
@@ -60,35 +48,16 @@ export class AgentSessionMetricsCollector {
     // Reset gauge before updating (to handle sessions that no longer exist)
     agentSessionsActive.reset()
 
-    const countResult = await this.pool.query<SessionCountRow>(sql`
-      -- threa:cross-workspace a -- the metrics scan covers every workspace
-      SELECT
-        a.workspace_id,
-        a.status,
-        COUNT(*)::text as count
-      FROM agent_sessions a
-      WHERE a.created_at > NOW() - INTERVAL '24 hours'
-      GROUP BY a.workspace_id, a.status
-    `)
+    const counts = await AgentSessionMetricsRepository.countRecentByWorkspaceAndStatus(this.pool)
 
-    for (const row of countResult.rows) {
+    for (const row of counts) {
       agentSessionsActive.set({ workspace_id: row.workspace_id, status: row.status }, parseInt(row.count, 10))
     }
 
     if (this.lastCollectedAt) {
-      const durationResult = await this.pool.query<CompletedSessionRow>(sql`
-        -- threa:cross-workspace a -- the metrics scan covers every workspace
-        SELECT
-          a.workspace_id,
-          a.status,
-          EXTRACT(EPOCH FROM (a.completed_at - a.created_at)) as duration_seconds
-        FROM agent_sessions a
-        WHERE a.completed_at IS NOT NULL
-          AND a.completed_at > ${this.lastCollectedAt}
-          AND a.status IN ('completed', 'failed', 'deleted', 'superseded')
-      `)
+      const completed = await AgentSessionMetricsRepository.listCompletedSince(this.pool, this.lastCollectedAt)
 
-      for (const row of durationResult.rows) {
+      for (const row of completed) {
         agentSessionDuration.observe(
           { workspace_id: row.workspace_id, status: row.status },
           parseFloat(row.duration_seconds)
