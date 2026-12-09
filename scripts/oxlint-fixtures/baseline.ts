@@ -13,6 +13,11 @@ export default {
     source: "export function View() { return <button onClick={() => navigate('/x')}>go</button> }",
     rule: "threa/no-button-navigation",
   },
+  "apps/frontend/src/components/HookAfterReturn.tsx": {
+    source:
+      "export function View({ id }) { if (!id) return null; const label = useMemo(() => id, [id]); return <div>{label}</div> }",
+    rule: "react-hooks/rules-of-hooks",
+  },
   "apps/frontend/src/components/Db.tsx": {
     source: "import db from '@/db'; export const read = () => db",
     rule: "no-restricted-imports",

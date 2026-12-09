@@ -117,6 +117,19 @@ export default {
     },
     exemptionBlock(Object.keys(componentStubAllowlist), ["threa/no-component-stub"]),
     {
+      files: ["apps/frontend/src/**"],
+      plugins: ["react"],
+      rules: { "react/rules-of-hooks": "error" },
+    },
+    {
+      files: [
+        "apps/frontend/src/components/trace/trace-dialog.tsx",
+        "apps/frontend/src/hooks/use-shared-message-source.test.tsx",
+      ],
+      plugins: ["react"],
+      rules: { "react/rules-of-hooks": "off" },
+    },
+    {
       files: ["apps/memory/src/**"],
       rules: {
         "no-restricted-imports": [
