@@ -188,7 +188,6 @@ async function runSupersedeRerun(params: {
   triggerAuthorUserId?: string
   /** Tool calls the stubbed model issues on its first turn; the second turn answers in text. */
   firstTurnToolCalls?: Array<{ toolCallId: string; toolName: string; input: unknown }>
-  /** Tool calls per model turn; the first turn without an entry answers in text. Overrides `firstTurnToolCalls`. */
   toolCallsByTurn?: Array<Array<{ toolCallId: string; toolName: string; input: unknown }>>
   toolPolicy?: ToolPrivacyPolicy
   subagentRun?: SubagentRun

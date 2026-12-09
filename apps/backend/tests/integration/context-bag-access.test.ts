@@ -17,7 +17,6 @@ describe("Context bag access", () => {
   let creator: string
   let other: string
   let sequence = 1n
-  // Never invoked: every bag here inlines its small window, so no summarizer runs.
   const ai = {} as AI
 
   beforeAll(async () => {
